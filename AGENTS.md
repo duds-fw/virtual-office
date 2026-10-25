@@ -8,6 +8,20 @@ The office is an agency simulator. It runs projects, sprints and tasks through
 roles (see `agency.js` ROSTER). Work here changes the office's own behaviour,
 so the rules below are about not wasting the office's token budget.
 
+## Who does what (owner decision D10, 2026-10-26)
+- The **owner** talks to the **Orchestrator** in the chat session. Work the
+  owner asks for in that conversation is done in the session, directly, by the
+  Orchestrator.
+- Work that is *the office's* — its board, pipeline, roles, budget, delivery,
+  and its own running service — is **dispatched to the office**: it runs under
+  the roles, gates and invariants in this file, and the result is reported back
+  to the owner. The Orchestrator is the office's lead agent, so dispatching
+  means picking the owning role, not escalating to a third party.
+- A defect in the office's own service is the office's work: route it to the
+  role that owns the service, drive it to a **verified** fix, commit it, and
+  report the result. A filed task is not a fix.
+- The authority for this split is `docs/agency-decisions.md` §D10.
+
 ## Token discipline (strict)
 The office is billed per token and tracks spend per role against a 2M/day
 budget. Every role that exceeds its budget is refused further work until the

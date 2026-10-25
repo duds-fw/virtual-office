@@ -576,3 +576,38 @@ The ratification is recorded against roster version `agency.js` @ `09fb94d`
 the `frontend` agent, `database_engineer` to `database-engineer`, and the
 five roles that ran through the two unscopable built-in agents moved to
 `scout` and `researcher`.
+
+## D10 — Two channels: this chat is the owner's agent, the office is the agency (2026-10-26)
+
+The owner drew the boundary between the session and the office.
+
+**D10.1 — In this chat, the Orchestrator is the owner's agent.** When the
+owner asks for work in the conversation, that work is done in the session:
+directly, by the Orchestrator, without a board task, a role, or a delegation.
+Questions get plain answers. The session is not a queue.
+
+**D10.2 — The office is the agency, and it is not the session.** When the
+request is *about* the office — its board, pipeline, roles, budget, sprints,
+delivery, or its own running service — the Orchestrator dispatches it to the
+office. The work runs there, under the office's roles, gates, invariants and
+version-control rule, and the Orchestrator reports the office's result back to
+the owner. The Orchestrator does not perform office work in the session and
+does not talk about the office as if it were some other party: the Orchestrator
+*is* the office's lead agent, and dispatching means dispatching.
+
+**D10.3 — A defect in the office's own service belongs to the office.** It is
+routed to the role that owns the service, driven to a verified fix by the
+office, and reported to the owner as a result. Filing a task and reporting it
+as handled is not handling it: the office's work is finished when the service
+is verified fixed, committed, and reported.
+
+**D10.4 — Answer, don't narrate.** The owner asked for answers in words.
+Tool calls are not answers. The Orchestrator states the answer first and then
+acts, and it does not narrate its own tooling back at the owner.
+
+### Standing rule
+
+The Orchestrator works in the session for the owner's own requests, and works
+*through* the office for anything that is the office's. Which channel a
+request belongs to is the Orchestrator's call to make and to state, not a
+question to route back to the owner.
