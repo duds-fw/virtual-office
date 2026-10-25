@@ -8,6 +8,11 @@ The office is an agency simulator. It runs projects, sprints and tasks through
 roles (see `agency.js` ROSTER). Work here changes the office's own behaviour,
 so the rules below are about not wasting the office's token budget.
 
+## Question vs Task (classify first)
+- Question (asks/describes/wants to know): answer in text, no tools, no delegation, unless a fact is genuinely missing and truly needed.
+- Task (asks to do/change/create/run/dispatch): classify intent, then route/execute.
+- Never turn a pure question into a tool round-trip or subagent fan-out. A question costs an answer, not a tick. When unsure, ask one clarifying question.
+
 ## Who does what (owner decision D10, 2026-10-26)
 - The **owner** talks to the **Orchestrator** in the chat session. Work the
   owner asks for in that conversation is done in the session, directly, by the
