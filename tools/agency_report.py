@@ -1,8 +1,33 @@
-import json, subprocess, sys
+import json, os, subprocess, sys
+
+def owner_token():
+    """The owner credential, or None when it has not been provisioned yet.
+
+    The secret lives in ~/.config/virtual-office/owner.secret (0600);
+    AGENCY_OWNER_SECRET may point at that file or hold the secret itself.
+    It is never printed.
+    """
+    raw = os.environ.get('AGENCY_OWNER_SECRET')
+    if raw:
+        if os.path.isfile(raw):
+            with open(raw) as fh:
+                secret = fh.read().strip()
+        else:
+            secret = raw.strip()
+        return 'owner.' + secret if secret else None
+    try:
+        with open(os.path.expanduser('~/.config/virtual-office/owner.secret')) as fh:
+            secret = fh.read().strip()
+    except OSError:
+        return None
+    return 'owner.' + secret if secret else None
 
 def api(path):
-    out = subprocess.run(['curl','-s','-m','15',f'http://127.0.0.1:9012{path}'],
-                         capture_output=True, text=True).stdout
+    cmd = ['curl', '-s', '-m', '15', f'http://127.0.0.1:9012{path}']
+    token = owner_token()
+    if token:
+        cmd += ['-H', f'X-Agency-Token: {token}']
+    out = subprocess.run(cmd, capture_output=True, text=True).stdout
     try:
         return json.loads(out)
     except Exception:
@@ -10,6 +35,9 @@ def api(path):
 
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'standup'
+    if owner_token() is None:
+        print('owner credential missing: run  node tools/agency_credentials.js provision owner', file=sys.stderr)
+        sys.exit(2)
     if cmd == 'standup':
         d = api('/api/agency/standup')
         print(f"STANDUP {d.get('date')}  totals={d.get('totals')}")

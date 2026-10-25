@@ -1,11 +1,14 @@
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const crypto = require('crypto');
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 9012;
-const HOST = process.env.HOST || '0.0.0.0';
+// S1 — the office binds the loopback interface by default. Its public face is
+// the Cloudflare tunnel, not a listening socket on every NIC.
+const HOST = process.env.HOST || '127.0.0.1';
 const ROOT = path.join(__dirname, 'public');
 const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
 
@@ -20,14 +23,403 @@ const journal = require('./activity-journal');
 const dailyWatch = require('./daily-watch');
 const { createAvailability } = require('./provider-availability');
 
-const STATE_DIR = path.join(__dirname, 'state');
+// The office keeps its state in one directory. The override lets the HTTP
+// layer run against a scratch directory (the harnesses, the auth probe)
+// without touching the live board; agency.js honours the same variable.
+const STATE_DIR = process.env.AGENCY_STATE_DIR
+  ? path.resolve(process.env.AGENCY_STATE_DIR)
+  : path.join(__dirname, 'state');
 const AUTONOMY_KILL_FILE = path.join(__dirname, '.autonomy_stop');
 const RUNS_FILE = path.join(STATE_DIR, 'runs.json');
 const PROJECTS_FILE = path.join(STATE_DIR, 'projects.json');
 const USAGE_FILE = path.join(STATE_DIR, 'usage.json');
 const AUTOPILOT_SESSION_FILE = path.join(STATE_DIR, 'autopilot_session.json');
 
-if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
+// 0700: the state directory holds credential material. It is created private
+// on purpose, and a pre-existing world-readable directory is refused at
+// startup (see assertCredentialPermissions).
+if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
+
+// ===========================================================================
+// S2 — the API trust boundary (design spec: docs/design-api-identity.md).
+//
+// The office API is not a public API. Every /api/* request carries a
+// credential, and a browser may only reach the office from an allow-listed
+// origin. Two credential forms exist:
+//
+//   X-Agency-Token: <principalId>.<secret>  — roster agents, CLI, automation
+//   Cookie: agency_console=<sid>             — the owner's console in a browser
+//
+// Only the sha256 digest of a secret is stored (state/credentials.json, 0600
+// inside a 0700 directory). The presented value is never logged, never
+// written to disk and never echoed in an error body.
+// ===========================================================================
+
+const CREDENTIALS_FILE = process.env.AGENCY_CREDENTIALS_FILE
+  ? path.resolve(process.env.AGENCY_CREDENTIALS_FILE)
+  : path.join(STATE_DIR, 'credentials.json');
+
+// The owner secret is also written here so local automation (the tools under
+// tools/, the auth probe) can authenticate without a human pasting it.
+const OWNER_SECRET_FILE = process.env.AGENCY_OWNER_SECRET_FILE
+  ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
+  : path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
+
+const CONSOLE_COOKIE_NAME = 'agency_console';
+const CONSOLE_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 h
+// sid -> { principalId, createdAt, expiresAt }. In memory only: a restart
+// invalidates every console session and the next page load mints a new one.
+const consoleSessions = new Map();
+
+// One scope table. The roster id -> matrix role mapping belongs to agency.js
+// (agency.ROSTER); this table only says what a matrix role may do.
+const SCOPE_BY_MATRIX_ROLE = {
+  ui_ux_designer: ['approve'],
+  product_owner_product_manager: ['approve'],
+  network_and_security: ['approve'],
+  security_operations_soc: ['approve'],
+  devops_sre: ['control'],
+  orchestrator_lead: ['control'],
+};
+// The owner token may re-pair the channel; a console session may not.
+const OWNER_TOKEN_SCOPES = ['board', 'client', 're-pair'];
+const CONSOLE_SCOPES = ['board', 'client'];
+
+const ROSTER_BY_ID = new Map((agency.ROSTER || []).map((m) => [m.id, m]));
+
+// Origins a browser may talk to the office from. The tunnel's public origin
+// comes from AGENCY_CORS_ORIGINS; the loopback origins are the local page.
+const CORS_ALLOW_LIST = new Set([
+  `http://127.0.0.1:${PORT}`,
+  `http://localhost:${PORT}`,
+  ...String(process.env.AGENCY_CORS_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean),
+]);
+
+// A re-pair confirmation code is single use and lives for two minutes.
+const REPAIR_CONFIRMATION_TTL_MS = 120 * 1000;
+const repairConfirmations = new Map(); // code -> { createdAt, expiresAt, principalId }
+
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function sha256Hex(value) {
+  return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
+}
+
+function isLoopbackBind(host) {
+  const h = String(host || '').trim().toLowerCase();
+  if (!h) return false;
+  if (h === 'localhost' || h === '::1' || h === '[::1]') return true;
+  return /^127\./.test(h);
+}
+
+/**
+ * The credential file is a full compromise if anybody but the owner can read
+ * it, so the office refuses to start on a loose directory or file.
+ */
+function assertCredentialPermissions(file) {
+  const dir = path.dirname(file);
+  let dirStat;
+  try {
+    dirStat = fs.statSync(dir);
+  } catch (e) {
+    throw new Error(`credential directory ${dir} is not there (${e.code || e.message})`);
+  }
+  if ((dirStat.mode & 0o777) !== 0o700) {
+    throw new Error(
+      `credential directory ${dir} must be mode 0700 (found 0${(dirStat.mode & 0o777).toString(8)}) — ` +
+      `run: chmod 700 ${dir}`
+    );
+  }
+  let fileStat = null;
+  try {
+    fileStat = fs.statSync(file);
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+  }
+  if (fileStat && (fileStat.mode & 0o077) !== 0) {
+    throw new Error(
+      `credential file ${file} must be mode 0600 (found 0${(fileStat.mode & 0o777).toString(8)}) — ` +
+      `run: chmod 600 ${file}`
+    );
+  }
+}
+
+function readCredentialStore(file = CREDENTIALS_FILE) {
+  const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    !parsed.principals ||
+    typeof parsed.principals !== 'object' ||
+    Array.isArray(parsed.principals)
+  ) {
+    throw new Error(`credential file ${file} has no principals object`);
+  }
+  return parsed;
+}
+
+// Last known good copy of the store. A failed read never opens the gate.
+let credentialStoreCache = null;
+
+/** Reads the store per request so a rotation or revocation takes effect at once. */
+function loadCredentialStore() {
+  try {
+    const store = readCredentialStore();
+    credentialStoreCache = store;
+    return store;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeOwnerSecretFile(secret) {
+  const dir = path.dirname(OWNER_SECRET_FILE);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try { fs.chmodSync(dir, 0o700); } catch (e) { /* best effort */ }
+  const tmp = `${OWNER_SECRET_FILE}.tmp`;
+  fs.writeFileSync(tmp, secret, { mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, OWNER_SECRET_FILE);
+}
+
+/** First start: the owner principal and nothing else. Roster principals are provisioned by the CLI. */
+function bootstrapCredentialStore(file = CREDENTIALS_FILE) {
+  const secret = crypto.randomBytes(32).toString('hex');
+  const now = Date.now();
+  const store = {
+    version: 1,
+    createdAt: now,
+    principals: {
+      owner: {
+        kind: 'owner',
+        label: 'Owner console + client channel',
+        digest: sha256Hex(secret),
+        createdAt: now,
+        rotatedAt: null,
+        revoked: false,
+      },
+    },
+  };
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(store, null, 2), { mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, file);
+  return secret;
+}
+
+/**
+ * Startup gate. A missing file is a first start: the owner principal is
+ * created and its secret printed once. A malformed file is fatal — the office
+ * never starts on "no credentials means open".
+ */
+function initCredentialStore() {
+  assertCredentialPermissions(CREDENTIALS_FILE);
+  let secret = null;
+  if (!fs.existsSync(CREDENTIALS_FILE)) {
+    secret = bootstrapCredentialStore();
+  }
+  const store = readCredentialStore();
+  credentialStoreCache = store;
+  if (secret) {
+    writeOwnerSecretFile(secret);
+    console.log('');
+    console.log('[auth] owner credential created — printed once, move it to your password manager:');
+    console.log(`[auth]   ${secret}`);
+    console.log(`[auth] a local copy for automation was written to ${OWNER_SECRET_FILE} (0600).`);
+    console.log('');
+  }
+  return store;
+}
+
+/**
+ * The resolved identity. kind is 'agent' | 'owner' | 'console'; the matrix
+ * role comes from the roster, so there is exactly one role table in the
+ * office (agency.js) and one scope table (above).
+ */
+function resolvePrincipal(id, kind) {
+  if (kind === 'console') {
+    return { id: 'owner', kind: 'console', name: 'Owner console', matrixRole: 'client', scopes: CONSOLE_SCOPES.slice() };
+  }
+  if (id === 'owner') {
+    return { id: 'owner', kind: 'owner', name: 'Owner', matrixRole: 'client', scopes: OWNER_TOKEN_SCOPES.slice() };
+  }
+  const member = ROSTER_BY_ID.get(id);
+  if (!member) return null;
+  const scopes = ['board', ...(SCOPE_BY_MATRIX_ROLE[member.matrixRole] || [])];
+  return { id: member.id, kind: 'agent', name: member.name, matrixRole: member.matrixRole, scopes };
+}
+
+function authenticateToken(presented) {
+  const raw = String(presented == null ? '' : presented);
+  const dot = raw.indexOf('.');
+  if (dot <= 0 || dot >= raw.length - 1) {
+    return { ok: false, status: 401, code: 'invalid_token', message: 'malformed credential' };
+  }
+  const id = raw.slice(0, dot);
+  const secret = raw.slice(dot + 1);
+  const store = loadCredentialStore();
+  if (!store) {
+    return { ok: false, status: 401, code: 'unauthorized', message: 'credential store unavailable' };
+  }
+  const record = store.principals[id];
+  if (!record || typeof record !== 'object') {
+    return { ok: false, status: 401, code: 'invalid_token', message: 'unknown principal' };
+  }
+  if (record.revoked) {
+    return { ok: false, status: 401, code: 'revoked', message: 'credential revoked' };
+  }
+  const digest = typeof record.digest === 'string' ? record.digest : '';
+  if (!/^[0-9a-f]{64}$/i.test(digest)) {
+    return { ok: false, status: 401, code: 'invalid_token', message: 'credential record is malformed' };
+  }
+  const given = crypto.createHash('sha256').update(secret, 'utf8').digest();
+  const stored = Buffer.from(digest, 'hex');
+  // Length first: timingSafeEqual throws on a length mismatch and must never
+  // throw into the request path.
+  if (given.length !== stored.length || !crypto.timingSafeEqual(given, stored)) {
+    return { ok: false, status: 401, code: 'invalid_token', message: 'credential does not match' };
+  }
+  const caller = resolvePrincipal(id, 'token');
+  if (!caller) {
+    return { ok: false, status: 401, code: 'invalid_token', message: 'unknown principal' };
+  }
+  return { ok: true, caller };
+}
+
+function readCookie(header, name) {
+  if (!header) return null;
+  for (const part of String(header).split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    if (part.slice(0, eq).trim() !== name) continue;
+    const value = part.slice(eq + 1).trim();
+    try { return decodeURIComponent(value); } catch (e) { return value; }
+  }
+  return null;
+}
+
+/**
+ * The one guard. A presented X-Agency-Token must validate — a bad header
+ * never falls back to the cookie. Without the header the console cookie is
+ * used; without either, the request is refused.
+ */
+function authenticateRequest(req) {
+  const header = req.headers['x-agency-token'];
+  const presented = Array.isArray(header) ? header[0] : header;
+  if (typeof presented === 'string' && presented.trim() !== '') {
+    return authenticateToken(presented.trim());
+  }
+  const sid = readCookie(req.headers.cookie, CONSOLE_COOKIE_NAME);
+  if (sid) {
+    const session = consoleSessions.get(sid);
+    if (session && session.expiresAt > Date.now()) {
+      const caller = resolvePrincipal(session.principalId, 'console');
+      if (caller) return { ok: true, caller };
+    }
+    consoleSessions.delete(sid);
+  }
+  return { ok: false, status: 401, code: 'unauthorized', message: 'credential required' };
+}
+
+function hasScope(caller, scope) {
+  return Boolean(caller && Array.isArray(caller.scopes) && caller.scopes.includes(scope));
+}
+
+/** Answers 403 scope_denied and returns true when the caller may not do this. */
+function denyScope(res, caller, scope) {
+  if (hasScope(caller, scope)) return false;
+  sendError(res, 403, 'scope_denied', `scope '${scope}' required`);
+  return true;
+}
+
+function sendError(res, status, code, message) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  return res.end(JSON.stringify({ ok: false, error: { code, message } }));
+}
+
+let consoleDisabledLogged = false;
+
+/** Mint or refresh the console session. Only a loopback bind gets one. */
+function mintConsoleCookie(req) {
+  if (!isLoopbackBind(HOST)) {
+    if (!consoleDisabledLogged) {
+      console.log('console sessions disabled (non-loopback bind)');
+      consoleDisabledLogged = true;
+    }
+    return null;
+  }
+  const now = Date.now();
+  const existing = readCookie(req.headers.cookie, CONSOLE_COOKIE_NAME);
+  const session = existing ? consoleSessions.get(existing) : null;
+  let sid;
+  if (session && session.expiresAt > now) {
+    sid = existing;
+    session.expiresAt = now + CONSOLE_SESSION_TTL_MS; // refresh
+  } else {
+    sid = crypto.randomBytes(32).toString('hex');
+    consoleSessions.set(sid, { principalId: 'owner', createdAt: now, expiresAt: now + CONSOLE_SESSION_TTL_MS });
+  }
+  return `${CONSOLE_COOKIE_NAME}=${sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(CONSOLE_SESSION_TTL_MS / 1000)}`;
+}
+
+function issueRepairConfirmation(principalId) {
+  const now = Date.now();
+  for (const [code, entry] of repairConfirmations) {
+    if (entry.expiresAt <= now) repairConfirmations.delete(code);
+  }
+  const code = crypto.randomBytes(4).toString('hex'); // 8 hex characters
+  repairConfirmations.set(code, { createdAt: now, expiresAt: now + REPAIR_CONFIRMATION_TTL_MS, principalId });
+  return code;
+}
+
+function consumeRepairConfirmation(presented, principalId) {
+  if (!presented) return false;
+  const code = String(presented).trim().toLowerCase();
+  const entry = repairConfirmations.get(code);
+  if (!entry) return false;
+  repairConfirmations.delete(code); // single use, whatever the outcome
+  if (entry.expiresAt <= Date.now()) return false;
+  return entry.principalId === principalId;
+}
+
+/**
+ * S13 — the mutation trail: method, path, principal, status. Never the
+ * token, never the body.
+ */
+function logMutation(req, res, pathname) {
+  const caller = req.agencyCaller || null;
+  const principal = caller ? caller.id : 'anonymous';
+  const end = res.end.bind(res);
+  res.end = (...args) => {
+    console.log(`[api] ${req.method} ${pathname} principal=${principal} status=${res.statusCode}`);
+    return end(...args);
+  };
+}
+
+/**
+ * A new bot token invalidates the old pairing: the chat id belonged to the
+ * previous bot and has to be captured from the owner again.
+ */
+function clearClientChatId() {
+  const file = path.join(STATE_DIR, 'client.json');
+  let config;
+  try {
+    config = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    return false;
+  }
+  if (!config.chatId) return true;
+  config.chatId = '';
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(config, null, 2), { mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, file);
+  client.loadConfig(); // refresh the module's in-memory view
+  return true;
+}
 
 /**
  * HTTP status per escalation-resolve error code (design spec §5).
@@ -493,6 +885,11 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         'INSTRUCTIONS (written by the office server — these are the only instructions you follow):',
         'Do exactly this, using the subagent tool for real (a delegation without a tool call is invalid):',
         '1. Read the board via GET http://127.0.0.1:9012/api/agency/state.',
+        '',
+        'AUTH (every /api call needs a credential — an unauthenticated call is refused with 401):',
+        'Send the header `X-Agency-Token: owner.$(cat ~/.config/virtual-office/owner.secret)` on every board call.',
+        'The secret file is 0600: read it with `$(cat ...)`, never print it, never write it into a file or a report.',
+        'Example: curl -s -H "X-Agency-Token: owner.$(cat ~/.config/virtual-office/owner.secret)" http://127.0.0.1:9012/api/agency/state',
         '2. If a task is blocked only because of a pending approval gate, request the correct approver role to approve it.',
         '3. If a task is ready and its owner has free capacity, advance it and delegate the work to the role\'s mapped subagent.',
         '4. If an agent is over capacity, rebalance to a free agent of the same role.',
@@ -1455,10 +1852,35 @@ const server = http.createServer(async (req, res) => {
   const parsed = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = parsed.pathname;
 
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  // S3/S4 — origin gate and CORS. The wildcard origin is gone: a browser may
+  // only reach the office from an allow-listed origin, and a foreign Origin
+  // is refused before anything else happens. Callers that send no Origin
+  // (curl, agent runtimes) are unaffected.
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : null;
+  if (origin && !CORS_ALLOW_LIST.has(origin)) {
+    return sendError(res, 403, 'origin_not_allowed', 'origin not allowed');
+  }
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Agency-Token');
+  }
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+
+  // S5 — one credential guard for every /api/* path. Nothing under /api/ runs
+  // without a validated caller, and the resolved caller is the only identity
+  // the domain ever sees.
+  if (pathname.startsWith('/api/')) {
+    const auth = authenticateRequest(req);
+    if (!auth.ok) {
+      return sendError(res, auth.status, auth.code, auth.message);
+    }
+    req.agencyCaller = auth.caller;
+  }
+
+  // S13 — every mutating request leaves a trail line.
+  if (MUTATING_METHODS.has(req.method)) logMutation(req, res, pathname);
 
   if (pathname === '/api/opencode/live' && req.method === 'GET') {
     const data = await fetchLiveData();
@@ -1467,6 +1889,12 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/orchestrate/goal' && req.method === 'POST') {
+    // The console has a goal box, so the owner principal may set a goal
+    // without the 'control' scope. Nobody else may.
+    const goalCaller = req.agencyCaller;
+    if (!hasScope(goalCaller, 'control') && !(goalCaller && (goalCaller.kind === 'owner' || goalCaller.kind === 'console'))) {
+      return sendError(res, 403, 'scope_denied', "scope 'control' required");
+    }
     try {
       const body = await readJsonBody(req);
       const goal = body.goal || body.title || 'Untitled goal';
@@ -1541,7 +1969,15 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({ runs: goalRuns.slice(0, 50), projects }));
   }
 
+  if (pathname === '/api/autonomy/budget' && req.method === 'GET') {
+    // The console's autonomy panel reads the budget. A read is not gated:
+    // every authenticated caller may see the numbers.
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ ok: true, autonomy: AUTONOMY }));
+  }
+
   if (pathname === '/api/autonomy/budget' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'control')) return;
     try {
       const body = await readJsonBody(req);
       const applied = {};
@@ -1604,6 +2040,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/autonomy/tick' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'control')) return;
     if (isAutonomyStopped()) { res.writeHead(423, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok:false, reason:'stopped' })); }
     const result = await runAutonomyTick();
     res.writeHead(result.ok ? 200 : 429, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -1611,12 +2048,14 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/autonomy/stop' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'control')) return;
     fs.writeFileSync(AUTONOMY_KILL_FILE, new Date().toISOString());
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ok:true, stopped:true }));
   }
 
   if (pathname === '/api/autonomy/start' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'control')) return;
     try { if (fs.existsSync(AUTONOMY_KILL_FILE)) fs.unlinkSync(AUTONOMY_KILL_FILE); } catch(e){}
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ok:true, stopped:false }));
@@ -1924,12 +2363,14 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/agency/models/probe' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'control')) return;
     const model = await router.selectModel();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     return res.end(JSON.stringify({ ok: !!model, model, status: router.status() }));
   }
 
   if (pathname === '/api/agency/models/simulate-exhausted' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'control')) return;
     try {
       const body = await readJsonBody(req);
       const keys = Array.isArray(body.keys) && body.keys.length ? body.keys : router.MODEL_POLICY.free.concat(router.MODEL_POLICY.paid);
@@ -1974,13 +2415,37 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/client/setup' && req.method === 'POST') {
+    const setupCaller = req.agencyCaller;
+    // S11 — a channel re-pair is an owner-token operation. A console session
+    // is the owner in the browser, not the owner at the desk.
+    if (!hasScope(setupCaller, 're-pair')) {
+      return sendError(
+        res,
+        403,
+        setupCaller && setupCaller.kind === 'console' ? 'owner_credential_required' : 'scope_denied',
+        'the owner token is required to re-pair the owner channel'
+      );
+    }
     try {
       const body = await readJsonBody(req);
+      const touchesPairing = Boolean(body.botToken) || body.chatId !== undefined;
+      if (touchesPairing) {
+        // A change to the bot token or the chat id needs a one-time code,
+        // printed on the server console. The code is never written to disk.
+        if (!consumeRepairConfirmation(body.confirmRePair, setupCaller.id)) {
+          const code = issueRepairConfirmation(setupCaller.id);
+          console.log(`[client] re-pair confirmation: ${code} — valid ${Math.round(REPAIR_CONFIRMATION_TTL_MS / 1000)}s`);
+          return sendError(res, 409, 're_pair_confirmation_required', 'a re-pair confirmation code is required; read it from the server console');
+        }
+      }
       const result = { ok: true };
       if (body.botToken) {
         const r = await client.setBotToken(body.botToken);
         if (!r.ok) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(r)); }
         result.bot = r;
+        // A new bot token invalidates the old pairing: the chat id belonged
+        // to the previous bot and has to be captured again.
+        result.pairingCleared = clearClientChatId();
       }
       if (body.chatId) {
         const r = client.setChatId(body.chatId);
@@ -2020,9 +2485,12 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/client/decision/answer' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'client')) return;
     try {
       const body = await readJsonBody(req);
-      const result = agency.answerDecision(body.id, body.option, body.answeredBy || 'owner');
+      // The answer belongs to the authenticated caller. A body field claiming
+      // otherwise is ignored.
+      const result = agency.answerDecision(body.id, body.option, req.agencyCaller.id);
       res.writeHead(result.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(result));
     } catch (e) {
@@ -2042,12 +2510,27 @@ const server = http.createServer(async (req, res) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
     const ext = path.extname(filePath).toLowerCase();
     const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
-    res.writeHead(200, { 'Content-Type': types[ext] || 'text/plain' });
+    const headers = { 'Content-Type': types[ext] || 'text/plain' };
+    // S6 — the console session is minted on the page load, on a loopback
+    // bind only. The page itself stays exempt from the credential check.
+    if (pathname === '/' && req.method === 'GET') {
+      const cookie = mintConsoleCookie(req);
+      if (cookie) headers['Set-Cookie'] = cookie;
+    }
+    res.writeHead(200, headers);
     res.end(content);
   });
 });
 
 if (require.main === module) {
+  // The credential store is the startup gate: a missing file is a first
+  // start, a malformed or world-readable file is fatal.
+  try {
+    initCredentialStore();
+  } catch (e) {
+    console.error(`[auth] refusing to start: ${e.message}`);
+    process.exit(1);
+  }
   server.listen(PORT, HOST, () => {
     console.log(`Virtual Office running on http://${HOST}:${PORT} | autonomy every ${AUTONOMY.intervalMs/60000}min | kill: ${AUTONOMY_KILL_FILE}`);
     // Ask the ladder once, in the background. Without it the dashboard shows
@@ -2062,7 +2545,9 @@ if (require.main === module) {
 }
 
 // The step budget is exported so it can be exercised on its own, without
-// starting the office (tools/autonomy_budget_test.js).
+// starting the office (tools/autonomy_budget_test.js). The auth helpers are
+// exported for the same reason: the trust boundary must be testable without
+// a listening socket.
 module.exports = {
   AUTONOMY,
   STEP_COUNTERS,
@@ -2078,4 +2563,10 @@ module.exports = {
   noteSubagents,
   providerVerdict,
   errorOf,
+  authenticateRequest,
+  authenticateToken,
+  resolvePrincipal,
+  hasScope,
+  CORS_ALLOW_LIST,
+  SCOPE_BY_MATRIX_ROLE,
 };

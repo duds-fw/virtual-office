@@ -1,0 +1,23 @@
+[Unit]
+Description=Virtual Office (business ops animation)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/opencode/virtual-office
+Environment=NODE_ENV=production
+Environment=PORT=9012
+# The office binds the loopback interface: its public face is the Cloudflare
+# tunnel, not a listening socket on every NIC.
+Environment=HOST=127.0.0.1
+# The browser may only reach the office from these origins.
+Environment=AGENCY_CORS_ORIGINS=https://office.duddev.my.id
+ExecStart=/usr/local/bin/node /home/opencode/virtual-office/server.js
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
