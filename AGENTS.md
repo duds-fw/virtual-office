@@ -60,6 +60,7 @@ and will overwrite your edit.
 - `POST /api/agency/task/:id/status` — transition a task
 - `POST /api/agency/task/:id` — `PATCH` edit, `DELETE` cancel
 - `POST /api/client/decision` — raise a strategic decision for the owner
+- `POST /api/client/notify` — send a plain-text message to the owner channel (Telegram); body `{ "text": "..." }` (max 4000 chars). Used to report completed work or status to the owner.
 
 ## Rules for the work itself
 - **Do not restart OpenCode.** A restart aborts every running subagent and
