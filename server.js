@@ -2485,6 +2485,23 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({ ok: sent.ok, error: sent.error, report: { pending: report.pendingDecisions.length, blocked: report.blocked.length } }));
   }
 
+  if (pathname === '/api/client/notify' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const text = String(body.text || body.message || '').trim();
+      if (!text) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, error: 'text_required' }));
+      }
+      const sent = await client.send(text.slice(0, 4000));
+      res.writeHead(sent.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: sent.ok, error: sent.error, messageID: sent.messageID }));
+    } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: false, error: e.message }));
+    }
+  }
+
   if (pathname === '/api/client/decision' && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);
