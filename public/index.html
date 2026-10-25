@@ -220,6 +220,25 @@
   .pill-warn { color:var(--warn); border-color:rgba(245,158,11,.35); }
   .pill-danger { color:var(--danger); border-color:rgba(239,68,68,.45); }
   .pill-accent { color:var(--accent); border-color:rgba(56,189,248,.35); }
+  /* ---- office key panel (console session) ---- */
+  .keygate { position:fixed; inset:0; z-index:200; display:grid; place-items:center; }
+  .keygate[hidden] { display:none; }
+  .keygate::before { content:''; position:absolute; inset:0; background:var(--bg); opacity:.82; backdrop-filter:blur(6px); }
+  .keygate-card { position:relative; width:min(360px,calc(100vw - 32px)); background:var(--panel);
+    border:1px solid var(--border); border-radius:12px; padding:14px 16px; box-shadow:0 20px 40px rgba(0,0,0,0.5); }
+  .keygate-card h2 { font-size:11px; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin-bottom:6px; }
+  .keygate-card p { font-size:11px; color:var(--muted); line-height:1.5; margin-bottom:10px; }
+  .keygate-label { display:block; font-size:10px; color:var(--muted); margin-bottom:4px; }
+  .keygate-row { display:flex; gap:6px; }
+  .keygate-row input { flex:1; min-width:0; background:var(--panel); border:1px solid var(--border); color:var(--text);
+    border-radius:6px; padding:6px 8px; font-size:11px; font-family:inherit; }
+  .keygate-row input:focus { outline:2px solid var(--accent); outline-offset:1px; border-color:var(--accent); }
+  .keygate-row button { background:var(--accent); color:var(--bg); border:none; border-radius:6px; padding:6px 12px;
+    font-size:11px; font-weight:700; cursor:pointer; font-family:inherit; flex-shrink:0; }
+  .keygate-row button:disabled { opacity:.6; cursor:default; }
+  .keygate-msg { font-size:10px; color:var(--muted); margin-top:8px; min-height:12px; }
+  .keygate-msg.is-error { color:var(--danger); }
+
   @media (max-width:1080px) {
     .dash-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
@@ -294,6 +313,21 @@
 
 </div>
 
+<div class="keygate" id="keygate" role="dialog" aria-modal="true" aria-label="Office owner key" hidden>
+  <div class="keygate-card">
+    <h2>Office key</h2>
+    <p>The console is locked. Paste the owner secret to open it. A full owner.&lt;secret&gt; token works too; the key is kept in this tab only.</p>
+    <form id="keygateForm" autocomplete="off">
+      <label class="keygate-label" for="keygateInput">Owner secret</label>
+      <div class="keygate-row">
+        <input id="keygateInput" type="password" autocomplete="off" spellcheck="false" placeholder="owner secret" />
+        <button type="submit" id="keygateSubmit">Unlock</button>
+      </div>
+    </form>
+    <div class="keygate-msg" id="keygateMsg" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
 <script type="importmap">
 {
   "imports": {
@@ -306,6 +340,133 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+/* ---------- owner key: the console session ---------- */
+/*
+ * Every /api/* call now needs a console session, and a session is minted only
+ * by a page load that carries the owner credential. The console therefore keeps
+ * that credential in sessionStorage (this tab only) and re-mints the session
+ * whenever the API says the session is gone.
+ */
+const AGENCY_KEY_STORAGE = 'agency_owner_secret';
+
+/** The bare secret or the full `owner.<secret>` token -> the full token form. */
+function normalizeOwnerToken(value) {
+  const s = String(value == null ? '' : value).trim();
+  if (!s) return '';
+  return s.indexOf('owner.') === 0 ? s : 'owner.' + s;
+}
+
+/** The owner token this tab holds, or '' when it holds none. */
+function readOwnerToken() {
+  try {
+    return normalizeOwnerToken(sessionStorage.getItem(AGENCY_KEY_STORAGE) || '');
+  } catch (_) {
+    return '';
+  }
+}
+
+/** Keep the token in this tab only. */
+function storeOwnerToken(token) {
+  try { sessionStorage.setItem(AGENCY_KEY_STORAGE, token); } catch (_) { /* storage refused */ }
+}
+
+/** The answer the API gives when the console session is missing. */
+function unauthorizedResponse() {
+  return new Response(JSON.stringify({ code: 'unauthorized' }), {
+    status: 401,
+    headers: { 'Content-Type': 'application/json' }
+  });
+}
+
+/** Ask the server for a console session with the owner credential. */
+async function mintConsoleSession(token) {
+  try {
+    await fetch('/', { headers: { 'X-Agency-Token': token }, cache: 'no-store' });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * The console's fetch. A 401 means the session is gone (expired, or the office
+ * restarted): re-mint it once with the stored owner key and retry once. With no
+ * key stored the panel asks for it instead of retrying. This never rejects on
+ * that path — the call sites read `res.ok` and carry on.
+ */
+async function apiFetch(path, opts) {
+  const res = await fetch(path, opts);
+  if (res.status !== 401) return res;
+  const token = readOwnerToken();
+  if (!token) {
+    showKeyPanel();
+    return unauthorizedResponse();
+  }
+  await mintConsoleSession(token);
+  const again = await fetch(path, opts);
+  if (again.status === 401) showKeyPanel('That key was not accepted by the office.');
+  return again;
+}
+
+/** Open the key panel and move the caret into the secret field. */
+function showKeyPanel(message) {
+  const gate = document.getElementById('keygate');
+  if (!gate) return;
+  const wasHidden = gate.hidden;
+  gate.hidden = false;
+  const msg = document.getElementById('keygateMsg');
+  if (msg) {
+    msg.textContent = message || '';
+    msg.className = message ? 'keygate-msg is-error' : 'keygate-msg';
+  }
+  // An open panel is left alone: a background 401 must not wipe what is being typed.
+  if (wasHidden) {
+    const input = document.getElementById('keygateInput');
+    if (input) { input.focus(); if (input.select) input.select(); }
+  }
+}
+
+/** Close the key panel and forget the secret it held. */
+function hideKeyPanel() {
+  const gate = document.getElementById('keygate');
+  if (gate) gate.hidden = true;
+  const input = document.getElementById('keygateInput');
+  if (input) input.value = '';
+  const msg = document.getElementById('keygateMsg');
+  if (msg) { msg.textContent = ''; msg.className = 'keygate-msg'; }
+}
+
+/** Take the secret, mint the session, and let the console continue. */
+async function submitOwnerKey(raw) {
+  const token = normalizeOwnerToken(raw);
+  const msg = document.getElementById('keygateMsg');
+  const btn = document.getElementById('keygateSubmit');
+  if (!token) {
+    showKeyPanel('Enter the owner secret.');
+    return;
+  }
+  if (btn) btn.disabled = true;
+  if (msg) { msg.textContent = 'Opening the office...'; msg.className = 'keygate-msg'; }
+  storeOwnerToken(token);
+  await mintConsoleSession(token);
+  hideKeyPanel();
+  if (btn) btn.disabled = false;
+  // The console's own refresh path: the live view and the dashboard.
+  syncOpenCodeLive();
+  refreshCapacity();
+}
+
+const keygateForm = document.getElementById('keygateForm');
+if (keygateForm) {
+  keygateForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('keygateInput');
+    submitOwnerKey(input ? input.value : '').catch(() => {});
+  });
+}
+// Without a key this tab holds, the console opens locked.
+if (!readOwnerToken()) showKeyPanel();
+
 /**
  * The engine owns the vocabulary (D9). The console may map semantic state to
  * pixels; it may not own a list of statuses, phases, gates or roles.
@@ -316,7 +477,7 @@ const VOCAB = await loadVocabulary();
 async function loadVocabulary() {
   const empty = { taskStatuses: [], taskStatusTones: {}, projectStatuses: [], projectStages: [], phases: [], phaseRoles: [], gates: [], phaseFlags: {}, roles: [] };
   try {
-    const res = await fetch('/api/agency/vocabulary', { cache: 'no-store' });
+    const res = await apiFetch('/api/agency/vocabulary', { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return await res.json();
   } catch (e) {
@@ -588,7 +749,7 @@ function upsertLiveTask(item) {
  */
 async function syncActivity() {
   try {
-    const res = await fetch('/api/agency/activity', { cache: 'no-store' });
+    const res = await apiFetch('/api/agency/activity', { cache: 'no-store' });
     if (!res.ok) return;
     const data = await res.json();
     liveActivity = Array.isArray(data.entries) ? data.entries : [];
@@ -598,7 +759,7 @@ async function syncActivity() {
 async function syncOpenCodeLive() {
   const statusEl = document.getElementById('opencodeStatus');
   try {
-    const res = await fetch('/api/opencode/live', { cache: 'no-store' });
+    const res = await apiFetch('/api/opencode/live', { cache: 'no-store' });
     const data = await res.json();
     liveConnected = !!data.connected;
     if (statusEl) {
@@ -845,7 +1006,7 @@ async function startGoalFromMenu() {
   if (!goal) { logFeed('Orchestrator', 'goal is empty — add a goal first'); return; }
   createGoalPlan(goal, desc);
   try {
-    const r = await fetch('/api/orchestrate/goal', {
+    const r = await apiFetch('/api/orchestrate/goal', {
       method:'POST',
       headers:{ 'Content-Type':'application/json' },
       body: JSON.stringify({ goal, description: desc })
@@ -1072,7 +1233,7 @@ async function resolveEscalation(e, btn) {
   btn.textContent = '…';
   const reason = String(escDrafts.get(id) || '').trim();
   try {
-    const res = await fetch(`/api/agency/escalation/${encodeURIComponent(id)}/resolve`, {
+    const res = await apiFetch(`/api/agency/escalation/${encodeURIComponent(id)}/resolve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reason })
@@ -1313,7 +1474,7 @@ function renderOwnerChannel() {
     const note = el('div', 'muted-note');
     btn.onclick = async () => {
       btn.textContent = 'Connecting...';
-      const r = await fetch('/api/client/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ botToken: input.value.trim() }) });
+      const r = await apiFetch('/api/client/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ botToken: input.value.trim() }) });
       const j = await r.json();
       btn.textContent = 'Connect';
       note.textContent = j.ok ? `Connected as @${j.bot.username}. Send /start to your bot to finish pairing.` : (j.error || 'failed');
@@ -1340,7 +1501,7 @@ function renderOwnerChannel() {
         b.onclick = async () => {
           b.disabled = true;
           b.textContent = '...';
-          await fetch('/api/client/decision/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: d.id, option: o.id }) });
+          await apiFetch('/api/client/decision/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: d.id, option: o.id }) });
           syncOpenCodeLive();
         };
         opts.appendChild(b);
@@ -1797,7 +1958,7 @@ async function refreshCapacity() {
   const btn = document.getElementById('capRefresh');
   if (btn) btn.disabled = true;
   try {
-    const res = await fetch(CAP_URL, { cache: 'no-store' });
+    const res = await apiFetch(CAP_URL, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!data || typeof data !== 'object') throw new Error('the engine sent no data');

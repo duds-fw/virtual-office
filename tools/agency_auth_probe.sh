@@ -100,15 +100,25 @@ else
   fail "e  a cross-origin write is refused" "expected 403 origin_not_allowed without a CORS header, got $code"
 fi
 
-# (f) the page load mints the console session.
-code="$(req GET /)"
+# (f) a page load that proves the owner credential mints a console session.
+code="$(req GET / "${AUTH[@]}")"
 if [ "$code" = "200" ] &&
    grep -qi '^set-cookie:.*agency_console=' "$HDR" &&
    grep -qi 'httponly' "$HDR" &&
    grep -qi 'samesite=strict' "$HDR"; then
-  pass "f  the page load mints a console session (HttpOnly, SameSite=Strict)"
+  pass "f  the page load with the owner credential mints a console session (HttpOnly, SameSite=Strict)"
 else
-  fail "f  the page load mints a console session" "expected 200 with an agency_console cookie, got $code"
+  fail "f  the page load with the owner credential mints a console session" "expected 200 with an agency_console cookie, got $code"
+fi
+
+# (g) an anonymous page load must not become owner authority: the office is
+#     reachable from the internet through the tunnel, so no session may be
+#     minted without the owner credential.
+code="$(req GET /)"
+if [ "$code" = "200" ] && ! grep -qi '^set-cookie:.*agency_console=' "$HDR"; then
+  pass "g  an anonymous page load mints no console session (no owner authority from the internet)"
+else
+  fail "g  an anonymous page load mints no console session" "expected 200 without an agency_console cookie, got $code"
 fi
 
 if [ "$failures" -gt 0 ]; then

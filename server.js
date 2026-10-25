@@ -342,7 +342,17 @@ function sendError(res, status, code, message) {
 
 let consoleDisabledLogged = false;
 
-/** Mint or refresh the console session. Only a loopback bind gets one. */
+/**
+ * Mint or refresh the console session.
+ *
+ * A console session is owner authority over the board. The office is reachable
+ * from the internet through the Cloudflare tunnel, so an anonymous page load
+ * must never become owner authority (design spec §2.6/§2.7: where the office
+ * is reachable beyond the host, the console session is replaced by an explicit
+ * owner credential). A NEW session is therefore minted only for a caller that
+ * proves it holds the owner credential; an existing valid session is refreshed
+ * as before.
+ */
 function mintConsoleCookie(req) {
   if (!isLoopbackBind(HOST)) {
     if (!consoleDisabledLogged) {
@@ -359,6 +369,10 @@ function mintConsoleCookie(req) {
     sid = existing;
     session.expiresAt = now + CONSOLE_SESSION_TTL_MS; // refresh
   } else {
+    // A new session needs the owner credential. The console presents it once;
+    // the browser then carries the session cookie.
+    const auth = authenticateRequest(req);
+    if (!auth.ok || !auth.caller || auth.caller.kind !== 'owner') return null;
     sid = crypto.randomBytes(32).toString('hex');
     consoleSessions.set(sid, { principalId: 'owner', createdAt: now, expiresAt: now + CONSOLE_SESSION_TTL_MS });
   }
