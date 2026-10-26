@@ -633,8 +633,11 @@ function listProjects() {
 
 function createSprint({ projectId, name, goal, days }) {
   const d = load();
-  const now = Date.now();
   const pid = projectId || (d.projects[0] && d.projects[0].id);
+  if (!pid || !d.projects.some((x) => x.id === pid)) {
+    return { ok: false, reason: 'unknown_project', errors: [`unknown project ${pid}`] };
+  }
+  const now = Date.now();
   // Opening a sprint closes the previous one — a project has one active sprint.
   for (const s of d.sprints) {
     if (s.projectId === pid && s.status === 'active') {
@@ -660,7 +663,7 @@ function createSprint({ projectId, name, goal, days }) {
 
 // ---------------------------------------------------------------------- tasks
 
-function createTask({ title, projectId, sprintId, phase, role, estimateHours, ownerId }) {
+function createTask({ title, projectId, sprintId, phase, role, estimateHours, ownerId, description }, caller = null) {
   const d = load();
   const p = projectId || (d.projects[0] && d.projects[0].id);
   if (!p || !d.projects.some((x) => x.id === p)) return { ok: false, reason: 'unknown_project' };
@@ -686,11 +689,13 @@ function createTask({ title, projectId, sprintId, phase, role, estimateHours, ow
     projectId: p,
     sprintId: sprint ? sprint.id : null,
     title: title || 'Untitled task',
+    description: typeof description === 'string' ? description.trim() : undefined,
     phase: ph,
     role: matrixRole,
     estimateHours: hours,
     points: pointsFor(hours),
     ownerId: ownerId || null,
+    createdBy: caller && caller.id ? caller.id : null,
     status: 'backlog',
     gates: {},
     blockedReason: null,
@@ -709,7 +714,7 @@ function createTask({ title, projectId, sprintId, phase, role, estimateHours, ow
  * Resource management: assign a task to an agent without over-committing them.
  * If no agentId is given, pick the eligible agent with the most free capacity.
  */
-function assignTask(taskId, agentId) {
+function assignTask(taskId, agentId, caller = null) {
   const d = load();
   const t = taskById(taskId);
   if (!t) return { ok: false, reason: 'task_not_found' };
@@ -776,7 +781,7 @@ function freeHours(agentId) {
  * Move a task to the next phase. Blocked when an approval gate for the target
  * phase has not been signed off.
  */
-function advanceTask(taskId) {
+function advanceTask(taskId, caller = null) {
   const d = load();
   const t = taskById(taskId);
   if (!t) return { ok: false, reason: 'task_not_found' };
@@ -785,6 +790,17 @@ function advanceTask(taskId) {
   const idx = PHASES.indexOf(t.phase);
   if (idx === -1) return { ok: false, reason: 'bad_phase' };
   if (idx === PHASES.length - 1) {
+    // P3: a task reaches done only with a deliverable naming what it produced.
+    const dv = t.deliverable;
+    const summary = dv && typeof dv.summary === 'string' ? dv.summary.trim() : '';
+    if (!summary) {
+      return {
+        ok: false,
+        reason: 'missing_deliverable',
+        errors: ['a task cannot be marked done without a deliverable naming what it produced'],
+        task: t,
+      };
+    }
     t.status = 'done';
     t.completedAt = Date.now();
     // Backfill startedAt so lead time (completed - started) is measurable.
@@ -838,9 +854,11 @@ function resolveEscalations(taskId, resolution) {
  * stamped server-side and is kept only when the state file was written
  * successfully — a failed save leaves the escalation open.
  */
-function resolveEscalation(id, reason) {
+function resolveEscalation(id, reason, caller = null) {
   const d = load();
   const e = d.escalations.find((x) => x.id === id);
+  const c = _asCaller(caller);
+  const who = c ? (c.name || c.matrixRole) : 'Orchestrator';
   if (!e) {
     return { ok: false, code: 'escalation_not_found', message: `no escalation with id "${id}"` };
   }
@@ -892,45 +910,28 @@ function resolveEscalation(id, reason) {
   };
 }
 
-function setTaskStatus(taskId, status, reason) {
+function setTaskStatus(taskId, status, reason, caller) {
   const t = taskById(taskId);
   if (!t) return { ok: false, reason: 'task_not_found' };
+  const c = _asCaller(caller);
+  if (!c) return { ok: false, reason: 'caller_required' };
   // Fixed vocabulary: an unknown status is refused, never stored (F-13).
   if (!isKnownStatus(status)) return { ok: false, reason: 'invalid_status' };
-  // A task may not be completed while its phase gate is unsigned: marking a
-  // Deployment task done must not skip the security sign-off (F-03).
-  const gate = GATES[t.phase];
-  if (status === 'done' && gate && !(t.gates && t.gates[gate.id] === 'approved')) {
-    return { ok: false, reason: 'gate_pending', gate: gate.id, label: gate.label, task: t };
-  }
-  // A task may not be completed without a deliverable naming what it produced
-  // (P3). The check lives on the status write so it holds for every caller.
+  // `done` is never accepted on the status write: completion is advanceTask's
+  // job, which walks the phases and honours gates (F-02). `missing_deliverable`
+  // is still checked on that path (see advanceTask) so P3 survives.
   if (status === 'done') {
-    const dv = t.deliverable;
-    const summary = dv && typeof dv.summary === 'string' ? dv.summary.trim() : '';
-    if (!summary) {
-      return {
-        ok: false,
-        reason: 'missing_deliverable',
-        errors: ['a task cannot be marked done without a deliverable naming what it produced'],
-        task: t,
-      };
-    }
+    return { ok: false, reason: 'completion_requires_advance', task: t };
   }
+  const who = c.name || c.matrixRole || 'Orchestrator';
   t.status = status;
   journal.append(journal.EVENT.TASK_STATUS, {
-    who: 'Orchestrator',
+    who,
     text: `"${t.title}" - ${status}`,
     taskId: t.id,
     status,
   });
   if (status === 'in_progress' && !t.startedAt) t.startedAt = Date.now();
-  if (status === 'done') {
-    // A task completed without going through advanceTask still needs the
-    // timestamps that lead-time and SLA metrics are computed from.
-    if (!t.startedAt) t.startedAt = t.createdAt;
-    if (!t.completedAt) t.completedAt = Date.now();
-  }
   if (status === 'blocked') {
     t.blockedReason = reason || 'blocked';
     recordEscalation(t, reason || 'blocked');
@@ -939,28 +940,58 @@ function setTaskStatus(taskId, status, reason) {
     // A blocker that got picked up is no longer an open escalation.
     resolveEscalations(taskId, `task ${status}`);
   }
+  logActivity(who, `"${t.title}" status ${status} by ${who}`);
   save();
   return { ok: true, task: t };
 }
 
-function approveGate(taskId, gateId, role) {
+function _asCaller(caller) {
+  if (caller && typeof caller === 'object' && typeof caller.matrixRole === 'string') return caller;
+  if (typeof caller === 'string' && caller.trim()) {
+    return { id: caller, kind: 'agent', matrixRole: caller, name: caller, scopes: ['approve', 'board'] };
+  }
+  return null;
+}
+
+function approveGate(taskId, gateId, caller) {
+  const c = _asCaller(caller);
+  // 1. caller is an agent holding the `approve` scope.
+  if (!c || c.kind !== 'agent' || !Array.isArray(c.scopes) || !c.scopes.includes('approve')) {
+    return { ok: false, reason: 'role_not_approver', approverRoles: [] };
+  }
   const t = taskById(taskId);
   if (!t) return { ok: false, reason: 'task_not_found' };
+  if (!gateId) return { ok: false, reason: 'missing_gate' };
   const gate = Object.values(GATES).find((g) => g.id === gateId);
   if (!gate) return { ok: false, reason: 'unknown_gate' };
-  if (!gate.approverRoles.includes(role)) {
-    return { ok: false, reason: 'role_not_approver', approverRoles: gate.approverRoles };
+
+  const idx = PHASES.indexOf(t.phase);
+  if (idx === -1) return { ok: false, reason: 'bad_phase', task: t };
+  const nextPhase = idx >= 0 && idx < PHASES.length - 1 ? PHASES[idx + 1] : null;
+  if (!nextPhase) return { ok: false, reason: 'no_next_phase', task: t };
+  const phaseGate = GATES[nextPhase] || null;
+  if (!phaseGate) return { ok: false, reason: 'no_gate_for_phase', task: t };
+  if (phaseGate.id !== gateId) return { ok: false, reason: 'gate_not_next_phase', task: t };
+  if (t.gates && t.gates[gate.id] === 'approved') {
+    return { ok: false, reason: 'gate_already_approved', task: t };
   }
+  if (!phaseGate.approverRoles.includes(c.matrixRole)) {
+    return { ok: false, reason: 'role_not_approver', approverRoles: phaseGate.approverRoles, task: t };
+  }
+
+  t.gates = t.gates || {};
   t.gates[gate.id] = 'approved';
-  t.gates[gate.id + '_by'] = role;
+  t.gates[gate.id + '_by'] = c.matrixRole;
+  t.gates[gate.id + '_byAgent'] = c.id;
   t.gates[gate.id + '_at'] = Date.now();
-  logActivity('Orchestrator', `"${t.title}" — ${gate.label} approved by ${role}`);
+  const who = c.name || c.matrixRole;
+  logActivity(who, `\"${t.title}\" — ${gate.label} approved by ${who} (${c.matrixRole})`);
   journal.append(journal.EVENT.GATE_APPROVED, {
-    who: role,
-    text: `"${t.title}" — ${gate.label} approved by ${role}`,
+    who: c.matrixRole,
+    text: `\"${t.title}\" — ${gate.label} approved by ${who} (${c.matrixRole})`,
     taskId: t.id,
     gate: gate.id,
-    role,
+    role: c.matrixRole,
   });
   save();
   return { ok: true, task: t };
@@ -1292,9 +1323,11 @@ function state() {
 }
 
 /** Edit a task's descriptive fields. Titles and estimates change in real work. */
-function updateTask(taskId, patch) {
+function updateTask(taskId, patch, caller) {
   const t = taskById(taskId);
   if (!t) return { ok: false, reason: 'task_not_found' };
+  const c = _asCaller(caller);
+  if (!c) return { ok: false, reason: 'caller_required' };
   const d = load();
 
   // Validate before mutating: a rejected patch must not change the task.
@@ -1316,6 +1349,17 @@ function updateTask(taskId, patch) {
     sprintId = sprint.id;
   }
   const nextPhase = typeof patch.phase === 'string' && PHASES.includes(patch.phase) ? patch.phase : t.phase;
+  if (typeof patch.phase === 'string' && PHASES.includes(patch.phase) && patch.phase !== t.phase) {
+    const tIdx = PHASES.indexOf(t.phase);
+    const wouldBeNext = (tIdx >= 0 && tIdx < PHASES.length - 1) ? PHASES[tIdx + 1] : null;
+    if (patch.phase !== wouldBeNext) {
+      return { ok: false, reason: 'phase_change_requires_advance' };
+    }
+    const gate = wouldBeNext ? (GATES[wouldBeNext] || null) : null;
+    if (gate && !(t.gates && t.gates[gate.id] === 'approved')) {
+      return { ok: false, reason: 'phase_change_requires_advance' };
+    }
+  }
   let explicitRole = null;
   if (typeof patch.role === 'string' && patch.role) {
     if (!ROSTER.some((a) => a.matrixRole === patch.role)) return { ok: false, reason: 'invalid_role' };
@@ -1382,7 +1426,7 @@ function updateTask(taskId, patch) {
 }
 
 /** Cancel a task that has not started — a PM pulls work off the board. */
-function cancelTask(taskId) {
+function cancelTask(taskId, caller = null) {
   const d = load();
   const t = taskById(taskId);
   if (!t) return { ok: false, reason: 'task_not_found' };
@@ -1471,11 +1515,12 @@ function answerDecision(id, optionId, answeredBy) {
   const rec = d.decisions.find((x) => x.id === id);
   if (!rec) return { ok: false, reason: 'decision_not_found' };
   if (rec.status !== 'pending') return { ok: false, reason: `already_${rec.status}` };
+  if (!answeredBy) return { ok: false, reason: 'attribution_required' };
   const opt = rec.options.find((o) => o.id === optionId) || null;
   rec.status = 'answered';
   rec.answer = opt ? opt.label : String(optionId);
   rec.answerId = opt ? opt.id : String(optionId);
-  rec.answeredBy = answeredBy || 'owner';
+  rec.answeredBy = answeredBy;
   rec.answeredAt = Date.now();
 
   // An answered decision releases the task that raised it.
@@ -1489,7 +1534,7 @@ function answerDecision(id, optionId, answeredBy) {
       released = t;
     }
   }
-  logActivity('Orchestrator', `owner answered ${id}: ${rec.answer}`);
+  logActivity(answeredBy, `owner answered ${id}: ${rec.answer} by ${answeredBy}`);
   save();
 
   // What changed as a result — the owner needs to know their answer did

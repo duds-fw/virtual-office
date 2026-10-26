@@ -2312,6 +2312,20 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  const acceptanceCriteriaMatch = pathname.match(/^\/api\/agency\/project\/([^/]+)\/(acceptance-criteria|acceptance_criteria|criteria|checklist)$/);
+  if (acceptanceCriteriaMatch && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const criteria = body && (body.criteria !== undefined ? body.criteria : (body.acceptanceCriteria !== undefined ? body.acceptanceCriteria : body.checklist));
+      const result = agency.setAcceptanceCriteria(acceptanceCriteriaMatch[1], criteria);
+      res.writeHead(result && result.ok ? 200 : 400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify(result));
+    } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: false, error: e.message }));
+    }
+  }
+
   if (pathname === '/api/agency/vocabulary' && req.method === 'GET') {
     // The office's own vocabulary: the console may map state to pixels, but
     // it may not own a list (D9).
@@ -2350,8 +2364,8 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       await fetchTokenUsage();
-      const task = agency.createTask(body);
-      const assigned = body.assign === false ? { ok: true } : agency.assignTask(task.id, body.ownerId);
+      const task = agency.createTask(body, req.agencyCaller);
+      const assigned = body.assign === false ? { ok: true } : agency.assignTask(task.id, body.ownerId, req.agencyCaller);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: true, task: agency.state().tasks.find(t => t.id === task.id), assignment: assigned }));
     } catch (e) {
@@ -2366,7 +2380,7 @@ const server = http.createServer(async (req, res) => {
       // Refresh role token usage first — the budget check must not act on
       // stale spend figures.
       await fetchTokenUsage();
-      const result = agency.assignTask(body.taskId, body.ownerId);
+      const result = agency.assignTask(body.taskId, body.ownerId, req.agencyCaller);
       res.writeHead(result.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(result));
     } catch (e) {
@@ -2378,7 +2392,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/agency/advance' && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);
-      const result = agency.advanceTask(body.taskId);
+      const result = agency.advanceTask(body.taskId, req.agencyCaller);
       res.writeHead(result.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(result));
     } catch (e) {
@@ -2390,8 +2404,21 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/agency/approve' && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);
-      const result = agency.approveGate(body.taskId, body.gate, body.role);
-      res.writeHead(result.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
+      const caller = req.agencyCaller;
+      if (!caller || caller.kind !== 'agent' || !Array.isArray(caller.scopes) || !caller.scopes.includes('approve')) {
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, reason: 'role_not_approver' }));
+      }
+      if (body && body.role !== undefined && body.role !== null && String(body.role) !== caller.matrixRole) {
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, reason: 'role_mismatch' }));
+      }
+      const result = agency.approveGate(body.taskId, body.gate, caller);
+      const status = result.ok ? 200 :
+        (result.reason === 'missing_gate' ? 400 :
+          (result.reason === 'unknown_gate' || result.reason === 'task_not_found' ? 404 :
+            (result.reason === 'role_not_approver' ? 403 : 409)));
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(result));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -2401,15 +2428,17 @@ const server = http.createServer(async (req, res) => {
 
   let taskMatch = pathname.match(/^\/api\/agency\/task\/([^/]+)$/);
   if (taskMatch && req.method === 'DELETE') {
-    const result = agency.cancelTask(taskMatch[1]);
+    const result = agency.cancelTask(taskMatch[1], req.agencyCaller);
     res.writeHead(result.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
     return res.end(JSON.stringify(result));
   }
   if (taskMatch && req.method === 'PATCH') {
     try {
       const body = await readJsonBody(req);
-      const result = agency.updateTask(taskMatch[1], body);
-      res.writeHead(result.ok ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8' });
+      const result = agency.updateTask(taskMatch[1], body, req.agencyCaller);
+      const patchStatus = result.ok ? 200 :
+        (result.reason === 'phase_change_requires_advance' ? 409 : 404);
+      res.writeHead(patchStatus, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(result));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -2421,8 +2450,11 @@ const server = http.createServer(async (req, res) => {
   if (statusMatch && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);
-      const result = agency.setTaskStatus(statusMatch[1], body.status, body.reason);
-      res.writeHead(result.ok ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8' });
+      const result = agency.setTaskStatus(statusMatch[1], body.status, body.reason, req.agencyCaller);
+      const statusCode = result.ok ? 200 :
+        (result.reason === 'invalid_status' ? 400 :
+          (result.reason === 'completion_requires_advance' ? 409 : 404));
+      res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(result));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -2440,7 +2472,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_json', message: 'request body is not valid JSON' } }));
     }
-    const result = agency.resolveEscalation(escResolveMatch[1], body && body.reason);
+    const result = agency.resolveEscalation(escResolveMatch[1], body && body.reason, req.agencyCaller);
     if (!result.ok) {
       res.writeHead(ESCALATION_RESOLVE_STATUS[result.code] || 500, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: false, error: { code: result.code, message: result.message } }));
@@ -2453,6 +2485,10 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       const sprint = agency.createSprint(body);
+      if (sprint && sprint.ok === false) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, error: { code: sprint.reason || 'unknown_project', message: (sprint.errors && sprint.errors[0]) || sprint.reason || 'unknown project' } }));
+      }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: true, sprint }));
     } catch (e) {
@@ -2467,6 +2503,56 @@ const server = http.createServer(async (req, res) => {
       const project = agency.createProject(body);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: true, project }));
+    } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: false, error: e.message }));
+    }
+  }
+
+  let projMatch = pathname.match(/^\/api\/agency\/project\/([^/]+)(?:\/(.*))?$/);
+  if (projMatch && req.method === 'GET' && !projMatch[2]) {
+    try {
+      const pid = decodeURIComponent(projMatch[1]);
+      const detail = agency.projectDetail ? agency.projectDetail(pid) : null;
+      if (!detail || (detail && detail.ok === false)) {
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, error: { code: 'project_not_registered', message: `unknown project ${pid}` } }));
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: true, project: detail.project || detail }));
+    } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: false, error: e.message }));
+    }
+  }
+
+  if (projMatch && req.method === 'POST') {
+    try {
+      const pid = decodeURIComponent(projMatch[1]);
+      const action = projMatch[2] || '';
+      const body = await readJsonBody(req);
+      if (action === 'triage' || action === 'acceptance-criteria' || action === 'acceptance_criteria') {
+        const criteria = body.acceptanceCriteria !== undefined ? body.acceptanceCriteria : body.criteria;
+        const result = agency.setAcceptanceCriteria(pid, criteria);
+        if (result && result.ok === false) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: { code: result.reason || 'invalid_request', message: (result.errors && result.errors[0]) || result.reason || 'invalid request' } }));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, project: result.project, criteria: result.criteria }));
+      }
+      if (action === 'plan') {
+        const sprint = agency.createSprint({ projectId: pid, name: body.name, goal: body.goal, days: body.days });
+        if (sprint && sprint.ok === false) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: { code: sprint.reason || 'unknown_project', message: (sprint.errors && sprint.errors[0]) || sprint.reason } }));
+        }
+        const advanced = agency.transitionProject ? agency.transitionProject(pid, 'planning', { actingRole: req.agencyCaller && req.agencyCaller.matrixRole }) : null;
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, sprint, project: advanced && advanced.project }));
+      }
+      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: false, error: { code: 'unknown_route', message: `unknown project action ${action}` } }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: false, error: e.message }));
