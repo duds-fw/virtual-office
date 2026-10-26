@@ -2065,7 +2065,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: true, runID, sessionID, response: 'Strict delegation prompt sent to active session' }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2112,7 +2112,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: true, applied, autonomy: AUTONOMY }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2322,7 +2322,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify(result));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2370,7 +2370,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: true, task: agency.state().tasks.find(t => t.id === task.id), assignment: assigned }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2385,7 +2385,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify(result));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2393,11 +2393,15 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       const result = agency.advanceTask(body.taskId, req.agencyCaller);
+      if (!result.ok) {
+        const code = result.reason || 'invalid_request';
+        result.error = result.error || { code, message: (Array.isArray(result.errors) && result.errors[0]) || code };
+      }
       res.writeHead(result.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(result));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2422,7 +2426,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify(result));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2436,13 +2440,17 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       const result = agency.updateTask(taskMatch[1], body, req.agencyCaller);
+      if (!result.ok) {
+        const code = result.reason || 'invalid_request';
+        result.error = result.error || { code, message: (Array.isArray(result.errors) && result.errors[0]) || code };
+      }
       const patchStatus = result.ok ? 200 :
         (result.reason === 'phase_change_requires_advance' ? 409 : 404);
       res.writeHead(patchStatus, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(result));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2454,11 +2462,15 @@ const server = http.createServer(async (req, res) => {
       const statusCode = result.ok ? 200 :
         (result.reason === 'invalid_status' ? 400 :
           (result.reason === 'completion_requires_advance' ? 409 : 404));
+      if (!result.ok) {
+        const code = result.reason || 'invalid_request';
+        result.error = result.error || { code, message: (Array.isArray(result.errors) && result.errors[0]) || code };
+      }
       res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(result));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2493,19 +2505,24 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: true, sprint }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
   if (pathname === '/api/agency/project' && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);
-      const project = agency.createProject(body);
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const goal = typeof body.goal === 'string' ? body.goal.trim() : '';
+      if (!name || !goal) {
+        return sendError(res, 400, 'invalid_request', 'name and goal are required');
+      }
+      const project = agency.createProject({ ...body, name, goal });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: true, project }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2522,40 +2539,213 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: true, project: detail.project || detail }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
+  }
+
+  if (pathname === '/api/agency/projects' && req.method === 'GET') {
+    const result = agency.listProjects ? agency.listProjects() : { ok: true, projects: [] };
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify(result && result.ok === false ? { ok: false, error: { code: result.reason || 'invalid_request', message: (result.errors && result.errors[0]) || result.reason } } : result));
+  }
+
+  if (pathname === '/api/agency/timeline' && req.method === 'GET') {
+    const result = agency.listProjects ? agency.listProjects() : { ok: true, projects: [] };
+    const projects = Array.isArray(result.projects) ? result.projects : [];
+    function nextActingRole(status) {
+      if (status === 'registered') return 'product_owner_product_manager';
+      if (status === 'triaged' || status === 'planning' || status === 'delivering') return 'orchestrator_lead';
+      if (status === 'acceptance') return 'quality_assurance';
+      return null;
+    }
+    const entries = projects.map((p) => ({
+      id: p.id,
+      name: p.name,
+      status: p.status,
+      stageIndex: typeof p.stageIndex === 'number' ? p.stageIndex : (Array.isArray(p?.progress) ? null : null),
+      dueAt: p.dueAt != null ? p.dueAt : null,
+      budgetHours: p.budgetHours != null ? p.budgetHours : null,
+      hoursSpent: p.hoursSpent != null ? p.hoursSpent : 0,
+      criteriaTotal: p.criteriaTotal != null ? p.criteriaTotal : 0,
+      criteriaMet: p.criteriaMet != null ? p.criteriaMet : 0,
+      actingRole: nextActingRole(p.status),
+      contention: [],
+    })).sort((a, b) => {
+      const da = a.dueAt == null ? Infinity : Number(a.dueAt);
+      const db = b.dueAt == null ? Infinity : Number(b.dueAt);
+      if (da !== db) return da - db;
+      const sa = a.stageIndex == null ? 99 : a.stageIndex;
+      const sb = b.stageIndex == null ? 99 : b.stageIndex;
+      return sa - sb;
+    });
+
+    // Annotate shared-role contention.
+    const byRole = new Map();
+    for (const e of entries) {
+      if (!e.actingRole) continue;
+      if (!byRole.has(e.actingRole)) byRole.set(e.actingRole, []);
+      byRole.get(e.actingRole).push(e.id);
+    }
+    for (const e of entries) {
+      const peers = e.actingRole ? (byRole.get(e.actingRole) || []) : [];
+      e.contention = peers.filter((id) => id !== e.id);
+      if (e.contention.length) e.sharedRole = true;
+    }
+    for (let i = 0; i < entries.length; i++) {
+      entries[i].nextProject = (i + 1 < entries.length) ? entries[i + 1].id : null;
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ ok: true, timeline: entries }));
   }
 
   if (projMatch && req.method === 'POST') {
     try {
       const pid = decodeURIComponent(projMatch[1]);
-      const action = projMatch[2] || '';
+      const action = (projMatch[2] || '').toLowerCase();
       const body = await readJsonBody(req);
-      if (action === 'triage' || action === 'acceptance-criteria' || action === 'acceptance_criteria') {
-        const criteria = body.acceptanceCriteria !== undefined ? body.acceptanceCriteria : body.criteria;
-        const result = agency.setAcceptanceCriteria(pid, criteria);
-        if (result && result.ok === false) {
-          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ ok: false, error: { code: result.reason || 'invalid_request', message: (result.errors && result.errors[0]) || result.reason || 'invalid request' } }));
+      const actingRole = req.agencyCaller && req.agencyCaller.matrixRole;
+
+      function failResult(result, fallbackStatus) {
+        const code = (result && (result.reason || result.code)) || 'invalid_request';
+        const message = (result && Array.isArray(result.errors) && result.errors[0]) || code;
+        res.writeHead(fallbackStatus || 400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, error: { code, message }, reason: result && result.reason }));
+      }
+
+      // POST /api/agency/project/:id/triage
+      if (action === 'triage') {
+        const criteria = body.acceptanceCriteria !== undefined ? body.acceptanceCriteria : (body.criteria !== undefined ? body.criteria : []);
+        const setResult = agency.setAcceptanceCriteria(pid, criteria);
+        if (setResult && setResult.ok === false) return failResult(setResult, 400);
+        // budget / due / goal updates
+        try {
+          const d = agency.load();
+          const project = d.projects.find((p) => p.id === pid);
+          if (!project) return failResult({ reason: 'project_not_registered' }, 404);
+          if (body.goal !== undefined) project.goal = (typeof body.goal === 'string' ? body.goal.trim() : body.goal);
+          if (Number.isFinite(Number(body.budgetHours))) project.budgetHours = Number(body.budgetHours);
+          if (body.dueAt !== undefined) project.dueAt = body.dueAt === null ? null : Number(body.dueAt);
+          if (body.name !== undefined && typeof body.name === 'string') project.name = body.name.trim();
+          agency.save();
+        } catch (e) {
+          // ignore metadata update failure; transition will still report state
         }
+        const advanced = agency.transitionProject(pid, 'triaged', { actingRole });
+        if (advanced && advanced.ok === false) return failResult(advanced, 400);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, project: advanced && advanced.project, criteria: setResult && setResult.criteria }));
+      }
+
+      // POST /api/agency/project/:id/acceptance-criteria (and aliases)
+      if (action === '' || action === 'acceptance-criteria' || action === 'acceptance_criteria' || action === 'criteria' || action === 'checklist') {
+        if (action === '') {
+          // support /project/:id with no action? Fall through to 404 to avoid accidental mass writes.
+        }
+      }
+      if (action === 'acceptance-criteria' || action === 'acceptance_criteria' || action === 'criteria' || action === 'checklist') {
+        const criteria = body.acceptanceCriteria !== undefined ? body.acceptanceCriteria : (body.criteria !== undefined ? body.criteria : (body.checklist !== undefined ? body.checklist : undefined));
+        const result = agency.setAcceptanceCriteria(pid, criteria);
+        if (result && result.ok === false) return failResult(result, 400);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: true, project: result.project, criteria: result.criteria }));
       }
+
+      // POST /api/agency/project/:id/plan
       if (action === 'plan') {
+        const advanced = agency.transitionProject ? agency.transitionProject(pid, 'planning', { actingRole }) : null;
+        if (advanced && advanced.ok === false) return failResult(advanced, 400);
         const sprint = agency.createSprint({ projectId: pid, name: body.name, goal: body.goal, days: body.days });
-        if (sprint && sprint.ok === false) {
-          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ ok: false, error: { code: sprint.reason || 'unknown_project', message: (sprint.errors && sprint.errors[0]) || sprint.reason } }));
-        }
-        const advanced = agency.transitionProject ? agency.transitionProject(pid, 'planning', { actingRole: req.agencyCaller && req.agencyCaller.matrixRole }) : null;
+        if (sprint && sprint.ok === false) return failResult(sprint, 400);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: true, sprint, project: advanced && advanced.project }));
       }
+
+      // POST /api/agency/project/:id/deliver
+      if (action === 'deliver') {
+        let delivery;
+        if (body.delivery && typeof body.delivery === 'object' && !Array.isArray(body.delivery)) {
+          const s = body.delivery.summary;
+          const items = body.delivery.items;
+          if (s !== undefined && typeof s !== 'string') return sendError(res, 400, 'missing_deliverable', 'delivery.summary must be a string');
+          if (items !== undefined && !Array.isArray(items)) return sendError(res, 400, 'missing_deliverable', 'delivery.items must be an array');
+          delivery = {
+            summary: typeof s === 'string' ? s : '',
+            items: Array.isArray(items) ? items : [],
+          };
+        } else if (body.delivery === undefined || body.delivery === null) {
+          delivery = { summary: '', items: [] };
+        } else {
+          return sendError(res, 400, 'missing_deliverable', 'delivery must be an object');
+        }
+
+        const detail = agency.projectDetail ? agency.projectDetail(pid) : null;
+        const currentStatus = detail && detail.project ? detail.project.status : null;
+        if (currentStatus === 'planning') {
+          const toDelivering = agency.transitionProject(pid, 'delivering', { actingRole });
+          if (toDelivering && toDelivering.ok === false) return failResult(toDelivering, 400);
+        }
+        const advanced = agency.transitionProject(pid, 'acceptance', { actingRole, delivery });
+        if (advanced && advanced.ok === false) return failResult(advanced, 400);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, project: advanced && advanced.project, delivery: (advanced && advanced.project && advanced.project.delivery) || delivery }));
+      }
+
+      // POST /api/agency/project/:id/verify
+      if (action === 'verify') {
+        const metBy = Array.isArray(body.metBy) ? body.metBy : undefined;
+        const result = agency.verifyCriterion(pid, body.criterionId, body.met === true, body.evidence, { metBy, verifiedBy: Array.isArray(body.verifiedBy) ? body.verifiedBy : undefined });
+        if (result && result.ok === false) return failResult(result, 400);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, project: result.project, criterion: result.criterion }));
+      }
+
+      // POST /api/agency/project/:id/accept
+      if (action === 'accept') {
+        if (Array.isArray(body.acceptanceCriteria)) {
+          const setResult = agency.setAcceptanceCriteria(pid, body.acceptanceCriteria);
+          if (setResult && setResult.ok === false) return failResult(setResult, 400);
+        }
+        const requestChanges = body.accept === false || body.requestChanges === true || body.decision === 'requestChanges' || body.decision === 'changes';
+        const target = requestChanges ? 'planning' : 'done';
+        const advanced = agency.transitionProject(pid, target, { actingRole });
+        if (advanced && advanced.ok === false) return failResult(advanced, 400);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, project: advanced && advanced.project }));
+      }
+
+      // POST /api/agency/project/:id/ratify
+      if (action === 'ratify') {
+        if (actingRole !== 'client') {
+          return sendError(res, 403, 'acceptor_not_authorised', 'only the client may ratify');
+        }
+        const advanced = agency.transitionProject(pid, 'done', { actingRole: 'client' });
+        if (advanced && advanced.ok === false) return failResult(advanced, 400);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, project: advanced && advanced.project }));
+      }
+
+      // POST /api/agency/project/:id/cancel
+      if (action === 'cancel') {
+        const reason = body.reason || body.note || null;
+        const advanced = agency.transitionProject(pid, 'cancelled', { actingRole });
+        if (advanced && advanced.ok === false) return failResult(advanced, 400);
+        if (reason && advanced && advanced.project) {
+          try {
+            const d = agency.load();
+            const project = d.projects.find((p) => p.id === pid);
+            if (project) { project.cancelReason = reason; agency.save(); }
+          } catch (e) { /* ignore */ }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, project: advanced && advanced.project }));
+      }
+
       res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: { code: 'unknown_route', message: `unknown project action ${action}` } }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'unknown_route', message: `unknown project action ${action || '(none)'}` } }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2575,7 +2765,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: true, lesson, guidance: agency.lessonGuidance(null) }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2613,7 +2803,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: true, exhausted: applied, status: router.status() }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2638,6 +2828,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/client/status' && req.method === 'GET') {
+    if (denyScope(res, req.agencyCaller, 'board')) return;
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     return res.end(JSON.stringify({
       ...client.status(),
@@ -2692,11 +2883,12 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify(result));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
   if (pathname === '/api/client/report' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'client')) return;
     const report = await buildStatusReport();
     const sent = await client.send(briefing.digest(report.state, report.metrics, report.tokens, report.pendingDecisions, report.queue, report.savings, report.lessons));
     res.writeHead(sent.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -2704,23 +2896,25 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/client/notify' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'client')) return;
     try {
       const body = await readJsonBody(req);
       const text = String(body.text || body.message || '').trim();
       if (!text) {
         res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ ok: false, error: 'text_required' }));
+        return res.end(JSON.stringify({ ok: false, error: { code: 'text_required', message: 'text is required' } }));
       }
       const sent = await client.send(text.slice(0, 4000));
       res.writeHead(sent.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: sent.ok, error: sent.error, messageID: sent.messageID }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
   if (pathname === '/api/client/decision' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'board')) return;
     try {
       const body = await readJsonBody(req);
       const decision = agency.raiseDecision(body);
@@ -2729,7 +2923,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: true, decision, delivered: sent.ok, deliveryError: sent.error }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
@@ -2744,7 +2938,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify(result));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: e.message }));
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
   }
 
