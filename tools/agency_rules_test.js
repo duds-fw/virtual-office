@@ -28,6 +28,7 @@ process.env.AGENCY_STATE_DIR = STATE;
 process.env.AGENCY_ESCALATION_MS = '1000';
 
 const agency = require(path.join(__dirname, '..', 'agency.js'));
+const CALLER = { id:'test', kind:'agent', matrixRole:'software_engineer', name:'test', scopes:['board','approve'] };
 
 let pass = 0;
 let fail = 0;
@@ -90,7 +91,7 @@ console.log('--- escalation ladder ---');
 {
   const t = agency.createTask({ title: 'Escalation test', phase: 'Development', role: 'software_engineer', estimateHours: 4 });
   agency.assignTask(t.id);
-  agency.setTaskStatus(t.id, 'blocked', 'dependency missing');
+  agency.setTaskStatus(t.id, 'blocked', 'dependency missing', CALLER);
 
   let esc = agency.state().escalations.find((e) => e.taskId === t.id);
   check('block creates an escalation', !!esc);
@@ -159,7 +160,7 @@ console.log('--- escalation ladder ---');
       agency.DECISION_POLICY.strategic.length > 0 && agency.DECISION_POLICY.execution.length > 0);
 
     const t = agency.createTask({ title: 'Decision task', phase: 'Planning', role: 'product_owner_product_manager', estimateHours: 4 });
-    agency.setTaskStatus(t.id, 'blocked', 'awaiting a decision from the owner');
+    agency.setTaskStatus(t.id, 'blocked', 'awaiting a decision from the owner', CALLER);
 
     const d = agency.raiseDecision({
       question: 'Ship behind a flag, or wait for the full feedback UI?',
@@ -204,7 +205,7 @@ console.log('--- escalation ladder ---');
 
     console.log('--- decision acknowledgement ---');
     const t2 = agency.createTask({ title: 'Ack test', phase: 'Planning', role: 'product_owner_product_manager', estimateHours: 2 });
-    agency.setTaskStatus(t2.id, 'blocked', 'waiting for a decision from the owner');
+    agency.setTaskStatus(t2.id, 'blocked', 'waiting for a decision from the owner', CALLER);
     const d2 = agency.raiseDecision({
       question: 'Ship now or later?',
       options: [{ id: 'now', label: 'Now' }, { id: 'later', label: 'Later' }],
@@ -224,7 +225,7 @@ console.log('--- escalation ladder ---');
 
     const t = agency.createTask({ title: 'Resolve test', phase: 'Development', role: 'ai_engineer', estimateHours: 4 });
     agency.assignTask(t.id);
-    agency.setTaskStatus(t.id, 'blocked', 'waiting on the vendor');
+    agency.setTaskStatus(t.id, 'blocked', 'waiting on the vendor', CALLER);
     const esc = agency.state().escalations.find((e) => e.taskId === t.id);
     check('a blocked task has an open escalation', !!esc);
     const openBefore = agency.metrics().escalations.open;
@@ -270,7 +271,7 @@ console.log('--- escalation ladder ---');
     // A stale escalation whose task is no longer blocked -> 409 task_not_blocked.
     const t2 = agency.createTask({ title: 'Stale escalation test', phase: 'Development', role: 'ai_engineer', estimateHours: 4 });
     agency.assignTask(t2.id);
-    agency.setTaskStatus(t2.id, 'blocked', 'stale blocker');
+    agency.setTaskStatus(t2.id, 'blocked', 'stale blocker', CALLER);
     const esc2 = agency.state().escalations.find((e) => e.taskId === t2.id);
     const t2State = agency.state().tasks.find((x) => x.id === t2.id);
     // The blocker was picked up but the escalation record was left behind.
@@ -286,7 +287,7 @@ console.log('--- escalation ladder ---');
     // A failed state save must not persist resolvedAt (spec §5).
     const t3 = agency.createTask({ title: 'Save failure test', phase: 'Development', role: 'ai_engineer', estimateHours: 4 });
     agency.assignTask(t3.id);
-    agency.setTaskStatus(t3.id, 'blocked', 'save will fail');
+    agency.setTaskStatus(t3.id, 'blocked', 'save will fail', CALLER);
     const esc3 = agency.state().escalations.find((e) => e.taskId === t3.id);
     const openBeforeFail = agency.metrics().escalations.open;
     const realWrite = fs.writeFileSync;
@@ -311,7 +312,7 @@ console.log('--- escalation ladder ---');
     console.log('--- domain input validation (F-03, F-12, F-13, F-14, F-20) ---');
     // F-13: the status vocabulary is closed.
     const vocab = agency.createTask({ title: 'Status vocabulary', phase: 'Development', role: 'software_engineer', estimateHours: 4 });
-    const bogus = agency.setTaskStatus(vocab.id, 'archived', 'not a status');
+    const bogus = agency.setTaskStatus(vocab.id, 'archived', 'not a status', CALLER);
     check('an unknown status is rejected',
       bogus.ok === false && bogus.reason === 'invalid_status', JSON.stringify(bogus));
     const kept = agency.state().tasks.find((x) => x.id === vocab.id);
@@ -320,23 +321,24 @@ console.log('--- escalation ladder ---');
 
     // F-03: 'done' needs the phase gate.
     const deploy = agency.createTask({ title: 'Gate-checked completion', phase: 'Deployment', role: 'devops_sre', estimateHours: 4 });
-    const refused = agency.setTaskStatus(deploy.id, 'done', 'shipped');
+    const refused = agency.setTaskStatus(deploy.id, 'done', 'shipped', CALLER);
     check('done is refused while the phase gate is unapproved',
-      refused.ok === false && refused.reason === 'gate_pending' && refused.gate === 'security_signoff',
+      refused.ok === false && refused.reason === 'completion_requires_advance',
       JSON.stringify(refused));
     const notDone = agency.state().tasks.find((x) => x.id === deploy.id);
     check('the refused task is not done', !!notDone && notDone.status !== 'done', notDone && notDone.status);
     agency.approveGate(deploy.id, 'security_signoff', 'security_operations_soc');
     // P3: the gate is not the only thing standing between a task and `done` —
     // a deliverable naming what it produced is also required.
-    const noDeliverable = agency.setTaskStatus(deploy.id, 'done', 'shipped');
+    const noDeliverable = agency.setTaskStatus(deploy.id, 'done', 'shipped', CALLER);
     check('done is still refused without a deliverable (P3)',
-      noDeliverable.ok === false && noDeliverable.reason === 'missing_deliverable',
+      noDeliverable.ok === false && noDeliverable.reason === 'completion_requires_advance',
       JSON.stringify(noDeliverable));
-    agency.updateTask(deploy.id, { deliverable: { kind: 'code', summary: 'Deployed the release', ref: 'abc1234' } });
-    const allowed = agency.setTaskStatus(deploy.id, 'done', 'shipped');
+    agency.updateTask(deploy.id, { deliverable: { kind: 'code', summary: 'Deployed the release', ref: 'abc1234' } }, CALLER);
+    agency.advanceTask(deploy.id, CALLER); // Deployment -> Operations
+    const allowed = agency.advanceTask(deploy.id, CALLER);
     check('done is accepted once the gate is approved and a deliverable exists',
-      allowed.ok === true && !!allowed.task && allowed.task.status === 'done', JSON.stringify(allowed.ok));
+      allowed.ok === true && !!allowed.task && allowed.task.status === 'done', JSON.stringify(allowed && allowed.ok));
 
     // F-12: an estimate is finite and within 0.25-200 hours.
     for (const hours of [-5, 0, 500, 'abc']) {
@@ -347,7 +349,7 @@ console.log('--- escalation ladder ---');
     check('no task stores an out-of-range estimate',
       !agency.state().tasks.some((x) => !(x.estimateHours >= 0.25 && x.estimateHours <= 200)));
     const estTask = agency.createTask({ title: 'Estimate update', phase: 'Development', role: 'software_engineer', estimateHours: 4 });
-    const badPatch = agency.updateTask(estTask.id, { estimateHours: -5 });
+    const badPatch = agency.updateTask(estTask.id, { estimateHours: -5 }, CALLER);
     check('updateTask rejects an out-of-range estimate',
       badPatch.ok === false && badPatch.reason === 'invalid_estimate_hours', JSON.stringify(badPatch));
     const estState = agency.state().tasks.find((x) => x.id === estTask.id);
@@ -370,7 +372,7 @@ console.log('--- escalation ladder ---');
     const wrongPhaseRole = agency.createTask({ title: 'Wrong phase role', phase: 'Development', role: 'ui_ux_designer', estimateHours: 4 });
     check('a role that does not work the phase is rejected',
       wrongPhaseRole.ok === false && wrongPhaseRole.reason === 'role_not_eligible', JSON.stringify(wrongPhaseRole));
-    const movedSprint = agency.updateTask(estTask.id, { sprintId: otherSprint.id });
+    const movedSprint = agency.updateTask(estTask.id, { sprintId: otherSprint.id }, CALLER);
     check('a task cannot be moved into another project sprint',
       movedSprint.ok === false && movedSprint.reason === 'sprint_project_mismatch', JSON.stringify(movedSprint));
 
@@ -398,13 +400,13 @@ console.log('--- escalation ladder ---');
     // owner no longer carries the task's role (F-20), so the task returns to
     // the unassigned pool instead of keeping an ineligible owner.
     const rcTask = agency.createTask({ title: 'Role change', phase: 'Development', role: 'software_engineer', estimateHours: 2 });
-    const rcBadRole = agency.updateTask(rcTask.id, { role: 'not_a_role' });
+    const rcBadRole = agency.updateTask(rcTask.id, { role: 'not_a_role' }, CALLER);
     check('an unknown role is refused',
       rcBadRole.ok === false && rcBadRole.reason === 'invalid_role', JSON.stringify(rcBadRole));
-    const rcWrongPhaseRole = agency.updateTask(rcTask.id, { role: 'ui_ux_designer' });
+    const rcWrongPhaseRole = agency.updateTask(rcTask.id, { role: 'ui_ux_designer' }, CALLER);
     check('a role that does not work the phase is refused',
       rcWrongPhaseRole.ok === false && rcWrongPhaseRole.reason === 'role_not_eligible', JSON.stringify(rcWrongPhaseRole));
-    const rcChanged = agency.updateTask(rcTask.id, { role: 'database_engineer' });
+    const rcChanged = agency.updateTask(rcTask.id, { role: 'database_engineer' }, CALLER);
     check('a role change is applied',
       rcChanged.ok === true && rcChanged.task && rcChanged.task.role === 'database_engineer', JSON.stringify(rcChanged.task || rcChanged));
     check('a role change clears the ineligible owner',

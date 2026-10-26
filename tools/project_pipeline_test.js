@@ -26,6 +26,7 @@ process.env.AGENCY_STATE_DIR = STATE;
 
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 const pipeline = require(path.join(__dirname, '..', 'project-pipeline.js'));
+const CALLER = { id:'test', kind:'agent', matrixRole:'software_engineer', name:'test', scopes:['board','approve'] };
 
 let pass = 0;
 let fail = 0;
@@ -225,19 +226,19 @@ console.log('--- project registration and the stage machine ---');
   // --- P3: deliverable required before done ---
   const t = agency.createTask({ title: 'Pipeline task', phase: 'Design', role: 'ui_ux_designer', estimateHours: 4 });
   check('a task can be created', !!t.id);
-  const noDeliverable = agency.setTaskStatus(t.id, 'done');
-  check('a task cannot be done without a deliverable (P3)',
-    noDeliverable.ok === false && noDeliverable.reason === 'missing_deliverable', JSON.stringify(noDeliverable));
+  const noDeliverable = agency.setTaskStatus(t.id, 'done', 'shipped', CALLER);
+  check('a task cannot be done via a status write (P3)',
+    noDeliverable.ok === false && noDeliverable.reason === 'completion_requires_advance', JSON.stringify(noDeliverable));
   check('the refused status change did not land',
     agency.load().tasks.find((x) => x.id === t.id).status !== 'done');
 
-  const noRef = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'It works' } });
+  const noRef = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'It works' } }, CALLER);
   check('a code deliverable without a commit SHA is refused',
     noRef.ok === false && noRef.reason === 'missing_deliverable_ref', JSON.stringify(noRef));
 
   const withRef = agency.updateTask(t.id, {
     deliverable: { kind: 'code', summary: 'It works', ref: 'abc1234' },
-  });
+  }, CALLER);
   check('a code deliverable with a ref is accepted', withRef.ok === true, JSON.stringify(withRef));
   check('the deliverable is stored on the task',
     agency.load().tasks.find((x) => x.id === t.id).deliverable.ref === 'abc1234');
@@ -272,7 +273,7 @@ console.log('--- project registration and the stage machine ---');
 
   // --- P7: self-acceptance via the transition itself ---
   const t2 = agency.createTask({ title: 'Engineered work', phase: 'Development', role: SE, estimateHours: 6 });
-  agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Engineered', ref: 'def5678' } });
+  agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Engineered', ref: 'def5678' } }, CALLER);
   agency.verifyCriterion(p.id, 'c1', true, 'sha def5678', { metBy: [t2.id] });
   // The project sits in `planning`; it must re-enter delivery before acceptance.
   agency.transitionProject(p.id, 'delivering', { actingRole: PO });
@@ -300,7 +301,7 @@ console.log('--- P7: the producer may not accept its own evidence ---');
   agency.transitionProject(p.id, 'delivering', { actingRole: PO });
 
   const t = agency.createTask({ title: 'SE work', phase: 'Development', role: SE, estimateHours: 5 });
-  agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'SE work', ref: 'aaa1111' } });
+  agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'SE work', ref: 'aaa1111' } }, CALLER);
   agency.verifyCriterion(p.id, 'c1', true, 'sha aaa1111', { metBy: [t.id] });
 
   const seAccept = agency.transitionProject(p.id, 'acceptance', { actingRole: SE });
