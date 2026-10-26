@@ -337,6 +337,18 @@ function agentEligibleForTask(agent, task) {
   );
 }
 
+/**
+ * The staff a task may go to, most free capacity first.
+ *
+ * Auto-assign and the dispatcher both staff from this list, so the
+ * resourcing rule lives in one place (F-20).
+ */
+function eligibleStaff(task) {
+  return ROSTER
+    .filter((a) => agentEligibleForTask(a, task))
+    .sort((a, b) => freeHours(b.id) - freeHours(a.id));
+}
+
 function activeSprint(projectId) {
   const d = load();
   return (
@@ -749,9 +761,8 @@ function assignTask(taskId, agentId, caller = null) {
       return { ok: false, reason: 'ineligible_agent', agentId: agent.id, role: t.role, phase: t.phase };
     }
   } else {
-    const eligible = ROSTER.filter((a) => agentEligibleForTask(a, t));
+    const eligible = eligibleStaff(t);
     if (!eligible.length) return { ok: false, reason: 'no_eligible_agent' };
-    eligible.sort((a, b) => freeHours(b) - freeHours(a));
     agent = eligible[0];
   }
 
@@ -771,6 +782,48 @@ function assignTask(taskId, agentId, caller = null) {
   logActivity(agent.name, `assigned "${t.title}" (${t.estimateHours}h)`);
   save();
   return { ok: true, agentId: agent.id, task: t };
+}
+
+/**
+ * Staff the backlog.
+ *
+ * A task with no owner is dead work: nobody is committed to it, so nobody
+ * moves. Assignment is the engine's resourcing rule, not a model's
+ * bookkeeping, so the office staffs its own queue — oldest first, each task
+ * to an eligible role that still has the hours for it.
+ *
+ * A task whose role has no free hours stays in the backlog: capacity is a
+ * real constraint, and it shows in the workload panel.
+ */
+let lastDispatchNote = '';
+function dispatchBacklog(caller = 'orchestrator_lead') {
+  const d = load();
+  const queue = d.tasks
+    .filter((t) => t.status === 'backlog' && !t.ownerId)
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const staffed = [];
+  const waiting = [];
+  for (const t of queue) {
+    const staff = eligibleStaff(t).find((a) => freeHours(a.id) >= (t.estimateHours || 0));
+    if (!staff) { waiting.push(t); continue; }
+    const result = assignTask(t.id, staff.id, caller);
+    if (result.ok) staffed.push({ taskId: t.id, agentId: staff.id, title: t.title, phase: t.phase });
+    else waiting.push(t);
+  }
+  // The assignments are recorded by assignTask; the waiting set is the quiet
+  // part, so it is the part worth saying out loud — and only when it moves.
+  const note = `${waiting.length} task(s) waiting for capacity`;
+  if (waiting.length && note !== lastDispatchNote) {
+    lastDispatchNote = note;
+    logActivity('Orchestrator', `dispatch: ${note}`);
+  } else if (!waiting.length) {
+    lastDispatchNote = '';
+  }
+  return {
+    ok: true,
+    staffed,
+    waiting: waiting.map((t) => ({ taskId: t.id, title: t.title, role: t.role, hours: t.estimateHours })),
+  };
 }
 
 function freeHours(agentId) {
@@ -1742,6 +1795,7 @@ module.exports = {
   createSprint,
   createTask,
   assignTask,
+  dispatchBacklog,
   advanceTask,
   setTaskStatus,
   // --- project pipeline (Phase A) ---

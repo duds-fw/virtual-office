@@ -310,7 +310,7 @@
         <div id="scene"></div>
         <div class="overlay">
           <div class="stat">Phase: <b id="phase">Planning</b></div>
-          <div class="stat">Throughput: <b id="throughput">0</b>/hr</div>
+          <div class="stat">Throughput: <b id="throughput">0</b>/24h</div>
         </div>
         <div class="hint">Drag to orbit · Scroll to zoom</div>
       </main>
@@ -457,6 +457,13 @@ async function submitOwnerKey(raw) {
   await mintConsoleSession(token);
   hideKeyPanel();
   if (btn) btn.disabled = false;
+  if (!VOCAB.roles.length) {
+    // The console booted before it could read the engine's vocabulary, so it
+    // has no roster and no rooms to show. The session exists now: boot again
+    // and the office opens with its people in it.
+    location.reload();
+    return;
+  }
   // The console's own refresh path: the live view and the dashboard.
   syncOpenCodeLive();
   refreshCapacity();
@@ -506,6 +513,22 @@ const DEPLOY_PHASE = (VOCAB.phaseFlags && VOCAB.phaseFlags.deploy) || null;
 const feedLines = [];
 /** Which of the two views is on screen: 'dashboard' (landing) or 'office'. */
 let currentView = 'dashboard';
+
+/**
+ * Live state: what the office last told us.
+ *
+ * Declared before the scene is built because the board, not the browser,
+ * decides who is working — the office view reads this, never the simulation.
+ */
+let liveConnected = false;
+let liveActivity = [];
+let liveRun = null;
+let liveAgency = null;
+/** The last board the office gave us. Null means: no board, no truth. */
+let liveBoard = null;
+let liveTokens = null;
+let liveClient = null;
+let liveSavings = null;
 
 const container = document.getElementById('scene');
 const scene = new THREE.Scene();
@@ -657,7 +680,9 @@ const agents = AGENTS.map((r,i) => {
   const roomKey = PHASE_ROOM[homePhase] || 'breakroom';
   const st = ROOMS[roomKey] || ROOMS.breakroom;
   const av = avatar(r.color);
-  av.position.set(st.x + (Math.random()-0.5)*2, 0, st.z + (Math.random()-0.5)*1.5);
+  // A fixed place in the room: the office must not reshuffle on every poll.
+  const offX = (Math.random()-0.5)*1.6, offZ = (Math.random()-0.5)*1.2;
+  av.position.set(st.x + offX, 0, st.z + offZ);
   scene.add(av);
   const canvas = document.createElement('canvas'); canvas.width=200; canvas.height=44;
   const c=canvas.getContext('2d');
@@ -671,13 +696,13 @@ const agents = AGENTS.map((r,i) => {
   const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));
   spr.scale.set(2.0,0.44,1); spr.position.set(0,2.7,0); av.add(spr);
   return { ...r, avatar:av, x:av.position.x, z:av.position.z, tx:av.position.x, tz:av.position.z,
-    status:'idle', task:null, phase:PHASES[0], speed:0.05+Math.random()*0.02 };
+    offX, offZ, wasWorking:false,
+    status:'idle', task:null, phase:homePhase, speed:0.05+Math.random()*0.02 };
 });
 
 const TASK_TITLES = ['Feature impl','Bug fix','Refactor','Docs update','CI pipeline','Security scan','Test suite','Research','Deploy release','Ops check','Auth flow','API endpoint'];
 
 const tasks = [];
-const injectedLiveIds = new Set();
 let nextId = 1;
 function defaultRolesForPhase(phase) {
   return PHASE_ROLE_MATRIX[phase] || PHASE_ROLE_MATRIX[PHASES[0]] || [];
@@ -712,39 +737,54 @@ function spawnTask() {
 }
 createGoalPlan('Launch product v1', 'Initial orchestration run for virtual office');
 
-let liveConnected = false;
-let liveActivity = [];
-let liveRun = null;
-let liveAgency = null;
-let liveTokens = null;
-let liveClient = null;
-let liveSavings = null;
+/**
+ * The board is the truth about who is working.
+ *
+ * A role that owns an open task is at its desk working on it; every other
+ * role rests in its own room. The browser-side simulation below is only the
+ * fallback for a console that cannot reach the office (D9).
+ */
+const OPEN_TASK_STATUSES = ['ready', 'in_progress', 'review'];
 
-function upsertLiveTask(item) {
-  if (!item || !item.id || !item.title) return;
-  const existing = tasks.find(t => t.externalId === item.id);
-  if (existing) {
-    if (existing.phase === PHASES[0] && item.phase && item.phase !== existing.phase) existing.phase = item.phase;
-    return;
+function applyLiveBoard(agency) {
+  const boardTasks = (agency && Array.isArray(agency.tasks)) ? agency.tasks : [];
+  const first = !liveBoard;
+  const byOwner = new Map();
+  for (const t of boardTasks) {
+    if (!t.ownerId || !OPEN_TASK_STATUSES.includes(t.status)) continue;
+    if (!byOwner.has(t.ownerId)) byOwner.set(t.ownerId, []);
+    byOwner.get(t.ownerId).push(t);
   }
-  const title = item.title.slice(0, 80);
-  tasks.push({
-    id: nextId++,
-    externalId: item.id,
-    title,
-    phase: item.phase || PHASES[0],
-    progress: 0,
-    owner: null,
-    source: 'opencode',
-    requiredRoles: defaultRolesForPhase(item.phase || PHASES[0]),
-    pendingRoles: defaultRolesForPhase(item.phase || PHASES[0]).slice(),
-    currentRole: null,
-    strictDelegation: true
-  });
-  if (!injectedLiveIds.has(item.id)) {
-    injectedLiveIds.add(item.id);
-    logFeed('Orchestrator', `ingested from OpenCode: "${title}"`);
+  for (const a of agents) {
+    const owned = byOwner.get(a.id) || [];
+    const task = owned.find((t) => t.status === 'in_progress') || owned[0] || null;
+    if (task) {
+      a.status = 'working';
+      a.phase = task.phase || a.phase;
+      a.task = task.title || null;
+      const st = ROOMS[PHASE_ROOM[a.phase]];
+      if (st) { a.tx = st.x + a.offX; a.tz = st.z + a.offZ; }
+    } else {
+      a.status = 'idle';
+      a.task = null;
+      a.phase = a.phases?.[0] || PHASES[0];
+      if (first || a.wasWorking) {
+        const home = ROOMS[PHASE_ROOM[a.phase]] || ROOMS.breakroom;
+        a.tx = home.x + a.offX; a.tz = home.z + a.offZ;
+      }
+    }
+    a.wasWorking = a.status === 'working';
   }
+  liveBoard = agency;
+  // The board replaces the simulation: the console shows what the office did,
+  // not what a local loop made up.
+  if (first) {
+    tasks.length = 0;
+    feedLines.length = 0;
+    const feed = document.getElementById('feed');
+    if (feed) feed.innerHTML = '';
+  }
+  renderAgentList();
 }
 
 /**
@@ -773,7 +813,7 @@ async function syncOpenCodeLive() {
       statusEl.textContent = mode;
       statusEl.style.color = liveConnected ? 'var(--ok)' : 'var(--danger)';
     }
-    if (data.agency) liveAgency = data.agency;
+    if (data.agency) { liveAgency = data.agency; applyLiveBoard(data.agency); }
     if (data.tokens) liveTokens = data.tokens;
     if (data.savings) liveSavings = data.savings;
     if (data.client) liveClient = data.client;
@@ -782,7 +822,6 @@ async function syncOpenCodeLive() {
       updatePopup();
       return;
     }
-    for (const item of data.workItems || []) upsertLiveTask(item);
     liveRun = data.activeRun || null;
     await syncActivity();
     updatePopup();
@@ -797,7 +836,6 @@ async function syncOpenCodeLive() {
 }
 
 let deployCount=0, bugCount=8, testsPass=120, completedCount=0, throughput=0;
-const start = Date.now();
 let currentPhaseIdx=0;
 
 function logFeed(who, text) {
@@ -819,6 +857,9 @@ function logFeed(who, text) {
 }
 
 function assignWork() {
+  // The office staffs its own queue; the simulation only stands in for it
+  // when there is no board to read.
+  if (liveBoard) return;
   const open = tasks
     .filter(t=>!t.owner && !t.done && Array.isArray(t.pendingRoles) && t.pendingRoles.length>0)
     .sort((a,b)=>a.id-b.id);
@@ -841,8 +882,8 @@ function dispatchTask(t, verb='dispatch') {
   t.owner = a.id;
   t.currentRole = roleKey;
   const st = ROOMS[PHASE_ROOM[t.phase]] || ROOMS.breakroom;
-  a.tx = st.x + (Math.random()-0.5)*2.0;
-  a.tz = st.z + (Math.random()-0.5)*1.4;
+  a.tx = st.x + a.offX;
+  a.tz = st.z + a.offZ;
   a.status='working';
   a.task=t.title;
   a.phase=t.phase;
@@ -851,48 +892,50 @@ function dispatchTask(t, verb='dispatch') {
 }
 
 setInterval(() => {
-  for (const t of tasks) {
-    if (t.done) continue;
-    if (t.owner) {
-      t.progress += Math.random()*9 + 4;
-      if (t.progress >= 100) {
-        const idx = PHASES.indexOf(t.phase);
-        const next = PHASES[idx+1];
-        const worker = agents.find(a=>a.id===t.owner);
-        if (worker) {
-          worker.status='idle';
-          worker.task=null;
-          const b=ROOMS.breakroom;
-          worker.tx=b.x+(Math.random()-0.5)*2;
-          worker.tz=b.z+(Math.random()-0.5)*1.4;
-        }
-        const finishedRole = t.currentRole;
-        const pending = Array.isArray(t.pendingRoles) ? t.pendingRoles : [];
-        if (finishedRole) {
-          t.pendingRoles = pending.filter(r => r !== finishedRole);
-        }
-        t.currentRole = null;
+  if (!liveBoard) {
+    for (const t of tasks) {
+      if (t.done) continue;
+      if (t.owner) {
+        t.progress += Math.random()*9 + 4;
+        if (t.progress >= 100) {
+          const idx = PHASES.indexOf(t.phase);
+          const next = PHASES[idx+1];
+          const worker = agents.find(a=>a.id===t.owner);
+          if (worker) {
+            worker.status='idle';
+            worker.task=null;
+            const b=ROOMS.breakroom;
+            worker.tx=b.x+worker.offX;
+            worker.tz=b.z+worker.offZ;
+          }
+          const finishedRole = t.currentRole;
+          const pending = Array.isArray(t.pendingRoles) ? t.pendingRoles : [];
+          if (finishedRole) {
+            t.pendingRoles = pending.filter(r => r !== finishedRole);
+          }
+          t.currentRole = null;
 
-        if (t.pendingRoles && t.pendingRoles.length) {
-          t.progress = 0;
-          t.owner = null;
-          logFeed('Orchestrator', `[DELEGATION] next specialist required for ${t.phase}: ${t.pendingRoles[0]}`);
-          dispatchTask(t, 'delegate');
-          continue;
-        }
+          if (t.pendingRoles && t.pendingRoles.length) {
+            t.progress = 0;
+            t.owner = null;
+            logFeed('Orchestrator', `[DELEGATION] next specialist required for ${t.phase}: ${t.pendingRoles[0]}`);
+            dispatchTask(t, 'delegate');
+            continue;
+          }
 
-        if (next) {
-          t.phase = next;
-          t.requiredRoles = defaultRolesForPhase(next);
-          t.pendingRoles = t.requiredRoles.slice();
-          t.progress=0;
-          t.owner = null;
-          dispatchTask(t, 'handoff');
-          if (t.phase===DEPLOY_PHASE) deployCount++;
-        } else {
-          t.done=true; t.progress=100;
-          logFeed(worker?worker.name:'system', `completed "${t.title}"`);
-          completedCount++;
+          if (next) {
+            t.phase = next;
+            t.requiredRoles = defaultRolesForPhase(next);
+            t.pendingRoles = t.requiredRoles.slice();
+            t.progress=0;
+            t.owner = null;
+            dispatchTask(t, 'handoff');
+            if (t.phase===DEPLOY_PHASE) deployCount++;
+          } else {
+            t.done=true; t.progress=100;
+            logFeed(worker?worker.name:'system', `completed "${t.title}"`);
+            completedCount++;
+          }
         }
       }
     }
@@ -902,17 +945,52 @@ setInterval(() => {
 }, 1500);
 
 setInterval(assignWork, 2000);
-setInterval(() => { if (!liveConnected && tasks.filter(t=>!t.done).length < 4) spawnTask(); }, 12000);
+setInterval(() => { if (!liveBoard && tasks.filter(t=>!t.done).length < 4) spawnTask(); }, 12000);
 setInterval(syncOpenCodeLive, 7000);
 
+/**
+ * The header numbers come from the board when the office is reachable, and
+ * from the simulation when it is not. A badge that cannot be traced to the
+ * board is decoration, and decoration is what made the office look busy
+ * while it was idle.
+ */
+function boardMetrics() {
+  const boardTasks = (liveBoard && Array.isArray(liveBoard.tasks)) ? liveBoard.tasks : [];
+  const open = boardTasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled');
+  const dayAgo = Date.now() - 24 * 3600 * 1000;
+  const doneLast24h = boardTasks.filter((t) => t.completedAt && t.completedAt >= dayAgo).length;
+  const counts = new Map();
+  for (const t of open) if (t.phase) counts.set(t.phase, (counts.get(t.phase) || 0) + 1);
+  let phase = '';
+  let best = 0;
+  for (const p of PHASES) {
+    const c = counts.get(p) || 0;
+    if (c > best) { best = c; phase = p; }
+  }
+  return { phase, open: open.length, doneLast24h };
+}
+
 function updateMetrics() {
-  throughput = Math.round((completedCount*3600)/((Date.now()-start)/1000+1));
-  const t = document.getElementById('throughput'); if(t) t.textContent = isFinite(throughput)?throughput:0;
+  const t = document.getElementById('throughput');
+  const at = document.getElementById('activeTasks');
+  const ph = document.getElementById('phase');
+  if (liveBoard) {
+    const m = boardMetrics();
+    throughput = m.doneLast24h;
+    if (t) t.textContent = throughput;
+    if (at) at.textContent = m.open;
+    if (ph) ph.textContent = m.phase || '—';
+  } else {
+    // The simulation has no history, so what it completed this session is
+    // what the same window would report.
+    throughput = completedCount;
+    if (t) t.textContent = throughput;
+    if (at) at.textContent = tasks.filter(t=>!t.done).length;
+    const active = tasks.find((t)=>!t.done);
+    if (ph) ph.textContent = active ? active.phase : PHASES[currentPhaseIdx];
+  }
   const ac = document.getElementById('agentCount'); if(ac) ac.textContent = agents.length;
-  const at = document.getElementById('activeTasks'); if(at) at.textContent = tasks.filter(t=>!t.done).length;
   const tc = document.getElementById('teamCount'); if(tc) tc.textContent = agents.length;
-  currentPhaseIdx = (currentPhaseIdx + (Math.random()<0.02?1:0)) % PHASES.length;
-  const ph = document.getElementById('phase'); if(ph) ph.textContent = PHASES[currentPhaseIdx];
 }
 
 function renderAgentList() {
@@ -1045,6 +1123,21 @@ async function startGoalFromMenu() {
   updatePopup();
 }
 window.startGoalFromMenu = startGoalFromMenu;
+
+/**
+ * A read-only view of what the office view is showing right now.
+ *
+ * The office's standard asks for browser evidence for a client-visible
+ * change; this is the surface a browser check can assert on.
+ */
+window.officeStatus = () => ({
+  live: !!liveBoard,
+  phase: (document.getElementById('phase') || {}).textContent || '',
+  throughput: (document.getElementById('throughput') || {}).textContent || '',
+  openTasks: liveBoard ? boardMetrics().open : tasks.filter((t) => !t.done).length,
+  working: agents.filter((a) => a.status === 'working').map((a) => ({ name: a.name, phase: a.phase, task: a.task })),
+  idle: agents.filter((a) => a.status !== 'working').map((a) => a.name),
+});
 
 /* ---------- Agency panels (sprint board / workload / delivery metrics) ---------- */
 
@@ -1593,7 +1686,7 @@ function updatePopup() {
     line.appendChild(body);
     feedDiv.appendChild(line);
   }
-  if (feedLines.length) {
+  if (feedLines.length && !liveBoard) {
     feedDiv.appendChild(el('div', 'muted-note', 'Simulated office'));
     for (const item of feedLines.slice(0, 8)) {
       const clone = document.createElement('div');
