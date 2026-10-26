@@ -1,5 +1,23 @@
 # Virtual Office — working rules for agents
 
+
+## Knowledge recall — graph first (first guardrail)
+
+The project keeps a knowledge graph in `graphify-out/`. It is the first
+guardrail on every task, before tools, reads or searches.
+
+- Query first: before grepping, reading a file, or scanning session history,
+  run `graphify query "<question>"` against `graphify-out/graph.json`. Read
+  files only for what the query did not answer.
+- Keep it current: if `graphify-out/graph.json` is missing or older than a
+  day, refresh it incrementally with `graphify . --update` before relying on
+  it. Never fall back to scanning because the graph is stale.
+- Register what you learn: a new code path, a changed decision or a resolved
+  defect goes back into the graph. A fact that lives only in a transcript is
+  a fact the office pays for again.
+- Session history is the last resort, never the first step.
+
+
 These rules apply to any agent working in this directory. The global
 `AGENTS.md` applies too; this file adds what is specific to the office.
 
@@ -77,6 +95,12 @@ and will overwrite your edit.
 - **Own decisions are execution-level; the owner's are strategic.** Escalate
   scope, budget, risk and prioritisation to the owner. Implementation choices
   are yours.
+
+- **Browser verification for client-visible changes.** A task that changes
+  what a client sees (console pages, panels, anything a browser renders) is
+  not accepted until it has been verified in a **real browser**. The acceptance
+  evidence must be a browser check through the **playwright** MCP server; do not
+  hand-roll HTTP assertions for UI behaviour.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →

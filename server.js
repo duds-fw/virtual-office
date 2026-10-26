@@ -458,7 +458,8 @@ const AUTONOMY = {
   // the queue drain alone replayed 30+ steps in 46 minutes. The capacity plan
   // supports roughly 57 steps a day (400 role-hours over a 14-day sprint), so
   // 12 leaves the office working rather than starving it.
-  maxStepsPerDay: 12,
+  maxStepsPerDay: 25,
+  staleSessionMinutes: 10,
   maxTicksPerHour: 4,
   // Per-role daily token budget — the real control. A role that has spent it
   // is not given more work until the next local day. The number belongs to
@@ -738,7 +739,11 @@ function recordAutonomyRefusal(usage, reason, consumer = 'ticker', limit = null)
 function tokenBudgetDecision({ spentToday, budget, roleSpend, roleBudget }) {
   const roles = Object.entries(roleSpend || {});
   const exhaustedRoles = roles.filter(([, used]) => used >= roleBudget).map(([role]) => role);
-  const allRolesExhausted = roles.length > 0 && exhaustedRoles.length >= roles.length;
+  // A single exhausted role is not "all roles exhausted": the office still has
+  // other roles that can take work (roles with no recorded spend are not
+  // exhausted). Require at least two recorded roles before a fully-exhausted
+  // verdict can freeze the tick.
+  const allRolesExhausted = roles.length > 1 && exhaustedRoles.length >= roles.length;
   return {
     allowed: spentToday < budget && !allRolesExhausted,
     exhaustedRoles,
@@ -758,10 +763,19 @@ async function checkTokenBudget() {
   const spentToday = todaySpend;
   const budget = AUTONOMY.dailyTokenBudget;
   const roleBudget = agency.getRoleTokenBudget();
+  // A role with no recorded spend is not exhausted, so the decision must see
+  // every role that could take work — not only the ones that have spent. Build
+  // a complete spend map (zeros for unspent roles) for the decision, while the
+  // reported roleSpend keeps the compact spent-only view.
+  const fullRoleSpend = {};
+  for (const r of (agency.ROSTER || [])) {
+    fullRoleSpend[r.matrixRole] = 0;
+  }
+  Object.assign(fullRoleSpend, usage.todayByRole || {});
   const decision = tokenBudgetDecision({
     spentToday,
     budget,
-    roleSpend: usage.todayByRole || {},
+    roleSpend: fullRoleSpend,
     roleBudget,
   });
 
@@ -807,6 +821,47 @@ function recordDailyStandup() {
  */
 let autonomyTickInFlight = null;
 
+async function reapStaleGoalRuns() {
+  let live = null;
+  try { live = await fetchLiveData(); } catch (e) { live = { sessions: [] }; }
+  const sessions = Array.isArray(live?.sessions) ? live.sessions : [];
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const now = Date.now();
+  const idleMs = (AUTONOMY.staleSessionMinutes || 10) * 60 * 1000;
+  let reaped = 0;
+  for (const run of goalRuns) {
+    if (run.status !== 'started' && run.status !== 'running') continue;
+    const session = byId.get(run.sessionID);
+    const updated = session && (typeof session.updated === 'number') ? session.updated : (run.createdAt || now);
+    const age = now - updated;
+    let newStatus = null;
+    let reason = null;
+    if (session) {
+      const outcome = String(session.outcome || '').toLowerCase();
+      if (['succeeded','failed','error','cancelled','interrupted'].includes(outcome)) {
+        newStatus = outcome === 'succeeded' ? 'completed' : 'failed';
+        reason = `session terminal (${outcome})`;
+      } else if (age > idleMs) {
+        newStatus = 'reaped';
+        reason = `null outcome idle ${Math.round(age / 60000)}m`;
+      }
+    } else if (age > idleMs) {
+      newStatus = 'reaped';
+      reason = 'session not found';
+    }
+    if (newStatus) {
+      run.status = newStatus;
+      run.completedAt = now;
+      run.reapReason = reason;
+      reaped++;
+      console.log(`[autonomy] reaped run ${run.runID}: ${reason}`);
+      journal.append(journal.EVENT.SUBAGENT_REAPED, { who: 'Orchestrator', text: `subagent reaped: ${run.runID} (${reason})`, sessionID: run.sessionID, runID: run.runID, reason });
+    }
+  }
+  if (reaped > 0) saveRuns();
+  return reaped;
+}
+
 async function runAutonomyTick(options = {}) {
   if (autonomyTickInFlight) {
     console.log('[autonomy] tick already in flight — skipping this one');
@@ -824,14 +879,35 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
   const consumer = fromQueue ? 'queue' : 'ticker';
   resetUsageIfNewDay();
   recordDailyStandup();
+
+  // Select the model first: free models cost no autonomy step, so we must know
+  // whether we are on a free route before claiming the step budget.
+  const preModel = await router.selectModel();
+  if (!preModel) {
+    const queued = workQueue.enqueue({ kind: 'autopilot_tick', reason: 'no model provider available (free + paid both exhausted)' });
+    recordAutonomyRefusal(autonomyUsage, 'no_provider', consumer, { name: 'modelProvider', value: 'none available' });
+    saveUsage();
+    console.log(`[autonomy] no provider available — queued as ${queued.id}`);
+    await notifyOwnerOfProviderState('blind', 'No model provider can serve right now (free models and MiniMax are both exhausted). The tick is queued and will run automatically as soon as one frees up.');
+    setTimeout(() => { drainQueueOnce().catch(() => {}); }, 2 * 60 * 1000);
+    return { ok: false, reason: 'no_provider', queued: queued.id };
+  }
+  const freeModel = router.isFreeModel(preModel.key);
+  let claimed = false;
+
   // The claim is the step: the cap is checked and the counter moved in one
   // synchronous block, so ticks that race cannot both take the last step.
-  const claim = claimAutonomyStep(autonomyUsage, consumer, autonomyBudgetConfig());
-  if (!claim.allowed) {
-    recordAutonomyRefusal(autonomyUsage, claim.reason, consumer, claim.limit);
-    saveUsage();
-    console.log(`[autonomy] ${consumer} tick skipped: ${claim.reason}${claim.limit ? ` (${claim.limit.name}=${claim.limit.value}${claim.limit.max === undefined ? '' : '/' + claim.limit.max})` : ''}`);
-    return { ok: false, reason: claim.reason };
+  // Free models do not consume a step — they are never throttled by the
+  // daily cap.
+  if (!freeModel) {
+    const claim = claimAutonomyStep(autonomyUsage, consumer, autonomyBudgetConfig());
+    if (!claim.allowed) {
+      recordAutonomyRefusal(autonomyUsage, claim.reason, consumer, claim.limit);
+      saveUsage();
+      console.log(`[autonomy] ${consumer} tick skipped: ${claim.reason}${claim.limit ? ` (${claim.limit.name}=${claim.limit.value}${claim.limit.max === undefined ? '' : '/' + claim.limit.max})` : ''}`);
+      return { ok: false, reason: claim.reason };
+    }
+    claimed = true;
   }
   // A claim that never becomes a tick is given back, so the office is never
   // charged for work it did not do.
@@ -840,22 +916,30 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
     // A queued tick already represents work that was supposed to happen, so the
     // budgets that throttle *new* autonomous starts must not block it. Otherwise
     // queued work can never drain once a daily cap is reached.
-    const tb = await checkTokenBudget();
-    if (!tb.allowed && !fromQueue) {
-      recordAutonomyRefusal(autonomyUsage, 'daily_token_budget', consumer, { name: 'dailyTokenBudget', value: tb.spentToday, max: tb.budget });
-      noteBudgetExhausted('daily_tokens', {
-        text: `daily token budget exhausted: ${tb.spentToday.toLocaleString()} of ${tb.budget.toLocaleString()}`,
-        spent: tb.spentToday,
-        budget: tb.budget,
-      });
-      saveUsage();
-      console.log(`[autonomy] tick skipped: daily_token_budget (${tb.spentToday}/${tb.budget})`);
-      return { ok: false, reason: 'daily_token_budget', spentToday: tb.spentToday, budget: tb.budget };
+    let tb;
+    if (!freeModel) {
+      tb = await checkTokenBudget();
+      if (!tb.allowed && !fromQueue) {
+        recordAutonomyRefusal(autonomyUsage, 'daily_token_budget', consumer, { name: 'dailyTokenBudget', value: tb.spentToday, max: tb.budget });
+        noteBudgetExhausted('daily_tokens', {
+          text: `daily token budget exhausted: ${tb.spentToday.toLocaleString()} of ${tb.budget.toLocaleString()}`,
+          spent: tb.spentToday,
+          budget: tb.budget,
+        });
+        saveUsage();
+        console.log(`[autonomy] tick skipped: daily_token_budget (${tb.spentToday}/${tb.budget})`);
+        return { ok: false, reason: 'daily_token_budget', spentToday: tb.spentToday, budget: tb.budget };
+      }
+    } else {
+      // Still read the budget for the prompt's report; enforcement is waived.
+      tb = await checkTokenBudget();
     }
+    if (tb === undefined) tb = await checkTokenBudget();
     // The hourly cap limits *new* autonomous starts. A tick that was already
     // queued represents work that was supposed to happen, so it is not blocked
     // by the cap — otherwise queued work can never drain.
-    if (!fromQueue) {
+    await reapStaleGoalRuns().catch((e) => console.error('[autonomy] reap failed:', e.message));
+    if (!freeModel && !fromQueue) {
       const activeRuns = goalRuns.filter(r => r.status === 'started' || r.status === 'running');
       if (activeRuns.length >= AUTONOMY.maxConcurrentRuns) {
         recordAutonomyRefusal(autonomyUsage, 'max_concurrent', consumer, { name: 'activeRuns', value: activeRuns.length, max: AUTONOMY.maxConcurrentRuns });
@@ -866,26 +950,14 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
     }
 
     // Model policy: free OpenCode models first, MiniMax when they are
-    // exhausted. If nothing can serve, the tick is queued rather than dropped.
-    const model = await router.selectModel();
-    if (!model) {
-      const queued = workQueue.enqueue({
-        kind: 'autopilot_tick',
-        reason: 'no model provider available (free + paid both exhausted)',
-      });
-      recordAutonomyRefusal(autonomyUsage, 'no_provider', consumer, { name: 'modelProvider', value: 'none available' });
-      saveUsage();
-      console.log(`[autonomy] no provider available — queued as ${queued.id}`);
-      await notifyOwnerOfProviderState('blind', 'No model provider can serve right now (free models and MiniMax are both exhausted). The tick is queued and will run automatically as soon as one frees up.');
-      // Check again shortly — a provider may free up sooner than the drain cycle.
-      setTimeout(() => { drainQueueOnce().catch(() => {}); }, 2 * 60 * 1000);
-      return { ok: false, reason: 'no_provider', queued: queued.id };
-    }
+    // exhausted. Provider selection already happened above (preModel); reuse it.
+    const model = preModel;
     if (model.degraded) {
       console.log(`[autonomy] using paid fallback ${model.key}`);
     } else {
       console.log(`[autonomy] using free model ${model.key}`);
     }
+    if (freeModel) console.log('[autonomy] free model: no throttles');
     // The autopilot session is pinned to a model at creation time — a session
     // keeps that model for its whole life, so a model change means a new session.
     const sessionID = await getAutopilotSession(model.key);
@@ -915,6 +987,9 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '- The board API already returns a summary. Do not fetch whole files or session exports to understand the board.',
         '- Every delegation must name the exact files to read and the expected output size.',
         '- Prefer rtk-wrapped commands (rtk read, rtk grep, rtk ls) and filtered JSON over raw dumps.',
+        '- Query the knowledge graph first: before grepping or reading the repository, run `graphify query` against `graphify-out/graph.json` (refresh with `graphify . --update` if it is missing or older than a day) and read files only for what the query did not answer; register what you learn back into the graph.',
+        '- Require caveman for any payload that would otherwise land in context: `caveman_compress` for text and `caveman_toon_encode` for tabular JSON; recover with `caveman_retrieve`.',
+        '- For a UI change, state in the brief that the acceptance evidence is a browser check through the playwright MCP server (enabled and available to every agent); do not hand-roll HTTP assertions for UI behaviour.',
         '- If a delegation would cost more than the work is worth, defer it to the next tick.',
         `- You are running on ${model.key}${model.degraded ? ' (paid fallback - free models are exhausted)' : ' (free)'}.`,
         '',
@@ -986,7 +1061,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
     }
   } finally {
     // The claim only counts if the tick actually fired.
-    if (!fired) {
+    if (!fired && claimed) {
       releaseAutonomyStep(autonomyUsage, consumer);
       saveUsage();
     }
@@ -1228,8 +1303,9 @@ function startAutonomy() {
 // queue drain or the owner channel.
 if (require.main === module) {
   loadState();
+  void reapStaleGoalRuns();
   startAutonomy();
-  startClientReports();
+  setTimeout(() => { runAutonomyTick().catch((e) => console.error('[autonomy] startup tick failed:', e.message)); }, 3000);
   startQueueDrain();
   dailyWatch.startDailyWatch({ agency, autonomyStopped: isAutonomyStopped });
   client.startPolling(handleClientCommand);
@@ -1837,21 +1913,36 @@ async function fetchLiveData() {
     const sessions = await fetchSessions();
     const sessList = Array.isArray(sessions) ? sessions : [];
 
+    const liveSessions = Array.isArray(sessList) ? sessList.slice(0, 30).map((s) => ({
+      id: s.id,
+      title: (s.title || '').slice(0, 60),
+      agent: s.agent || null,
+      outcome: s.outcome || null,
+      updated: (s.time && s.time.updated) || s.updated || null,
+    })) : [];
+
+    const activeSessions = liveSessions.filter((s) => {
+      const outcome = String(s.outcome || '').toLowerCase().trim();
+      if (!outcome) return true;
+      if (/autopilot/i.test(s.title || '')) {
+        return !['succeeded', 'failed', 'error'].includes(outcome);
+      }
+      return false;
+    }).length;
+
     const data = {
       connected: true,
-      sessions: Array.isArray(sessList) ? sessList.slice(0, 30).map((s) => ({
-        id: s.id,
-        title: (s.title || '').slice(0, 60),
-        agent: s.agent || null,
-        outcome: s.outcome || null,
-        updated: (s.time && s.time.updated) || s.updated || null,
-      })) : [],
-      activeRun: goalRuns[0] || null,
+      sessions: liveSessions,
+      activeRun: (goalRuns.find((r) => r.status === 'started' || r.status === 'running') || (() => {
+        const auto = (liveSessions || []).find((s) => (!s.outcome) && /autopilot/i.test(s.title || ''));
+        if (!auto) return null;
+        return { runID: auto.id, status: 'running', goal: 'Autopilot tick (live session)', phase: 'Running', sessionID: auto.id, model: auto.agent || null, createdAt: auto.updated || Date.now() };
+      })()),
       agency: agency.state(),
       tokens: await checkTokenBudget(),
       savings: await tokenSavings.collect({ spentTokens: (await fetchTokenUsage()).total }),
       client: { ...client.status(), pendingDecisions: agency.pendingDecisions() },
-      autonomy: { enabled: AUTONOMY.enabled, stopped: isAutonomyStopped(), stepsToday: autonomyUsage.stepsToday, queuedStepsToday: autonomyUsage.queuedStepsToday, maxStepsPerDay: AUTONOMY.maxStepsPerDay, lastTickAt: autonomyUsage.lastTickAt },
+      autonomy: { enabled: AUTONOMY.enabled, stopped: isAutonomyStopped(), stepsToday: autonomyUsage.stepsToday, queuedStepsToday: autonomyUsage.queuedStepsToday, maxStepsPerDay: AUTONOMY.maxStepsPerDay, lastTickAt: autonomyUsage.lastTickAt, activeRuns: activeSessions },
       ts: now
     };
     liveCache = { ts: now, data, error: null };
@@ -1995,7 +2086,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       const applied = {};
-      for (const key of ['dailyTokenBudget', 'maxStepsPerDay', 'maxTicksPerHour', 'maxConcurrentRuns']) {
+      for (const key of ['dailyTokenBudget', 'maxStepsPerDay', 'maxTicksPerHour', 'maxConcurrentRuns', 'staleSessionMinutes']) {
         if (Number.isFinite(Number(body[key])) && Number(body[key]) > 0) {
           AUTONOMY[key] = Number(body[key]);
           applied[key] = AUTONOMY[key];
@@ -2007,6 +2098,10 @@ const server = http.createServer(async (req, res) => {
         // The domain reads its budget from the environment at load time, so
         // push the new value into it directly.
         agency.setRoleTokenBudget(Number(body.roleTokenBudget));
+      }
+      if (Number.isFinite(Number(body.staleSessionMinutes)) && Number(body.staleSessionMinutes) > 0) {
+        AUTONOMY.staleSessionMinutes = Number(body.staleSessionMinutes);
+        applied.staleSessionMinutes = AUTONOMY.staleSessionMinutes;
       }
       if (Number.isFinite(Number(body.intervalMs)) && Number(body.intervalMs) >= 60000) {
         AUTONOMY.intervalMs = Number(body.intervalMs);
@@ -2051,6 +2146,13 @@ const server = http.createServer(async (req, res) => {
       stopped: isAutonomyStopped(),
       activeRuns: goalRuns.filter(r=>r.status==='started'||r.status==='running').length
     }));
+  }
+
+  if (pathname === '/api/autonomy/reap' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'control')) return;
+    const n = await reapStaleGoalRuns();
+    res.writeHead(200, {'Content-Type':'application/json; charset=utf-8'});
+    return res.end(JSON.stringify({ ok:true, reaped:n, activeRuns: goalRuns.filter(r=>r.status==='started'||r.status==='running').length }));
   }
 
   if (pathname === '/api/autonomy/tick' && req.method === 'POST') {
@@ -2153,7 +2255,9 @@ const server = http.createServer(async (req, res) => {
         ticksLastHour: (autonomyUsage.tickTimestamps || []).filter((t) => t > Date.now() - 3600000).length,
         lastTickAt: autonomyUsage.lastTickAt || 0,
         lastRefusal: autonomyUsage.lastRefusal || null,
-        activeRuns: goalRuns.filter((r) => r.status === 'started' || r.status === 'running').length,
+        activeRuns: goalRuns.filter((r) => r.status === 'started' || r.status === 'running').length +
+          (Array.isArray(liveCache.data && liveCache.data.sessions) ? liveCache.data.sessions.filter((s) => !s.outcome && /autopilot/i.test(s.title || '')).length : 0),
+         tasksInProgress: (agency.state().tasks || []).filter((t) => t.status === 'in_progress').length,
       },
       advice,
     }));
@@ -2178,6 +2282,34 @@ const server = http.createServer(async (req, res) => {
     const entries = journal.read();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(JSON.stringify({ entries, count: entries.length }));
+  }
+
+  if (pathname === '/api/agency/activity/stream' && req.method === 'GET') {
+    // Read-only live stream over the activity journal. Subscribers are notified
+    // by the journal itself; this handler never mutates state and never touches
+    // the autonomy tick or the CLI.
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    const writeEvent = (entry) => {
+      try { res.write(`data: ${JSON.stringify(entry)}\n\n`); } catch (e) { /* client gone */ }
+    };
+    const unsubscribe = journal.subscribe(writeEvent);
+    const keepAlive = setInterval(() => {
+      try { res.write(': keep-alive\n\n'); } catch (e) { /* client gone */ }
+    }, 15000);
+    const cleanup = () => {
+      clearInterval(keepAlive);
+      try { unsubscribe(); } catch (e) { /* idempotent */ }
+    };
+    req.on('close', cleanup);
+    req.on('aborted', cleanup);
+    res.on('close', cleanup);
+    // Keep the connection open; do not call res.end() here.
+    return;
   }
 
   if (pathname === '/api/agency/vocabulary' && req.method === 'GET') {

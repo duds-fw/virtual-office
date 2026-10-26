@@ -531,6 +531,36 @@ for (const f of designedFields) {
 }
 
 // ---------------------------------------------------------------------------
+console.log('\n== guardrails: graph-first, token discipline, browser verification ==');
+const agentsMd = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8');
+const tokenSavingsSrc = fs.readFileSync(path.join(ROOT, 'token-savings.js'), 'utf8');
+
+// Graph-first knowledge recall.
+check('AGENTS.md documents the graph-first rule (graphify query)', /graphify query/.test(agentsMd));
+check('AGENTS.md names graphify-out/graph.json', /graphify-out\/graph\.json/.test(agentsMd));
+check('AGENTS.md tells agents to refresh the graph incrementally', /graphify \. --update/.test(agentsMd));
+check('AGENTS.md treats session history as last resort', /session history is the last resort|never scan session history|last resort, never the first/i.test(agentsMd));
+check('AGENTS.md puts the graph-first section before token discipline',
+  agentsMd.indexOf('Knowledge recall') !== -1 &&
+  agentsMd.indexOf('Knowledge recall') < agentsMd.indexOf('Token discipline'));
+check('server.js tick prompt names graphify-out/graph.json', serverSrc.includes('graphify-out/graph.json'));
+check('server.js tick prompt keeps the graphify refresh command', serverSrc.includes('graphify . --update'));
+
+// Token discipline the tick prompt already claims.
+check('server.js tick prompt names rtk', /rtk read, rtk grep, rtk ls/.test(serverSrc) || serverSrc.includes('Prefer rtk-wrapped'));
+check('server.js tick prompt requires caveman for payloads', serverSrc.includes('caveman_compress') && serverSrc.includes('caveman_toon_encode'));
+
+// Browser verification rule.
+check('AGENTS.md has the browser-verification rule', /real browser/i.test(agentsMd) && /playwright/i.test(agentsMd));
+check('server.js tick prompt names playwright for UI tasks', serverSrc.includes('playwright MCP'));
+
+// Savings report exposes MCP counters.
+check('token-savings.js reads the opencode database', tokenSavingsSrc.includes('opencode.db'));
+check('token-savings.js walks session_v2.parent_id', tokenSavingsSrc.includes('session_v2') && tokenSavingsSrc.includes('parent_id'));
+check('token-savings.js reports attributed result bytes', tokenSavingsSrc.includes('attributedResultBytes'));
+check('token-savings.js exposes an MCP table in collect()', tokenSavingsSrc.includes('readMcpUsage') && tokenSavingsSrc.includes('mcp'));
+
+// ---------------------------------------------------------------------------
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) {
   console.log('\nFailures:');
