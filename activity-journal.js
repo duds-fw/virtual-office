@@ -9,6 +9,9 @@
  * The journal is deliberately separate from state/agency.json, which the
  * server owns and rewrites in memory. The journal is the office's record;
  * agency.json is the office's working state.
+ *
+ * Subscribers (pub/sub) may listen to appends; append() returns immediately
+ * and notifies on the next tick so producers are never blocked by consumers.
  */
 const fs = require('fs');
 const path = require('path');
@@ -32,13 +35,21 @@ const EVENT = {
   BUDGET_EXHAUSTED: 'budget.exhausted',
 };
 
-/**
- * Append one entry.
- *
- * The entry is a line of JSON and nothing else: caller-supplied text is
- * stored as inert data. A consumer that builds markup must set it as text,
- * never as markup.
- */
+const subscribers = new Set();
+
+function subscribe(listener) {
+  if (typeof listener !== 'function') {
+    throw new TypeError('activity subscriber must be a function');
+  }
+  subscribers.add(listener);
+  let active = true;
+  return function unsubscribe() {
+    if (!active) return;
+    active = false;
+    subscribers.delete(listener);
+  };
+}
+
 function append(type, payload = {}) {
   const entry = { at: Date.now(), type, ...payload };
   try {
@@ -47,10 +58,14 @@ function append(type, payload = {}) {
   } catch (e) {
     // The journal must never take the office down with it.
   }
+  process.nextTick(() => {
+    for (const listener of Array.from(subscribers)) {
+      try { listener(entry); } catch (e) { /* a subscriber must not break others */ }
+    }
+  });
   return entry;
 }
 
-/** The whole journal, oldest first. */
 function read() {
   let raw = '';
   try { raw = fs.readFileSync(FILE, 'utf8'); } catch (e) { return []; }
@@ -62,10 +77,9 @@ function read() {
   return out;
 }
 
-/** The newest entries first, for the monitor. */
 function tail(n = 50) {
   const all = read();
   return all.slice(Math.max(0, all.length - n)).reverse();
 }
 
-module.exports = { FILE, EVENT, append, read, tail };
+module.exports = { FILE, EVENT, append, read, tail, subscribe };
