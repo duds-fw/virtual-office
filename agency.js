@@ -520,7 +520,7 @@ function verifyCriterion(projectId, criterionId, met, evidence, opts = {}) {
 
   // A verdict cannot be changed once the project has been accepted: the
   // acceptance was granted on the evidence as it stood.
-  if (project.status === 'acceptance' || project.status === 'done') {
+  if (project.status === 'done') {
     return {
       ok: false,
       reason: 'criterion_frozen',
@@ -703,6 +703,8 @@ function createTask({ title, projectId, sprintId, phase, role, estimateHours, ow
     startedAt: null,
     completedAt: null,
     dueAt: sprint ? sprint.endDate : null,
+    deliverable: null,
+    acceptanceStatus: 'pending',
   };
   d.tasks.unshift(t);
   logActivity('Orchestrator', `created task "${t.title}" (${ph}, ${hours}h)`);
@@ -1385,6 +1387,14 @@ function updateTask(taskId, patch, caller) {
   // before the task can close, so it is settable while the task is in flight.
   // A deliverable of kind `code` must carry the commit SHA in `ref` — the
   // office's own standard cannot check a code deliverable without one.
+  let patchAcceptanceStatus = null;
+  if (patch.acceptanceStatus !== undefined && patch.acceptanceStatus !== null) {
+    const av = String(patch.acceptanceStatus).trim();
+    if (!['pending', 'accepted', 'changes_requested'].includes(av)) {
+      return { ok: false, reason: 'invalid_acceptance_status' };
+    }
+    patchAcceptanceStatus = av;
+  }
   if (patch.deliverable !== undefined && patch.deliverable !== null) {
     const dv = patch.deliverable;
     if (typeof dv !== 'object' || Array.isArray(dv)) {
@@ -1409,6 +1419,30 @@ function updateTask(taskId, patch, caller) {
       at: Date.now(),
     };
   }
+  if (patchAcceptanceStatus !== null) {
+    t.acceptanceStatus = patchAcceptanceStatus;
+  }
+
+  // Optional task status write through PATCH: honour deliverable gating (B3).
+  if (patch.status !== undefined && patch.status !== null) {
+    const st = String(patch.status);
+    if (!isKnownStatus(st)) return { ok: false, reason: 'invalid_status' };
+    if (st === 'done') {
+      const dv = t.deliverable;
+      const summary = dv && typeof dv.summary === 'string' ? dv.summary.trim() : '';
+      const kind = dv && typeof dv.kind === 'string' ? dv.kind.trim() : '';
+      const ref = dv && typeof dv.ref === 'string' ? dv.ref.trim() : '';
+      if (!summary) return { ok: false, reason: 'missing_deliverable', errors: ['a task cannot be marked done without a deliverable naming what it produced'] };
+      if (kind === 'code' && !ref) return { ok: false, reason: 'missing_deliverable_ref', errors: ['a code deliverable must carry the commit SHA in ref'] };
+    }
+    t.status = st;
+    if (st === 'done') {
+      t.completedAt = t.completedAt || Date.now();
+      t.startedAt = t.startedAt || t.createdAt;
+      t.blockedReason = null;
+    }
+  }
+
   if (estimate !== null) {
     t.estimateHours = estimate;
     t.points = pointsFor(estimate);

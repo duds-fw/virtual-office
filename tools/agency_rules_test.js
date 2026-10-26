@@ -374,6 +374,14 @@ console.log('--- escalation ladder ---');
     check('a task cannot be moved into another project sprint',
       movedSprint.ok === false && movedSprint.reason === 'sprint_project_mismatch', JSON.stringify(movedSprint));
 
+    // Task creation keeps the brief that was given at creation.
+    const briefTask = agency.createTask({ title: 'Brief test', description: '  stored brief  ', phase: 'Development', role: 'software_engineer', estimateHours: 4 });
+    check('createTask stores the description given at creation',
+      !!briefTask && briefTask.description === 'stored brief', JSON.stringify(briefTask && briefTask.description));
+    const briefState = agency.state().tasks.find((x) => x.id === briefTask.id);
+    check('the stored description survives a state read',
+      !!briefState && briefState.description === 'stored brief', JSON.stringify(briefState && briefState.description));
+
     // F-20: an explicit owner gets the auto-assign eligibility filter.
     const owner = agency.createTask({ title: 'Owner eligibility', phase: 'Review', role: 'quality_assurance', estimateHours: 2 });
     const manager = agency.assignTask(owner.id, 'orch');

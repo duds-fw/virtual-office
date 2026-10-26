@@ -20,6 +20,7 @@ const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
 /** Free first, paid last. */
 const MODEL_POLICY = {
   free: [
+    'ollama-cloud/beam',
     'opencode/big-pickle',
     'opencode/beam-free',
     'opencode/glm-5.3-flash-free',
@@ -353,11 +354,14 @@ function clearExhaustion(key) {  const c = candidate(key);
   return true;
 }
 
+function isFreeModel(key) { return Array.isArray(MODEL_POLICY.free) && MODEL_POLICY.free.includes(key); }
+
 module.exports = {
   MODEL_POLICY,
   COOLDOWN_MS,
   HEALTH_TTL_MS,
   noteRefusal,
+  isFreeModel,
   PROBE_TOTAL_BUDGET_MS,
   selectModel,
   currentModel,

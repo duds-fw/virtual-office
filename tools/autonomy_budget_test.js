@@ -200,6 +200,24 @@ function freshUsage() {
     check('"all roles exhausted" is what stopped it', allGone.allRolesExhausted === true);
   }
 
+  console.log('--- a single exhausted role does not freeze the office ---');
+  {
+    const BUDGET = 34_000_000;
+    const ROLE_BUDGET = 2_000_000;
+
+    const oneOverOneUnder = office.tokenBudgetDecision({ spentToday: 0, budget: BUDGET, roleSpend: { software_engineer: ROLE_BUDGET, ai_engineer: 5 }, roleBudget: ROLE_BUDGET });
+    check('(a) one role over + one role under -> tick allowed', oneOverOneUnder.allowed === true, JSON.stringify(oneOverOneUnder));
+
+    const allOver = office.tokenBudgetDecision({ spentToday: 0, budget: BUDGET, roleSpend: { software_engineer: ROLE_BUDGET, ai_engineer: ROLE_BUDGET }, roleBudget: ROLE_BUDGET });
+    check('(b) every role with recorded spend over budget -> refused', allOver.allowed === false, JSON.stringify(allOver));
+
+    const none = office.tokenBudgetDecision({ spentToday: 0, budget: BUDGET, roleSpend: {}, roleBudget: ROLE_BUDGET });
+    check('(c) no role with recorded spend -> allowed', none.allowed === true, JSON.stringify(none));
+
+    const single = office.tokenBudgetDecision({ spentToday: 0, budget: BUDGET, roleSpend: { software_engineer: ROLE_BUDGET }, roleBudget: ROLE_BUDGET });
+    check('a single exhausted role does not freeze the office', single.allowed === true, JSON.stringify(single));
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail === 0 ? 0 : 1);
 })();

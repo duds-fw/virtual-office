@@ -1736,7 +1736,8 @@ function renderCapHealth(d) {
   grid.appendChild(capTile('Ticks / hour', String(num(a.ticksLastHour)), `cap ${num(a.maxTicksPerHour)}`));
   grid.appendChild(capTile('Steps today', `${num(a.stepsToday)} / ${num(a.maxStepsPerDay)}`, `${num(a.queuedStepsToday)} queued`));
   grid.appendChild(capTile('Active runs', String(num(a.activeRuns)),
-    a.lastTickAt ? `last tick ${capClock(a.lastTickAt)}` : 'no tick yet'));
+    `${num(a.tasksInProgress)} board tasks · ${a.lastTickAt ? 'last tick ' + capClock(a.lastTickAt) : 'no tick yet'}`));
+  grid.appendChild(capTile('Tasks in progress', String(num(a.tasksInProgress)), 'on the board'));
   box.appendChild(grid);
 
   const refusal = a.lastRefusal;

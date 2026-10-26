@@ -301,8 +301,25 @@ function canTransition(from, to, ctx = {}) {
     }
   }
 
-  // Done: every criterion met, every referenced task done (P4).
+  // Acceptance authority also applies to closing a project: only the PO or the
+  // client may accept, and a producer may not accept its own evidence (P8/P7). 
   if (to === 'done') {
+    if (!isAcceptorAuthorised(actingRole)) {
+      return { ok: false, reason: 'acceptor_not_authorised', errors: [`${actingRole || 'unknown role'} may not accept a project`] };
+    }
+    const criteria = ctx.criteria || project.acceptanceCriteria || [];
+    const metByRoles = [];
+    const tasksById = ctx.tasksById || {};
+    for (const c of criteria) {
+      if (c.met !== true) continue;
+      for (const tid of c.metBy || []) {
+        const t = tasksById[tid];
+        if (t && t.role) metByRoles.push(t.role);
+      }
+    }
+    if (wouldSelfAccept(actingRole, metByRoles)) {
+      return { ok: false, reason: 'self_acceptance', errors: [`${actingRole} produced the evidence it is trying to accept`] };
+    }
     const g = checkDoneGates({ ...project, acceptanceCriteria: ctx.criteria || project.acceptanceCriteria || [] }, ctx.tasksById);
     if (!g.ok) return { ok: false, reason: g.reason, errors: g.errors };
   }
@@ -398,6 +415,10 @@ function migrateProject(project) {
 function migrateTask(task) {
   const notes = [];
   if (!task || typeof task !== 'object') return { changed: false, notes };
+  if (task.acceptanceStatus === undefined) {
+    task.acceptanceStatus = 'pending';
+    notes.push('backfilled acceptanceStatus');
+  }
   if (!task.deliverable && task.status === 'done') {
     task.deliverable = {
       kind: 'record',
