@@ -793,11 +793,23 @@ function advanceTask(taskId, caller = null) {
     // P3: a task reaches done only with a deliverable naming what it produced.
     const dv = t.deliverable;
     const summary = dv && typeof dv.summary === 'string' ? dv.summary.trim() : '';
+    const kind = dv && typeof dv.kind === 'string' ? dv.kind.trim() : '';
+    const ref = dv && typeof dv.ref === 'string' ? dv.ref.trim() : '';
     if (!summary) {
       return {
         ok: false,
         reason: 'missing_deliverable',
         errors: ['a task cannot be marked done without a deliverable naming what it produced'],
+        task: t,
+      };
+    }
+    // A code deliverable must carry the commit SHA in ref: done cannot be
+    // reached for a code task without one (standards requirement).
+    if (kind === 'code' && !ref) {
+      return {
+        ok: false,
+        reason: 'missing_deliverable_ref',
+        errors: ['a code deliverable must carry the commit SHA in ref'],
         task: t,
       };
     }
