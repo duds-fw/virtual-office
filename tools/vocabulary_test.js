@@ -41,7 +41,7 @@ const vocab = agency.vocabulary();
 // ------------------------------------------------------------------- AC1
 console.log('\nAC1  the engine serves the vocabulary');
 
-const LIST_KEYS = ['taskStatuses', 'taskStatusTones', 'projectStatuses', 'projectStages',
+const LIST_KEYS = ['taskStatuses', 'taskStatusTones', 'taskStatusGroups', 'projectStatuses', 'projectStages',
   'phases', 'phaseRoles', 'gates', 'phaseFlags', 'roles'];
 check('the vocabulary carries every list the console needs',
   LIST_KEYS.every((k) => vocab[k] !== undefined && vocab[k] !== null));
@@ -130,7 +130,7 @@ function getJson(url) {
     classHits.length === 0, classHits.join(', '));
 
   check('the console reads the vocabulary from the engine',
-    /fetch\(['"]\/api\/agency\/vocabulary['"]/.test(ui));
+    /[Ff]etch\(\s*['"]\/api\/agency\/vocabulary['"]/.test(ui));
   check('the console owns no status-to-style map',
     !/PILL_CLASS|STATUS_CLASS|statusClass/.test(ui));
 

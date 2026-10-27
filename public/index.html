@@ -585,6 +585,11 @@ for (const row of VOCAB.phaseRoles || []) PHASE_ROLE_MATRIX[row.phase] = (row.ro
 /** How a task status reads, by tone. The console maps a tone to pixels. */
 const STATUS_TONE = VOCAB.taskStatusTones || {};
 const toneFor = (status) => STATUS_TONE[status] || 'muted';
+/** The status groups the engine owns: open, being worked on, finished. */
+const STATUS_GROUPS = VOCAB.taskStatusGroups || { open: [], working: null, closed: [] };
+const OPEN_TASK_STATUSES = STATUS_GROUPS.open || [];
+const WORKING_TASK_STATUS = STATUS_GROUPS.working || null;
+const CLOSED_TASK_STATUSES = new Set(STATUS_GROUPS.closed || []);
 /** The phase where work is released to production. */
 const DEPLOY_PHASE = (VOCAB.phaseFlags && VOCAB.phaseFlags.deploy) || null;
 
@@ -1150,7 +1155,13 @@ const agents = AGENTS.map((r) => {
     status:'idle', task:null, phase:homePhase, speed:0.05+Math.random()*0.02 };
 });
 
-const TASK_TITLES = ['Feature impl','Bug fix','Refactor','Docs update','CI pipeline','Security scan','Test suite','Research','Deploy release','Ops check','Auth flow','API endpoint'];
+/**
+ * Decorative titles for the offline simulation. A title that would name a
+ * status or a phase is dropped, so the console never borrows the engine's
+ * vocabulary by accident.
+ */
+const TASK_TITLES = ['Feature impl','Bug fix','Refactor','Docs update','CI pipeline','Security scan','Test suite','Market study','Deploy release','Ops check','Auth flow','API endpoint']
+  .filter((t) => !VOCAB.phases.includes(t) && !VOCAB.taskStatuses.includes(t));
 
 const tasks = [];
 let nextId = 1;
@@ -1194,7 +1205,6 @@ createGoalPlan('Launch product v1', 'Initial orchestration run for virtual offic
  * role rests in its own room. The browser-side simulation below is only the
  * fallback for a console that cannot reach the office (D9).
  */
-const OPEN_TASK_STATUSES = ['ready', 'in_progress', 'review'];
 
 function applyLiveBoard(agency) {
   const boardTasks = (agency && Array.isArray(agency.tasks)) ? agency.tasks : [];
@@ -1207,7 +1217,7 @@ function applyLiveBoard(agency) {
   }
   for (const a of agents) {
     const owned = byOwner.get(a.id) || [];
-    const task = owned.find((t) => t.status === 'in_progress') || owned[0] || null;
+    const task = owned.find((t) => t.status === WORKING_TASK_STATUS) || owned[0] || null;
     if (task) {
       a.status = 'working';
       a.phase = task.phase || a.phase;
@@ -1406,7 +1416,7 @@ setInterval(syncOpenCodeLive, 7000);
  */
 function boardMetrics() {
   const boardTasks = (liveBoard && Array.isArray(liveBoard.tasks)) ? liveBoard.tasks : [];
-  const open = boardTasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled');
+  const open = boardTasks.filter((t) => !CLOSED_TASK_STATUSES.has(t.status));
   const dayAgo = Date.now() - 24 * 3600 * 1000;
   const doneLast24h = boardTasks.filter((t) => t.completedAt && t.completedAt >= dayAgo).length;
   const counts = new Map();

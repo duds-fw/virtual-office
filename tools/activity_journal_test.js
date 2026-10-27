@@ -37,6 +37,21 @@ const agency = require(path.join(ROOT, 'agency.js'));
 const server = require(path.join(ROOT, 'server.js'));
 const ui = require(path.join(ROOT, 'tools', 'ui_browser.js'));
 
+/**
+ * The lifecycle this harness walks.
+ *
+ * A task walks the lifecycle of the project it belongs to, and a site may run
+ * more than one at once. The journal is about the engine's own events, so
+ * the harness says which lifecycle it walks instead of inheriting whatever
+ * the site happens to run.
+ */
+{
+  const board = agency.load();
+  const seeded = board.projects[0];
+  seeded.phases = ['Planning', 'Analysis', 'Design', 'Development', 'Review', 'Deployment', 'Operations'];
+  agency.save();
+}
+
 let pass = 0;
 let fail = 0;
 let skip = 0;
@@ -134,12 +149,14 @@ function isolatedOwnerToken() {
   check('the board change is in the journal',
     entriesOf(journal.EVENT.BOARD).some((e) => /Journal test task/.test(e.text || '')));
 
-  agency.setTaskStatus(taskId, 'in_progress');
+  agency.setTaskStatus(taskId, 'in_progress', null, 'software_engineer');
   const statusEntry = entriesOf(journal.EVENT.TASK_STATUS).find((e) => e.taskId === taskId);
   check('the status change is in the journal', !!statusEntry, JSON.stringify(statusEntry));
   check('the status change names the new status', statusEntry && statusEntry.status === 'in_progress');
 
-  const dev = agency.createTask({ title: 'Gated task', phase: 'Development', role: 'software_engineer', estimateHours: 2 });
+  // The gate guards the phase a task is about to enter, so the task waits in
+  // Design until Design approval is signed.
+  const dev = agency.createTask({ title: 'Gated task', phase: 'Design', role: 'ui_ux_designer', estimateHours: 2 });
   const devId = dev ? (dev.id || (dev.task && dev.task.id)) : null;
   const approved = agency.approveGate(devId, 'design_approval', 'ui_ux_designer');
   check('the gate was approved', approved && approved.ok === true, JSON.stringify(approved));
@@ -147,12 +164,12 @@ function isolatedOwnerToken() {
   check('the gate approval is in the journal', !!gateEntry, JSON.stringify(gateEntry));
   check('the gate approval names the approver', gateEntry && gateEntry.role === 'ui_ux_designer');
 
-  agency.setTaskStatus(taskId, 'blocked', 'waiting for something');
+  agency.setTaskStatus(taskId, 'blocked', 'waiting for something', 'software_engineer');
   const raised = entriesOf(journal.EVENT.ESCALATION_RAISED).find((e) => e.taskId === taskId);
   check('the escalation is in the journal', !!raised, JSON.stringify(raised));
   const escalation = agency.state().escalations.find((e) => e.taskId === taskId && !e.resolvedAt);
   if (escalation) {
-    agency.resolveEscalation(escalation.id, 'handled');
+    agency.resolveEscalation(escalation.id, 'handled', 'orchestrator_lead');
     const resolved = entriesOf(journal.EVENT.ESCALATION_RESOLVED).find((e) => e.escalationId === escalation.id);
     check('the resolution is in the journal', !!resolved, JSON.stringify(resolved));
   } else {

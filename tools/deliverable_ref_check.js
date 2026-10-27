@@ -22,6 +22,20 @@ process.env.AGENCY_STATE_DIR = STATE;
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 
 /**
+ * The lifecycle this check walks.
+ *
+ * A task walks the lifecycle of the project it belongs to, and a site may run
+ * more than one at once. This check works in the engineering stages, so the
+ * harness says so instead of inheriting whatever the site happens to run.
+ */
+{
+  const board = agency.load();
+  const seeded = board.projects[0];
+  seeded.phases = ['Planning', 'Analysis', 'Design', 'Development', 'Review', 'Deployment', 'Operations'];
+  agency.save();
+}
+
+/**
  * The role this site's roster staffs for the given phase.
  *
  * These suites are the office's own and run against whichever site is

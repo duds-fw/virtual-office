@@ -11,7 +11,8 @@
  *   AC1  without a profile the office staffs its default roster
  *   AC2  a profile's roster is exactly the capabilities it names, with the
  *        site's names, titles and departments
- *   AC3  a profile cannot change what a capability is (phases, capacity)
+ *   AC3  a profile cannot change what a capability is (role, capacity,
+ *        subagent); it may place a person in the stages that person works in
  *   AC4  the roster's order is the engine's: a profile cannot change which
  *        role a task routes to by reordering its file
  *   AC5  a profile that names a capability the engine does not have is refused
@@ -135,7 +136,9 @@ console.log('\n== a site staffs its own capabilities ==');
     rows.every((r) => r[1] && r[2] && r[3] === 'Desk'), JSON.stringify(rows.slice(0, 2)));
 }
 
-// AC3 — what a capability is stays the engine's.
+// AC3 — what a capability is stays the engine's. A profile may place a person
+// in the stages that person works in; it may not change what the capability
+// is.
 {
   const { root, state } = rootWith({
     kind: 'company',
@@ -152,8 +155,10 @@ console.log('\n== a site staffs its own capabilities ==');
   must('a profile cannot change what a capability is',
     t.matrixRole === 'trader_execution'
       && t.capacityHours === 24
-      && t.subagent === 'researcher'
-      && JSON.stringify(t.phases) === JSON.stringify(['Analysis', 'Operations']),
+      && t.subagent === 'researcher',
+    JSON.stringify(t));
+  must('a profile may place a person in the stages that person works in',
+    JSON.stringify(t.phases) === JSON.stringify(['Planning']),
     JSON.stringify(t));
 }
 

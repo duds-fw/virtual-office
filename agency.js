@@ -21,7 +21,16 @@ if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
 
 const OFFICE_ROOT = process.env.AGENCY_ROOT ? path.resolve(process.env.AGENCY_ROOT) : __dirname;
 const SITE_FILE = path.join(OFFICE_ROOT, 'site.json');
-const DEFAULT_SITE = { name: 'Virtual Office', kind: 'office', trade: null, present: false };
+const DEFAULT_SITE = {
+  name: 'Virtual Office',
+  kind: 'office',
+  trade: null,
+  present: false,
+  // A site without a profile works the engine's own stages and gates.
+  phases: [],
+  gates: {},
+  project: null,
+};
 
 /**
  * The site this instance is: a company name, the kind of office it is, and
@@ -41,6 +50,33 @@ const DEFAULT_SITE = { name: 'Virtual Office', kind: 'office', trade: null, pres
  * company that silently ran as somebody else's office would be worse than a
  * site that refuses to start.
  */
+/**
+ * The standing project of a site.
+ *
+ * A company profile may declare the project the office exists to run: what it
+ * is called, what it is for, and the stages its work walks. Without one the
+ * office keeps its own foundation project.
+ */
+function readSiteProject(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  const goal = typeof raw.goal === 'string' ? raw.goal.trim() : '';
+  if (!name || !goal) return null;
+  const budget = Number(raw.budgetHours);
+  return {
+    id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : 'proj_office_build',
+    name,
+    goal,
+    client: typeof raw.client === 'string' && raw.client.trim() ? raw.client.trim() : 'internal',
+    budgetHours: Number.isFinite(budget) && budget > 0 ? budget : 480,
+    phases: Array.isArray(raw.phases)
+      ? raw.phases.map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean)
+      : null,
+    sprintName: typeof raw.sprintName === 'string' ? raw.sprintName.trim() : '',
+    sprintGoal: typeof raw.sprintGoal === 'string' ? raw.sprintGoal.trim() : '',
+  };
+}
+
 function readSiteProfile() {
   if (!fs.existsSync(SITE_FILE)) return { ...DEFAULT_SITE, people: {}, departments: [] };
   let raw;
@@ -60,6 +96,12 @@ function readSiteProfile() {
         name: typeof person.name === 'string' ? person.name.trim() : '',
         title: typeof person.title === 'string' ? person.title.trim() : '',
         department: typeof person.department === 'string' ? person.department.trim() : '',
+        // A company may say which of the site's stages a person works in.
+        // Without it the person works the stages the engine's catalogue says
+        // for their capability.
+        phases: Array.isArray(person.phases)
+          ? person.phases.map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean)
+          : null,
       };
     }
   }
@@ -69,21 +111,59 @@ function readSiteProfile() {
     trade: typeof raw.trade === 'string' && raw.trade.trim() ? raw.trade.trim() : null,
     // a profile that exists is a profile that is in force
     present: true,
-    // capability id -> { name, title, department }
+    // capability id -> { name, title, department, phases }
     people,
     // the company's own org chart order for its departments
     departments: Array.isArray(raw.departments)
       ? raw.departments.map((d) => (typeof d === 'string' ? d.trim() : '')).filter(Boolean)
       : [],
+    // The stages this site works in, in the order a project walks them.
+    // A company that trades has a different lifecycle from a company that
+    // ships software, so the stages are the site's to name. The engine keeps
+    // its own set for a site without a profile.
+    phases: Array.isArray(raw.phases)
+      ? raw.phases.map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean)
+      : [],
+    // The gates on entering a stage. The engine keeps its own for a site
+    // without a profile.
+    gates: readSiteGates(raw.gates),
+    // The project this site stands for. Absent means the office keeps its own
+    // foundation project.
+    project: readSiteProject(raw.project),
   };
+}
+
+/**
+ * The gates a site declares.
+ *
+ * A gate names the stage it guards, its id, its label and the roles that may
+ * approve it. A gate that is missing one of those cannot be enforced, so it
+ * is refused here rather than half-working later.
+ */
+function readSiteGates(raw) {
+  if (!raw || typeof raw !== 'object') return {};
+  const gates = {};
+  for (const [phase, gate] of Object.entries(raw)) {
+    if (!gate || typeof gate !== 'object') {
+      throw new Error(`site profile gate "${phase}" is not an object`);
+    }
+    const id = typeof gate.id === 'string' ? gate.id.trim() : '';
+    const label = typeof gate.label === 'string' ? gate.label.trim() : '';
+    const approverRoles = Array.isArray(gate.approverRoles)
+      ? gate.approverRoles.map((r) => (typeof r === 'string' ? r.trim() : '')).filter(Boolean)
+      : [];
+    if (!id || !label || !approverRoles.length) {
+      throw new Error(`site profile gate "${phase}" needs an id, a label and at least one approver role`);
+    }
+    gates[phase] = { id, label, approverRoles };
+  }
+  return gates;
 }
 
 const SITE = readSiteProfile();
 
-const PHASES = ['Planning', 'Analysis', 'Design', 'Development', 'Review', 'Deployment', 'Operations'];
-
-/** Approval gates: a task cannot enter the phase until its gate is approved. */
-const GATES = {
+const DEFAULT_PHASES = ['Planning', 'Analysis', 'Design', 'Development', 'Review', 'Deployment', 'Operations'];
+const DEFAULT_GATES = {
   Development: {
     id: 'design_approval',
     label: 'Design approval',
@@ -95,6 +175,9 @@ const GATES = {
     approverRoles: ['network_and_security', 'security_operations_soc'],
   },
 };
+
+const PHASES = SITE.phases.length ? SITE.phases : DEFAULT_PHASES;
+const GATES = Object.keys(SITE.gates).length ? SITE.gates : DEFAULT_GATES;
 
 /** Escalation path for blocked work: agent -> PM -> Orchestrator -> client. */
 const ESCALATION_PATH = [
@@ -247,7 +330,10 @@ function buildRoster(site) {
       matrixRole: cap.matrixRole,
       subagent: cap.subagent,
       capacityHours: cap.capacityHours,
-      phases: cap.phases.slice(),
+      // A company may place a person in the stages it works in. Without a
+      // statement, the person works the stages the catalogue gives their
+      // capability.
+      phases: person.phases && person.phases.length ? person.phases.slice() : cap.phases.slice(),
       manager: !!cap.manager,
       department: person.department || '',
     });
@@ -310,7 +396,14 @@ validateRoster(ROSTER, SITE);
  * is built, in buildRoster.)
  */
 
+/** Statuses in which a task still holds its owner's capacity. */
 const OPEN_STATUSES = ['ready', 'in_progress', 'review'];
+
+/** The status that means the owner is working on the task right now. */
+const WORKING_STATUS = 'in_progress';
+
+/** Statuses in which a task is finished, either way. */
+const CLOSED_STATUSES = ['done', 'cancelled'];
 
 /**
  * The complete status vocabulary (F-13). A task may only ever hold one of
@@ -357,22 +450,36 @@ let db = null;
 
 // ---------------------------------------------------------------- persistence
 
+/**
+ * The board a site starts with.
+ *
+ * A site without a profile starts with the engine's own foundation project —
+ * the office building itself. A site with a profile starts with the project
+ * its profile declares, because a company that trades does not start by
+ * building an office: it starts by running its business.
+ */
 function defaultDb() {
   const now = Date.now();
+  const site = SITE.project;
   const project = {
-    id: 'proj_office_build',
-    name: 'Build the Virtual Office to work like a real agency',
-    goal: 'Transform the 3D virtual office into a real agency: projects, sprints, approval gates, standups, client feedback, escalation, metrics, workload and resource management.',
-    client: 'internal',
+    id: (site && site.id) || 'proj_office_build',
+    name: (site && site.name) || 'Build the Virtual Office to work like a real agency',
+    goal:
+      (site && site.goal) ||
+      'Transform the 3D virtual office into a real agency: projects, sprints, approval gates, standups, client feedback, escalation, metrics, workload and resource management.',
+    client: (site && site.client) || 'internal',
     status: 'active',
-    budgetHours: 480,
+    budgetHours: (site && site.budgetHours) || 480,
     createdAt: now,
   };
+  if (site && site.phases) project.phases = site.phases.slice();
   const sprint = {
     id: 'sprint_1',
     projectId: project.id,
-    name: 'Sprint 1 — Agency Foundation',
-    goal: 'Ship the agency core: project/sprint model, resourced workload, approval gates.',
+    name: (site && site.sprintName) || 'Sprint 1 — Agency Foundation',
+    goal:
+      (site && site.sprintGoal) ||
+      'Ship the agency core: project/sprint model, resourced workload, approval gates.',
     startDate: now,
     endDate: now + 14 * 24 * 60 * 60 * 1000,
     status: 'active',
@@ -441,6 +548,18 @@ function seedSprintOne() {
   const d = db;
   const project = d.projects[0];
   const sprint = d.sprints[0];
+  // A site with a standing project has its own standing work: the business
+  // intake books it from the trading calendar every day. The backlog below is
+  // about building the office, which is not this company's work, and a task
+  // nobody in the company can do would sit in the backlog forever.
+  if (SITE.project) {
+    d.activity.unshift({
+      time: Date.now(),
+      who: 'Orchestrator',
+      text: `started "${project.name}" with an empty board — the standing work is booked by the business intake`,
+    });
+    return;
+  }
   const backlog = [
     { title: 'Define project & sprint data model', phase: 'Planning', role: 'product_owner_product_manager', estimateHours: 8 },
     { title: 'Map agency workflow & requirements', phase: 'Analysis', role: 'business_enablement', estimateHours: 8 },
@@ -670,7 +789,7 @@ function workload() {
     const owned = d.tasks.filter((t) => t.ownerId === a.id && OPEN_STATUSES.includes(t.status));
     const load = owned.reduce((sum, t) => sum + (t.estimateHours || 0), 0);
     const tokens = roleTokenState(a.matrixRole);
-    const currentTask = owned.find((t) => t.status === 'in_progress') || owned[0] || null;
+    const currentTask = owned.find((t) => t.status === WORKING_STATUS) || owned[0] || null;
     const session = sessions[a.id] || null;
     return {
       ...a,
@@ -698,7 +817,7 @@ function workload() {
  * A project starts at `registered`. The stage machine lives in
  * project-pipeline.js; this function only creates the record.
  */
-function createProject({ name, goal, client, budgetHours, dueAt }) {
+function createProject({ name, goal, client, budgetHours, dueAt, phases }) {
   const d = load();
   const p = {
     id: 'proj_' + Math.random().toString(36).slice(2, 8),
@@ -706,6 +825,9 @@ function createProject({ name, goal, client, budgetHours, dueAt }) {
     goal: goal || '',
     client: client || 'internal',
     status: 'registered',
+    // The stages this project's work walks, in order. Absent means the
+    // engine's own order.
+    phases: Array.isArray(phases) && phases.length ? phases.slice() : null,
     // The typed acceptance checklist. Populated at triage; required before
     // the project may leave `triaged` (P2).
     acceptanceCriteria: [],
@@ -1134,6 +1256,29 @@ function freeHours(agentId) {
 }
 
 /**
+ * The stages a task walks.
+ *
+ * A project carries the lifecycle its own work follows. A company that trades
+ * has a different lifecycle from a company that ships software, and both run
+ * in the same office, so the order belongs to the project rather than to the
+ * engine.
+ *
+ * A project that declares no lifecycle walks the engine's own. The site's
+ * phase list is the *set* of stages the company works in — it may hold two
+ * lifecycles at once — so it cannot serve as the order for a single task's
+ * walk, and the engine's default is used instead.
+ */
+function phaseSequenceFor(projectId) {
+  const d = load();
+  const p = (d.projects || []).find((x) => x.id === projectId);
+  if (p && Array.isArray(p.phases) && p.phases.length) {
+    const seq = p.phases.filter((ph) => typeof ph === 'string' && PHASES.includes(ph));
+    if (seq.length) return seq;
+  }
+  return DEFAULT_PHASES;
+}
+
+/**
  * Move a task to the next phase. Blocked when an approval gate for the target
  * phase has not been signed off.
  */
@@ -1143,9 +1288,10 @@ function advanceTask(taskId, caller = null) {
   if (!t) return { ok: false, reason: 'task_not_found' };
   if (t.status === 'done') return { ok: false, reason: 'already_done' };
 
-  const idx = PHASES.indexOf(t.phase);
+  const sequence = phaseSequenceFor(t.projectId);
+  const idx = sequence.indexOf(t.phase);
   if (idx === -1) return { ok: false, reason: 'bad_phase' };
-  if (idx === PHASES.length - 1) {
+  if (idx === sequence.length - 1) {
     // P3: a task reaches done only with a deliverable naming what it produced.
     const dv = t.deliverable;
     const summary = dv && typeof dv.summary === 'string' ? dv.summary.trim() : '';
@@ -1180,7 +1326,7 @@ function advanceTask(taskId, caller = null) {
     return { ok: true, task: t, phase: t.phase, done: true };
   }
 
-  const nextPhase = PHASES[idx + 1];
+  const nextPhase = sequence[idx + 1];
   const gate = GATES[nextPhase];
   if (gate && t.gates[gate.id] !== 'approved') {
     t.status = 'blocked';
@@ -1452,7 +1598,7 @@ function setTaskStatus(taskId, status, reason, caller) {
         currentTaskTitle: t.title,
         phase: t.phase,
       });
-    } else if (status === 'done' || status === 'cancelled') {
+    } else if (CLOSED_STATUSES.includes(status)) {
       clearAgentSession(t.ownerId, 'available');
     }
   }
@@ -1489,9 +1635,10 @@ function approveGate(taskId, gateId, caller) {
   const gate = Object.values(GATES).find((g) => g.id === gateId);
   if (!gate) return { ok: false, reason: 'unknown_gate' };
 
-  const idx = PHASES.indexOf(t.phase);
+  const sequence = phaseSequenceFor(t.projectId);
+  const idx = sequence.indexOf(t.phase);
   if (idx === -1) return { ok: false, reason: 'bad_phase', task: t };
-  const nextPhase = idx >= 0 && idx < PHASES.length - 1 ? PHASES[idx + 1] : null;
+  const nextPhase = idx >= 0 && idx < sequence.length - 1 ? sequence[idx + 1] : null;
   if (!nextPhase) return { ok: false, reason: 'no_next_phase', task: t };
   const phaseGate = GATES[nextPhase] || null;
   if (!phaseGate) return { ok: false, reason: 'no_gate_for_phase', task: t };
@@ -1874,8 +2021,9 @@ function updateTask(taskId, patch, caller) {
   }
   const nextPhase = typeof patch.phase === 'string' && PHASES.includes(patch.phase) ? patch.phase : t.phase;
   if (typeof patch.phase === 'string' && PHASES.includes(patch.phase) && patch.phase !== t.phase) {
-    const tIdx = PHASES.indexOf(t.phase);
-    const wouldBeNext = (tIdx >= 0 && tIdx < PHASES.length - 1) ? PHASES[tIdx + 1] : null;
+    const sequence = phaseSequenceFor(t.projectId);
+    const tIdx = sequence.indexOf(t.phase);
+    const wouldBeNext = (tIdx >= 0 && tIdx < sequence.length - 1) ? sequence[tIdx + 1] : null;
     if (patch.phase !== wouldBeNext) {
       return { ok: false, reason: 'phase_change_requires_advance' };
     }
@@ -1989,7 +2137,7 @@ function updateTask(taskId, patch, caller) {
       // The previous owner no longer carries the task's role (F-20), so the
       // task returns to the unassigned pool for an eligible owner.
       t.ownerId = null;
-      if (t.status !== 'done' && t.status !== 'cancelled') t.status = 'backlog';
+      if (!CLOSED_STATUSES.includes(t.status)) t.status = 'backlog';
     }
   }
   save();
@@ -2223,6 +2371,14 @@ function vocabulary() {
     site: { name: SITE.name, kind: SITE.kind, trade: SITE.trade },
     taskStatuses: STATUSES.slice(),
     taskStatusTones: Object.fromEntries(STATUSES.map((s) => [s, STATUS_TONES[s] || 'muted'])),
+    // The groups the console asks for instead of writing status lists of its
+    // own: what is still open, what is being worked on right now, and what is
+    // finished.
+    taskStatusGroups: {
+      open: OPEN_STATUSES.slice(),
+      working: WORKING_STATUS,
+      closed: CLOSED_STATUSES.slice(),
+    },
     projectStatuses: pipeline.PROJECT_STATUSES.slice(),
     projectStages: pipeline.PROJECT_STAGE_ORDER.slice(),
     phases: PHASES.slice(),
@@ -2259,6 +2415,7 @@ function vocabulary() {
 }
 
 module.exports = {
+  SITE,
   PHASES,
   STATUSES,
   GATES,

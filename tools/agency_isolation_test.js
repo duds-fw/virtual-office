@@ -93,12 +93,18 @@ const CRIT_B = [
   { id: 'ac_2', text: 'The POST /api/agency/sprint endpoint stores a sprint record whose projectId field names the project.' },
 ];
 
-// The office's own project (seeded with the agency build backlog) is a third
-// project in the room: registering another project must not move its work.
+// The office's own project is a third project in the room: registering another
+// project must not move its work. A site may seed no demo backlog of its own,
+// so the suite books the office's work here rather than expecting a seed.
 const SEED_PROJECT = agency.state().projects[0];
-const SEED_TASK_IDS = agency.state().tasks.map((t) => t.id);
 must(SEED_PROJECT && SEED_PROJECT.id, 'the office must have its own project');
-must(SEED_TASK_IDS.length > 0, 'the office must have its own backlog');
+const SEED_PHASE = agency.PHASES[0];
+const seedTask = agency.createTask({
+  title: 'Office backlog task', projectId: SEED_PROJECT.id,
+  phase: SEED_PHASE, role: roleFor(SEED_PHASE), estimateHours: 2,
+});
+must(seedTask && seedTask.id, 'the office must have its own backlog');
+const SEED_TASK_IDS = agency.state().tasks.map((t) => t.id);
 
 /** Register a project and walk it to `planning` through the stage machine. */
 function toPlanning(opts, criteria) {
@@ -277,19 +283,19 @@ console.log('--- a task may not cross the sprint boundary ---');
     board2.tasks.filter((t) => t.projectId === B.id).length === 3,
     `b=${board2.tasks.filter((t) => t.projectId === B.id).length}`);
 
-  const move = agency.updateTask(tA1.id, { sprintId: sprintB.id });
+  const move = agency.updateTask(tA1.id, { sprintId: sprintB.id }, ORCH);
   const tA1After = agency.state().tasks.find((t) => t.id === tA1.id);
   check('isolation: a task of project A cannot be moved into project B\'s sprint',
     !!move && move.ok === false && move.reason === 'sprint_project_mismatch' && tA1After.sprintId === sprintA.id,
     JSON.stringify(move));
 
-  const move2 = agency.updateTask(tB2.id, { sprintId: sprintA.id });
+  const move2 = agency.updateTask(tB2.id, { sprintId: sprintA.id }, ORCH);
   const tB2After = agency.state().tasks.find((t) => t.id === tB2.id);
   check('isolation: a task of project B cannot be moved into project A\'s sprint',
     !!move2 && move2.ok === false && move2.reason === 'sprint_project_mismatch' && tB2After.sprintId === sprintB.id,
     JSON.stringify(move2));
 
-  const rehome = agency.updateTask(tA2.id, { projectId: B.id });
+  const rehome = agency.updateTask(tA2.id, { projectId: B.id }, ORCH);
   const tA2After = agency.state().tasks.find((t) => t.id === tA2.id);
   check('isolation: a task of project A cannot be re-homed into project B',
     !!rehome && rehome.ok === false && rehome.reason === 'project_mismatch' && tA2After.projectId === A.id,
@@ -355,15 +361,15 @@ console.log('--- the standup digest does not cross projects ---');
 {
   const a1 = agency.assignTask(tA1.id);
   must(a1 && a1.ok === true, `the task "${tA1.title}" must be assigned: ${JSON.stringify(a1)}`);
-  agency.setTaskStatus(tA1.id, 'in_progress');
+  agency.setTaskStatus(tA1.id, 'in_progress', null, ORCH);
 
   const b1 = agency.assignTask(tB1.id);
   must(b1 && b1.ok === true, `the task "${tB1.title}" must be assigned: ${JSON.stringify(b1)}`);
-  agency.setTaskStatus(tB1.id, 'in_progress');
+  agency.setTaskStatus(tB1.id, 'in_progress', null, ORCH);
 
   const b2 = agency.assignTask(tB2.id);
   must(b2 && b2.ok === true, `the task "${tB2.title}" must be assigned: ${JSON.stringify(b2)}`);
-  agency.setTaskStatus(tB2.id, 'blocked', 'waiting for the Borealis data review');
+  agency.setTaskStatus(tB2.id, 'blocked', 'waiting for the Borealis data review', ORCH);
 
   const digestA = standupDigest(A.id);
   const digestB = standupDigest(B.id);
@@ -420,7 +426,7 @@ console.log('--- a write in project A does not disturb project B ---');
   check('isolation: advancing a task in project A does not change project B\'s metrics',
     JSON.stringify(scopedMetrics(B.id)) === JSON.stringify(bBefore));
 
-  const statusChange = agency.setTaskStatus(tA2.id, 'in_progress');
+  const statusChange = agency.setTaskStatus(tA2.id, 'in_progress', null, ORCH);
   must(statusChange && statusChange.ok === true, `the task "${tA2.title}" must change status`);
   check('isolation: a status change in project A does not change project B\'s metrics',
     JSON.stringify(scopedMetrics(B.id)) === JSON.stringify(bBefore));
@@ -429,9 +435,11 @@ console.log('--- a write in project A does not disturb project B ---');
   const bCompletedBefore = agency.metrics(B.id).throughput.completed;
   const closed = agency.updateTask(tA3.id, {
     deliverable: { kind: 'doc', summary: 'Aurora runbook published in docs/aurora' },
-  });
+  }, ORCH);
   must(closed && closed.ok === true, `the deliverable of "${tA3.title}" must be recorded: ${JSON.stringify(closed)}`);
-  const done = agency.setTaskStatus(tA3.id, 'done');
+  // A task in the last phase closes through advance, once it carries a
+  // deliverable naming what it produced.
+  const done = agency.advanceTask(tA3.id, ORCH);
   must(done && done.ok === true, `the task "${tA3.title}" must reach done: ${JSON.stringify(done)}`);
 
   check('isolation: closing a task in project A raises only project A\'s completed count',
@@ -502,9 +510,9 @@ console.log('--- a write in project B does not disturb project A ---');
   const bCompletedBefore = agency.metrics(B.id).throughput.completed;
   const closed = agency.updateTask(tB3.id, {
     deliverable: { kind: 'doc', summary: 'Borealis hardening report published in docs/borealis' },
-  });
+  }, ORCH);
   must(closed && closed.ok === true, `the deliverable of "${tB3.title}" must be recorded: ${JSON.stringify(closed)}`);
-  const done = agency.setTaskStatus(tB3.id, 'done');
+  const done = agency.advanceTask(tB3.id, ORCH);
   must(done && done.ok === true, `the task "${tB3.title}" must reach done: ${JSON.stringify(done)}`);
 
   check('isolation: closing a task in project B raises only project B\'s completed count',

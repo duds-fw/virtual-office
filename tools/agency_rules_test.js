@@ -30,6 +30,24 @@ process.env.AGENCY_ESCALATION_MS = '1000';
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 const CALLER = { id:'test', kind:'agent', matrixRole:'software_engineer', name:'test', scopes:['board','approve'] };
 
+/**
+ * The lifecycle these rules are exercised on.
+ *
+ * A site may run more than one lifecycle at once — a trading company walks a
+ * research-to-execution lifecycle while its engineers walk a planning-to-
+ * operations one — and a task walks the lifecycle of the project it belongs
+ * to. The rules below are the engine's and are about the engineering
+ * lifecycle, so the harness says which one it walks instead of inheriting
+ * whatever the site happens to run.
+ */
+const ENGINEERING_LIFECYCLE = ['Planning', 'Analysis', 'Design', 'Development', 'Review', 'Deployment', 'Operations'];
+{
+  const board = agency.load();
+  const seeded = board.projects[0];
+  seeded.phases = ENGINEERING_LIFECYCLE.slice();
+  agency.save();
+}
+
 let pass = 0;
 let fail = 0;
 function check(label, cond, detail) {
