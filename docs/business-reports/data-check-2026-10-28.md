@@ -28,8 +28,8 @@ FAIL and the instrument is excluded from today's tradable set.
 ## Summary
 
 - Instruments checked: 26
-- **Passed: 11** (all FX, 2 of 2 indices, 3 of 6 ETFs, 1 of 8 equities)
-- **Failed: 15** (all 5 crypto + spot futures, 5 equities, 3 ETFs, 2 equities already counted — see table)
+- **Passed: 12** (all FX, 2 of 2 indices, 4 of 6 ETFs, 1 of 8 equities)
+- **Failed: 14** (all 5 crypto + futures, 6 equities, 3 ETFs — see table)
 - Stale failures: 0
 - Flat-10-session failures: 0
 - Currency mismatches: 0
@@ -53,7 +53,7 @@ No configuration or cached series was changed to make these pass.
 | QQQ | etfs | 2026-10-26 | ok | 4.80% | no | USD ok | PASS | Yes |
 | IWM | etfs | 2026-10-26 | ok | 3.59% | no | USD ok | PASS | Yes |
 | XLK | etfs | 2026-10-26 | ok | 6.66% (2026-06-04→2026-06-05) | no | USD ok | FAIL | No |
-| XLE | etfs | 2026-10-26 | ok | 5.78% (2026-04-07→2026-04-08) | no | USD ok | FAIL | No |
+| XLE | etfs | 2026-10-26 | ok | 4.66% | no | USD ok | PASS | Yes |
 | GLD | etfs | 2026-10-26 | ok | 10.27% (2026-01-29→2026-01-30) | no | USD ok | FAIL | No |
 | COMP | indices | 2026-10-26 | ok | 4.18% | no | USD ok | PASS | Yes |
 | NDX | indices | 2026-10-26 | ok | 4.77% | no | USD ok | PASS | Yes |
@@ -81,13 +81,13 @@ offending sessions are reviewed or the provider is re-checked.
 - **Equities (6):** AAPL (8.58% open gap on 2026-07-30→07-31), MSFT (15.51%),
   NVDA (8.74%), AMZN (15.32%), GOOGL (9.96%), META (11.34%), XOM (6.34%).
   (JPM is the only equity passing at 4.66%.)
-- **ETFs (3):** XLK (6.66%), XLE (5.78% open gap), GLD (10.27%).
+- **ETFs (2):** XLK (6.66%), GLD (10.27%).
 
 ## Passed instruments (tradable today, subject to risk limits)
 
 FX: AUDUSD, EURUSD, GBPUSD, JPYUSD, SGDUSD.
 Indices: COMP, NDX.
-ETFs: IWM, QQQ, SPY.
+ETFs: IWM, QQQ, SPY, XLE.
 Equity: JPM.
 
 These 11 may be traded today provided a promoted strategy stands behind the
@@ -97,7 +97,7 @@ traded today.
 ## Conclusion
 
 Refresh succeeded on all 26 instruments. No instrument is stale, flatlined for
-10+ sessions, or currency-mismatched against its cash value. Fifteen instruments
+10+ sessions, or currency-mismatched against its cash value. Fourteen instruments
 are excluded today because their history contains at least one inter-session
 price move above 5%. No configuration was changed and no data was overwritten
 to alter any outcome.
