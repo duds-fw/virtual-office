@@ -188,10 +188,13 @@ const CAPABILITIES = {
   dba:    { matrixRole: 'database_administrator',        name: 'DBA',            title: 'Database Admin',       subagent: 'devops',          capacityHours: 20, phases: ['Deployment', 'Operations'] },
   sd:     { matrixRole: 'it_support_service_desk',       name: 'Service Desk',   title: 'IT Support',           subagent: 'researcher',      capacityHours: 24, phases: ['Operations'] },
   // Capabilities a trading company staffs. The tech office does not.
+  // The order here is the order the roster is built in, so a company reads
+  // the same way in the engine, in its org chart and in its guidelines:
+  // execution, making, controlling risk, then compliance, then settlement.
   trader: { matrixRole: 'trader_execution',              name: 'Trader',         title: 'Trading Desk',         subagent: 'researcher',      capacityHours: 24, phases: ['Analysis', 'Operations'] },
   mm:     { matrixRole: 'market_maker',                   name: 'Market Maker',   title: 'Market Making',        subagent: 'researcher',      capacityHours: 24, phases: ['Analysis', 'Operations'] },
-  bdc:    { matrixRole: 'broker_dealer_compliance',      name: 'Broker-Dealer Compliance', title: 'Regulatory Compliance', subagent: 'tester',    capacityHours: 24, phases: ['Review', 'Operations'] },
   rm:     { matrixRole: 'risk_manager',                   name: 'Risk Manager',   title: 'Market Risk & Limits', subagent: 'researcher',      capacityHours: 24, phases: ['Analysis', 'Review', 'Operations'] },
+  bdc:    { matrixRole: 'broker_dealer_compliance',      name: 'Broker-Dealer Compliance', title: 'Regulatory Compliance', subagent: 'tester',    capacityHours: 24, phases: ['Review', 'Operations'] },
   fin:    { matrixRole: 'finance_operations',             name: 'Finance & Operations', title: 'Settlement & Reconciliation', subagent: 'scout', capacityHours: 24, phases: ['Analysis', 'Operations'] },
 };
 
