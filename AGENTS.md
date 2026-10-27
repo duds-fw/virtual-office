@@ -100,7 +100,11 @@ and will overwrite your edit.
   what a client sees (console pages, panels, anything a browser renders) is
   not accepted until it has been verified in a **real browser**. The acceptance
   evidence must be a browser check through the **playwright** MCP server; do not
-  hand-roll HTTP assertions for UI behaviour.
+  hand-roll HTTP assertions for UI behaviour. This host has no desktop, no X11
+  and no virtual display: the browser is headless Chromium, and the repeatable
+  sweep is `node tools/ui_verify.js`. Both paths read the same screen
+  definitions; the setup and the acceptance path are in
+  `docs/ui-verification.md`.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →

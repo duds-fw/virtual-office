@@ -138,15 +138,8 @@ async function readScreen(page, name) {
   // Wait for the screen's content to arrive rather than for a fixed pause:
   // the console fills its panels from the API, and a fixed pause makes the
   // check a race.
-  if (screen.ready) {
-    await page.waitForFunction(
-      (sel) => {
-        const el = document.querySelector(sel);
-        return !!el && el.children.length > 0;
-      },
-      screen.ready,
-      { timeout: 15000 }
-    ).catch(() => {});
+  if (screen.ready && screen.ready.length) {
+    await page.waitForFunction(screens.readyOk, screen.ready, { timeout: 20000 }).catch(() => {});
   }
   await page.waitForTimeout(screen.settle || 800);
   const probe = await page.evaluate(screens.collect, screen.measures);
@@ -154,6 +147,28 @@ async function readScreen(page, name) {
     .filter((c) => !screens.judge(c, probe))
     .map((c) => c.label);
   return { probe, failures };
+}
+
+/**
+ * Picture a screen.
+ *
+ * A screen may ask for more than one picture: a scrollable panel cannot be
+ * shown whole in one, and the checks read parts of it.
+ */
+async function captureScreen(page, name, pass, out) {
+  const screen = screens.SCREENS[name];
+  const shots = [];
+  const shot = path.join(out, `${pass}-${name}.png`);
+  await page.screenshot({ path: shot, fullPage: true });
+  shots.push(shot);
+  for (const cap of screen.captures || []) {
+    await page.evaluate(screens.scrollTo, cap).catch(() => {});
+    await page.waitForTimeout(250);
+    const capShot = path.join(out, `${pass}-${name}-${cap.name}.png`);
+    await page.screenshot({ path: capShot, fullPage: true });
+    shots.push(capShot);
+  }
+  return shots;
 }
 
 (async () => {
@@ -226,8 +241,7 @@ async function readScreen(page, name) {
           const before = consoleErrors.length;
           const { probe, failures } = await readScreen(page, name);
           const errors = consoleErrors.slice(before);
-          const shot = path.join(opts.out, `${pass.name}-${name}.png`);
-          await page.screenshot({ path: shot, fullPage: true });
+          const shots = await captureScreen(page, name, pass.name, opts.out);
           results.push({
             pass: pass.name,
             screen: name,
@@ -235,7 +249,7 @@ async function readScreen(page, name) {
             failures,
             consoleErrors: errors,
             probe,
-            screenshot: shot,
+            screenshots: shots,
           });
           const status = results[results.length - 1].ok ? 'PASS' : 'FAIL';
           process.stdout.write(`  ${status}  ${pass.name}/${name}\n`);

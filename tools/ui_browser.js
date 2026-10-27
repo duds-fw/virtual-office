@@ -354,6 +354,8 @@ async (page) => {
   const collect = ${screens.collect.toString()};
   const enter = ${screens.enter.toString()};
   const judge = ${screens.judge.toString()};
+  const readyOk = ${screens.readyOk.toString()};
+  const scrollTo = ${screens.scrollTo.toString()};
 
   const out = { base: BASE, screens: {} };
   const errors = [];
@@ -373,12 +375,8 @@ async (page) => {
       for (const step of screen.enter) {
         await page.evaluate(enter, step).catch(() => {});
       }
-      if (screen.ready) {
-        await page.waitForFunction(
-          (sel) => { const el = document.querySelector(sel); return !!el && el.children.length > 0; },
-          screen.ready,
-          { timeout: 15000 }
-        ).catch(() => {});
+      if (screen.ready && screen.ready.length) {
+        await page.waitForFunction(readyOk, screen.ready, { timeout: 20000 }).catch(() => {});
       }
       await page.waitForTimeout(screen.settle || 800);
       const probe = await page.evaluate(collect, screen.measures);
@@ -391,6 +389,11 @@ async (page) => {
         probe,
       };
       await page.screenshot({ path: '.playwright-mcp/ui/mcp-' + name + '.png', fullPage: true });
+      for (const cap of screen.captures || []) {
+        await page.evaluate(scrollTo, cap).catch(() => {});
+        await page.waitForTimeout(250);
+        await page.screenshot({ path: '.playwright-mcp/ui/mcp-' + name + '-' + cap.name + '.png', fullPage: true });
+      }
     }
     out.step = 'done';
   } catch (e) {

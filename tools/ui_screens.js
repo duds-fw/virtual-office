@@ -7,7 +7,7 @@
  * and so is handed a copy of it).
  *
  * A screen is described as data, never as code, so that it can be serialised
- * into the MCP script. The three functions below are the only logic, and they
+ * into the MCP script. The four functions below are the only logic, and they
  * are stringified into that script as well.
  */
 
@@ -15,41 +15,62 @@
  * The screens.
  *
  * measures: what to read out of the page. kinds are visible, children, text,
- * count, attr, size and hasClass.
- * ready: a selector that must have children before the screen is read. The
- * console fills its panels from the API, so a screen is read when its content
- * has arrived rather than after a fixed pause.
+ * textValue, count, attr, size and hasClass.
+ * ready: the conditions that must hold before the screen is read. Each is
+ *   { selector, kind, value? } where kind is
+ *     children — the element has at least one child, which is how a panel
+ *       that the console fills from the API announces that it has content;
+ *     text — the element has non-empty text;
+ *     text-in — the element's text is one of the given values.
+ *   A condition must name content the app actually fills: a selector that
+ *   matches static markup is ready before the data arrives, and the screen
+ *   is then read too early.
  * checks: what must hold of those measurements. ops are truthy, falsy, eq,
- * neq and gte.
+ * neq, gte and in.
  */
 const SCREENS = {
   dashboard: {
     label: 'Dashboard',
     enter: [{ kind: 'view', view: 'dashboard' }],
-    ready: '#capGrid',
+    // The capacity panels are filled from /api/agency/capacity and the status
+    // line from /api/opencode/live. Both are fetched over the network, so
+    // neither arrives instantly.
+    ready: [
+      { selector: '#capHealth', kind: 'children' },
+      { selector: '#capHost', kind: 'children' },
+      { selector: '#opencodeStatus', kind: 'text-in', value: ['active + background', 'simulation only', 'offline'] },
+    ],
     settle: 800,
     measures: [
       { id: 'viewVisible', kind: 'visible', selector: '#view-dashboard' },
       { id: 'navView', kind: 'attr', selector: '#viewNav .vnav-btn.is-active', attr: 'data-view' },
       { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
-      { id: 'capGridKids', kind: 'children', selector: '#capGrid' },
+      { id: 'capHealthKids', kind: 'children', selector: '#capHealth' },
       { id: 'capHealthLen', kind: 'text', selector: '#capHealth' },
-      { id: 'statusLen', kind: 'text', selector: '#opencodeStatus' },
+      { id: 'capHostKids', kind: 'children', selector: '#capHost' },
+      { id: 'statusText', kind: 'textValue', selector: '#opencodeStatus' },
     ],
     checks: [
       { label: 'the dashboard is shown', measure: 'viewVisible', op: 'truthy' },
       { label: 'the dashboard is the active view', measure: 'navView', op: 'eq', value: 'dashboard' },
       { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
-      { label: 'the capacity grid has content', measure: 'capGridKids', op: 'gte', value: 1 },
-      { label: 'the office health panel has content', measure: 'capHealthLen', op: 'gte', value: 1 },
-      { label: 'the status line has content', measure: 'statusLen', op: 'gte', value: 1 },
+      { label: 'the office health panel has content', measure: 'capHealthKids', op: 'gte', value: 1 },
+      { label: 'the office health panel has text', measure: 'capHealthLen', op: 'gte', value: 1 },
+      { label: 'the host panel has content', measure: 'capHostKids', op: 'gte', value: 1 },
+      { label: 'the status line reports a known state', measure: 'statusText', op: 'in',
+        value: ['active + background', 'simulation only', 'offline'] },
     ],
   },
 
   office: {
     label: 'Office',
     enter: [{ kind: 'view', view: 'office' }],
-    ready: '#agentList',
+    // The scene's canvas is appended by three.js once the module has loaded,
+    // so the scene is ready when it has a child.
+    ready: [
+      { selector: '#agentList', kind: 'children' },
+      { selector: '#scene', kind: 'children' },
+    ],
     settle: 1500,
     measures: [
       { id: 'viewVisible', kind: 'visible', selector: '#view-office' },
@@ -74,8 +95,20 @@ const SCREENS = {
   menu: {
     label: 'Menu',
     enter: [{ kind: 'view', view: 'dashboard' }, { kind: 'menu' }],
-    ready: '#popup-feed',
+    // Every panel of the menu is filled by one pass of updatePopup().
+    ready: [
+      { selector: '#popup-feed', kind: 'children' },
+      { selector: '#popup-board', kind: 'children' },
+      { selector: '#popup-metrics', kind: 'children' },
+      { selector: '#popup-workload', kind: 'children' },
+      { selector: '#popup-client', kind: 'children' },
+    ],
     settle: 800,
+    // The menu is a scrollable panel, so the panels the checks read are not
+    // all in the first picture.
+    captures: [
+      { name: 'lower', selector: '#menu-popup', scroll: 'end' },
+    ],
     measures: [
       { id: 'popupVisible', kind: 'visible', selector: '#menu-popup' },
       { id: 'popupActive', kind: 'hasClass', selector: '#menu-popup', class: 'active' },
@@ -99,6 +132,31 @@ const SCREENS = {
 };
 
 /**
+ * Whether a screen's readiness conditions hold.
+ *
+ * Kept as one plain function, and as one plain function that takes its
+ * conditions as an argument, so that it can be handed to page.waitForFunction()
+ * and also stringified into the script the MCP server runs.
+ */
+function readyOk(conditions) {
+  for (const c of conditions || []) {
+    const el = document.querySelector(c.selector);
+    if (!el) return false;
+    if (c.kind === 'children') {
+      if (el.children.length === 0) return false;
+    } else if (c.kind === 'text') {
+      if (!el.textContent || !el.textContent.trim()) return false;
+    } else if (c.kind === 'text-in') {
+      const t = (el.textContent || '').trim();
+      if (!Array.isArray(c.value) || !c.value.includes(t)) return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Read the measurements of a screen out of the page.
  *
  * Kept as one plain function so that it can be handed to page.evaluate() and
@@ -116,6 +174,7 @@ function collect(measures) {
       case 'visible': out[m.id] = vis(m.selector); break;
       case 'children': out[m.id] = el ? el.children.length : -1; break;
       case 'text': out[m.id] = el ? (el.textContent || '').trim().length : 0; break;
+      case 'textValue': out[m.id] = el ? (el.textContent || '').trim() : ''; break;
       case 'count': out[m.id] = document.querySelectorAll(m.selector).length; break;
       case 'attr': out[m.id] = el ? (el.getAttribute(m.attr) || '') : ''; break;
       case 'size': out[m.id] = el ? `${el.width}x${el.height}` : ''; break;
@@ -124,6 +183,19 @@ function collect(measures) {
     }
   }
   return out;
+}
+
+/**
+ * Scroll a panel to the place a picture should show.
+ *
+ * The menu is a scrollable panel: one picture cannot show the whole of it,
+ * and the checks read panels that the first picture has scrolled past.
+ */
+function scrollTo(cap) {
+  const el = document.querySelector(cap.selector);
+  if (!el) return;
+  if (cap.scroll === 'end') el.scrollTop = el.scrollHeight;
+  else if (cap.scroll === 'start') el.scrollTop = 0;
 }
 
 /** Put the console into the state a screen is read in. */
@@ -145,8 +217,9 @@ function judge(check, probe) {
     case 'gte': return Number(v) >= Number(check.value);
     case 'eq': return v === check.value;
     case 'neq': return v !== check.value;
+    case 'in': return Array.isArray(check.value) && check.value.includes(v);
     default: return false;
   }
 }
 
-module.exports = { SCREENS, collect, enter, judge };
+module.exports = { SCREENS, readyOk, collect, enter, judge, scrollTo };
