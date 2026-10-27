@@ -1,0 +1,358 @@
+'use strict';
+/**
+ * risk-engine.js — the hard limits of the Virtual Stockbroker Company.
+ *
+ * This is the part of the business that is code and not judgement. Every
+ * order is measured against it before it is filled, and the result is
+ * recorded on the order. An agent can ask for anything; it cannot change a
+ * limit, cannot raise one, and cannot mark its own order as approved.
+ *
+ * The rules come from business-config.js, so the limits the owner is told
+ * about are the limits that are enforced.
+ *
+ * Two kinds of rule live here:
+ *
+ *   violation  the order is refused
+ *   warning    the order is allowed, but the office is told about it
+ *
+ * A rule that reduces risk — closing a position, cutting a loss — is never
+ * blocked by a limit that only limits new risk. An office that cannot cut
+ * its own losses is worse than one that takes too much.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const config = require('./business-config');
+const portfolio = require('./portfolio');
+
+const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
+const KILL_SWITCH = path.join(STATE_DIR, config.risk.killSwitchFile);
+
+/** Is the kill switch thrown? Its presence stops all new risk. */
+function killSwitchEngaged() {
+  return fs.existsSync(KILL_SWITCH);
+}
+
+/** Throw or release the kill switch. Used by the office, never by an agent. */
+function setKillSwitch(engaged, reason = '') {
+  if (engaged) {
+    fs.writeFileSync(
+      KILL_SWITCH,
+      JSON.stringify({ engagedAt: Date.now(), reason }, null, 2),
+      'utf8'
+    );
+  } else if (fs.existsSync(KILL_SWITCH)) {
+    fs.unlinkSync(KILL_SWITCH);
+  }
+  return { engaged: killSwitchEngaged(), reason };
+}
+
+/** How many trades were placed today. */
+function tradesToday(state) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  return state.orders.filter((o) => o.createdAt >= start.getTime()).length;
+}
+
+/**
+ * The strategies that may open risk.
+ *
+ * A strategy earns the right to trade by being validated and promoted, which
+ * is a decision the risk engine can read but no agent can make for itself.
+ */
+function approvedStrategies() {
+  const file = path.join(STATE_DIR, 'strategies.json');
+  if (!fs.existsSync(file)) return [];
+  try {
+    const body = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const list = Array.isArray(body) ? body : body.strategies || [];
+    return list.filter((s) => s && s.status === 'promoted');
+  } catch (e) {
+    return [];
+  }
+}
+
+/**
+ * Check one order against every limit.
+ *
+ * Returns the verdict and the list of what was measured, so the rejection
+ * can be explained to the owner and audited later. It does not place the
+ * order; the caller does that only when `allowed` is true.
+ */
+function checkOrder(intent, { account = null } = {}) {
+  const acct = account || portfolio.account();
+  const limits = config.risk;
+  const violations = [];
+  const warnings = [];
+  const measured = {};
+
+  const price = portfolio.priceIdr(intent.symbol);
+  if (!price) {
+    violations.push({
+      rule: 'priceable',
+      severity: 'violation',
+      detail: `no current price for ${intent.symbol}`,
+    });
+    return { allowed: false, violations, warnings, measured };
+  }
+
+  const state = portfolio.load();
+  const existing = portfolio.positionOf(state, intent.symbol);
+  const reduces =
+    existing && existing.side !== intent.side && Math.abs(intent.units) <= existing.units + 1e-12;
+  const opens =
+    !existing || existing.side !== intent.side ? Math.abs(intent.units) : 0;
+
+  const notional = Math.abs(intent.units * price.idr);
+  measured.orderNotionalIdr = notional;
+  measured.nav = acct.nav;
+  measured.reduceOnly = reduces;
+
+  // --- the kill switch stops everything -------------------------------
+  if (killSwitchEngaged()) {
+    violations.push({
+      rule: 'kill_switch',
+      severity: 'violation',
+      detail: 'the risk kill switch is engaged; no order is accepted',
+    });
+  }
+
+  // --- only a promoted strategy may open risk --------------------------
+  if (opens > 0) {
+    const promoted = approvedStrategies().map((s) => s.id);
+    if (!intent.strategyId || !promoted.includes(intent.strategyId)) {
+      violations.push({
+        rule: 'approved_strategy',
+        severity: 'violation',
+        detail: intent.strategyId
+          ? `strategy "${intent.strategyId}" is not promoted; promoted: ${promoted.join(', ') || 'none'}`
+          : 'order names no strategy; only a promoted strategy may open risk',
+      });
+    }
+  }
+
+  // --- portfolio-level risk state --------------------------------------
+  if (!reduces) {
+    if (acct.drawdownPct >= limits.maxDrawdownPct) {
+      violations.push({
+        rule: 'max_drawdown',
+        severity: 'violation',
+        detail: `drawdown ${(acct.drawdownPct * 100).toFixed(2)}% is at or past the ${(limits.maxDrawdownPct * 100).toFixed(0)}% limit`,
+        value: acct.drawdownPct,
+        limit: limits.maxDrawdownPct,
+      });
+    }
+    const daily = portfolio.dailyChange();
+    measured.dailyChangePct = daily.percent;
+    if (daily.percent <= -limits.maxDailyLossPct) {
+      violations.push({
+        rule: 'max_daily_loss',
+        severity: 'violation',
+        detail: `today's loss ${(daily.percent * 100).toFixed(2)}% is at or past the ${(limits.maxDailyLossPct * 100).toFixed(0)}% limit`,
+        value: daily.percent,
+        limit: limits.maxDailyLossPct,
+      });
+    }
+  }
+
+  // --- one order -------------------------------------------------------
+  if (!reduces) {
+    const orderPct = acct.nav > 0 ? notional / acct.nav : 1;
+    measured.orderPctOfNav = orderPct;
+    if (orderPct > limits.maxOrderNotionalPct + 1e-9) {
+      violations.push({
+        rule: 'max_order_notional',
+        severity: 'violation',
+        detail: `order is ${(orderPct * 100).toFixed(2)}% of NAV; the limit is ${(limits.maxOrderNotionalPct * 100).toFixed(0)}%`,
+        value: orderPct,
+        limit: limits.maxOrderNotionalPct,
+      });
+    }
+    if (notional < limits.minNotionalIdr) {
+      violations.push({
+        rule: 'min_notional',
+        severity: 'violation',
+        detail: `order notional ${Math.round(notional)} IDR is below the ${limits.minNotionalIdr} IDR floor`,
+        value: notional,
+        limit: limits.minNotionalIdr,
+      });
+    }
+  }
+
+  // --- one position ----------------------------------------------------
+  const positionValue = existing ? Math.abs(existing.units * price.idr) : 0;
+  const postPositionValue = reduces
+    ? Math.max(0, positionValue - notional)
+    : positionValue + notional;
+  const positionPct = acct.nav > 0 ? postPositionValue / acct.nav : 1;
+  measured.postPositionPctOfNav = positionPct;
+  if (positionPct > limits.maxPositionPct + 1e-9) {
+    violations.push({
+      rule: 'max_position_pct',
+      severity: 'violation',
+      detail: `${intent.symbol} would be ${(positionPct * 100).toFixed(2)}% of NAV; the limit is ${(limits.maxPositionPct * 100).toFixed(0)}%`,
+      value: positionPct,
+      limit: limits.maxPositionPct,
+    });
+  }
+
+  // --- the whole book ---------------------------------------------------
+  const postGross = acct.gross - (reduces ? notional : 0) + (reduces ? 0 : notional);
+  const grossPct = acct.nav > 0 ? postGross / acct.nav : 1;
+  measured.postGrossPctOfNav = grossPct;
+  if (grossPct > limits.maxGrossExposurePct + 1e-9) {
+    violations.push({
+      rule: 'max_gross_exposure',
+      severity: 'violation',
+      detail: `gross exposure would be ${(grossPct * 100).toFixed(2)}% of NAV; the limit is ${(limits.maxGrossExposurePct * 100).toFixed(0)}%`,
+      value: grossPct,
+      limit: limits.maxGrossExposurePct,
+    });
+  }
+  const leverage = acct.nav > 0 ? postGross / acct.nav : 0;
+  measured.postLeverage = leverage;
+  if (leverage > limits.maxLeverage + 1e-9) {
+    violations.push({
+      rule: 'max_leverage',
+      severity: 'violation',
+      detail: `leverage would be ${leverage.toFixed(2)}x; the limit is ${limits.maxLeverage}x`,
+      value: leverage,
+      limit: limits.maxLeverage,
+    });
+  }
+
+  // --- how many positions ----------------------------------------------
+  const postPositions = reduces
+    ? acct.openPositions - (existing && Math.abs(intent.units) >= existing.units - 1e-12 ? 1 : 0)
+    : acct.openPositions + (existing ? 0 : 1);
+  measured.postOpenPositions = postPositions;
+  if (postPositions > limits.maxOpenPositions) {
+    violations.push({
+      rule: 'max_open_positions',
+      severity: 'violation',
+      detail: `the book would hold ${postPositions} positions; the limit is ${limits.maxOpenPositions}`,
+      value: postPositions,
+      limit: limits.maxOpenPositions,
+    });
+  }
+
+  // --- turnover ---------------------------------------------------------
+  const today = tradesToday(state);
+  measured.tradesToday = today;
+  if (!reduces && today >= limits.maxDailyTrades) {
+    violations.push({
+      rule: 'max_daily_trades',
+      severity: 'violation',
+      detail: `${today} trades today; the limit is ${limits.maxDailyTrades}`,
+      value: today,
+      limit: limits.maxDailyTrades,
+    });
+  }
+
+  // --- warnings: near a limit is worth knowing about --------------------
+  const near = (value, limit, ratio = 0.8) => limit > 0 && value / limit >= ratio;
+  if (near(positionPct, limits.maxPositionPct)) {
+    warnings.push({
+      rule: 'near_max_position',
+      detail: `${intent.symbol} would be at ${(positionPct * 100).toFixed(1)}% of NAV, close to the ${(limits.maxPositionPct * 100).toFixed(0)}% limit`,
+    });
+  }
+  if (near(grossPct, limits.maxGrossExposurePct)) {
+    warnings.push({
+      rule: 'near_max_gross',
+      detail: `gross exposure would be ${(grossPct * 100).toFixed(1)}% of NAV, close to the ${(limits.maxGrossExposurePct * 100).toFixed(0)}% limit`,
+    });
+  }
+
+  return {
+    allowed: violations.length === 0,
+    violations,
+    warnings,
+    measured,
+    checkedAt: Date.now(),
+  };
+}
+
+/**
+ * Check an order and, when it passes, place it.
+ *
+ * The one path from intent to fill. Nothing else in the office calls
+ * `portfolio.executeOrder` with new risk, so this cannot be stepped around.
+ */
+function submitOrder(intent, { source = 'office' } = {}) {
+  const verdict = checkOrder(intent);
+  if (!verdict.allowed) {
+    return { ok: false, reason: 'risk_rejected', verdict };
+  }
+  const result = portfolio.executeOrder(intent, {
+    source,
+    riskApproval: {
+      checkedAt: verdict.checkedAt,
+      warnings: verdict.warnings,
+      measured: verdict.measured,
+    },
+  });
+  return { ...result, verdict };
+}
+
+module.exports = {
+  KILL_SWITCH,
+  killSwitchEngaged,
+  setKillSwitch,
+  checkOrder,
+  submitOrder,
+  approvedStrategies,
+  tradesToday,
+};
+
+// ------------------------------------------------------------------ CLI
+// The office's agents read the risk state through this. It reports; it does
+// not decide, and it cannot change a limit.
+if (require.main === module) {
+  const cmd = process.argv[2] || 'report';
+  const acct = portfolio.account();
+  const daily = portfolio.dailyChange();
+  const promoted = approvedStrategies();
+  if (cmd === 'report') {
+    console.log(
+      JSON.stringify(
+        {
+          killSwitch: killSwitchEngaged(),
+          nav: acct.nav,
+          cash: acct.cash,
+          gross: acct.gross,
+          grossPctOfNav: acct.nav > 0 ? acct.gross / acct.nav : 0,
+          leverage: acct.leverage,
+          drawdownPct: acct.drawdownPct,
+          dailyChangePct: daily.percent,
+          openPositions: acct.openPositions,
+          tradesToday: tradesToday(portfolio.load()),
+          limits: config.risk,
+          positions: acct.positions.map((p) => ({
+            symbol: p.symbol,
+            side: p.side,
+            units: p.units,
+            valueIdr: p.valueIdr,
+            pctOfNav: acct.nav > 0 ? Math.abs(p.valueIdr) / acct.nav : 0,
+          })),
+          promotedStrategies: promoted.map((s) => ({ id: s.id, name: s.name, symbols: s.symbols })),
+        },
+        null,
+        2
+      )
+    );
+  } else if (cmd === 'check') {
+    const intent = {
+      symbol: process.argv[3],
+      side: process.argv[4] || 'buy',
+      units: Number(process.argv[5]),
+      strategyId: process.argv[6] || undefined,
+    };
+    const verdict = checkOrder(intent);
+    console.log(JSON.stringify(verdict, null, 2));
+    if (!verdict.allowed) process.exitCode = 1;
+  } else {
+    console.error(`unknown command ${cmd}`);
+    process.exitCode = 2;
+  }
+}

@@ -1,0 +1,466 @@
+'use strict';
+/**
+ * market-data.js — market data for the Virtual Stockbroker Company.
+ *
+ * One normalized shape for every market family:
+ *
+ *   { symbol, market, currency, bars: [{ t: 'YYYY-MM-DD', o, h, l, c, v }] }
+ *
+ * Bars are daily, sorted oldest first, and carry no future data. Everything
+ * downstream — the backtester, the portfolio, the risk engine, the report —
+ * reads this shape and nothing else, so a new market family is an adapter,
+ * not a change to the consumers.
+ *
+ * Providers, all reachable from this host without an API key:
+ *
+ *   nasdaq        US equities, ETFs and index levels
+ *   frankfurter   FX reference rates (ECB)
+ *   binance       crypto spot
+ *   binance_perp  crypto perpetual futures
+ *   alphavantage  daily OHLCV for any symbol — disabled until a key is set
+ *
+ * A provider that fails returns an error for that symbol and leaves the
+ * cached series alone. One broken feed must not stop the office working.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const config = require('./business-config');
+
+const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
+const CACHE_DIR = path.join(STATE_DIR, 'market');
+const UA =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const FETCH_TIMEOUT_MS = 20_000;
+const HISTORY_DAYS = 420;
+
+if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
+
+// ---------------------------------------------------------------- helpers
+
+function cacheKey(provider, symbol) {
+  return `${provider}-${String(symbol).replace(/[^A-Za-z0-9._-]/g, '_')}.json`;
+}
+
+function cachePath(provider, symbol) {
+  return path.join(CACHE_DIR, cacheKey(provider, symbol));
+}
+
+async function httpGet(url, { json = true } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { 'User-Agent': UA, Accept: json ? 'application/json' : 'text/csv,*/*' },
+    });
+    if (!res.ok) throw new Error(`http ${res.status}`);
+    return json ? await res.json() : await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Strip the presentation the providers add: `$1,234.50` -> 1234.5 */
+function num(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (v === null || v === undefined) return null;
+  const s = String(v).replace(/[$,%\s]/g, '');
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** `10/20/2026` -> `2026-10-20`. Ambiguous US format, so it is parsed as US. */
+function usDate(v) {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v).trim());
+  if (!m) return null;
+  return `${m[3]}-${String(m[1]).padStart(2, '0')}-${String(m[2]).padStart(2, '0')}`;
+}
+
+function isoDate(d) {
+  return d.toISOString().slice(0, 10);
+}
+
+function daysAgo(n) {
+  return isoDate(new Date(Date.now() - n * 24 * 60 * 60 * 1000));
+}
+
+/** Drop bars with no price, sort oldest first, and remove duplicate days. */
+function normalizeBars(bars) {
+  const seen = new Map();
+  for (const b of bars) {
+    if (!b || !b.t) continue;
+    const c = num(b.c);
+    if (c === null || c <= 0) continue;
+    seen.set(b.t, {
+      t: b.t,
+      o: num(b.o) ?? c,
+      h: num(b.h) ?? c,
+      l: num(b.l) ?? c,
+      c,
+      v: num(b.v) ?? 0,
+    });
+  }
+  return [...seen.values()].sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+}
+
+// ---------------------------------------------------------------- providers
+
+/** US equities, ETFs and index levels from the Nasdaq public quote history. */
+async function fetchNasdaq(symbol, assetClass) {
+  const url =
+    `https://api.nasdaq.com/api/quote/${encodeURIComponent(symbol)}/historical` +
+    `?assetclass=${assetClass}&fromdate=${daysAgo(HISTORY_DAYS)}&todate=${daysAgo(1)}&limit=9999`;
+  const body = await httpGet(url);
+  const rows = body && body.data && body.data.tradesTable && body.data.tradesTable.rows;
+  if (!Array.isArray(rows) || !rows.length) {
+    throw new Error((body && body.status && body.status.rCode) || 'no rows');
+  }
+  const bars = rows.map((r) => ({
+    t: usDate(r.date),
+    o: r.open,
+    h: r.high,
+    l: r.low,
+    c: r.close,
+    v: r.volume,
+  }));
+  return { bars: normalizeBars(bars), currency: 'USD' };
+}
+
+/**
+ * FX reference rates.
+ *
+ * A pair is quoted as USD per one unit of the currency: base=EUR, quote=USD
+ * gives the EURUSD rate. Frankfurter serves exactly that, so no inversion
+ * happens here and the pair means what it says.
+ */
+async function fetchFrankfurter(base, quote) {
+  const from = daysAgo(HISTORY_DAYS);
+  const to = daysAgo(1);
+  const url = `https://api.frankfurter.dev/v1/${from}..${to}?base=${base}&symbols=${quote}`;
+  const body = await httpGet(url);
+  const rates = body && body.rates;
+  if (!rates || typeof rates !== 'object') throw new Error('no rates');
+  const bars = [];
+  for (const [date, row] of Object.entries(rates)) {
+    const r = num(row && row[quote]);
+    if (r === null || r <= 0) continue;
+    bars.push({ t: date, o: r, h: r, l: r, c: r, v: 0 });
+  }
+  if (!bars.length) throw new Error('no usable rates');
+  return { bars: normalizeBars(bars), currency: 'USD' };
+}
+
+/** Crypto spot and perpetual futures, daily klines. */
+async function fetchBinance(symbol, market) {
+  const base = market === 'futures' ? 'https://fapi.binance.com/fapi/v1/klines' : 'https://api.binance.com/api/v3/klines';
+  const url = `${base}?symbol=${encodeURIComponent(symbol)}&interval=1d&limit=1000`;
+  const rows = await httpGet(url);
+  if (!Array.isArray(rows) || !rows.length) throw new Error('no klines');
+  const bars = rows.map((k) => ({
+    t: isoDate(new Date(Number(k[0]))),
+    o: k[1],
+    h: k[2],
+    l: k[3],
+    c: k[4],
+    v: k[5],
+  }));
+  return { bars: normalizeBars(bars), currency: 'USDT' };
+}
+
+/** Daily OHLCV for any symbol. Off until the owner supplies a key. */
+async function fetchAlphaVantage(symbol) {
+  const key = process.env.ALPHAVANTAGE_API_KEY;
+  if (!key) throw new Error('ALPHAVANTAGE_API_KEY not set');
+  const url =
+    `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(symbol)}` +
+    `&outputsize=full&apikey=${encodeURIComponent(key)}`;
+  const body = await httpGet(url);
+  const series = body && body['Time Series (Daily)'];
+  if (!series || typeof series !== 'object') {
+    throw new Error((body && body['Error Message']) || (body && body.Note) || 'no series');
+  }
+  const bars = Object.entries(series).map(([date, row]) => ({
+    t: date,
+    o: row['1. open'],
+    h: row['2. high'],
+    l: row['3. low'],
+    c: row['4. close'],
+    v: row['5. volume'],
+  }));
+  return { bars: normalizeBars(bars), currency: 'USD' };
+}
+
+// ---------------------------------------------------------------- public API
+
+/**
+ * The full list of instruments the office may trade, as flat specs.
+ * `enabled` is false for a family whose provider cannot serve it today.
+ */
+function universe() {
+  const specs = [];
+  for (const [market, def] of Object.entries(config.markets)) {
+    if (market === 'fx') {
+      for (const sym of def.symbols) {
+        specs.push({
+          market,
+          symbol: `${sym}${def.quote}`,
+          provider: def.provider,
+          currency: def.currency,
+          base: sym,
+          quote: def.quote,
+          enabled: true,
+        });
+      }
+      continue;
+    }
+    if (market === 'futures') {
+      for (const sym of def.symbols) {
+        specs.push({
+          market,
+          symbol: `${sym}-PERP`,
+          provider: def.provider,
+          currency: def.currency,
+          binanceSymbol: sym,
+          enabled: true,
+        });
+      }
+      const trad = def.traditional;
+      for (const sym of trad.symbols || []) {
+        specs.push({
+          market,
+          symbol: sym,
+          provider: trad.provider,
+          currency: 'USD',
+          enabled: Boolean(trad.enabled),
+          requires: trad.requires,
+        });
+      }
+      continue;
+    }
+    for (const sym of def.symbols) {
+      specs.push({
+        market,
+        symbol: sym,
+        provider: def.provider,
+        assetClass: def.assetClass,
+        currency: def.currency,
+        enabled: true,
+      });
+    }
+  }
+  return specs;
+}
+
+/**
+ * What the office cannot trade today, and what stands in the way.
+ *
+ * A family that is switched off is a gap the owner must see even when it lists
+ * no instruments: the family is in scope, the adapter is written, and one
+ * provider key is all that separates it from trading. Reporting only the
+ * disabled instruments would hide that case entirely.
+ */
+function gaps() {
+  const out = [];
+  for (const [market, def] of Object.entries(config.markets)) {
+    const trad = def.traditional;
+    if (trad && trad.enabled === false) {
+      out.push({
+        market,
+        scope: `${def.label} — traditional contracts`,
+        requires: trad.requires || 'a provider key',
+        note: trad.note || '',
+        symbols: trad.symbols || [],
+      });
+    }
+  }
+  for (const spec of universe()) {
+    if (spec.enabled) continue;
+    if (out.some((g) => g.market === spec.market)) continue;
+    out.push({
+      market: spec.market,
+      scope: `${spec.symbol}`,
+      requires: spec.requires || 'a provider',
+      note: '',
+      symbols: [spec.symbol],
+    });
+  }
+  return out;
+}
+
+/** The cached series for one instrument, or null when it has never been fetched. */
+function readCache(spec) {
+  const p = cachePath(spec.provider, spec.symbol);
+  if (!fs.existsSync(p)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(p, 'utf8'));
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeCache(spec, payload) {
+  const p = cachePath(spec.provider, spec.symbol);
+  fs.writeFileSync(p, JSON.stringify(payload), 'utf8');
+  return payload;
+}
+
+/**
+ * Fetch one instrument and cache it. Returns the cached series on failure
+ * with `stale: true`, so a provider outage degrades to yesterday's data
+ * instead of taking the office's research down with it.
+ */
+async function refresh(spec) {
+  const existing = readCache(spec);
+  try {
+    let fetched;
+    if (spec.provider === 'nasdaq') fetched = await fetchNasdaq(spec.symbol, spec.assetClass);
+    else if (spec.provider === 'frankfurter') fetched = await fetchFrankfurter(spec.base, spec.quote);
+    else if (spec.provider === 'binance') fetched = await fetchBinance(spec.binanceSymbol || spec.symbol, 'spot');
+    else if (spec.provider === 'binance_perp') fetched = await fetchBinance(spec.binanceSymbol || spec.symbol, 'futures');
+    else if (spec.provider === 'alphavantage') fetched = await fetchAlphaVantage(spec.symbol);
+    else throw new Error(`unknown provider ${spec.provider}`);
+
+    const payload = {
+      symbol: spec.symbol,
+      market: spec.market,
+      provider: spec.provider,
+      currency: fetched.currency || spec.currency,
+      fetchedAt: Date.now(),
+      bars: fetched.bars,
+    };
+    writeCache(spec, payload);
+    return { ok: true, ...payload };
+  } catch (e) {
+    if (existing) return { ok: false, stale: true, error: e.message, ...existing };
+    return { ok: false, stale: false, error: e.message, symbol: spec.symbol, market: spec.market, bars: [] };
+  }
+}
+
+/** Refresh everything that is enabled. One line per instrument, no payloads. */
+async function refreshAll() {
+  const results = [];
+  for (const spec of universe()) {
+    if (!spec.enabled) {
+      results.push({ symbol: spec.symbol, market: spec.market, ok: false, skipped: true, reason: spec.requires || 'disabled' });
+      continue;
+    }
+    const r = await refresh(spec);
+    results.push({
+      symbol: r.symbol,
+      market: r.market,
+      ok: r.ok,
+      stale: Boolean(r.stale),
+      bars: (r.bars || []).length,
+      last: (r.bars || []).length ? r.bars[r.bars.length - 1].t : null,
+      error: r.error || null,
+    });
+  }
+  return results;
+}
+
+/** The cached series for one instrument symbol, or null. */
+function series(symbol) {
+  const spec = universe().find((s) => s.symbol === symbol);
+  if (!spec) return null;
+  const cached = readCache(spec);
+  return cached ? cached.bars : null;
+}
+
+/** The most recent close for an instrument, or null. */
+function lastPrice(symbol) {
+  const bars = series(symbol);
+  if (!bars || !bars.length) return null;
+  return bars[bars.length - 1].c;
+}
+
+/**
+ * The USD/IDR rate, used to value everything in the owner's currency.
+ * Frankfurter quotes 1 USD in IDR directly.
+ */
+function idrPerUsd() {
+  const p = path.join(CACHE_DIR, 'fx-usdidr.json');
+  if (!fs.existsSync(p)) return null;
+  try {
+    const body = JSON.parse(fs.readFileSync(p, 'utf8'));
+    return Number(body.rate) || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Refresh the USD/IDR rate. Cached for the day. */
+async function refreshFxRate() {
+  const p = path.join(CACHE_DIR, 'fx-usdidr.json');
+  const existing = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null;
+  const today = isoDate(new Date());
+  if (existing && existing.date === today) return existing;
+  const body = await httpGet('https://api.frankfurter.dev/v1/latest?base=USD');
+  const rate = num(body && body.rates && body.rates.IDR);
+  if (!rate) throw new Error('no IDR rate');
+  const payload = { date: today, rate, fetchedAt: Date.now() };
+  fs.writeFileSync(p, JSON.stringify(payload), 'utf8');
+  return payload;
+}
+
+/** Convert a price in a foreign currency into IDR. */
+function toIdr(price, currency) {
+  const v = Number(price);
+  if (!Number.isFinite(v)) return null;
+  if (currency === 'IDR') return v;
+  if (currency === 'USD' || currency === 'USDT') {
+    const rate = idrPerUsd();
+    return rate ? v * rate : null;
+  }
+  // Any other currency is quoted against USD through the same rate table.
+  return null;
+}
+
+module.exports = {
+  universe,
+  gaps,
+  refresh,
+  refreshAll,
+  series,
+  lastPrice,
+  idrPerUsd,
+  refreshFxRate,
+  toIdr,
+  normalizeBars,
+  CACHE_DIR,
+};
+
+// ------------------------------------------------------------------ CLI
+// The orchestrator runs these; it has no browser and no shell of its own.
+if (require.main === module) {
+  const cmd = process.argv[2] || 'refresh';
+  (async () => {
+    try {
+      if (cmd === 'refresh') {
+        await refreshFxRate();
+        const rows = await refreshAll();
+        const ok = rows.filter((r) => r.ok).length;
+        for (const r of rows) {
+          const tag = r.skipped ? 'SKIP' : r.ok ? (r.stale ? 'STALE' : 'OK  ') : 'FAIL';
+          console.log(
+            `${tag} ${String(r.market).padEnd(9)} ${String(r.symbol).padEnd(12)} bars=${String(r.bars ?? '-').padStart(4)} last=${r.last || '-'} ${r.error || r.reason || ''}`.trim()
+          );
+        }
+        console.log(`refreshed ${ok}/${rows.length} instruments; USD/IDR ${idrPerUsd()}`);
+      } else if (cmd === 'bars') {
+        const sym = process.argv[3];
+        const bars = series(sym);
+        console.log(JSON.stringify(bars ? bars.slice(-Number(process.argv[4] || 10)) : null));
+      } else if (cmd === 'price') {
+        const sym = process.argv[3];
+        console.log(JSON.stringify({ symbol: sym, last: lastPrice(sym), idrPerUsd: idrPerUsd() }));
+      } else {
+        console.error(`unknown command ${cmd}`);
+        process.exitCode = 2;
+      }
+    } catch (e) {
+      console.error(`market-data: ${e.message}`);
+      process.exitCode = 1;
+    }
+  })();
+}

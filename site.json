@@ -2,6 +2,63 @@
   "name": "Virtual Stockbroker Company",
   "kind": "company",
   "trade": "AI-powered trading and investment research across equities, futures, FX and digital assets",
+  "phases": [
+    "Research",
+    "Thesis",
+    "Validation",
+    "Risk Approval",
+    "Execution",
+    "Promotion",
+    "Monitoring",
+    "Review",
+    "Planning",
+    "Analysis",
+    "Design",
+    "Development",
+    "Deployment",
+    "Operations"
+  ],
+  "gates": {
+    "Execution": {
+      "id": "risk_approval",
+      "label": "Risk approval",
+      "approverRoles": ["risk_manager"]
+    },
+    "Promotion": {
+      "id": "compliance_signoff",
+      "label": "Compliance sign-off",
+      "approverRoles": ["broker_dealer_compliance"]
+    },
+    "Development": {
+      "id": "design_approval",
+      "label": "Design approval",
+      "approverRoles": ["ui_ux_designer", "product_owner_product_manager"]
+    },
+    "Deployment": {
+      "id": "security_signoff",
+      "label": "Security sign-off",
+      "approverRoles": ["network_and_security", "security_operations_soc"]
+    }
+  },
+  "project": {
+    "id": "proj_trading",
+    "name": "Run the Virtual Stockbroker Company",
+    "goal": "Research, validate and paper-trade equities, ETFs, indices, FX, crypto and futures on simulated capital, under hard risk limits, and report to the owner every day.",
+    "client": "internal",
+    "budgetHours": 480,
+    "phases": [
+      "Research",
+      "Thesis",
+      "Validation",
+      "Risk Approval",
+      "Execution",
+      "Promotion",
+      "Monitoring",
+      "Review"
+    ],
+    "sprintName": "Trading Cycle 1",
+    "sprintGoal": "Stand up the research-to-execution ladder: data, strategy research, independent validation, risk approval, first paper positions, daily reporting."
+  },
   "departments": [
     "Executive Office",
     "Portfolio Management",
@@ -14,26 +71,26 @@
     "Quality Assurance"
   ],
   "people": {
-    "orch":   { "name": "Executive Office Lead",         "title": "Lead Orchestrator",        "department": "Executive Office" },
-    "hermes": { "name": "Executive Dispatcher",          "title": "Operations Dispatch",       "department": "Executive Office" },
-    "po":     { "name": "Head of Portfolio Strategy",    "title": "Portfolio Management",      "department": "Portfolio Management" },
-    "be":     { "name": "Investment Research Lead",      "title": "Market Intelligence",       "department": "Investment Research" },
-    "da":     { "name": "Quantitative Research",          "title": "Quantitative Analyst",      "department": "Investment Research" },
-    "aie":    { "name": "AI Research Engineering",       "title": "Model Research",            "department": "Investment Research" },
-    "se":     { "name": "Trading Execution Engineering", "title": "Trading Systems",           "department": "Trading & Execution" },
-    "trader": { "name": "Execution Trader",              "title": "Trading Desk",              "department": "Trading & Execution" },
-    "mm":     { "name": "Market Maker",                  "title": "Market Making",             "department": "Trading & Execution" },
-    "rm":     { "name": "Market Risk & Limits",          "title": "Risk Manager",              "department": "Risk Management" },
-    "bdc":    { "name": "Broker-Dealer Compliance",      "title": "Regulatory Compliance",     "department": "Compliance & Governance" },
-    "soc":    { "name": "Security Operations",           "title": "Security Operations",       "department": "Compliance & Governance" },
-    "ux":     { "name": "Research Visualization",        "title": "Research Interface",        "department": "Technology & Data" },
-    "de":     { "name": "Market Data Engineering",       "title": "Data Platforms",            "department": "Technology & Data" },
-    "dba":    { "name": "Data Governance",               "title": "Database Administrator",    "department": "Technology & Data" },
-    "dso":    { "name": "Technology Platform",           "title": "DevOps/SRE",                "department": "Technology & Data" },
-    "ce":     { "name": "Cloud Infrastructure",          "title": "Cloud Engineer",            "department": "Technology & Data" },
-    "iti":    { "name": "Technology Infrastructure",     "title": "IT Infrastructure",         "department": "Technology & Data" },
-    "ns":     { "name": "Cyber Security Engineering",     "title": "Network & Security",        "department": "Technology & Data" },
-    "fin":    { "name": "Finance & Operations",          "title": "Settlement & Reconciliation", "department": "Finance & Operations" },
-    "qa":     { "name": "Independent Validation",        "title": "Quality Assurance",         "department": "Quality Assurance" }
+    "orch":   { "name": "Executive Office Lead",         "title": "Lead Orchestrator",        "department": "Executive Office",     "phases": ["Research", "Thesis", "Validation", "Risk Approval", "Execution", "Promotion", "Monitoring", "Review", "Planning", "Analysis", "Design", "Development", "Deployment", "Operations"] },
+    "hermes": { "name": "Executive Dispatcher",          "title": "Operations Dispatch",       "department": "Executive Office",     "phases": ["Research", "Thesis", "Validation", "Risk Approval", "Execution", "Promotion", "Monitoring", "Review", "Planning", "Analysis", "Design", "Development", "Deployment", "Operations"] },
+    "po":     { "name": "Head of Portfolio Strategy",    "title": "Portfolio Management",      "department": "Portfolio Management", "phases": ["Research", "Thesis", "Promotion", "Review", "Planning", "Analysis"] },
+    "be":     { "name": "Investment Research Lead",      "title": "Market Intelligence",       "department": "Investment Research",  "phases": ["Research", "Thesis", "Planning", "Analysis", "Operations"] },
+    "da":     { "name": "Quantitative Research",          "title": "Quantitative Analyst",      "department": "Investment Research",  "phases": ["Research", "Validation", "Analysis", "Planning"] },
+    "aie":    { "name": "AI Research Engineering",       "title": "Model Research",            "department": "Investment Research",  "phases": ["Research", "Validation", "Design", "Development"] },
+    "se":     { "name": "Trading Execution Engineering", "title": "Trading Systems",           "department": "Trading & Execution",  "phases": ["Development"] },
+    "trader": { "name": "Execution Trader",              "title": "Trading Desk",              "department": "Trading & Execution",  "phases": ["Execution", "Monitoring"] },
+    "mm":     { "name": "Market Maker",                  "title": "Market Making",             "department": "Trading & Execution",  "phases": ["Execution", "Monitoring"] },
+    "rm":     { "name": "Market Risk & Limits",          "title": "Risk Manager",              "department": "Risk Management",     "phases": ["Risk Approval", "Monitoring", "Review"] },
+    "bdc":    { "name": "Broker-Dealer Compliance",      "title": "Regulatory Compliance",     "department": "Compliance & Governance", "phases": ["Promotion", "Review", "Monitoring"] },
+    "soc":    { "name": "Security Operations",           "title": "Security Operations",       "department": "Compliance & Governance", "phases": ["Review", "Operations", "Deployment"] },
+    "ux":     { "name": "Research Visualization",        "title": "Research Interface",        "department": "Technology & Data",    "phases": ["Design"] },
+    "de":     { "name": "Market Data Engineering",       "title": "Data Platforms",            "department": "Technology & Data",    "phases": ["Design", "Development"] },
+    "dba":    { "name": "Data Governance",               "title": "Database Administrator",    "department": "Technology & Data",    "phases": ["Deployment", "Operations"] },
+    "dso":    { "name": "Technology Platform",           "title": "DevOps/SRE",                "department": "Technology & Data",    "phases": ["Deployment", "Operations"] },
+    "ce":     { "name": "Cloud Infrastructure",          "title": "Cloud Engineer",            "department": "Technology & Data",    "phases": ["Deployment", "Operations"] },
+    "iti":    { "name": "Technology Infrastructure",     "title": "IT Infrastructure",         "department": "Technology & Data",    "phases": ["Deployment", "Operations"] },
+    "ns":     { "name": "Cyber Security Engineering",     "title": "Network & Security",        "department": "Technology & Data",    "phases": ["Review", "Operations", "Deployment"] },
+    "fin":    { "name": "Finance & Operations",          "title": "Settlement & Reconciliation", "department": "Finance & Operations", "phases": ["Monitoring", "Operations"] },
+    "qa":     { "name": "Independent Validation",        "title": "Quality Assurance",         "department": "Quality Assurance",   "phases": ["Validation", "Review"] }
   }
 }

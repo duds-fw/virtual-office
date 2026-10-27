@@ -1,0 +1,421 @@
+'use strict';
+/**
+ * business-report.js — what the owner is told.
+ *
+ * Two reports, from one source of truth:
+ *
+ *   the daily digest    one screen, every morning, on the owner's channel
+ *   the weekly report   the longer read: performance, attribution, the
+ *                       research pipeline, and what the office changed
+ *
+ * Both are computed from the account, the risk state, the strategy registry
+ * and the board. Nothing is estimated and nothing is carried over from
+ * yesterday: if a number is unknown, the report says so rather than
+ * repeating the last value.
+ *
+ * The digest is written for a phone. It is the owner's first read of the
+ * business, so it leads with the money, then the risk, then the work.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const config = require('./business-config');
+const clock = require('./business-clock');
+const portfolio = require('./portfolio');
+const riskEngine = require('./risk-engine');
+const strategy = require('./strategy');
+const market = require('./market-data');
+
+const OFFICE_ROOT = process.env.AGENCY_ROOT || path.join(__dirname);
+const REPORT_DIR = path.join(OFFICE_ROOT, 'docs', 'business-reports');
+const TELEGRAM_MAX = 4000;
+
+if (!fs.existsSync(REPORT_DIR)) fs.mkdirSync(REPORT_DIR, { recursive: true });
+
+function idr(n) {
+  const v = Math.round(Number(n) || 0);
+  return `IDR ${v.toLocaleString('en-US')}`;
+}
+
+function pct(n, digits = 2) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '—';
+  return `${(v * 100).toFixed(digits)}%`;
+}
+
+function signedIdr(n) {
+  const v = Math.round(Number(n) || 0);
+  return `${v >= 0 ? '+' : '-'}${Math.abs(v).toLocaleString('en-US')}`;
+}
+
+/**
+ * Escape text for Telegram's HTML parse mode.
+ *
+ * The digest is sent as HTML, so every value that came from a market, a
+ * ledger or a task title has to be escaped before it goes near a tag. A
+ * stray `&` in an instrument name would otherwise make Telegram reject the
+ * whole message.
+ */
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function todayLabel() {
+  return clock.dateKey();
+}
+
+/** The board, as a plain summary. The caller supplies it so this module
+ *  does not depend on the office engine. */
+function boardSummary(board) {
+  if (!board || !Array.isArray(board.tasks)) return null;
+  const byStatus = {};
+  for (const t of board.tasks) byStatus[t.status] = (byStatus[t.status] || 0) + 1;
+  const active = board.tasks
+    .filter((t) => t.status === 'in_progress' || t.status === 'ready')
+    .slice(0, 5)
+    .map((t) => ({ title: t.title, owner: t.ownerId, phase: t.phase, status: t.status }));
+  const blocked = board.tasks.filter((t) => t.status === 'blocked').slice(0, 5);
+  return {
+    byStatus,
+    total: board.tasks.length,
+    active,
+    blocked: blocked.map((t) => ({ title: t.title, reason: t.blockedReason })),
+    escalations: (board.escalations || []).filter((e) => !e.resolvedAt).length,
+    pendingDecisions: (board.pendingDecisions || []).length,
+  };
+}
+
+/** Everything the reports need, gathered once. */
+function gather(board) {
+  const acct = portfolio.account();
+  const daily = portfolio.dailyChange();
+  const strategies = strategy.list();
+  const byStatus = { research: 0, validated: 0, promoted: 0, retired: 0 };
+  for (const s of strategies) byStatus[s.status] = (byStatus[s.status] || 0) + 1;
+
+  const positions = acct.positions.map((p) => ({
+    symbol: p.symbol,
+    market: p.market,
+    side: p.side,
+    units: p.units,
+    priceIdr: p.priceIdr,
+    valueIdr: p.valueIdr,
+    unrealisedPnlIdr: p.unrealisedPnlIdr,
+    unrealisedPct: p.avgPriceIdr > 0 ? p.unrealisedPnlIdr / (p.units * p.avgPriceIdr) : 0,
+  }));
+
+  return {
+    date: todayLabel(),
+    acct,
+    daily,
+    positions,
+    strategies,
+    strategyCounts: byStatus,
+    promoted: strategies.filter((s) => s.status === 'promoted'),
+    risk: {
+      killSwitch: riskEngine.killSwitchEngaged(),
+      drawdownPct: acct.drawdownPct,
+      maxDrawdownPct: config.risk.maxDrawdownPct,
+      grossPct: acct.nav > 0 ? acct.gross / acct.nav : 0,
+      maxGrossPct: config.risk.maxGrossExposurePct,
+      leverage: acct.leverage,
+      maxLeverage: config.risk.maxLeverage,
+      openPositions: acct.openPositions,
+      maxOpenPositions: config.risk.maxOpenPositions,
+      tradesToday: riskEngine.tradesToday(portfolio.load()),
+      maxDailyTrades: config.risk.maxDailyTrades,
+    },
+    board: boardSummary(board),
+    capital: config.capital,
+    gaps: market.gaps(),
+  };
+}
+
+/**
+ * The daily digest. One screen, plain text, sized for a phone.
+ *
+ * It is written in Telegram's HTML dialect, because that is where it is read:
+ * the office sends it to the owner's channel unchanged. The weekly report is
+ * markdown, because that is a file.
+ */
+function dailyDigest(board) {
+  const d = gather(board);
+  const lines = [];
+  lines.push('<b>Virtual Stockbroker — Daily Digest</b>');
+  lines.push(`${esc(d.date)} · ${esc(config.capital.currency)} book · simulated capital`);
+  lines.push('');
+  lines.push(
+    `<b>NAV</b>  ${esc(idr(d.acct.nav))}   (${esc(pct(d.daily.percent))} today, ${esc(signedIdr(d.daily.absolute))})`
+  );
+  lines.push(
+    `Cash ${esc(idr(d.acct.cash))} · Exposure ${esc(idr(d.acct.gross))} (${esc(pct(d.risk.grossPct, 1))} of NAV)`
+  );
+  lines.push(`Realised ${esc(idr(d.acct.realizedPnl))} · Fees ${esc(idr(d.acct.feesPaid))}`);
+  lines.push('');
+
+  lines.push('<b>Positions</b>');
+  if (!d.positions.length) {
+    lines.push('  none — the book is flat');
+  } else {
+    for (const p of d.positions) {
+      lines.push(
+        `  ${esc(p.symbol)} (${esc(p.market)}) ${esc(p.side)} ${esc(p.units.toFixed(4))} · ${esc(idr(p.valueIdr))} · ${esc(pct(p.unrealisedPct))}`
+      );
+    }
+  }
+  lines.push('');
+
+  lines.push('<b>Risk</b>');
+  lines.push(
+    `  Drawdown ${esc(pct(d.risk.drawdownPct, 1))} / ${esc(pct(d.risk.maxDrawdownPct, 0))} · Gross ${esc(pct(d.risk.grossPct, 1))} / ${esc(pct(d.risk.maxGrossPct, 0))}`
+  );
+  lines.push(
+    `  Leverage ${esc(d.risk.leverage.toFixed(2))}x / ${esc(d.risk.maxLeverage)}x · Positions ${esc(d.risk.openPositions)} / ${esc(d.risk.maxOpenPositions)} · Trades today ${esc(d.risk.tradesToday)} / ${esc(d.risk.maxDailyTrades)}`
+  );
+  lines.push(`  Kill switch: ${d.risk.killSwitch ? 'ENGAGED — no new risk' : 'off'}`);
+  lines.push('');
+
+  lines.push('<b>Strategies</b>');
+  lines.push(
+    `  research ${esc(d.strategyCounts.research)} · validated ${esc(d.strategyCounts.validated)} · promoted ${esc(d.strategyCounts.promoted)} · retired ${esc(d.strategyCounts.retired)}`
+  );
+  for (const s of d.promoted) {
+    const m = s.metrics || {};
+    lines.push(
+      `  live: ${esc(s.name)} (${esc((s.symbols || []).join(', '))}) sharpe ${esc((m.sharpe ?? 0).toFixed(2))}`
+    );
+  }
+  lines.push('');
+
+  if (d.board) {
+    const b = d.board;
+    lines.push('<b>Office</b>');
+    lines.push(
+      `  done ${esc(b.byStatus.done || 0)} · in progress ${esc(b.byStatus.in_progress || 0)} · ready ${esc(b.byStatus.ready || 0)} · backlog ${esc(b.byStatus.backlog || 0)} · blocked ${esc(b.byStatus.blocked || 0)}`
+    );
+    for (const a of b.active.slice(0, 4)) lines.push(`  · ${esc(a.title)} (${esc(a.owner || 'unassigned')})`);
+    if (b.blocked.length) {
+      lines.push(`  blocked: ${esc(b.blocked.map((x) => x.title).join('; '))}`);
+    }
+    lines.push(
+      `  escalations ${esc(b.escalations)} · decisions waiting ${esc(b.pendingDecisions)}`
+    );
+    lines.push('');
+  }
+
+  const gaps = market.gaps();
+  if (gaps.length) {
+    lines.push('<b>Known gap</b>');
+    for (const g of gaps) {
+      lines.push(`  ${esc(g.scope)} — not trading (needs ${esc(g.requires)})`);
+    }
+    lines.push('');
+  }
+
+  lines.push('<i>Simulated capital. No live broker, no real money.</i>');
+  let text = lines.join('\n');
+  if (text.length > TELEGRAM_MAX) {
+    text = `${text.slice(0, TELEGRAM_MAX - 120)}\n\n(truncated — the full digest is in the weekly report)`;
+  }
+  return { text, data: d };
+}
+
+/** The weekly report. Markdown, for a file and for the channel. */
+function weeklyReport(board) {
+  const d = gather(board);
+  const weekAgo = portfolio.navAt(7);
+  const weekChange = weekAgo ? d.acct.nav / weekAgo - 1 : null;
+  const monthAgo = portfolio.navAt(30);
+  const monthChange = monthAgo ? d.acct.nav / monthAgo - 1 : null;
+
+  const lines = [];
+  lines.push(`# Virtual Stockbroker — Weekly Report`);
+  lines.push('');
+  lines.push(`**Week ending ${d.date}** · ${config.capital.currency} ${d.capital.amount.toLocaleString('en-US')} simulated capital`);
+  lines.push('');
+  lines.push('## Performance');
+  lines.push('');
+  lines.push('| Measure | Value |');
+  lines.push('| --- | --- |');
+  lines.push(`| Net asset value | ${idr(d.acct.nav)} |`);
+  lines.push(`| Change today | ${pct(d.daily.percent)} |`);
+  lines.push(`| Change this week | ${weekChange === null ? 'no mark yet' : pct(weekChange)} |`);
+  lines.push(`| Change this month | ${monthChange === null ? 'no mark yet' : pct(monthChange)} |`);
+  lines.push(`| Realised P&L | ${idr(d.acct.realizedPnl)} |`);
+  lines.push(`| Fees and costs | ${idr(d.acct.feesPaid)} |`);
+  lines.push(`| Peak-to-trough drawdown | ${pct(d.risk.drawdownPct)} |`);
+  lines.push('');
+
+  lines.push('## Book');
+  lines.push('');
+  if (!d.positions.length) {
+    lines.push('The book is flat. No instrument is held.');
+  } else {
+    lines.push('| Instrument | Market | Side | Units | Value (IDR) | Unrealised |');
+    lines.push('| --- | --- | --- | ---: | ---: | ---: |');
+    for (const p of d.positions) {
+      lines.push(
+        `| ${p.symbol} | ${p.market} | ${p.side} | ${p.units.toFixed(4)} | ${Math.round(p.valueIdr).toLocaleString('en-US')} | ${pct(p.unrealisedPct)} |`
+      );
+    }
+  }
+  lines.push('');
+
+  lines.push('## Risk');
+  lines.push('');
+  lines.push(`- Gross exposure ${pct(d.risk.grossPct, 1)} of NAV (limit ${pct(d.risk.maxGrossPct, 0)})`);
+  lines.push(`- Leverage ${d.risk.leverage.toFixed(2)}x (limit ${d.risk.maxLeverage}x)`);
+  lines.push(`- Drawdown ${pct(d.risk.drawdownPct, 1)} (limit ${pct(d.risk.maxDrawdownPct, 0)})`);
+  lines.push(`- Open positions ${d.risk.openPositions} of ${d.risk.maxOpenPositions} · trades today ${d.risk.tradesToday} of ${d.risk.maxDailyTrades}`);
+  lines.push(`- Kill switch ${d.risk.killSwitch ? 'ENGAGED' : 'off'}`);
+  lines.push('');
+
+  lines.push('## Research pipeline');
+  lines.push('');
+  lines.push(`- research ${d.strategyCounts.research} · validated ${d.strategyCounts.validated} · promoted ${d.strategyCounts.promoted} · retired ${d.strategyCounts.retired}`);
+  lines.push('');
+  if (d.strategies.length) {
+    lines.push('| Strategy | Market | Status | Sharpe | OOS Sharpe | Trades | Max DD |');
+    lines.push('| --- | --- | --- | ---: | ---: | ---: | ---: |');
+    for (const s of d.strategies) {
+      const m = s.metrics || {};
+      const oos = m.outOfSample || {};
+      lines.push(
+        `| ${s.name} | ${s.market || '—'} | ${s.status} | ${(m.sharpe ?? 0).toFixed(2)} | ${(oos.sharpe ?? 0).toFixed(2)} | ${m.trades ?? 0} | ${((m.maxDrawdown ?? 0) * 100).toFixed(1)}% |`
+      );
+    }
+    lines.push('');
+  }
+
+  if (d.board) {
+    const b = d.board;
+    lines.push('## Office');
+    lines.push('');
+    lines.push(`- ${b.total} tasks: done ${b.byStatus.done || 0}, in progress ${b.byStatus.in_progress || 0}, ready ${b.byStatus.ready || 0}, backlog ${b.byStatus.backlog || 0}, blocked ${b.byStatus.blocked || 0}`);
+    lines.push(`- Open escalations ${b.escalations} · decisions waiting for the owner ${b.pendingDecisions}`);
+    if (b.blocked.length) {
+      lines.push('- Blocked:');
+      for (const x of b.blocked) lines.push(`  - ${x.title} — ${x.reason || 'no reason recorded'}`);
+    }
+    lines.push('');
+  }
+
+  lines.push('## Standing constraints');
+  lines.push('');
+  lines.push('- Simulated capital only. No live broker, no real money, no real-money credentials in this office.');
+  lines.push('- No strategy may open risk until it is independently validated and promoted.');
+  lines.push('- Hard limits are enforced in code. An agent cannot raise a limit or approve its own order.');
+  lines.push('');
+
+  const markdown = lines.join('\n');
+  const file = path.join(REPORT_DIR, `weekly-${d.date}.md`);
+  fs.writeFileSync(file, markdown, 'utf8');
+  return { markdown, file, data: d };
+}
+
+/**
+ * The weekly report, as the owner reads it on the channel.
+ *
+ * The full report is a markdown file; the channel carries the numbers that
+ * decide whether the owner needs to open it. Nothing here is estimated: each
+ * figure comes from the same gathered state the file is written from.
+ */
+function weeklyDigest(board) {
+  const d = gather(board);
+  const weekAgo = portfolio.navAt(7);
+  const monthAgo = portfolio.navAt(30);
+  const lines = [];
+  lines.push('<b>Virtual Stockbroker — Weekly Report</b>');
+  lines.push(`Week ending ${esc(d.date)} · ${esc(config.capital.currency)} ${esc(d.capital.amount.toLocaleString('en-US'))} simulated capital`);
+  lines.push('');
+  lines.push(
+    `<b>NAV</b> ${esc(idr(d.acct.nav))} · week ${esc(weekAgo ? pct(d.acct.nav / weekAgo - 1) : 'no mark yet')} · month ${esc(monthAgo ? pct(d.acct.nav / monthAgo - 1) : 'no mark yet')}`
+  );
+  lines.push(`Realised ${esc(idr(d.acct.realizedPnl))} · Fees ${esc(idr(d.acct.feesPaid))}`);
+  lines.push('');
+  lines.push('<b>Book</b>');
+  if (!d.positions.length) {
+    lines.push('  flat — no instrument held');
+  } else {
+    for (const p of d.positions) {
+      lines.push(
+        `  ${esc(p.symbol)} ${esc(p.side)} ${esc(p.units.toFixed(4))} · ${esc(idr(p.valueIdr))} · ${esc(pct(p.unrealisedPct))}`
+      );
+    }
+  }
+  lines.push('');
+  lines.push('<b>Risk</b>');
+  lines.push(
+    `  Gross ${esc(pct(d.risk.grossPct, 1))} / ${esc(pct(d.risk.maxGrossPct, 0))} · Leverage ${esc(d.risk.leverage.toFixed(2))}x / ${esc(d.risk.maxLeverage)}x · Drawdown ${esc(pct(d.risk.drawdownPct, 1))} / ${esc(pct(d.risk.maxDrawdownPct, 0))}`
+  );
+  lines.push(
+    `  Positions ${esc(d.risk.openPositions)} / ${esc(d.risk.maxOpenPositions)} · Trades today ${esc(d.risk.tradesToday)} / ${esc(d.risk.maxDailyTrades)} · Kill switch ${d.risk.killSwitch ? 'ENGAGED' : 'off'}`
+  );
+  lines.push('');
+  lines.push('<b>Research pipeline</b>');
+  lines.push(
+    `  research ${esc(d.strategyCounts.research)} · validated ${esc(d.strategyCounts.validated)} · promoted ${esc(d.strategyCounts.promoted)} · retired ${esc(d.strategyCounts.retired)}`
+  );
+  for (const s of d.strategies) {
+    const m = s.metrics || {};
+    const oos = m.outOfSample || {};
+    lines.push(
+      `  ${esc(s.name)} — ${esc(s.status)} · sharpe ${esc((m.sharpe ?? 0).toFixed(2))} · oos ${esc((oos.sharpe ?? 0).toFixed(2))} · trades ${esc(m.trades ?? 0)} · dd ${esc(((m.maxDrawdown ?? 0) * 100).toFixed(1))}%`
+    );
+  }
+  lines.push('');
+  if (d.board) {
+    const b = d.board;
+    lines.push('<b>Office</b>');
+    lines.push(
+      `  ${esc(b.total)} tasks · done ${esc(b.byStatus.done || 0)} · in progress ${esc(b.byStatus.in_progress || 0)} · ready ${esc(b.byStatus.ready || 0)} · backlog ${esc(b.byStatus.backlog || 0)} · blocked ${esc(b.byStatus.blocked || 0)}`
+    );
+    lines.push(
+      `  escalations ${esc(b.escalations)} · decisions waiting ${esc(b.pendingDecisions)}`
+    );
+    for (const x of b.blocked) {
+      lines.push(`  blocked: ${esc(x.title)} — ${esc(x.reason || 'no reason recorded')}`);
+    }
+    lines.push('');
+  }
+  const gaps = market.gaps();
+  if (gaps.length) {
+    lines.push('<b>Known gap</b>');
+    for (const g of gaps) {
+      lines.push(`  ${esc(g.scope)} — not trading (needs ${esc(g.requires)})`);
+    }
+    lines.push('');
+  }
+  lines.push('<i>Simulated capital. No live broker, no real money.</i>');
+  return { text: lines.join('\n'), data: d };
+}
+
+module.exports = {
+  REPORT_DIR,
+  TELEGRAM_MAX,
+  gather,
+  boardSummary,
+  dailyDigest,
+  weeklyDigest,
+  weeklyReport,
+};
+
+// ------------------------------------------------------------------ CLI
+// The office's agents read the digest through this. The board is optional:
+// without it the report still carries the money and the risk.
+if (require.main === module) {
+  const cmd = process.argv[2] || 'digest';
+  if (cmd === 'digest') {
+    console.log(dailyDigest(null).text);
+  } else if (cmd === 'weekly') {
+    const r = weeklyReport(null);
+    console.log(r.markdown);
+    console.error(`\nwritten: ${r.file}`);
+  } else {
+    console.error(`unknown command ${cmd}`);
+    process.exitCode = 2;
+  }
+}

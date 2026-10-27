@@ -40,6 +40,12 @@ const WATCH_PHASE = 'Operations';
 const WATCH_HOURS = 1;
 
 /**
+ * Who books the watch. The office books its own work, so the author is the
+ * office's lead rather than the role that ends up doing it.
+ */
+const WATCH_CALLER = 'orchestrator_lead';
+
+/**
  * The brief. It has to say what a finding is, because the cheapest way to
  * waste this task is to let it quietly edit the office's own configuration.
  */
@@ -140,8 +146,14 @@ function ensureDailyTokenWatch({ agency, now = Date.now(), autonomyStopped = fal
     });
     if (!task || !task.id) return { ok: false, action: 'skipped', reason: 'create_failed' };
 
-    // The brief is what keeps the task a reading exercise.
-    if (typeof agency.updateTask === 'function') agency.updateTask(task.id, { description: BRIEF });
+    // The brief is what keeps the task a reading exercise. The patch names
+    // the office's own orchestrator as its author: an edit without a caller
+    // is refused, and a watch whose task carries no brief is a task with
+    // nothing to do.
+    if (typeof agency.updateTask === 'function') {
+      const written = agency.updateTask(task.id, { description: BRIEF }, WATCH_CALLER);
+      if (written && written.ok === false) console.error('[watch] brief not written:', written.reason);
+    }
 
     // Assignment goes through the office's own rule: a role at its token
     // budget is left with the task on the board rather than assigned.
