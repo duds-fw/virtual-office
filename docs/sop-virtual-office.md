@@ -860,6 +860,17 @@ the daily digest, and **MUST** forecast the point at which a role's remaining
 capacity is insufficient for its committed work. *Reference: COBIT 2019 DSS06
 "IT Operations" — capacity and asset management practice.*
 
+**SOP-13.5** — Capacity is **reserved at assignment**. The dispatcher refuses
+any assignment whose hours would push the owner past its ceiling, so a task
+that already has an owner always fits that owner's capacity. Such a task is
+the owner's committed work and **MUST** be started even when the owner shows
+no free hours remaining; an owner at exactly its ceiling is *fully booked*,
+not *over capacity*, and only committed hours **above** the ceiling count as
+over capacity (the case where a task is rebalanced to a free peer of the same
+role). A task in `backlog` is the only kind that waits for capacity — the
+dispatcher staffs it when a role frees up. *Reference: COBIT 2019 DSS06
+"IT Operations" — capacity reservation against committed work.*
+
 ---
 
 ## 14. Security management

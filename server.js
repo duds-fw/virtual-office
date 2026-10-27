@@ -991,6 +991,12 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
       // decisions, and an undecided task starves the backlog.
       const reviewLane = (board.tasks || []).filter((t) => t.status === 'review');
       const subagentOf = new Map((board.roster || []).map((a) => [a.id, a.subagent || 'n/a']));
+      // The owner's committed hours against its ceiling, straight from the
+      // engine's workload view. Without it the office reads "0 free hours" as
+      // "blocked" and idles on work it has already staffed.
+      const ownerLoadOf = new Map(
+        (board.roster || []).map((a) => [a.id, `${Number(a.loadHours) || 0}/${Number(a.capacityHours) || 0}`])
+      );
       const tickPrompt = [
         'AUTOPILOT_TICK — you are the duDDev Virtual Office Orchestrator running autonomously.',
         '',
@@ -1004,15 +1010,20 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         'The secret file is 0600: read it with `$(cat ...)`, never print it, never write it into a file or a report.',
         '2. If a task is blocked only because of a pending approval gate, request the correct approver role to approve it.',
         '3. The office staffs its own queue: every task in "ready" or "in_progress" that has an owner is that',
-        '   role\'s work now. Take the first tasks whose owner has free capacity, set each to "in_progress",',
-        '   delegate the work to the subagent named for its owner in open_work, then record the outcome:',
-        '   the deliverable, then submit the work for review. A task in "backlog" is waiting for capacity',
-        '   or has no eligible role — report the count in the checkpoint; do not assign it yourself.',
+        '   role\'s work now. Its hours are already reserved against that owner\'s capacity, so the task fits',
+        '   by construction — start it even when that owner shows 0 free hours: a full owner is fully booked,',
+        '   not blocked. Take those tasks in order, set each to "in_progress", delegate the work to the',
+        '   subagent named for its owner in open_work, then record the outcome: the deliverable, then submit',
+        '   the work for review. A task in "backlog" is waiting for capacity or has no eligible role — the',
+        '   dispatcher staffs it when a role frees up; report the count in the checkpoint; do not assign it',
+        '   yourself.',
         '4. review_lane is finished work waiting for a verdict. You are the acceptor: read the deliverable',
         '   against the task, then close the lane with one of the two exact commands below — "done" when',
         '   the work is accepted, "in_progress" when changes are requested. A task left in review keeps',
         '   holding capacity and starves the backlog, so close the lane before you delegate new work.',
-        '5. If an agent is over capacity, rebalance to a free agent of the same role.',
+        '5. If an owner is over capacity (committed hours above its ceiling), rebalance that task to a free',
+        '   agent of the same role. An owner whose committed hours equal its ceiling is fully booked, not over',
+        '   capacity: it works the tasks it already owns.',
         '6. Keep the total number of subagent calls per tick small (max 3).',
         '',
         'DELEGATION RULES (the office runs unattended — nobody is there to answer a question):',
@@ -1077,14 +1088,14 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         `backlog_waiting_for_capacity = ${waitingWork.length}`,
         ...(openWork.length
           ? [
-            'open_work (each line: task_id | phase | owner_role | subagent | estimate_h | title):',
-            ...openWork.map((t) => `  ${asData(t.id)} | ${asData(t.phase)} | ${asData(t.ownerId || 'unassigned')} | ${asData(subagentOf.get(t.ownerId) || 'n/a')} | ${asData(t.estimateHours)} | ${asData(t.title, { max: 140 })}`),
+            'open_work (each line: task_id | phase | owner | owner_h/cap | subagent | estimate_h | title):',
+            ...openWork.map((t) => `  ${asData(t.id)} | ${asData(t.phase)} | ${asData(t.ownerId || 'unassigned')} | ${asData(ownerLoadOf.get(t.ownerId) || 'n/a')} | ${asData(subagentOf.get(t.ownerId) || 'n/a')} | ${asData(t.estimateHours)} | ${asData(t.title, { max: 140 })}`),
           ]
           : ['open_work = none (no task is staffed yet; the office dispatches when a role has free capacity)']),
         ...(reviewLane.length
           ? [
-            'review_lane (each line: task_id | phase | owner_role | deliverable_ref | estimate_h | title):',
-            ...reviewLane.map((t) => `  ${asData(t.id)} | ${asData(t.phase)} | ${asData(t.ownerId || 'unassigned')} | ${asData((t.deliverable && t.deliverable.ref) || 'NO DELIVERABLE')} | ${asData(t.estimateHours)} | ${asData(t.title, { max: 140 })}`),
+            'review_lane (each line: task_id | phase | owner | owner_h/cap | deliverable_ref | estimate_h | title):',
+            ...reviewLane.map((t) => `  ${asData(t.id)} | ${asData(t.phase)} | ${asData(t.ownerId || 'unassigned')} | ${asData(ownerLoadOf.get(t.ownerId) || 'n/a')} | ${asData((t.deliverable && t.deliverable.ref) || 'NO DELIVERABLE')} | ${asData(t.estimateHours)} | ${asData(t.title, { max: 140 })}`),
           ]
           : ['review_lane = none (no task is waiting for acceptance)']),
         `token_budget_spent_today = ${tb.spentToday.toLocaleString()}`,

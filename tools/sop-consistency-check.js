@@ -554,6 +554,22 @@ check('server.js tick prompt requires caveman for payloads', serverSrc.includes(
 check('AGENTS.md has the browser-verification rule', /real browser/i.test(agentsMd) && /playwright/i.test(agentsMd));
 check('server.js tick prompt names playwright for UI tasks', serverSrc.includes('playwright MCP'));
 
+// Capacity reservation at assignment (SOP-13.5). The engine reserves an
+// owner's capacity when a task is staffed, so a task that already has an
+// owner always fits that owner. A tick prompt that gates starting owned work
+// on remaining free hours makes the office idle on work it already owns.
+check('server.js tick prompt does not gate owned work on free capacity',
+  !/owner has free capacity/i.test(serverSrc),
+  'the office read "0 free hours" as "blocked" and refused to start staffed work');
+check('server.js tick prompt states the reservation-at-assignment rule',
+  /reserved against that owner/i.test(serverSrc));
+check('server.js tick prompt separates over capacity from fully booked',
+  /fully booked/i.test(serverSrc));
+check('server.js tick prompt shows the owner committed hours against its ceiling',
+  serverSrc.includes('owner_h/cap') && serverSrc.includes('ownerLoadOf'));
+check('SOP documents the reservation-at-assignment rule',
+  /reserved at assignment/i.test(sopFlatAll) || /reservation at assignment/i.test(sopFlatAll));
+
 // Savings report exposes MCP counters.
 check('token-savings.js reads the opencode database', tokenSavingsSrc.includes('opencode.db'));
 check('token-savings.js walks session_v2.parent_id', tokenSavingsSrc.includes('session_v2') && tokenSavingsSrc.includes('parent_id'));
