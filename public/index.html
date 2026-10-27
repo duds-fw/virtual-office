@@ -1111,7 +1111,10 @@ const agents = AGENTS.map((r) => {
   c.fillStyle='#dbe4f0'; c.fillText(r.name,128,20);
   const tex=new THREE.CanvasTexture(canvas);
   const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
-  spr.scale.set(1.9,0.30,1); spr.position.set(0,2.55,0); av.add(spr);
+  spr.scale.set(1.9,0.30,1); spr.position.set(0,2.55,0);
+  // A tag is drawn only when the reader is close enough to read it.
+  spr.visible = false;
+  av.add(spr);
   return { ...r, avatar:av, tag:spr, x:hx, z:hz, tx:hx, tz:hz,
     homeX:hx, homeZ:hz, offX, offZ, wasWorking:false,
     status:'idle', task:null, phase:homePhase, speed:0.05+Math.random()*0.02 };

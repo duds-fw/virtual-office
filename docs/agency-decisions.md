@@ -646,6 +646,14 @@ service desk. Its roster is ordered by the catalogue, so a site cannot change
 which role a task routes to by reordering its own file; its org chart order
 is its own.
 
+The catalogue's order for the trading capabilities follows the company's org
+chart — execution, making, controlling risk, then compliance, then settlement
+— so the engine, the org chart, the guidelines and the console all read the
+company in the same order. A capability's place in the catalogue is not a
+priority: nothing routes by it, and the two capabilities that were out of
+order (risk manager before broker-dealer compliance) are now in the order the
+company's own documents use.
+
 **D11.3 — A site that cannot work is refused at load.** A profile that names
 an unknown capability, staffs no role for a phase, staffs no approver for a
 gate, or leaves nobody able to accept work is an error the engine reports by
