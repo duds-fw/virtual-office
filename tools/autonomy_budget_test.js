@@ -129,6 +129,52 @@ function freshUsage() {
       JSON.stringify(hourly.limit));
   }
 
+  console.log('--- the hourly rate cap binds the free-model tick too ---');
+  {
+    // The office ran every tick on a free model. A free model spends no
+    // tokens, so it skips the step claim — but it must not escape the
+    // published tick rate, or the status endpoint reports a limit that is
+    // never enforced on the path the office actually runs.
+    const usage = freshUsage();
+    for (let i = 0; i < CFG.maxTicksPerHour; i++) {
+      usage.tickTimestamps.push(Date.now());
+    }
+    const free = office.autonomyTickAllowed(usage, 'ticker', true, CFG);
+    check('a free-model tick is refused once the hour is full',
+      free.allowed === false && free.reason === 'hourly_tick_cap', JSON.stringify(free));
+    check('the free-model refusal names the limit and the cap',
+      !!free.limit && free.limit.name === 'ticksLastHour' && free.limit.max === CFG.maxTicksPerHour,
+      JSON.stringify(free.limit));
+    check('a refused free-model tick takes no step', usage.stepsToday === 0, `steps=${usage.stepsToday}`);
+
+    const paid = office.autonomyTickAllowed(usage, 'ticker', false, CFG);
+    check('a paid-model tick is refused on the same hour', paid.allowed === false && paid.reason === 'hourly_tick_cap',
+      JSON.stringify(paid));
+
+    // Below the cap a free tick runs and still spends no step.
+    const open = freshUsage();
+    const allowed = office.autonomyTickAllowed(open, 'ticker', true, CFG);
+    check('a free-model tick below the cap is allowed', allowed.allowed === true, JSON.stringify(allowed));
+    check('a free-model tick spends no step', open.stepsToday === 0, `steps=${open.stepsToday}`);
+
+    const paidOpen = office.autonomyTickAllowed(freshUsage(), 'ticker', false, CFG);
+    check('a paid-model tick below the cap takes a step', paidOpen.allowed === true && paidOpen.claimed === true,
+      JSON.stringify(paidOpen));
+
+    // The queue drain is exempt: it replays work that was already queued.
+    const queued = freshUsage();
+    for (let i = 0; i < CFG.maxTicksPerHour; i++) queued.tickTimestamps.push(Date.now());
+    const drained = office.autonomyTickAllowed(queued, 'queue', true, CFG);
+    check('the queue drain is exempt from the rate cap', drained.allowed === true, JSON.stringify(drained));
+
+    // The window is pruned, so the counter stays an hour wide on disk.
+    const aged = freshUsage();
+    aged.tickTimestamps = [1, 2, 3, Date.now()];
+    const pruned = office.hourlyTickCap(aged, CFG);
+    check('ticks older than an hour leave the window', pruned.allowed === true && aged.tickTimestamps.length === 1,
+      `len=${aged.tickTimestamps.length}`);
+  }
+
   console.log('--- the refusal record tells them apart ---');
   {
     const usage = freshUsage();

@@ -658,6 +658,49 @@ function autonomyBudgetConfig() {
 }
 
 /**
+ * The rolling one-hour tick cap.
+ *
+ * This is a rate control, not a spend control: it bounds how often the office
+ * may start new autonomous work, whichever model serves the tick. A free
+ * model spends no tokens and so skips the *step* claim, but it does not get
+ * to run above the published tick rate — otherwise the limit the status
+ * endpoint reports is never enforced on the path the office actually runs.
+ *
+ * The window is pruned here, so the on-disk counter stays an hour wide
+ * instead of growing without bound.
+ */
+function hourlyTickCap(usage, cfg = {}) {
+  const cutoff = Date.now() - 60 * 60 * 1000;
+  usage.tickTimestamps = (usage.tickTimestamps || []).filter((t) => t > cutoff);
+  if (usage.tickTimestamps.length >= cfg.maxTicksPerHour) {
+    return { allowed: false, reason: 'hourly_tick_cap', limit: { name: 'ticksLastHour', value: usage.tickTimestamps.length, max: cfg.maxTicksPerHour } };
+  }
+  return { allowed: true };
+}
+
+/**
+ * May this tick start?
+ *
+ * Two different controls meet here:
+ *   - the hourly rate cap, which bounds how often the office starts new
+ *     autonomous work. It applies to every ticker tick, whatever model serves
+ *     it — a free model spends no tokens, but it does not get to run above the
+ *     published tick rate.
+ *   - the step claim, which is the daily step counter. Only a model that
+ *     spends tokens takes a step, so a free model is never throttled by it.
+ *
+ * The queue drain is exempt from both: it replays work that was already
+ * queued and must not be stranded.
+ */
+function autonomyTickAllowed(usage, consumer = 'ticker', freeModel = false, cfg = {}) {
+  if (consumer !== 'ticker') return { allowed: true };
+  const cap = hourlyTickCap(usage, cfg);
+  if (!cap.allowed) return cap;
+  if (freeModel) return { allowed: true };
+  return claimAutonomyStep(usage, consumer, cfg);
+}
+
+/**
  * May this consumer take a step right now?
  *
  * The caps govern the ticker. The queue drain is exempt — it replays work
@@ -675,13 +718,7 @@ function autonomyBudget(usage, consumer = 'ticker', cfg = {}) {
   if (usage.stepsToday >= cfg.maxStepsPerDay) {
     return { allowed: false, reason: 'daily_steps_cap', limit: { name: 'stepsToday', value: usage.stepsToday, max: cfg.maxStepsPerDay } };
   }
-  // Rolling one-hour window: drop ticks older than 60 minutes, then count.
-  const cutoff = Date.now() - 60 * 60 * 1000;
-  usage.tickTimestamps = usage.tickTimestamps.filter((t) => t > cutoff);
-  if (usage.tickTimestamps.length >= cfg.maxTicksPerHour) {
-    return { allowed: false, reason: 'hourly_tick_cap', limit: { name: 'ticksLastHour', value: usage.tickTimestamps.length, max: cfg.maxTicksPerHour } };
-  }
-  return { allowed: true };
+  return hourlyTickCap(usage, cfg);
 }
 
 /**
@@ -904,20 +941,18 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
   const freeModel = router.isFreeModel(preModel.key);
   let claimed = false;
 
-  // The claim is the step: the cap is checked and the counter moved in one
-  // synchronous block, so ticks that race cannot both take the last step.
-  // Free models do not consume a step — they are never throttled by the
-  // daily cap.
-  if (!freeModel) {
-    const claim = claimAutonomyStep(autonomyUsage, consumer, autonomyBudgetConfig());
-    if (!claim.allowed) {
-      recordAutonomyRefusal(autonomyUsage, claim.reason, consumer, claim.limit);
-      saveUsage();
-      console.log(`[autonomy] ${consumer} tick skipped: ${claim.reason}${claim.limit ? ` (${claim.limit.name}=${claim.limit.value}${claim.limit.max === undefined ? '' : '/' + claim.limit.max})` : ''}`);
-      return { ok: false, reason: claim.reason };
-    }
-    claimed = true;
+  // May this tick start? The hourly rate cap applies to every ticker tick,
+  // free model or not — it bounds how often the office starts new autonomous
+  // work. The step claim (the daily step counter) is only made for a model
+  // that spends tokens.
+  const decision = autonomyTickAllowed(autonomyUsage, consumer, freeModel, autonomyBudgetConfig());
+  if (!decision.allowed) {
+    recordAutonomyRefusal(autonomyUsage, decision.reason, consumer, decision.limit);
+    saveUsage();
+    console.log(`[autonomy] ${consumer} tick skipped: ${decision.reason}${decision.limit ? ` (${decision.limit.name}=${decision.limit.value}${decision.limit.max === undefined ? '' : '/' + decision.limit.max})` : ''}`);
+    return { ok: false, reason: decision.reason };
   }
+  claimed = decision.claimed === true;
   // A claim that never becomes a tick is given back, so the office is never
   // charged for work it did not do.
   let fired = false;
@@ -3200,6 +3235,8 @@ module.exports = {
   AUTONOMY,
   STEP_COUNTERS,
   autonomyBudget,
+  hourlyTickCap,
+  autonomyTickAllowed,
   claimAutonomyStep,
   releaseAutonomyStep,
   recordAutonomyRefusal,
