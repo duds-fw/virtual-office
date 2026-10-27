@@ -29,6 +29,10 @@ const { createAvailability } = require('./provider-availability');
 const STATE_DIR = process.env.AGENCY_STATE_DIR
   ? path.resolve(process.env.AGENCY_STATE_DIR)
   : path.join(__dirname, 'state');
+// The tree this instance owns. A second isolated site runs the same code
+// with its own root, so the tick prompt names the root it writes into
+// instead of leaving the office to guess where the deliverables belong.
+const OFFICE_ROOT = process.env.AGENCY_ROOT ? path.resolve(process.env.AGENCY_ROOT) : __dirname;
 const AUTONOMY_KILL_FILE = path.join(__dirname, '.autonomy_stop');
 const RUNS_FILE = path.join(STATE_DIR, 'runs.json');
 const PROJECTS_FILE = path.join(STATE_DIR, 'projects.json');
@@ -1041,8 +1045,11 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '   a capacity number or a task that is not listed there.',
         '',
         'AUTH (every /api call needs a credential — an unauthenticated call is refused with 401):',
-        'Send the header `X-Agency-Token: owner.$(cat ~/.config/virtual-office/owner.secret)` on every board call.',
+        'Send the header `X-Agency-Token: owner.$(cat ' + OWNER_SECRET_FILE + ')` on every board call.',
         'The secret file is 0600: read it with `$(cat ...)`, never print it, never write it into a file or a report.',
+        'Your office root is ' + OFFICE_ROOT + ': write deliverables under ' + OFFICE_ROOT + '/docs/ and commit them',
+        'there with git. Nothing outside this root belongs to this office.',
+        'Record a deliverable ref as the path relative to that root (for example docs/<file>.md), never an absolute path.',
         '2. If a task is blocked only because of a pending approval gate, request the correct approver role to approve it.',
         '3. The office staffs its own queue: every task in "ready" or "in_progress" that has an owner is that',
         '   role\'s work now. Its hours are already reserved against that owner\'s capacity, so the task fits',
@@ -1071,13 +1078,13 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '- If a delegation returns nothing usable, do the work yourself and say so in the checkpoint.',
         '',
         'EXACT BOARD COMMANDS (copy them as they are; looking the API up in the source costs a whole tick):',
-        '  read the board:  curl -s -H "X-Agency-Token: owner.$(cat ~/.config/virtual-office/owner.secret)" http://127.0.0.1:9012/api/agency/state',
-        '  start work:      curl -s -X POST -H "X-Agency-Token: owner.$(cat ~/.config/virtual-office/owner.secret)" -H "Content-Type: application/json" -d \'{"status":"in_progress"}\' http://127.0.0.1:9012/api/agency/task/<TASK_ID>/status',
-        '  record output:   curl -s -X PATCH -H "X-Agency-Token: owner.$(cat ~/.config/virtual-office/owner.secret)" -H "Content-Type: application/json" -d \'{"deliverable":{"kind":"doc","summary":"what it produced","ref":"path/to/the/artifact"}}\' http://127.0.0.1:9012/api/agency/task/<TASK_ID>',
-        '  submit to review: curl -s -X POST -H "X-Agency-Token: owner.$(cat ~/.config/virtual-office/owner.secret)" -H "Content-Type: application/json" -d \'{"status":"review"}\' http://127.0.0.1:9012/api/agency/task/<TASK_ID>/status',
-        '  accept the work:  curl -s -X POST -H "X-Agency-Token: owner.$(cat ~/.config/virtual-office/owner.secret)" -H "Content-Type: application/json" -d \'{"status":"done"}\' http://127.0.0.1:9012/api/agency/task/<TASK_ID>/status',
-        '  request changes:  curl -s -X POST -H "X-Agency-Token: owner.$(cat ~/.config/virtual-office/owner.secret)" -H "Content-Type: application/json" -d \'{"status":"in_progress"}\' http://127.0.0.1:9012/api/agency/task/<TASK_ID>/status',
-        '  advance a phase: curl -s -X POST -H "X-Agency-Token: owner.$(cat ~/.config/virtual-office/owner.secret)" -H "Content-Type: application/json" -d \'{"taskId":"<TASK_ID>"}\' http://127.0.0.1:9012/api/agency/advance',
+        `  read the board:  curl -s -H "X-Agency-Token: owner.$(cat ${OWNER_SECRET_FILE})" http://127.0.0.1:${PORT}/api/agency/state`,
+        `  start work:      curl -s -X POST -H "X-Agency-Token: owner.$(cat ${OWNER_SECRET_FILE})" -H "Content-Type: application/json" -d \'{"status":"in_progress"}\' http://127.0.0.1:${PORT}/api/agency/task/<TASK_ID>/status`,
+        `  record output:   curl -s -X PATCH -H "X-Agency-Token: owner.$(cat ${OWNER_SECRET_FILE})" -H "Content-Type: application/json" -d \'{"deliverable":{"kind":"doc","summary":"what it produced","ref":"path/to/the/artifact"}}\' http://127.0.0.1:${PORT}/api/agency/task/<TASK_ID>`,
+        `  submit to review: curl -s -X POST -H "X-Agency-Token: owner.$(cat ${OWNER_SECRET_FILE})" -H "Content-Type: application/json" -d \'{"status":"review"}\' http://127.0.0.1:${PORT}/api/agency/task/<TASK_ID>/status`,
+        `  accept the work:  curl -s -X POST -H "X-Agency-Token: owner.$(cat ${OWNER_SECRET_FILE})" -H "Content-Type: application/json" -d \'{"status":"done"}\' http://127.0.0.1:${PORT}/api/agency/task/<TASK_ID>/status`,
+        `  request changes:  curl -s -X POST -H "X-Agency-Token: owner.$(cat ${OWNER_SECRET_FILE})" -H "Content-Type: application/json" -d \'{"status":"in_progress"}\' http://127.0.0.1:${PORT}/api/agency/task/<TASK_ID>/status`,
+        `  advance a phase: curl -s -X POST -H "X-Agency-Token: owner.$(cat ${OWNER_SECRET_FILE})" -H "Content-Type: application/json" -d \'{"taskId":"<TASK_ID>"}\' http://127.0.0.1:${PORT}/api/agency/advance`,
         'A task closes in one of two ways: through advance, in the last phase, with a deliverable set; or',
         'by accepting a task that is already in the review lane. The status write "done" is refused',
         'everywhere else — that is the rule, not a bug.',

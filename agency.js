@@ -19,6 +19,42 @@ const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
 const FILE = path.join(STATE_DIR, 'agency.json');
 if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
 
+const OFFICE_ROOT = process.env.AGENCY_ROOT ? path.resolve(process.env.AGENCY_ROOT) : __dirname;
+const SITE_FILE = path.join(OFFICE_ROOT, 'site.json');
+const DEFAULT_SITE = { name: 'Virtual Office', kind: 'office', trade: null };
+
+/**
+ * The site this instance is: a company name, the kind of office it is, and
+ * optionally the identity of its people. A site without a profile is the
+ * tech office itself. The profile is a file in the office root, so a second
+ * site is a second root with its own file (and its own state) rather than a
+ * hardcoded branch in the model.
+ *
+ * The profile may rename a role and give it a department. It may not change
+ * what a role *is*: the matrix role, the phases it may work and its capacity
+ * stay the engine's, because those drive phase eligibility, gates and token
+ * accounting. A site that wants a different capability adds a role to the
+ * roster in the engine; the profile only says what this company's people
+ * are called and which department they sit in.
+ */
+function readSiteProfile() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(SITE_FILE, 'utf8'));
+    if (!raw || typeof raw !== 'object') return { ...DEFAULT_SITE, people: {} };
+    return {
+      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : DEFAULT_SITE.name,
+      kind: typeof raw.kind === 'string' && raw.kind.trim() ? raw.kind.trim() : DEFAULT_SITE.kind,
+      trade: typeof raw.trade === 'string' && raw.trade.trim() ? raw.trade.trim() : null,
+      // role id -> { name, title, department }
+      people: (raw.people && typeof raw.people === 'object') ? raw.people : {},
+    };
+  } catch (e) {
+    return { ...DEFAULT_SITE, people: {} };
+  }
+}
+
+const SITE = readSiteProfile();
+
 const PHASES = ['Planning', 'Analysis', 'Design', 'Development', 'Review', 'Deployment', 'Operations'];
 
 /** Approval gates: a task cannot enter the phase until its gate is approved. */
@@ -106,6 +142,22 @@ const ROSTER = [
   { id: 'dba',   name: 'DBA',            title: 'Database Admin',      matrixRole: 'database_administrator',         subagent: 'devops',         capacityHours: 20, phases: ['Deployment', 'Operations'] },
   { id: 'sd',    name: 'Service Desk',   title: 'IT Support',          matrixRole: 'it_support_service_desk',        subagent: 'researcher',     capacityHours: 24, phases: ['Operations'] },
 ];
+
+/**
+ * A site may rename its people and seat them in its own departments. The
+ * matrix role, the phases and the capacity stay the engine's: those are what
+ * make a role eligible for a phase and billable, so a site cannot quietly
+ * change what a role *is*, only what it is called and where it sits.
+ */
+for (const role of ROSTER) {
+  const person = SITE.people[role.id];
+  if (!person || typeof person !== 'object') continue;
+  if (typeof person.name === 'string' && person.name.trim()) role.name = person.name.trim();
+  if (typeof person.title === 'string' && person.title.trim()) role.title = person.title.trim();
+  if (typeof person.department === 'string' && person.department.trim()) {
+    role.department = person.department.trim();
+  }
+}
 
 const OPEN_STATUSES = ['ready', 'in_progress', 'review'];
 
@@ -328,6 +380,24 @@ function agentById(id) {
 
 function agentByRole(matrixRole) {
   return ROSTER.find((a) => a.matrixRole === matrixRole) || null;
+}
+
+/**
+ * The departments the roster works in, in roster order, without repeats.
+ * An empty list means this site has no company departments: the office is
+ * laid out by delivery phase instead. The order is the engine's, so the
+ * console lays the same floor plan out on every visit.
+ */
+function rosterDepartments() {
+  const seen = new Set();
+  const out = [];
+  for (const a of ROSTER) {
+    const dept = typeof a.department === 'string' ? a.department.trim() : '';
+    if (!dept || seen.has(dept)) continue;
+    seen.add(dept);
+    out.push(dept);
+  }
+  return out;
 }
 
 function pointsFor(hours) {
@@ -1918,6 +1988,10 @@ function markLessonApplied(lessonId) {
 function vocabulary() {
   const gatePhases = Object.keys(GATES);
   return {
+    // Which company this office is. The console shows the name; it does not
+    // decide it. The people map stays in the site profile: the roster below
+    // already carries the names and departments the console needs.
+    site: { name: SITE.name, kind: SITE.kind, trade: SITE.trade },
     taskStatuses: STATUSES.slice(),
     taskStatusTones: Object.fromEntries(STATUSES.map((s) => [s, STATUS_TONES[s] || 'muted'])),
     projectStatuses: pipeline.PROJECT_STATUSES.slice(),
@@ -1936,6 +2010,11 @@ function vocabulary() {
     // The phase where work is released to production. The console counts
     // deployments; it does not name the phase itself.
     phaseFlags: { deploy: gatePhases.find((p) => GATES[p].id === 'security_signoff') || null },
+    // The company's departments, in the order the engine lists them. A site
+    // without departments is a phase-room office; a site with them is a
+    // company with departments. The engine owns the list so the console
+    // never hardcodes one (D9).
+    departments: rosterDepartments(),
     roles: ROSTER.map((r) => ({
       id: r.id,
       name: r.name,
@@ -1943,6 +2022,9 @@ function vocabulary() {
       matrixRole: r.matrixRole,
       manager: !!r.manager,
       phases: r.phases.slice(),
+      // The department this role works in, or null in a site that has no
+      // departments of its own.
+      department: r.department || null,
     })),
   };
 }

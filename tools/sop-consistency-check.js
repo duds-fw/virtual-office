@@ -570,6 +570,16 @@ check('server.js tick prompt shows the owner committed hours against its ceiling
 check('SOP documents the reservation-at-assignment rule',
   /reserved at assignment/i.test(sopFlatAll) || /reservation at assignment/i.test(sopFlatAll));
 
+// A second site runs the same code with its own port, secret and tree. The
+// tick prompt must name its own site, or the second office writes into the
+// first one and authenticates against the wrong board.
+check('server.js tick prompt uses the site port, not a fixed one',
+  /http:\/\/127\.0\.0\.1:\$\{PORT\}/.test(serverSrc));
+check('server.js tick prompt uses the site owner secret file', serverSrc.includes('OWNER_SECRET_FILE'));
+check('server.js tick prompt names the office root', serverSrc.includes('OFFICE_ROOT'));
+check('server.js derives the office root from the site config',
+  /AGENCY_ROOT/.test(serverSrc));
+
 // Savings report exposes MCP counters.
 check('token-savings.js reads the opencode database', tokenSavingsSrc.includes('opencode.db'));
 check('token-savings.js walks session_v2.parent_id', tokenSavingsSrc.includes('session_v2') && tokenSavingsSrc.includes('parent_id'));
