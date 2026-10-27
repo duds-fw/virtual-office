@@ -1,7 +1,7 @@
-# Standard Operating Procedure — duDDev Virtual Office
+# Standard Operating Procedure — Virtual Stockbroker Company
 
-> **Status: RATIFIED — in force from 2026-10-26.**
-> The owner ratified this procedure on 2026-10-26. It is the office's
+> **Status: RATIFIED — in force from 2026-10-28.**
+> The owner ratified this procedure on 2026-10-28. It is the company's
 > standing procedure. It does not outrank `AGENTS.md` or the owner decisions
 > in `docs/agency-decisions.md`, which remain the operative authority.
 >
@@ -62,14 +62,14 @@ standard is not a judgement failure — it is a gap in the standard
 
 ### 1.2 Applicability
 
-This SOP binds **every role in `agency.js` ROSTER** (17 roles). It binds the
+This SOP binds **every role in `agency.js` ROSTER** (21 roles). It binds the
 autonomy loop, the office's API surface, and the board's own state machine.
 
 ### 1.3 What the office is
 
 The Virtual Office is an **AI-agent agency simulator**. It has:
 
-- **17 roles** across 7 departments
+- **21 roles** across 9 departments
 - **7 phases**: Planning, Analysis, Design, Development, Review, Deployment, Operations
 - **7 task statuses**: backlog, ready, in_progress, review, blocked, done, cancelled
 - **2 approval gates**: `design_approval`, `security_signoff`
@@ -147,39 +147,46 @@ symbol `ROSTER`.
 
 | ID | Role | matrixRole | Subagent | Capacity (h/sprint) | Eligible phases |
 |---|---|---|---|---|---|
-| `orch` | Orchestrator | `orchestrator_lead` | — | 40 | All 7 |
-| `hermes` | Hermes (Dispatcher) | `hermes_dispatcher` | `hermes` | 20 | All 7 |
-| `po` | Product Owner | `product_owner_product_manager` | `plan` | 24 | Planning, Analysis |
-| `be` | Business Enablement | `business_enablement` | `general` | 16 | Planning, Analysis, Operations |
-| `da` | Data Analyst | `data_analyst` | `explore` | 24 | Analysis, Planning |
-| `ux` | UI/UX Designer | `ui_ux_designer` | `documenter` | 32 | Design |
-| `se` | Software Engineer | `software_engineer` | `build` | 40 | Development |
-| `de` | Database Engineer | `database_engineer` | `general` | 32 | Design, Development |
-| `aie` | AI Engineer | `ai_engineer` | `general` | 32 | Design, Development |
-| `qa` | Quality Assurance | `quality_assurance` | `tester` | 32 | Review |
-| `ns` | Network & Security | `network_and_security` | `security-auditor` | 24 | Review, Operations |
+| `orch` | Executive Office Lead | `orchestrator_lead` | — | 40 | All 7 |
+| `hermes` | Executive Dispatcher | `hermes_dispatcher` | `hermes` | 20 | All 7 |
+| `po` | Head of Portfolio Strategy | `product_owner_product_manager` | `plan` | 24 | Planning, Analysis |
+| `be` | Investment Research Lead | `business_enablement` | `researcher` | 16 | Planning, Analysis, Operations |
+| `da` | Quantitative Research | `data_analyst` | `scout` | 24 | Analysis, Planning |
+| `ux` | Research Visualization | `ui_ux_designer` | `frontend` | 32 | Design |
+| `se` | Trading Execution Engineering | `software_engineer` | `build` | 40 | Development |
+| `de` | Market Data Engineering | `database_engineer` | `database-engineer` | 32 | Design, Development |
+| `aie` | AI Research Engineering | `ai_engineer` | `researcher` | 32 | Design, Development |
+| `qa` | Independent Validation | `quality_assurance` | `tester` | 32 | Review |
+| `ns` | Cyber Security Engineering | `network_and_security` | `security-auditor` | 24 | Review, Operations |
 | `soc` | Security Operations | `security_operations_soc` | `security-auditor` | 20 | Review, Operations |
-| `dso` | DevOps / SRE | `devops_sre` | `devops` | 32 | Deployment, Operations |
-| `ce` | Cloud Engineer | `cloud_engineer` | `devops` | 24 | Deployment, Operations |
-| `iti` | IT Infrastructure | `it_infrastructure` | `devops` | 24 | Deployment, Operations |
-| `dba` | Database Administrator | `database_administrator` | `devops` | 20 | Deployment, Operations |
-| `sd` | Service Desk | `it_support_service_desk` | `general` | 24 | Operations |
+| `dso` | Technology Platform | `devops_sre` | `devops` | 32 | Deployment, Operations |
+| `ce` | Cloud Infrastructure | `cloud_engineer` | `devops` | 24 | Deployment, Operations |
+| `iti` | Technology Infrastructure | `it_infrastructure` | `devops` | 24 | Deployment, Operations |
+| `dba` | Data Governance | `database_administrator` | `devops` | 20 | Deployment, Operations |
+| `trader` | Execution Trader | `trader_execution` | `researcher` | 24 | Analysis, Operations |
+| `mm` | Market Maker | `market_maker` | `researcher` | 24 | Analysis, Operations |
+| `rm` | Market Risk & Limits | `risk_manager` | `researcher` | 24 | Analysis, Review, Operations |
+| `bdc` | Broker-Dealer Compliance | `broker_dealer_compliance` | `tester` | 24 | Review, Operations |
+| `fin` | Finance & Operations | `finance_operations` | `scout` | 24 | Analysis, Operations |
 
 ### 3.2 Department model
 
 | # | Department | Roles | Department head |
 |---|---|---|---|
-| 1 | Leadership & Governance | Orchestrator, Hermes | Orchestrator |
-| 2 | Product & Client Strategy | Product Owner, Business Enablement, Data Analyst | Product Owner |
-| 3 | Design | UI/UX Designer | UI/UX Designer |
-| 4 | Engineering & Data | Software Engineer, Database Engineer, AI Engineer | Software Engineer |
-| 5 | Quality & Assurance | Quality Assurance | Quality Assurance |
-| 6 | Security | Network & Security, Security Operations | Network & Security |
-| 7 | Platform, Operations & Service | DevOps/SRE, Cloud Engineer, IT Infrastructure, DBA, Service Desk | DevOps/SRE |
+| 1 | Executive Office | Executive Office Lead, Executive Dispatcher | Executive Office Lead |
+| 2 | Portfolio Management | Head of Portfolio Strategy | Head of Portfolio Strategy |
+| 3 | Investment Research | Investment Research Lead, Quantitative Research, AI Research Engineering | Investment Research Lead |
+| 4 | Trading & Execution | Execution Trader, Market Maker, Trading Execution Engineering | Execution Trader |
+| 5 | Risk Management | Market Risk & Limits | Market Risk & Limits |
+| 6 | Compliance & Governance | Broker-Dealer Compliance, Security Operations | Broker-Dealer Compliance |
+| 7 | Technology & Data | Research Visualization, Market Data Engineering, Data Governance, Technology Platform, Cloud Infrastructure, Technology Infrastructure, Cyber Security Engineering | Technology Platform |
+| 8 | Finance & Operations | Finance & Operations | Finance & Operations |
+| 9 | Quality Assurance | Independent Validation | Independent Validation |
 
-Departments 6 and 7 are **shared-subagent departments**: NetSec and SOC run the
-same `security-auditor`; DevOps, Cloud, IT Infra and DBA run the same `devops`.
-They are documented as one procedure with role-specific overlays, not four
+Departments 6 and 7 are **shared-subagent departments**: Broker-Dealer
+Compliance, Security Operations and Cyber Security Engineering run the same
+verification and audit agents; the platform roles run the same `devops`. They
+are documented as one procedure with role-specific overlays, not several
 independent controls — see `docs/role-guidelines.md` §2.
 
 ### 3.3 RACI
@@ -656,9 +663,9 @@ A.5.17 "Authentication information."*
 
 | Line | Roles | Owns |
 |---|---|---|
-| **First line** | Service Desk (`it_support_service_desk`) | Intake, triage, user communication, known-error lookup |
-| **Second line** | DevOps/SRE, Cloud, IT Infrastructure, DBA, NetSec, SOC | Diagnosis, correction, runbook changes, escalation to third line |
-| **Third line** | Product Owner / specialist engineering | Change to the product itself |
+| **First line** | Finance & Operations (`finance_operations`) | Intake, triage, user communication, known-error lookup |
+| **Second line** | Technology Platform, Cloud Infrastructure, Technology Infrastructure, Data Governance, Cyber Security Engineering, Security Operations | Diagnosis, correction, runbook changes, escalation to third line |
+| **Third line** | Head of Portfolio Strategy / specialist engineering | Change to the product itself |
 
 *Reference: ITIL 4, Incident Management (incident handling model) and Service
 Request Management.*
@@ -1099,14 +1106,14 @@ approval sheet below is completed.
 | RACI reproduced verbatim from D7.2 | ✅ done |
 | Security gate state stated honestly (§4.6) | ✅ done |
 | Consistency checker written (`tools/sop-consistency-check.js`) | ✅ done |
-| **Owner approval** | ✅ ratified 2026-10-26 |
+| **Owner approval** | ✅ ratified 2026-10-28 |
 
 | Role | Name | Date | Signature |
 |---|---|---|---|
 | Client (owner) | owner | 2026-10-26 | ratified in session — task `task_ybbvwd` |
 | Orchestrator | duDDev Virtual Office | 2026-10-26 | recorded in `docs/agency-decisions.md` |
 
-**Ratified on:** 2026-10-26  **Effective from:** 2026-10-26
+**Ratified on:** 2026-10-28  **Effective from:** 2026-10-28
 
 **Next review:** sprint boundary, or on change to `agency.js` ROSTER / PHASES /
 GATES / STATUSES / ESCALATION_PATH.

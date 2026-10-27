@@ -45,6 +45,21 @@ process.env.AGENCY_STATE_DIR = STATE;
 
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 
+/**
+ * The role this site's roster staffs for the given phase.
+ *
+ * These suites are the office's own and run against whichever site is
+ * checked out, so the role comes from the roster rather than being hardcoded:
+ * a company that does not staff the service desk still needs a role that can
+ * work the phase.
+ */
+function roleFor(phase, preferred) {
+  if (preferred && agency.ROSTER.some((a) => a.matrixRole === preferred)) return preferred;
+  const pick = agency.ROSTER.find((a) => !a.manager && a.phases.includes(phase));
+  return pick ? pick.matrixRole : 'business_enablement';
+}
+
+
 let pass = 0;
 let fail = 0;
 function check(label, cond, detail) {
@@ -108,7 +123,7 @@ function doneTask(projectId, title, role, phase) {
     title,
     projectId,
     phase: phase || 'Operations',
-    role: role || 'it_support_service_desk',
+    role: role || roleFor('Operations', 'it_support_service_desk'),
     estimateHours: 4,
   }));
   must(t && t.id, `the task "${title}" must be created`);
@@ -171,7 +186,7 @@ console.log('--- P3: a task reaches done only with a deliverable naming what it 
     title: 'P3 ship the release',
     projectId: p.id,
     phase: 'Operations',
-    role: 'it_support_service_desk',
+    role: roleFor('Operations', 'it_support_service_desk'),
     estimateHours: 4,
   }));
   must(t && t.id, 'the task must be created');
@@ -346,7 +361,7 @@ console.log('--- P4: a project reaches done only with every criterion met ---');
     title: 'P4 unfinished work',
     projectId: p4b.id,
     phase: 'Operations',
-    role: 'it_support_service_desk',
+    role: roleFor('Operations', 'it_support_service_desk'),
     estimateHours: 4,
   }));
   must(t4b && t4b.id, 'the cited task must be created');
