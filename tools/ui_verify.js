@@ -138,15 +138,8 @@ async function readScreen(page, name) {
   // Wait for the screen's content to arrive rather than for a fixed pause:
   // the console fills its panels from the API, and a fixed pause makes the
   // check a race.
-  if (screen.ready) {
-    await page.waitForFunction(
-      (sel) => {
-        const el = document.querySelector(sel);
-        return !!el && el.children.length > 0;
-      },
-      screen.ready,
-      { timeout: 15000 }
-    ).catch(() => {});
+  if (screen.ready && screen.ready.length) {
+    await page.waitForFunction(screens.readyOk, screen.ready, { timeout: 20000 }).catch(() => {});
   }
   await page.waitForTimeout(screen.settle || 800);
   const probe = await page.evaluate(screens.collect, screen.measures);
