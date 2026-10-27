@@ -188,12 +188,14 @@ function tokenPlan({ dailyBudget, spentToday, roleBudget, roleSpend, hoursLeftIn
 
   const roles = Object.entries(roleSpend || {}).map(([role, used]) => {
     const u = Number(used) || 0;
+    const unlimited = role === 'orchestrator_lead';
     return {
       role,
       usedTokens: u,
-      budgetTokens: roleBudget,
-      usedPercent: roleBudget ? Math.round((u / roleBudget) * 1000) / 10 : 0,
-      exhausted: u >= (Number(roleBudget) || Infinity),
+      budgetTokens: unlimited ? null : roleBudget,
+      usedPercent: unlimited ? 0 : (roleBudget ? Math.round((u / roleBudget) * 1000) / 10 : 0),
+      exhausted: unlimited ? false : u >= (Number(roleBudget) || Infinity),
+      unlimited,
     };
   }).sort((a, b) => b.usedPercent - a.usedPercent);
 

@@ -67,7 +67,7 @@ function authorityItems(state, metrics, tokens) {
 
   // A role pinned at its token ceiling — it cannot take more work.
   const roleBudget = tokens && tokens.roleBudget ? tokens.roleBudget : 0;
-  const hotRoles = ((tokens && tokens.byRole) || []).filter((r) => roleBudget && (r.todayAutopilotTokens || 0) >= roleBudget);
+  const hotRoles = ((tokens && tokens.byRole) || []).filter((r) => r.matrixRole !== 'orchestrator_lead' && roleBudget && (r.todayAutopilotTokens || 0) >= roleBudget);
   for (const r of hotRoles) {
     items.push({
       kind: 'token_budget',
