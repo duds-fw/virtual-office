@@ -460,6 +460,11 @@ const AUTONOMY = {
   // 12 leaves the office working rather than starving it.
   maxStepsPerDay: 25,
   staleSessionMinutes: 10,
+  // How long a delegated specialist may run before the office calls it a
+  // stall. A specialist that asks for permission to run a command is waiting
+  // for a human that is not there; the office interrupts it so the lead agent
+  // can finish the work instead of losing the tick to it.
+  stalledDelegateMinutes: 5,
   maxTicksPerHour: 4,
   // Per-role daily token budget — the real control. A role that has spent it
   // is not given more work until the next local day. The number belongs to
@@ -965,6 +970,9 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
       // A tick queued behind a step that never ends is a tick that does
       // nothing: clear the stuck step before asking for more work.
       await recoverStuckAutopilot();
+      // A delegation that is waiting for an approval is a lost tick: release
+      // it before asking for more work, so the lead can do it itself.
+      await recoverStalledDelegations();
       const board = agency.state();
       const m = board.metrics;
       const s = board.standup;
@@ -988,11 +996,20 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '2. If a task is blocked only because of a pending approval gate, request the correct approver role to approve it.',
         '3. The office staffs its own queue: every task in "ready" or "in_progress" that has an owner is that',
         '   role\'s work now. Take the first tasks whose owner has free capacity, set each to "in_progress",',
-        '   delegate the work to the subagent named for its owner in open_work, do the work, then record the',
-        '   outcome (a deliverable, then advance it). A task in "backlog" is waiting for capacity or has no',
+        '   delegate the work to the subagent named for its owner in open_work, then record the outcome',
+        '   (a deliverable, then advance it). A task in "backlog" is waiting for capacity or has no',
         '   eligible role — report the count in the checkpoint; do not assign it yourself.',
         '4. If an agent is over capacity, rebalance to a free agent of the same role.',
         '5. Keep the total number of subagent calls per tick small (max 3).',
+        '',
+        'DELEGATION RULES (the office runs unattended — nobody is there to answer a question):',
+        '- One job per delegation: the exact files to read, the exact file to write, the expected output size.',
+        '- Tell the specialist to work with its file tools (read, grep, glob, edit/write) and to run no shell',
+        '  command. A shell command needs a human approval that never comes in an unattended tick: the office',
+        '  interrupts the delegation and the work is lost.',
+        '- You run the commands — the board API, the test suite, git. You own the deliverable, the commit and',
+        '  the advance. If the specialist could not write its artifact, you write it from its result.',
+        '- If a delegation returns nothing usable, do the work yourself and say so in the checkpoint.',
         '',
         'EXACT BOARD COMMANDS (copy them as they are; looking the API up in the source costs a whole tick):',
         '  read the board:  curl -s -H "X-Agency-Token: owner.$(cat ~/.config/virtual-office/owner.secret)" http://127.0.0.1:9012/api/agency/state',
@@ -1348,6 +1365,8 @@ function startDispatcher() {
     // check is cheap and the office heals itself instead of waiting for the
     // next tick to notice.
     recoverStuckAutopilot().catch((e) => console.error('[dispatch] stuck check failed:', e.message));
+    // A delegation waiting for an approval nobody will give is a lost tick.
+    recoverStalledDelegations().catch((e) => console.error('[dispatch] delegation check failed:', e.message));
   };
   run();
   setInterval(run, DISPATCH_INTERVAL_MS);
@@ -1894,13 +1913,63 @@ async function recoverStuckAutopilot() {
       if (!created || now - created <= idleMs) continue;
       await runOpenCode(['api', 'session.interrupt', '--param', `sessionID=${sessionID}`]);
       console.log('[autonomy] interrupted a stuck autopilot step');
-      logActivity('Orchestrator', 'interrupted a stuck autopilot step — the session was waiting on a result that never came');
+      journal.append(journal.EVENT.SESSION_INTERRUPTED, {
+        who: 'Orchestrator',
+        text: 'interrupted a stuck autopilot step — the session was waiting on a result that never came',
+        sessionID,
+      });
       return { interrupted: true };
     }
   } catch (e) {
     console.error('[autonomy] stuck-step check failed:', e.message);
   }
   return { interrupted: false };
+}
+
+/**
+ * A delegation that waits for a human approval never gets one.
+ *
+ * The office runs unattended: a specialist whose agent asks for permission to
+ * run a command sits there until the tick's window is gone, and the work it
+ * was given is lost with the tick. The office supervises its own delegations —
+ * a delegation that has not reported within the deadline is interrupted, the
+ * lead agent gets the failure back, and the lead finishes the work.
+ */
+const interruptedDelegations = new Set();
+
+async function recoverStalledDelegations() {
+  const parentID = autopilotSessionID();
+  if (!parentID) return { interrupted: 0 };
+  try {
+    const raw = await runOpenCode(['api', 'session.list', '--param', 'limit=60']);
+    const sessions = JSON.parse(raw).data || [];
+    const now = Date.now();
+    const deadline = (AUTONOMY.stalledDelegateMinutes || 5) * 60 * 1000;
+    let interrupted = 0;
+    for (const s of sessions) {
+      if (s.parentID !== parentID) continue;   // this office's delegations only
+      if (s.outcome) continue;                 // it reported back
+      if (interruptedDelegations.has(s.id)) continue;  // already released once
+      const created = (s.time && s.time.created) || 0;
+      if (!created || now - created <= deadline) continue;
+      await runOpenCode(['api', 'session.interrupt', '--param', `sessionID=${s.id}`]);
+      interruptedDelegations.add(s.id);
+      interrupted += 1;
+      console.log(`[autonomy] interrupted a stalled delegation to ${s.agent || 'subagent'} (${s.id})`);
+      journal.append(journal.EVENT.SESSION_INTERRUPTED, {
+        who: 'Orchestrator',
+        text: `interrupted a stalled delegation to ${s.agent || 'subagent'} — it waited for an approval that never came`,
+        sessionID: s.id,
+        agent: s.agent || null,
+        parent: parentID,
+      });
+    }
+    if (interruptedDelegations.size > 500) interruptedDelegations.clear();
+    return { interrupted };
+  } catch (e) {
+    console.error('[autonomy] stalled-delegation check failed:', e.message);
+    return { interrupted: 0 };
+  }
 }
 
 /**

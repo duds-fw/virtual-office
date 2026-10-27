@@ -30,6 +30,7 @@ const EVENT = {
   DELEGATION_CLOSED: 'delegation.closed',
   SUBAGENT_SPAWNED: 'subagent.spawned',
   SUBAGENT_REAPED: 'subagent.reaped',
+  SESSION_INTERRUPTED: 'session.interrupted',
   PROVIDER_UNHEALTHY: 'provider.unhealthy',
   PROVIDER_RECOVERED: 'provider.recovered',
   BUDGET_EXHAUSTED: 'budget.exhausted',
