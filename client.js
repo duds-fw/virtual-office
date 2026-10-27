@@ -147,6 +147,23 @@ async function sendDecisionRequest(decision, context = {}) {
   return send(body.join('\n'), { buttons: rows.length ? keyboard(rows) : null });
 }
 
+/** Remove (or replace) the inline keyboard of a message the office has already handled, so a stale button cannot be re-pressed. */
+async function editMessageReplyMarkup(chatId, messageId, replyMarkup) {
+  loadConfig();
+  if (!config.botToken) return { ok: false, error: 'not_configured' };
+  if (messageId == null) return { ok: false, error: 'no_message_id' };
+  const body = { chat_id: chatId, message_id: messageId };
+  if (replyMarkup === null) body.reply_markup = { inline_keyboard: [] };
+  else if (replyMarkup !== undefined) body.reply_markup = replyMarkup;
+  const res = await api('editMessageReplyMarkup', body);
+  if (!res.ok) {
+    const detail = res.payload && res.payload.description ? res.payload.description : `HTTP ${res.status}`;
+    console.error('[client] editMessageReplyMarkup failed:', detail);
+    return { ok: false, error: detail };
+  }
+  return { ok: true };
+}
+
 /** A blocker that has reached the top of the escalation ladder. */
 async function sendEscalation(escalation, context = {}) {
   const body = [
@@ -204,7 +221,7 @@ function startPolling(onCommand) {
           if (u.callback_query) {
             const data = u.callback_query.data || '';
             await api('answerCallbackQuery', { callback_query_id: u.callback_query.id });
-            onCommand({ chatId: chat.id, text: '', command: 'callback', args: [], callbackData: data, from: u.callback_query.from });
+            onCommand({ chatId: chat.id, text: '', command: 'callback', args: [], callbackData: data, from: u.callback_query.from, messageId: u.callback_query.message ? u.callback_query.message.message_id : null });
             continue;
           }
           const text = (u.message.text || '').trim();
@@ -283,6 +300,7 @@ module.exports = {
   setChatId,
   updateSettings,
   send,
+  editMessageReplyMarkup,
   sendDecisionRequest,
   sendEscalation,
   sendStatusReport,

@@ -1708,6 +1708,7 @@ async function handleClientCommand(cmd) {
     if (parts[0] === 'decide' && parts[1]) {
       const result = agency.answerDecision(parts[1], parts[2] || '', 'owner');
       if (result.ok) {
+        if (cmd.messageId != null) await client.editMessageReplyMarkup(cmd.chatId, cmd.messageId, null);
         await reply([
           `<b>Decision ${result.decision.id} recorded</b>`,
           '',
@@ -1717,6 +1718,16 @@ async function handleClientCommand(cmd) {
           ...(result.effects || []).map((e) => `• ${e}`),
           '',
           'The office continues from here.',
+        ].join('\n'));
+      } else if (result.reason === 'already_answered') {
+        if (cmd.messageId != null) await client.editMessageReplyMarkup(cmd.chatId, cmd.messageId, null);
+        const prior = (agency.listDecisions() || []).find((d) => d.id === parts[1]);
+        const detail = prior ? `Earlier answer: <b>${prior.answer}</b> (by ${prior.answeredBy || 'the office'})` : 'Nothing changed.';
+        await reply([
+          'That decision was already recorded.',
+          detail,
+          '',
+          'Send /decisions to see what else is pending.',
         ].join('\n'));
       } else {
         await reply(`Could not record that decision (${result.reason}).`);
