@@ -15,3 +15,5 @@ Board check confirms clean state this tick: no open tasks, empty review lane, no
 
 Board remains clean for another idle tick (no tasks, no review lane, no blockers, no backlog).
 Board stays clean: no open tasks, no review lane, no backlog, no blockers.
+
+Project "Virtual Stockbroker Company (Establishment)" is done (13/13 tasks, 13/13 acceptance criteria); board has 0 open tasks, 0 review lane, 0 backlog; no blockers.
