@@ -1,0 +1,287 @@
+Mission: Establish the Virtual Stockbroker Company
+
+1. Objective
+
+Establish a new virtual company specializing in AI-powered trading and investment research across multiple financial markets.
+
+The company will operate as an autonomous AI organization with specialized departments, defined responsibilities, measurable objectives, controlled delegation, independent risk management, and auditable business workflows.
+
+This is an organizational establishment task first. Do not immediately build a trading engine, connect to exchanges, or enable live trading.
+
+2. Mandatory Operating Instructions
+
+Before taking action:
+
+1. Inspect the existing virtual office structure, company configuration, "/docs" directory, SOPs, guidelines, agent definitions, skills, task-management conventions, and existing governance mechanisms.
+2. Follow the existing SOPs and guidelines as the authoritative source of truth.
+3. Reuse existing organizational patterns, templates, naming conventions, and automation wherever appropriate.
+4. Do not invent replacement SOPs, standards, frameworks, or operating conventions when applicable guidance already exists.
+5. Do not overwrite or restructure existing office infrastructure without authorization.
+6. Identify missing requirements and conflicts explicitly. Propose additions only when existing guidance does not adequately cover the requirement.
+7. Distinguish existing requirements from proposed recommendations. Do not represent proposals as established company policies.
+8. Preserve all unrelated files, departments, configurations, and ongoing work.
+
+If the repository contains no applicable guidance, propose a minimal initial design and clearly identify it as a proposal requiring adoption through the office's established governance process.
+
+3. Company Mission
+
+Establish an AI trading and investment research firm capable of:
+
+- Conducting quantitative, fundamental, macroeconomic, and event-driven research.
+- Analyzing opportunities across multiple asset classes and markets.
+- Developing, testing, validating, and monitoring investment strategies.
+- Constructing and evaluating simulated portfolios.
+- Operating autonomous research and paper-trading workflows.
+- Managing portfolio-level and market-specific risk.
+- Measuring investment performance, execution quality, and operational efficiency.
+- Maintaining independent compliance, governance, and audit capabilities.
+- Improving research quality and operational performance through controlled evaluation.
+
+The company must prioritize reproducibility, risk-adjusted performance, capital preservation, and operational integrity rather than maximizing speculative returns or agent activity.
+
+4. Proposed Organizational Scope
+
+Inspect the existing virtual office's organizational model and establish the following functional responsibilities within its conventions.
+
+Executive Office
+
+Responsibilities:
+
+- Company strategy and business objectives.
+- Department mandates and resource allocation.
+- Cross-department coordination.
+- Performance monitoring and executive reporting.
+- Approval of company-level policies and strategy mandates within delegated authority.
+
+Investment Research
+
+Responsibilities:
+
+- Quantitative research and statistical analysis.
+- Fundamental and macroeconomic research.
+- Market intelligence, news, and event analysis.
+- Investment thesis development.
+- Research evidence management and independent strategy validation.
+
+Portfolio Management
+
+Responsibilities:
+
+- Asset allocation and portfolio construction.
+- Strategy selection and allocation.
+- Portfolio exposure and concentration analysis.
+- Rebalancing recommendations.
+- Portfolio performance and attribution.
+
+Trading and Execution
+
+Responsibilities:
+
+- Trade planning and order management.
+- Paper-trading execution.
+- Execution quality and transaction-cost analysis.
+- Order-state monitoring and failure handling.
+- Market-specific execution adapter requirements.
+
+Risk Management
+
+Responsibilities:
+
+- Independent pre-trade risk checks.
+- Position, leverage, concentration, liquidity, and drawdown controls.
+- Cross-market and cross-venue exposure aggregation.
+- Risk monitoring and escalation.
+- Strategy suspension and emergency risk procedures.
+
+Risk controls must be enforced by deterministic software where applicable. AI agents must not be able to bypass hard risk limits or grant themselves additional permissions.
+
+Compliance and Governance
+
+Responsibilities:
+
+- Identify potentially applicable regulatory obligations.
+- Maintain policy and control inventories.
+- Review suspicious, prohibited, or unauthorized activity.
+- Maintain decision evidence and audit trails.
+- Review model governance and changes to delegated authority.
+
+Do not assume the company is a licensed broker, investment adviser, fund manager, or other regulated entity. Establish its initial scope as an AI research and simulated-trading organization until its legal and regulatory status is separately assessed.
+
+Technology and Data
+
+Responsibilities:
+
+- Market-data ingestion and normalization.
+- Research infrastructure and backtesting.
+- Trading and portfolio platform engineering.
+- Identity, access control, secrets management, and cybersecurity.
+- Infrastructure reliability, monitoring, and incident response.
+
+Finance and Operations
+
+Responsibilities:
+
+- Simulated cash and portfolio accounting.
+- Trade and position reconciliation.
+- Fee and transaction-cost accounting.
+- Performance reporting.
+- Operational exception handling and reporting.
+
+Preserve separation of duties. Research, execution, risk, compliance, and audit must have clearly defined boundaries and appropriate independent oversight.
+
+5. Multi-Market Scope
+
+Design the company around a shared operating model with extensible market-specific capabilities.
+
+Potential markets include:
+
+- Equities and ETFs.
+- Futures.
+- Foreign exchange.
+- Digital assets and cryptocurrency markets.
+
+These are candidate capabilities, not an instruction to implement every market immediately.
+
+Identify market-specific differences involving:
+
+- Trading calendars and market sessions.
+- Instrument specifications and contract multipliers.
+- Price precision, tick sizes, and order types.
+- Currency conversion and portfolio valuation.
+- Leverage, margin, funding, and liquidation.
+- Fees, liquidity, and transaction costs.
+- Settlement, custody, and operational requirements.
+
+Begin with historical research, backtesting, and paper trading. Do not connect to live brokerage or exchange accounts during this establishment task.
+
+6. Autonomy and Decision Authority
+
+Design the organization for autonomous operation within explicitly defined permissions.
+
+Establish or propose, following existing governance conventions:
+
+- Agent roles and reporting relationships.
+- Department responsibilities and ownership boundaries.
+- Delegation and escalation rules.
+- Strategy approval and promotion procedures.
+- Research-to-execution workflow boundaries.
+- Risk-limit ownership and change authorization.
+- Incident management and emergency suspension.
+- Auditability of decisions and consequential actions.
+
+Agents may autonomously conduct authorized research, run approved evaluations, coordinate tasks, produce reports, and execute simulated workflows.
+
+Agents must not:
+
+- Modify their own permissions.
+- Bypass deterministic risk controls.
+- Approve their own privileged access or risk-limit increases.
+- Treat research confidence as execution authorization.
+- Enable live trading or access real capital without a separate explicit authorization process.
+- Conceal failed checks, rejected orders, losses, or operational incidents.
+
+The executive agent must not override protected controls merely to improve performance metrics.
+
+7. Initial Deliverables
+
+Establish the organizational foundation before implementing business systems.
+
+Produce the following artifacts using existing repository conventions and templates:
+
+1. Company charter and mission.
+2. Organizational structure and reporting relationships.
+3. Department mandates and responsibilities.
+4. Agent role definitions and delegated authority.
+5. Company goals, departmental objectives, and measurable KPIs.
+6. Initial market and asset-class scope.
+7. Research and investment-strategy lifecycle.
+8. Risk, governance, and compliance responsibility model.
+9. Proposed autonomous operating workflows.
+10. Initial implementation roadmap with dependencies and priorities.
+11. Requirements and decisions register identifying unresolved questions.
+12. Validation report confirming consistency with existing office guidelines.
+
+Place artifacts in the appropriate existing documentation locations. Use a new company-specific directory only when consistent with the existing office structure.
+
+8. Implementation Sequence
+
+Execute the work in this order:
+
+Phase A — Discovery
+
+Inspect the existing office, documentation, agent capabilities, workflows, and technical environment.
+
+Phase B — Gap Analysis
+
+Map existing capabilities against the required company functions. Identify reusable components, missing capabilities, conflicts, and dependencies.
+
+Phase C — Organizational Design
+
+Define the company, departments, roles, responsibilities, authority boundaries, objectives, and reporting structure.
+
+Phase D — Documentation
+
+Create or update the minimum required artifacts. Preserve existing conventions and clearly distinguish proposed policies from approved policies.
+
+Phase E — Consistency Validation
+
+Check organizational ownership, reporting relationships, conflicting responsibilities, missing approvals, KPI alignment, and compliance with existing guidelines.
+
+Phase F — Implementation Roadmap
+
+Prioritize subsequent capabilities:
+
+1. Research and market-data infrastructure.
+2. Historical backtesting and strategy validation.
+3. Portfolio simulation and paper trading.
+4. Deterministic risk controls and audit logging.
+5. Autonomous workflow scheduling and reporting.
+6. Controlled evaluation of future live-market integrations.
+
+Do not implement subsequent phases as part of this task unless the existing office workflow explicitly requires it and the required authority is available.
+
+9. Working Rules
+
+- Operate through the existing virtual office and its designated agents.
+- Delegate tasks according to established office conventions.
+- Avoid duplicating existing agents, tools, documentation, or workflows.
+- Use specialist agents for independent reviews when supported.
+- Keep changes scoped, traceable, and reversible.
+- Do not fabricate market data, performance results, regulatory conclusions, or completed work.
+- Record assumptions, unresolved decisions, dependencies, and validation findings.
+- If a required capability is unavailable, report the limitation rather than claiming it was implemented.
+- Do not request secrets, API keys, or live trading credentials.
+- Do not perform destructive actions without authorization.
+
+10. Definition of Done
+
+The establishment task is complete when:
+
+- The existing office and applicable documentation have been inspected.
+- The company organization is consistent with existing governance conventions.
+- Departments, agent responsibilities, and authority boundaries are defined.
+- Company goals and measurable KPIs are documented.
+- Multi-market capabilities and implementation priorities are established.
+- Risk, compliance, audit, and operational responsibilities are appropriately separated.
+- Required artifacts have been created or updated in the correct locations.
+- Conflicts, gaps, and unresolved decisions are documented.
+- Changes have been validated and summarized.
+- No live trading or unauthorized financial activity has been enabled.
+
+Final Instruction
+
+Begin with discovery. Do not start by generating files or creating agents before understanding the existing virtual office.
+
+Then establish the Virtual Stockbroker Company as a coherent, governed, autonomous organization that fits the existing environment.
+
+At completion, report:
+
+- What you inspected.
+- What you reused.
+- What you created or modified.
+- Which agents and departments were established.
+- Which governance controls and workflows are defined.
+- What remains unresolved.
+- The recommended next implementation task.
+
+Proceed autonomously within the permissions already granted by the existing office. Request authorization only when a decision genuinely exceeds those permissions.

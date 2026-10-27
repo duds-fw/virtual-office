@@ -47,6 +47,20 @@
     background:rgba(15,23,42,0.6); border:1px solid var(--border); border-radius:6px;
     padding:4px 8px; z-index:2; }
 
+  /* The roster of the floor plan: who works in which department (a company
+     site) or which phase (a phase site). It is the readable twin of the
+     3D rooms, and the engine's order is the order. */
+  .roster-panel { position:absolute; top:10px; right:10px; width:230px; max-height:calc(100% - 54px);
+    background:rgba(15,23,42,0.82); border:1px solid var(--border); border-radius:12px;
+    padding:8px 10px; z-index:2; overflow:auto; backdrop-filter:blur(10px); }
+  .roster-panel h3 { margin:0 0 6px; font-size:10px; text-transform:uppercase;
+    letter-spacing:.09em; color:var(--muted); }
+  .roster-panel .board-phase { margin-top:6px; }
+  .roster-panel .agent { padding:4px 6px; }
+  .roster-panel .agent .name { font-size:11px; }
+  .roster-panel .agent .role { font-size:9px; }
+  .roster-panel .agent .status { font-size:9px; }
+
   .bottom { display:grid; grid-template-columns:260px 1fr; gap:8px; min-height:0; }
   .panel { background:var(--panel); border:1px solid var(--border); border-radius:12px;
     overflow:hidden; display:flex; flex-direction:column; backdrop-filter:blur(10px); min-height:0; }
@@ -309,9 +323,14 @@
       <main class="scene-wrap">
         <div id="scene"></div>
         <div class="overlay">
+          <div class="stat" id="siteStat" hidden><b id="siteName"></b></div>
           <div class="stat">Phase: <b id="phase">Planning</b></div>
           <div class="stat">Throughput: <b id="throughput">0</b>/24h</div>
         </div>
+        <aside class="roster-panel" id="rosterPanel" aria-label="Office roster">
+          <h3 id="rosterTitle">Roster</h3>
+          <div id="agentList"></div>
+        </aside>
         <div class="hint">Drag to orbit · Scroll to zoom</div>
       </main>
     </section>
@@ -501,6 +520,23 @@ async function loadVocabulary() {
 
 /** The engine's phase list, in the engine's order. */
 const PHASES = VOCAB.phases.slice();
+/** Which company this office is. The engine names it; the console shows it. */
+const SITE = VOCAB.site || { name: 'Virtual Office', kind: 'office', trade: null };
+{
+  const stat = document.getElementById('siteStat');
+  const name = document.getElementById('siteName');
+  // A named company wears its name; a plain office does not, because the
+  // brand already says what it is. The engine's kind is the discriminator.
+  const named = SITE.kind === 'company' && !!SITE.name;
+  if (stat && name) {
+    name.textContent = SITE.name;
+    stat.hidden = !named;
+  }
+  if (named) {
+    const title = document.title;
+    if (title && !title.includes(SITE.name)) document.title = SITE.name + ' · ' + title;
+  }
+}
 /** Which roles work a phase. */
 const PHASE_ROLE_MATRIX = {};
 for (const row of VOCAB.phaseRoles || []) PHASE_ROLE_MATRIX[row.phase] = (row.roles || []).slice();
@@ -608,27 +644,70 @@ function station(s) {
   g.position.set(s.x,0,s.z); scene.add(g);
 }
 /**
- * Room slots are pixels: where a room sits, and what it is called when it is
- * not a phase room. Which phase works in which room is the engine's.
+ * Room slots are pixels: where a room sits, and what it is called.
+ *
+ * A site that publishes departments (a company) is laid out by department:
+ * the room is where its people work, and the phase is the work they do there.
+ * A site without departments keeps the delivery-phase floor plan. Either way
+ * the engine owns the names and the order (D9).
  */
-const ROOM_SLOTS = [
-  { key:'planning', x:-8, z:-6 }, { key:'analysis', x: 0, z:-6 }, { key:'design',   x: 8, z:-6 },
-  { key:'dev',      x:-8, z: 2 }, { key:'qa',      x: 0, z: 2 }, { key:'deploy',   x: 8, z: 2 },
-  { key:'ops',      x: 8, z: 8 },
-];
 const ROOMS = {};
-for (const slot of ROOM_SLOTS) ROOMS[slot.key] = { label:'', x:slot.x, z:slot.z };
-ROOMS.support = { label:'Support', x: 0, z: 8 };
-ROOMS.breakroom = { label:'Break',  x:-8, z: 8 };
-// One phase-to-room map, built from the engine's phase order.
 const PHASE_ROOM = {};
-VOCAB.phases.forEach((phase, i) => {
-  const slot = ROOM_SLOTS[i] || ROOM_SLOTS[ROOM_SLOTS.length - 1];
-  PHASE_ROOM[phase] = slot.key;
-  if (ROOMS[slot.key]) ROOMS[slot.key].label = phase;
-});
+const DEPARTMENTS = Array.isArray(VOCAB.departments) ? VOCAB.departments.filter(Boolean) : [];
+
+/** A grid of stations that fits the floor: three across, then rows back. */
+function gridSlots(count) {
+  const slots = [];
+  const perRow = 3;
+  for (let i = 0; i < count; i++) {
+    const row = Math.floor(i / perRow);
+    const col = i % perRow;
+    slots.push({ x: (col - 1) * 9, z: -7 + row * 7 });
+  }
+  return slots;
+}
+
+if (DEPARTMENTS.length) {
+  // A company floor plan: one room per department, the engine's order.
+  const slots = gridSlots(DEPARTMENTS.length + 1); // the last slot is the break room
+  DEPARTMENTS.forEach((dept, i) => {
+    ROOMS['dept:' + dept] = { label: dept, x: slots[i].x, z: slots[i].z };
+  });
+  const last = slots[slots.length - 1];
+  ROOMS.breakroom = { label: 'Break', x: last.x, z: last.z };
+} else {
+  const ROOM_SLOTS = [
+    { key:'planning', x:-8, z:-6 }, { key:'analysis', x: 0, z:-6 }, { key:'design',   x: 8, z:-6 },
+    { key:'dev',      x:-8, z: 2 }, { key:'qa',      x: 0, z: 2 }, { key:'deploy',   x: 8, z: 2 },
+    { key:'ops',      x: 8, z: 8 },
+  ];
+  for (const slot of ROOM_SLOTS) ROOMS[slot.key] = { label:'', x:slot.x, z:slot.z };
+  ROOMS.support = { label:'Support', x: 0, z: 8 };
+  ROOMS.breakroom = { label:'Break',  x:-8, z: 8 };
+  // One phase-to-room map, built from the engine's phase order.
+  VOCAB.phases.forEach((phase, i) => {
+    const slot = ROOM_SLOTS[i] || ROOM_SLOTS[ROOM_SLOTS.length - 1];
+    PHASE_ROOM[phase] = slot.key;
+    if (ROOMS[slot.key]) ROOMS[slot.key].label = phase;
+  });
+}
 for (const s of Object.values(ROOMS)) station(s);
 box(5,0.12,2.5,0,0.72,-2,0x64748b,{shadow:true});
+
+/**
+ * Where a person belongs. In a company office that is their department: the
+ * room is the department, and the phase is the work they do inside it. In a
+ * phase office it is the room of the phase they are allowed to work in.
+ */
+function homeRoomFor(agent) {
+  if (DEPARTMENTS.length) {
+    const dept = agent && agent.department;
+    if (dept && ROOMS['dept:' + dept]) return ROOMS['dept:' + dept];
+    return ROOMS.breakroom;
+  }
+  const homePhase = (agent && agent.phases && agent.phases[0]) || PHASES[0];
+  return ROOMS[PHASE_ROOM[homePhase]] || ROOMS.breakroom;
+}
 
 function avatar(shirtColor) {
   const g = new THREE.Group();
@@ -672,13 +751,12 @@ function roleInitials(name) {
 }
 const AGENTS = VOCAB.roles.map((r) => ({
   id: r.id, name: r.name, role: r.title, matrixRole: r.matrixRole,
-  manager: !!r.manager, phases: r.phases || [],
+  manager: !!r.manager, phases: r.phases || [], department: r.department || null,
   color: roleColor(r.matrixRole), init: roleInitials(r.name),
 }));
 const agents = AGENTS.map((r,i) => {
   const homePhase = r.phases?.[0] || PHASES[0];
-  const roomKey = PHASE_ROOM[homePhase] || 'breakroom';
-  const st = ROOMS[roomKey] || ROOMS.breakroom;
+  const st = homeRoomFor(r);
   const av = avatar(r.color);
   // A fixed place in the room: the office must not reshuffle on every poll.
   const offX = (Math.random()-0.5)*1.6, offZ = (Math.random()-0.5)*1.2;
@@ -762,14 +840,16 @@ function applyLiveBoard(agency) {
       a.status = 'working';
       a.phase = task.phase || a.phase;
       a.task = task.title || null;
-      const st = ROOMS[PHASE_ROOM[a.phase]];
+      // A worker works in its own department; the phase says what it is
+      // doing there. In a phase office the room is the phase's room.
+      const st = homeRoomFor(a);
       if (st) { a.tx = st.x + a.offX; a.tz = st.z + a.offZ; }
     } else {
       a.status = 'idle';
       a.task = null;
       a.phase = a.phases?.[0] || PHASES[0];
       if (first || a.wasWorking) {
-        const home = ROOMS[PHASE_ROOM[a.phase]] || ROOMS.breakroom;
+        const home = homeRoomFor(a);
         a.tx = home.x + a.offX; a.tz = home.z + a.offZ;
       }
     }
@@ -881,7 +961,7 @@ function dispatchTask(t, verb='dispatch') {
   if (!a) return false;
   t.owner = a.id;
   t.currentRole = roleKey;
-  const st = ROOMS[PHASE_ROOM[t.phase]] || ROOMS.breakroom;
+  const st = homeRoomFor(a);
   a.tx = st.x + a.offX;
   a.tz = st.z + a.offZ;
   a.status='working';
@@ -904,7 +984,8 @@ setInterval(() => {
           if (worker) {
             worker.status='idle';
             worker.task=null;
-            const b=ROOMS.breakroom;
+            // A finished task sends the worker back to their own desk.
+            const b=homeRoomFor(worker);
             worker.tx=b.x+worker.offX;
             worker.tz=b.z+worker.offZ;
           }
@@ -993,34 +1074,79 @@ function updateMetrics() {
   const tc = document.getElementById('teamCount'); if(tc) tc.textContent = agents.length;
 }
 
+/**
+ * Group the people of the office the way the floor plan is laid out: by
+ * department in a company site, by phase in a phase site. The engine owns
+ * the names and the order, so the roster and the rooms always agree.
+ *
+ * Returns an array of { group, people }.
+ */
+function groupPeople(list) {
+  const byDepartment = DEPARTMENTS.length > 0;
+  const groups = new Map();
+  for (const a of list) {
+    const key = byDepartment
+      ? (a.department || 'Unassigned')
+      : ((Array.isArray(a.phases) && a.phases.length) ? a.phases[0] : (PHASES[0] || 'Unassigned'));
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(a);
+  }
+  const canonical = byDepartment ? DEPARTMENTS : PHASES;
+  const order = canonical.filter((d) => groups.has(d))
+    .concat([...groups.keys()].filter((d) => !canonical.includes(d)));
+  return order.map((group) => ({ group, people: groups.get(group) }));
+}
+
+/** The label under a person's name: their title in a company, their role otherwise. */
+function personSubtitle(a) {
+  return DEPARTMENTS.length ? (a.role || a.matrixRole) : a.role;
+}
+
+/**
+ * One person in a roster list. Every string is set as text: a name or title
+ * comes from the engine, but it is still data and never markup.
+ */
+function personRow(a) {
+  const div = document.createElement('div');
+  div.className = 'agent';
+  const av = document.createElement('div');
+  av.className = 'av';
+  av.style.background = '#' + a.color.toString(16).padStart(6, '0');
+  av.textContent = a.init;
+  const info = document.createElement('div');
+  info.className = 'info';
+  const name = document.createElement('div');
+  name.className = 'name';
+  name.textContent = a.name;
+  const role = document.createElement('div');
+  role.className = 'role';
+  role.textContent = personSubtitle(a);
+  const status = document.createElement('div');
+  status.className = 'status st-' + a.status;
+  const dot = document.createElement('span');
+  dot.className = 's-dot';
+  status.appendChild(dot);
+  status.appendChild(document.createTextNode(a.status));
+  info.appendChild(name);
+  info.appendChild(role);
+  info.appendChild(status);
+  div.appendChild(av);
+  div.appendChild(info);
+  return div;
+}
+
 function renderAgentList() {
   const el = document.getElementById('agentList');
   if (!el) return;
   el.innerHTML = '';
-  const groups = new Map();
-  for (const a of agents) {
-    const phase = (Array.isArray(a.phases) && a.phases.length) ? a.phases[0] : (PHASES[0] || 'Unassigned');
-    if (!groups.has(phase)) groups.set(phase, []);
-    groups.get(phase).push(a);
-  }
-  const order = PHASES.filter((p) => groups.has(p)).concat([...groups.keys()].filter((p) => !PHASES.includes(p)));
-  for (const phase of order) {
+  const title = document.getElementById('rosterTitle');
+  if (title) title.textContent = DEPARTMENTS.length ? 'Departments' : 'Phases';
+  for (const { group, people } of groupPeople(agents)) {
     const head = document.createElement('div');
     head.className = 'board-phase';
-    head.textContent = phase;
+    head.textContent = group;
     el.appendChild(head);
-    for (const a of groups.get(phase)) {
-      const div = document.createElement('div');
-      div.className='agent';
-      div.innerHTML = `
-      <div class="av" style="background:#${a.color.toString(16).padStart(6,'0')}">${a.init}</div>
-      <div class="info">
-        <div class="name">${a.name}</div>
-        <div class="role">${a.role}</div>
-        <div class="status st-${a.status}"><span class="s-dot"></span>${a.status}</div>
-      </div>`;
-      el.appendChild(div);
-    }
+    for (const a of people) el.appendChild(personRow(a));
   }
 }
 
@@ -1137,6 +1263,17 @@ window.officeStatus = () => ({
   openTasks: liveBoard ? boardMetrics().open : tasks.filter((t) => !t.done).length,
   working: agents.filter((a) => a.status === 'working').map((a) => ({ name: a.name, phase: a.phase, task: a.task })),
   idle: agents.filter((a) => a.status !== 'working').map((a) => a.name),
+  // The floor plan: which rooms exist and who is seated in each. A company
+  // site lays out one room per department; a phase site one per phase.
+  layout: DEPARTMENTS.length ? 'department' : 'phase',
+  departments: DEPARTMENTS.slice(),
+  rooms: Object.entries(ROOMS)
+    .filter(([key]) => key !== 'breakroom' && key !== 'support')
+    .map(([key, room]) => ({
+      key,
+      label: room.label,
+      people: agents.filter((a) => homeRoomFor(a) === room).map((a) => a.name),
+    })),
 });
 
 /* ---------- Agency panels (sprint board / workload / delivery metrics) ---------- */
@@ -1637,19 +1774,14 @@ function updatePopup() {
   if (runDiv) runDiv.innerHTML = '';
   const source = (typeof agents !== 'undefined' && agents.length) ? agents : AGENTS;
   if (teamCountEl) teamCountEl.textContent = `${source.length} online`;
-  const groups = new Map();
-  for (const r of source) {
-    const phase = (Array.isArray(r.phases) && r.phases.length) ? r.phases[0] : (PHASES[0] || 'Unassigned');
-    if (!groups.has(phase)) groups.set(phase, []);
-    groups.get(phase).push(r);
-  }
-  const order = PHASES.filter((p) => groups.has(p)).concat([...groups.keys()].filter((p) => !PHASES.includes(p)));
-  for (const phase of order) {
+  // The menu roster follows the floor plan: departments in a company site,
+  // phases in a phase site.
+  for (const { group, people } of groupPeople(source)) {
     const head = document.createElement('div');
     head.className = 'board-phase';
-    head.textContent = phase;
+    head.textContent = group;
     agDiv.appendChild(head);
-    for (const r of groups.get(phase)) {
+    for (const r of people) {
       const d = document.createElement('div');
       d.className='agent';
       const badge = document.createElement('div');
@@ -1658,7 +1790,7 @@ function updatePopup() {
       const info = document.createElement('div');
       info.appendChild(el('div', null, r.name));
       info.firstChild.style.cssText = 'font-size:11px;font-weight:600;';
-      info.appendChild(el('div', null, r.role));
+      info.appendChild(el('div', null, personSubtitle(r)));
       info.lastChild.style.cssText = 'font-size:9px;color:var(--muted);';
       const state = el('div', null, `${r.status || 'idle'}${r.phase ? ` · ${r.phase}` : ''}${r.task ? ` · ${r.task}` : ''}`);
       state.style.cssText = 'font-size:9px;color:#93c5fd;';
