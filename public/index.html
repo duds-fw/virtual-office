@@ -49,10 +49,15 @@
 
   /* The roster of the floor plan: who works in which department (a company
      site) or which phase (a phase site). It is the readable twin of the
-     3D rooms, and the engine's order is the order. */
-  .roster-panel { position:absolute; top:10px; right:10px; width:230px; max-height:calc(100% - 54px);
-    background:rgba(15,23,42,0.82); border:1px solid var(--border); border-radius:12px;
-    padding:8px 10px; z-index:2; overflow:auto; backdrop-filter:blur(10px); }
+     3D rooms, and the engine's order is the order.
+
+     It is a column of the office view, not a lid on it: on a wide screen it
+     sits beside the scene, on a narrow one it sits under it. A panel that
+     floats over the scene hides the office it describes. */
+  .view-office { display:grid; grid-template-columns:minmax(0,1fr) 264px; gap:8px; overflow:hidden; }
+  .view-office .scene-wrap { min-width:0; min-height:0; }
+  .roster-panel { background:var(--panel); border:1px solid var(--border); border-radius:12px;
+    padding:8px 10px; overflow:auto; backdrop-filter:blur(10px); min-height:0; }
   .roster-panel h3 { margin:0 0 6px; font-size:10px; text-transform:uppercase;
     letter-spacing:.09em; color:var(--muted); }
   .roster-panel .board-phase { margin-top:6px; }
@@ -256,6 +261,13 @@
   @media (max-width:1080px) {
     .dash-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
+  /* On a narrow screen the roster cannot be a side column without squeezing
+     the office out of shape, and it must not float over the scene either:
+     it goes under the scene, in the flow, with its own scroll. */
+  @media (max-width:820px) {
+    .view-office { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(220px,1fr) auto; }
+    .roster-panel { max-height:38vh; }
+  }
   @media (max-width:680px) {
     .dash-grid { grid-template-columns:minmax(0,1fr); }
     .card.span2 { grid-column:span 1; }
@@ -319,7 +331,7 @@
       </div>
     </section>
 
-    <section class="view is-hidden" id="view-office" aria-label="Office">
+    <section class="view view-office is-hidden" id="view-office" aria-label="Office">
       <main class="scene-wrap">
         <div id="scene"></div>
         <div class="overlay">
@@ -327,12 +339,12 @@
           <div class="stat">Phase: <b id="phase">Planning</b></div>
           <div class="stat">Throughput: <b id="throughput">0</b>/24h</div>
         </div>
-        <aside class="roster-panel" id="rosterPanel" aria-label="Office roster">
-          <h3 id="rosterTitle">Roster</h3>
-          <div id="agentList"></div>
-        </aside>
         <div class="hint">Drag to orbit · Scroll to zoom</div>
       </main>
+      <aside class="roster-panel" id="rosterPanel" aria-label="Office roster">
+        <h3 id="rosterTitle">Roster</h3>
+        <div id="agentList"></div>
+      </aside>
     </section>
   </div>
 
@@ -566,17 +578,163 @@ let liveTokens = null;
 let liveClient = null;
 let liveSavings = null;
 
+/* ================================================================
+ * The office floor plan.
+ *
+ * The rooms come from the engine: the departments of a company, or the
+ * phases of a delivery office. Everything below is layout — where a room
+ * sits, how big it is, how many desks it holds, how it is lit. The engine
+ * owns the names and the order; this file owns the pixels.
+ * ================================================================ */
 const container = document.getElementById('scene');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xdbeafe);
-scene.fog = new THREE.Fog(0xdbeafe, 38, 65);
+scene.background = new THREE.Color(0x070c17);
+scene.fog = new THREE.Fog(0x070c17, 48, 118);
+
+/** A room's footprint, the gap between rooms, the margin around the plate. */
+const ROOM_W = 7.6, ROOM_D = 6.0, ROOM_GAP = 1.9, ROOM_MARGIN = 3.6, WALL_H = 1.7;
+
+/** The engine's roster: every person the console may put on the floor. */
+const ROLES = Array.isArray(VOCAB.roles) ? VOCAB.roles : [];
+const DEPARTMENTS = Array.isArray(VOCAB.departments) ? VOCAB.departments.filter(Boolean) : [];
+
+/**
+ * The rooms of this office, in the engine's order.
+ *
+ * A company is laid out by department: the room is where its people work.
+ * A delivery office is laid out by phase. Either way the common room is
+ * part of the floor plan rather than a box hanging off its edge.
+ */
+const ROOM_SPECS = [];
+if (DEPARTMENTS.length) {
+  for (const dept of DEPARTMENTS) {
+    ROOM_SPECS.push({
+      key: 'dept:' + dept, label: dept, kind: 'dept', department: dept,
+      people: ROLES.filter((r) => r.department === dept),
+    });
+  }
+} else {
+  for (const phase of VOCAB.phases) {
+    ROOM_SPECS.push({
+      key: 'phase:' + phase, label: phase, kind: 'dept', phase,
+      people: ROLES.filter((r) => (r.phases || [])[0] === phase),
+    });
+  }
+}
+/** Anyone the rules above did not seat still works here. */
+const SEATED = new Set(ROOM_SPECS.flatMap((s) => s.people));
+ROOM_SPECS.push({
+  key: 'support', label: 'Support', kind: 'support',
+  people: ROLES.filter((r) => !SEATED.has(r)),
+});
+ROOM_SPECS.push({ key: 'common', label: 'Break Room', kind: 'lounge', people: [] });
+
+/** The rooms, keyed by their key; and the one phase-to-room map. */
+const ROOMS = {};
+const PHASE_ROOM = {};
+/** Each person's desk, so the floor can seat everybody who has a room. */
+const DESKS = new Map();
+
+/** A room's accent: a stable hue taken from its name. */
+const ACCENTS = [0x38bdf8,0x22d3ee,0x2dd4bf,0x34d399,0x4ade80,0xa3e635,
+                 0xfacc15,0xfb923c,0xfb7185,0x60a5fa,0x818cf8,0xc084fc];
+function accentFor(key) {
+  let h = 0;
+  const s = String(key || '');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return ACCENTS[h % ACCENTS.length];
+}
+
+/**
+ * A room's size follows the number of people who work in it: three desks
+ * across, and a row of desks for every three people. A room with one desk
+ * is a small room; a room with nine is a big one.
+ */
+function roomSize(n) {
+  const people = Math.max(n, 0);
+  const cols = Math.min(Math.max(people, 1), 3);
+  const rows = Math.max(1, Math.ceil(people / cols));
+  return {
+    cols, rows,
+    w: Math.max(ROOM_W, (cols - 1) * 2.4 + 3.8),
+    d: Math.max(ROOM_D, (rows - 1) * 2.0 + 3.2),
+  };
+}
+
+/**
+ * Lay the rooms out on a plate: rows of rooms, centred, sized to the number
+ * of rooms. The plate is never bigger than the office needs and never
+ * smaller than the office needs, so a nine-room company and a seven-phase
+ * office are both framed properly.
+ */
+function layoutRooms(specs) {
+  // A near-square plate fills the frame better than a wide one: the office
+  // is drawn on a screen, not on a sheet of paper.
+  const perRow = Math.max(1, Math.round(Math.sqrt(specs.length * 0.9)));
+  const cells = specs.map((spec) => ({ spec, ...roomSize(spec.people.length) }));
+  const rows = [];
+  for (let i = 0; i < cells.length; i += perRow) rows.push(cells.slice(i, i + perRow));
+  const rowWidths = rows.map((r) => r.reduce((s, x) => s + x.w, 0) + ROOM_GAP * (r.length - 1));
+  const rowDepths = rows.map((r) => Math.max(...r.map((x) => x.d)));
+  const spanW = Math.max(...rowWidths);
+  const spanD = rowDepths.reduce((a, b) => a + b, 0) + ROOM_GAP * (rows.length - 1);
+  const rooms = [];
+  let z = -spanD / 2;
+  rows.forEach((row, ri) => {
+    const depth = rowDepths[ri];
+    let x = -rowWidths[ri] / 2;
+    for (const cell of row) {
+      rooms.push({
+        ...cell.spec,
+        x: x + cell.w / 2,
+        z: z + depth / 2,
+        w: cell.w, d: depth,
+        deskCols: cell.cols, deskRows: cell.rows,
+        accent: accentFor(cell.spec.key),
+        desks: [],
+      });
+      x += cell.w + ROOM_GAP;
+    }
+    z += depth + ROOM_GAP;
+  });
+  return { rooms, floorW: spanW + 2 * ROOM_MARGIN, floorD: spanD + 2 * ROOM_MARGIN };
+}
+
+/** A desk for every person in the room, in a block centred on the floor. */
+function placeDesks(room) {
+  const n = room.people.length;
+  if (!n) return;
+  const cols = room.deskCols, rows = room.deskRows;
+  const sx = 2.4, sz = 2.0;
+  room.people.forEach((person, i) => {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const inRow = Math.min(cols, n - r * cols);
+    const desk = {
+      x: room.x + (c - (inRow - 1) / 2) * sx,
+      z: room.z + (r - (rows - 1) / 2) * sz,
+      person,
+    };
+    room.desks.push(desk);
+    DESKS.set(person.id, desk);
+  });
+}
+
+const LAYOUT = layoutRooms(ROOM_SPECS);
+for (const room of LAYOUT.rooms) { ROOMS[room.key] = room; placeDesks(room); }
+const FLOOR_W = LAYOUT.floorW, FLOOR_D = LAYOUT.floorD;
+
+// One phase-to-room map, built from the engine's phase order.
+for (const phase of VOCAB.phases) {
+  const room = ROOMS['phase:' + phase];
+  if (room) PHASE_ROOM[phase] = room;
+}
 
 // The office view starts hidden, so the canvas has no size yet: fall back to a
 // sane one and fit the real size when the view is shown.
 const initW = container.clientWidth || 960;
 const initH = container.clientHeight || 540;
-const camera = new THREE.PerspectiveCamera(45, initW/initH, 0.1, 200);
-camera.position.set(0, 20, 24);
+const camera = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 400);
 
 const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setSize(initW, initH);
@@ -588,111 +746,279 @@ container.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0,0,0);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
-controls.maxPolarAngle = Math.PI/2.1; controls.minDistance = 12; controls.maxDistance = 55;
+controls.maxPolarAngle = Math.PI/2.15; controls.minDistance = 8; controls.maxDistance = 120;
 
-scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-const sun = new THREE.DirectionalLight(0xfff7ed, 1.0);
-sun.position.set(12,24,10); sun.castShadow=true;
+scene.add(new THREE.HemisphereLight(0x9fc4ff, 0x0a1120, 0.55));
+const sun = new THREE.DirectionalLight(0xfff3e0, 1.15);
+sun.position.set(14,26,12); sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048);
-sun.shadow.camera.left=-24; sun.shadow.camera.right=24;
-sun.shadow.camera.top=18; sun.shadow.camera.bottom=-18;
+const SHADOW_SPAN = Math.max(FLOOR_W, FLOOR_D) / 2 + 4;
+sun.shadow.camera.left=-SHADOW_SPAN; sun.shadow.camera.right=SHADOW_SPAN;
+sun.shadow.camera.top=SHADOW_SPAN; sun.shadow.camera.bottom=-SHADOW_SPAN;
+sun.shadow.camera.far=100;
 scene.add(sun);
-const fill = new THREE.DirectionalLight(0x93c5fd, 0.3);
-fill.position.set(-10,12,-8); scene.add(fill);
+const fill = new THREE.DirectionalLight(0x4f7cff, 0.4);
+fill.position.set(-16,10,-14); scene.add(fill);
 
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(30,24), new THREE.MeshStandardMaterial({color:0xe2e8f0, roughness:0.9}));
+/** The plate the office stands on: a slab, not a sheet of paper. */
+const slab = new THREE.Mesh(new THREE.BoxGeometry(FLOOR_W + 0.8, 0.6, FLOOR_D + 0.8),
+  new THREE.MeshStandardMaterial({ color: 0x0a1120, roughness: 0.9 }));
+slab.position.y = -0.32; slab.receiveShadow = true; scene.add(slab);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(FLOOR_W, FLOOR_D),
+  new THREE.MeshStandardMaterial({ color: 0x0d1526, roughness: 0.95 }));
 floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
-const grid = new THREE.GridHelper(30,30,0x94a3b8,0xcbd5e1); grid.position.y=0.01; scene.add(grid);
 
-function wall(w,h,d,x,z) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshStandardMaterial({color:0x94a3b8, transparent:true, opacity:0.25, roughness:0.2}));
-  m.position.set(x,h/2,z); scene.add(m);
+/** A rectangular grid on the plate: GridHelper only draws squares. */
+function floorGrid(w, d, step) {
+  const pts = [];
+  for (let x = -w/2; x <= w/2 + 1e-6; x += step) pts.push(x, 0.012, -d/2, x, 0.012, d/2);
+  for (let z = -d/2; z <= d/2 + 1e-6; z += step) pts.push(-w/2, 0.012, z, w/2, 0.012, z);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  scene.add(new THREE.LineSegments(geo,
+    new THREE.LineBasicMaterial({ color: 0x1c2a45, transparent: true, opacity: 0.8 })));
 }
-wall(30,2.4,0.12,0,-12.1); wall(30,2.4,0.12,0,12.1);
-wall(0.12,2.4,24,-15.1,0); wall(0.12,2.4,24,15.1,0);
+floorGrid(FLOOR_W, FLOOR_D, 1);
 
-function box(w,h,d,x,y,z,color,opts={}) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshStandardMaterial({color, roughness:opts.r??0.6, metalness:opts.m??0.05}));
-  m.position.set(x,y,z);
-  if (opts.shadow) { m.castShadow=true; m.receiveShadow=true; }
-  scene.add(m); return m;
-}
+/** The house view: from above the near corner, looking down the floor. */
+const VIEW_DIR = new THREE.Vector3(0, 0.80, 0.60).normalize();
+/** The top of the office: the signs hang above the rooms. */
+const OFFICE_TOP = 5.4;
+/** The distance at which the whole office just fits the frame. */
+let framedDistance = 0;
 
-function station(s) {
-  const g = new THREE.Group();
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(6,4.5), new THREE.MeshStandardMaterial({color:0xbfdbfe}));
-  rug.rotation.x=-Math.PI/2; rug.position.y=0.02; g.add(rug);
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(3.6,0.7,1.6), new THREE.MeshStandardMaterial({color:0x92400e, roughness:0.6}));
-  desk.position.set(0,0.35,0); desk.castShadow=true; desk.receiveShadow=true; g.add(desk);
-  const mon = new THREE.Mesh(new THREE.BoxGeometry(1.6,1.0,0.1), new THREE.MeshStandardMaterial({color:0x1e293b}));
-  mon.position.set(0,1.3,-0.5); mon.castShadow=true; g.add(mon);
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.45,0.85), new THREE.MeshStandardMaterial({color:0x38bdf8, emissive:0x38bdf8, emissiveIntensity:0.45}));
-  scr.position.set(0,1.3,-0.44); g.add(scr);
-  const chair = new THREE.Mesh(new THREE.BoxGeometry(0.8,0.45,0.8), new THREE.MeshStandardMaterial({color:0x475569}));
-  chair.position.set(0,0.22,1.1); chair.castShadow=true; g.add(chair);
-  const plant = new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.25,0.5,8), new THREE.MeshStandardMaterial({color:0x16a34a}));
-  plant.position.set(2.4,0.25,1.6); plant.castShadow=true; g.add(plant);
-  const canvas = document.createElement('canvas'); canvas.width=256; canvas.height=56;
-  const c=canvas.getContext('2d');
-  c.fillStyle='rgba(15,23,42,0.85)'; c.fillRect(0,0,256,56);
-  c.strokeStyle='#38bdf8'; c.lineWidth=2; c.strokeRect(2,2,252,52);
-  c.fillStyle='#f1f5f9'; c.font='bold 18px Inter,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
-  c.fillText(s.label,128,28);
-  const tex=new THREE.CanvasTexture(canvas);
-  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));
-  spr.scale.set(3.6,0.78,1); spr.position.set(0,3.0,0); g.add(spr);
-  g.position.set(s.x,0,s.z); scene.add(g);
-}
 /**
- * Room slots are pixels: where a room sits, and what it is called.
+ * How far back the camera must stand for the whole office to fit the frame.
  *
- * A site that publishes departments (a company) is laid out by department:
- * the room is where its people work, and the phase is the work they do there.
- * A site without departments keeps the delivery-phase floor plan. Either way
- * the engine owns the names and the order (D9).
+ * Every corner of the plate is projected into the camera's own axes and the
+ * distance is set so that none of them falls outside the frustum. A formula
+ * that only counted the floor got it wrong: the near corner is magnified by
+ * the perspective and fell off the bottom of the screen.
  */
-const ROOMS = {};
-const PHASE_ROOM = {};
-const DEPARTMENTS = Array.isArray(VOCAB.departments) ? VOCAB.departments.filter(Boolean) : [];
-
-/** A grid of stations that fits the floor: three across, then rows back. */
-function gridSlots(count) {
-  const slots = [];
-  const perRow = 3;
-  for (let i = 0; i < count; i++) {
-    const row = Math.floor(i / perRow);
-    const col = i % perRow;
-    slots.push({ x: (col - 1) * 9, z: -7 + row * 7 });
+function frameDistance() {
+  const vFov = camera.fov * Math.PI / 180;
+  const tanV = Math.tan(vFov / 2);
+  const tanH = tanV * camera.aspect;
+  const fwd = VIEW_DIR.clone().negate();
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+  const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+  const hw = FLOOR_W / 2, hd = FLOOR_D / 2;
+  let d = 0;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const sy of [0, OFFICE_TOP]) {
+    const p = new THREE.Vector3(sx * hw, sy, sz * hd);
+    const s = p.dot(fwd);
+    d = Math.max(d, Math.abs(p.dot(right)) / tanH - s, Math.abs(p.dot(up)) / tanV - s);
   }
-  return slots;
+  return d * 1.03;
+}
+function frameCamera() {
+  const d = frameDistance();
+  framedDistance = d;
+  camera.position.copy(controls.target).addScaledVector(VIEW_DIR, d);
+  camera.lookAt(controls.target);
+}
+frameCamera();
+
+/**
+ * A sign above a room: its name, and who works there. The plate is a fixed
+ * width, so a long name shrinks to fit rather than running into its
+ * neighbour.
+ */
+function signSprite(title, subtitle, accent, width) {
+  const W = 512, H = 104;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const c = canvas.getContext('2d');
+  const r = 14;
+  c.beginPath();
+  c.moveTo(4 + r, 4);
+  c.arcTo(W - 4, 4, W - 4, H - 4, r);
+  c.arcTo(W - 4, H - 4, 4, H - 4, r);
+  c.arcTo(4, H - 4, 4, 4, r);
+  c.arcTo(4, 4, W - 4, 4, r);
+  c.closePath();
+  c.fillStyle = 'rgba(7,12,23,0.9)'; c.fill();
+  c.lineWidth = 3; c.strokeStyle = accent.toString(16).padStart(6, '0') + '80'; c.stroke();
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  let size = 42;
+  c.font = '600 ' + size + 'px Inter,system-ui,sans-serif';
+  while (c.measureText(title).width > W - 44 && size > 20) {
+    size -= 2;
+    c.font = '600 ' + size + 'px Inter,system-ui,sans-serif';
+  }
+  c.fillStyle = '#e6edf7';
+  c.fillText(title, W / 2, subtitle ? 38 : H / 2);
+  if (subtitle) {
+    c.fillStyle = '#8fa3bf'; c.font = '25px Inter,system-ui,sans-serif';
+    c.fillText(subtitle, W / 2, 76);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  spr.scale.set(width, width * H / W, 1);
+  return spr;
 }
 
-if (DEPARTMENTS.length) {
-  // A company floor plan: one room per department, the engine's order.
-  const slots = gridSlots(DEPARTMENTS.length + 1); // the last slot is the break room
-  DEPARTMENTS.forEach((dept, i) => {
-    ROOMS['dept:' + dept] = { label: dept, x: slots[i].x, z: slots[i].z };
-  });
-  const last = slots[slots.length - 1];
-  ROOMS.breakroom = { label: 'Break', x: last.x, z: last.z };
-} else {
-  const ROOM_SLOTS = [
-    { key:'planning', x:-8, z:-6 }, { key:'analysis', x: 0, z:-6 }, { key:'design',   x: 8, z:-6 },
-    { key:'dev',      x:-8, z: 2 }, { key:'qa',      x: 0, z: 2 }, { key:'deploy',   x: 8, z: 2 },
-    { key:'ops',      x: 8, z: 8 },
-  ];
-  for (const slot of ROOM_SLOTS) ROOMS[slot.key] = { label:'', x:slot.x, z:slot.z };
-  ROOMS.support = { label:'Support', x: 0, z: 8 };
-  ROOMS.breakroom = { label:'Break',  x:-8, z: 8 };
-  // One phase-to-room map, built from the engine's phase order.
-  VOCAB.phases.forEach((phase, i) => {
-    const slot = ROOM_SLOTS[i] || ROOM_SLOTS[ROOM_SLOTS.length - 1];
-    PHASE_ROOM[phase] = slot.key;
-    if (ROOMS[slot.key]) ROOMS[slot.key].label = phase;
-  });
+/** A potted plant: cheap, and it makes a room look lived in. */
+function plant(parent, x, z, scale = 1) {
+  const g = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.34, 10),
+    new THREE.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.9 }));
+  pot.position.y = 0.17; pot.castShadow = true; g.add(pot);
+  const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0x1f7a4d, roughness: 0.85 }));
+  leaf.position.y = 0.55; leaf.scale.y = 1.15; leaf.castShadow = true; g.add(leaf);
+  g.position.set(x, 0, z);
+  g.scale.setScalar(scale);
+  parent.add(g);
 }
-for (const s of Object.values(ROOMS)) station(s);
-box(5,0.12,2.5,0,0.72,-2,0x64748b,{shadow:true});
+
+/** A workstation: desk, screen, chair. */
+function buildDesk(parent, room, desk) {
+  const g = new THREE.Group();
+  const accent = room.accent;
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.9),
+    new THREE.MeshStandardMaterial({ color: 0x3a322c, roughness: 0.8 }));
+  top.position.y = 0.78; top.castShadow = true; top.receiveShadow = true; g.add(top);
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x1b2334, roughness: 0.55, metalness: 0.35 });
+  for (const lx of [-0.78, 0.78]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 0.7), legMat);
+    leg.position.set(lx, 0.39, 0); leg.castShadow = true; g.add(leg);
+  }
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 0.18), legMat);
+  stand.position.set(0, 0.99, -0.28); g.add(stand);
+  const mon = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.62, 0.07),
+    new THREE.MeshStandardMaterial({ color: 0x0b1120, roughness: 0.4 }));
+  mon.position.set(0, 1.36, -0.28); mon.castShadow = true; g.add(mon);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.52),
+    new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.5, roughness: 1 }));
+  scr.position.set(0, 1.36, -0.235); g.add(scr);
+  const chair = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.46, 0.6),
+    new THREE.MeshStandardMaterial({ color: 0x24314a, roughness: 0.9 }));
+  chair.position.set(0, 0.23, 0.75); chair.castShadow = true; g.add(chair);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.5, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0x24314a, roughness: 0.9 }));
+  back.position.set(0, 0.62, 1.0); back.castShadow = true; g.add(back);
+  g.position.set(desk.x - room.x, 0, desk.z - room.z);
+  parent.add(g);
+  return g;
+}
+
+/** The common room: a sofa, a table, a plant — somewhere to sit down. */
+function buildLounge(parent, room) {
+  const accent = room.accent;
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(2.2, 28),
+    new THREE.MeshStandardMaterial({ color: new THREE.Color(accent).lerp(new THREE.Color(0x0b1224), 0.62), roughness: 1 }));
+  rug.rotation.x = -Math.PI/2; rug.position.set(0, 0.03, 0.3); parent.add(rug);
+  const sofaMat = new THREE.MeshStandardMaterial({ color: 0x41597f, roughness: 0.95 });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.5, 1.1), sofaMat);
+  seat.position.set(0, 0.32, 1.5); seat.castShadow = true; seat.receiveShadow = true; parent.add(seat);
+  const backRest = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.9, 0.28), sofaMat);
+  backRest.position.set(0, 0.88, 2.0); backRest.castShadow = true; parent.add(backRest);
+  for (const ax of [-1.78, 1.78]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.44, 1.1), sofaMat);
+    arm.position.set(ax, 0.7, 1.5); arm.castShadow = true; parent.add(arm);
+  }
+  const table = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.1, 20),
+    new THREE.MeshStandardMaterial({ color: 0x6d5a48, roughness: 0.75 }));
+  table.position.set(0, 0.52, -0.4); table.castShadow = true; table.receiveShadow = true; parent.add(table);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.5, 10),
+    new THREE.MeshStandardMaterial({ color: 0x1b2334, metalness: 0.4, roughness: 0.5 }));
+  stem.position.set(0, 0.25, -0.4); parent.add(stem);
+  plant(parent, 2.6, -1.6, 1.2);
+  plant(parent, -2.7, -1.5, 0.9);
+}
+
+/** The support room: racks and a workbench — the room that keeps the rest going. */
+function buildSupport(parent, room) {
+  const rackMat = new THREE.MeshStandardMaterial({ color: 0x1c2436, roughness: 0.6, metalness: 0.4 });
+  for (const rx of [-2.1, -1.2, -0.3]) {
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.1, 1.0), rackMat);
+    rack.position.set(rx, 1.05, -room.d / 2 + 1.0);
+    rack.castShadow = true; rack.receiveShadow = true; parent.add(rack);
+    const led = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x34d399, emissiveIntensity: 1.2 }));
+    led.position.set(rx, 1.72, -room.d / 2 + 1.51); parent.add(led);
+  }
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 0.9),
+    new THREE.MeshStandardMaterial({ color: 0x3a322c, roughness: 0.8 }));
+  bench.position.set(1.4, 0.78, -room.d / 2 + 1.0); bench.castShadow = true; parent.add(bench);
+  for (const bx of [0.3, 2.5]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 0.7), rackMat);
+    leg.position.set(bx, 0.39, -room.d / 2 + 1.0); parent.add(leg);
+  }
+  plant(parent, 2.7, 1.9, 1.1);
+}
+
+/**
+ * One room: its floor, its three walls, its desks and its sign.
+ *
+ * Three walls and no fourth: the wall nearest the camera is cut away so the
+ * room stays readable. A diorama, not a dollhouse.
+ */
+function buildRoom(room) {
+  const g = new THREE.Group();
+  g.position.set(room.x, 0, room.z);
+  const accent = room.accent;
+  const bg = new THREE.Color(0x0b1224);
+
+  const patch = new THREE.Mesh(new THREE.PlaneGeometry(room.w - 0.3, room.d - 0.3),
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color(accent).lerp(bg, 0.86),
+      emissive: new THREE.Color(accent).lerp(bg, 0.95),
+      emissiveIntensity: 0.4, roughness: 0.92, metalness: 0.0,
+    }));
+  patch.rotation.x = -Math.PI/2; patch.position.y = 0.03; patch.receiveShadow = true; g.add(patch);
+
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(accent).lerp(bg, 0.68),
+    transparent: true, opacity: 0.30, roughness: 0.2, metalness: 0.15,
+    side: THREE.DoubleSide,
+  });
+  const lipMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(accent).lerp(bg, 0.2),
+    emissive: accent, emissiveIntensity: 0.22, roughness: 0.4,
+  });
+  const sides = [
+    { w: room.w, x: 0, z: -room.d / 2, ry: 0 },
+    { w: room.d, x: -room.w / 2, z: 0, ry: Math.PI / 2 },
+    { w: room.d, x:  room.w / 2, z: 0, ry: Math.PI / 2 },
+  ];
+  for (const s of sides) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(s.w, WALL_H, 0.1), wallMat);
+    panel.position.set(s.x, WALL_H / 2, s.z);
+    panel.rotation.y = s.ry;
+    panel.receiveShadow = true;
+    g.add(panel);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(s.w, 0.08, 0.16), lipMat);
+    lip.position.set(s.x, WALL_H, s.z);
+    lip.rotation.y = s.ry;
+    g.add(lip);
+  }
+
+  if (room.kind === 'lounge') buildLounge(g, room);
+  else {
+    if (room.kind === 'support') buildSupport(g, room);
+    for (const desk of room.desks) buildDesk(g, room, desk);
+    if (room.kind !== 'support') plant(g, room.w / 2 - 0.6, room.d / 2 - 0.7, 0.85);
+  }
+
+  // A room with nobody in it still has a purpose, and saying "Empty" under
+  // the name reads like a vacancy notice rather than a room.
+  const subtitle = room.kind === 'lounge' ? 'Common area'
+    : room.kind === 'support' && !room.people.length ? 'Server room'
+    : (room.people.length ? (room.people.length === 1 ? '1 person' : room.people.length + ' people') : 'Empty');
+  const sign = signSprite(room.label, subtitle, accent, Math.min(room.w - 1.4, 5.8));
+  // The sign floats over the middle of the room: above the people in it and
+  // below the row of rooms behind.
+  sign.position.set(0, 3.9, 0);
+  g.add(sign);
+
+  scene.add(g);
+  room.group = g;
+}
+
+for (const room of LAYOUT.rooms) buildRoom(room);
 
 /**
  * Where a person belongs. In a company office that is their department: the
@@ -702,11 +1028,11 @@ box(5,0.12,2.5,0,0.72,-2,0x64748b,{shadow:true});
 function homeRoomFor(agent) {
   if (DEPARTMENTS.length) {
     const dept = agent && agent.department;
-    if (dept && ROOMS['dept:' + dept]) return ROOMS['dept:' + dept];
-    return ROOMS.breakroom;
+    const room = dept ? ROOMS['dept:' + dept] : null;
+    return room || ROOMS.support;
   }
   const homePhase = (agent && agent.phases && agent.phases[0]) || PHASES[0];
-  return ROOMS[PHASE_ROOM[homePhase]] || ROOMS.breakroom;
+  return PHASE_ROOM[homePhase] || ROOMS.support;
 }
 
 function avatar(shirtColor) {
@@ -754,27 +1080,40 @@ const AGENTS = VOCAB.roles.map((r) => ({
   manager: !!r.manager, phases: r.phases || [], department: r.department || null,
   color: roleColor(r.matrixRole), init: roleInitials(r.name),
 }));
-const agents = AGENTS.map((r,i) => {
+/**
+ * Everybody is seated at their own desk in their own room. A person without
+ * a desk (a room with no work in it) stands in the middle of the room.
+ */
+const agents = AGENTS.map((r) => {
   const homePhase = r.phases?.[0] || PHASES[0];
-  const st = homeRoomFor(r);
+  const room = homeRoomFor(r);
+  const desk = DESKS.get(r.id) || null;
   const av = avatar(r.color);
-  // A fixed place in the room: the office must not reshuffle on every poll.
-  const offX = (Math.random()-0.5)*1.6, offZ = (Math.random()-0.5)*1.2;
-  av.position.set(st.x + offX, 0, st.z + offZ);
+  // A fixed place: the office must not reshuffle on every poll.
+  const offX = desk ? 0 : (Math.random()-0.5)*1.8;
+  const offZ = desk ? 1.3 : (Math.random()-0.5)*1.4;
+  const hx = desk ? desk.x : room.x + offX;
+  const hz = desk ? desk.z + offZ : room.z + offZ;
+  av.position.set(hx, 0, hz);
+  av.rotation.y = Math.PI;
   scene.add(av);
-  const canvas = document.createElement('canvas'); canvas.width=200; canvas.height=44;
+  const canvas = document.createElement('canvas'); canvas.width=256; canvas.height=40;
   const c=canvas.getContext('2d');
-  c.fillStyle='rgba(15,23,42,0.85)'; c.fillRect(0,0,200,44);
-  c.strokeStyle='#38bdf8'; c.lineWidth=2; c.strokeRect(2,2,196,40);
-  c.fillStyle='#f1f5f9'; c.font='bold 16px Inter,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
-  c.fillText(r.name,100,14);
-  c.fillStyle='#94a3b8'; c.font='11px Inter,sans-serif';
-  c.fillText(r.role,100,32);
+  c.fillStyle='rgba(7,12,23,0.82)'; c.fillRect(0,0,256,40);
+  c.strokeStyle='rgba(148,163,184,0.35)'; c.lineWidth=2; c.strokeRect(1,1,254,38);
+  c.textAlign='center'; c.textBaseline='middle';
+  let size = 19;
+  c.font='600 '+size+'px Inter,system-ui,sans-serif';
+  while (c.measureText(r.name).width > 240 && size > 10) {
+    size -= 1;
+    c.font='600 '+size+'px Inter,system-ui,sans-serif';
+  }
+  c.fillStyle='#dbe4f0'; c.fillText(r.name,128,20);
   const tex=new THREE.CanvasTexture(canvas);
-  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));
-  spr.scale.set(2.0,0.44,1); spr.position.set(0,2.7,0); av.add(spr);
-  return { ...r, avatar:av, x:av.position.x, z:av.position.z, tx:av.position.x, tz:av.position.z,
-    offX, offZ, wasWorking:false,
+  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
+  spr.scale.set(1.9,0.30,1); spr.position.set(0,2.55,0); av.add(spr);
+  return { ...r, avatar:av, tag:spr, x:hx, z:hz, tx:hx, tz:hz,
+    homeX:hx, homeZ:hz, offX, offZ, wasWorking:false,
     status:'idle', task:null, phase:homePhase, speed:0.05+Math.random()*0.02 };
 });
 
@@ -840,17 +1179,15 @@ function applyLiveBoard(agency) {
       a.status = 'working';
       a.phase = task.phase || a.phase;
       a.task = task.title || null;
-      // A worker works in its own department; the phase says what it is
-      // doing there. In a phase office the room is the phase's room.
-      const st = homeRoomFor(a);
-      if (st) { a.tx = st.x + a.offX; a.tz = st.z + a.offZ; }
+      // A worker works in its own room; the phase says what it is doing
+      // there. In a phase office the room is the phase's room.
+      a.tx = a.homeX; a.tz = a.homeZ;
     } else {
       a.status = 'idle';
       a.task = null;
       a.phase = a.phases?.[0] || PHASES[0];
       if (first || a.wasWorking) {
-        const home = homeRoomFor(a);
-        a.tx = home.x + a.offX; a.tz = home.z + a.offZ;
+        a.tx = a.homeX; a.tz = a.homeZ;
       }
     }
     a.wasWorking = a.status === 'working';
@@ -961,9 +1298,8 @@ function dispatchTask(t, verb='dispatch') {
   if (!a) return false;
   t.owner = a.id;
   t.currentRole = roleKey;
-  const st = homeRoomFor(a);
-  a.tx = st.x + a.offX;
-  a.tz = st.z + a.offZ;
+  a.tx = a.homeX;
+  a.tz = a.homeZ;
   a.status='working';
   a.task=t.title;
   a.phase=t.phase;
@@ -986,8 +1322,8 @@ setInterval(() => {
             worker.task=null;
             // A finished task sends the worker back to their own desk.
             const b=homeRoomFor(worker);
-            worker.tx=b.x+worker.offX;
-            worker.tz=b.z+worker.offZ;
+            worker.tx=b ? worker.homeX : worker.tx;
+            worker.tz=b ? worker.homeZ : worker.tz;
           }
           const finishedRole = t.currentRole;
           const pending = Array.isArray(t.pendingRoles) ? t.pendingRoles : [];
@@ -1160,10 +1496,34 @@ const clock3 = new THREE.Clock();
 let sceneActive = false;
 let rafId = null;
 /** Size the renderer and camera to the office view (which may have just been shown). */
+let cameraFramed = false;
 function fitScene() {
   const w = container.clientWidth, h = container.clientHeight;
   if (!w || !h) return;
   camera.aspect = w/h; camera.updateProjectionMatrix(); renderer.setSize(w,h);
+  const need = frameDistance();
+  framedDistance = need;
+  if (!cameraFramed) {
+    // The first real frame: put the whole office on screen.
+    cameraFramed = true;
+    camera.position.copy(controls.target).addScaledVector(VIEW_DIR, need);
+    camera.lookAt(controls.target);
+  } else {
+    // The panel beside the scene changes its shape: pull back when the
+    // office no longer fits, but never push in over the reader's zoom.
+    const dir = camera.position.clone().sub(controls.target);
+    if (dir.length() < need) camera.position.copy(controls.target).addScaledVector(dir.normalize(), need);
+  }
+  controls.maxDistance = need * 2.2;
+}
+/**
+ * Name tags appear only when the reader is close enough to read them.
+ * At the wide framing they would be a wall of overlapping labels over the
+ * room signs, and the roster panel already carries every name.
+ */
+function updateNameTags() {
+  const shown = camera.position.distanceTo(controls.target) < framedDistance * 0.72;
+  for (const a of agents) if (a.tag) a.tag.visible = shown;
 }
 function animate() {
   rafId = requestAnimationFrame(animate);
@@ -1196,6 +1556,12 @@ function animate() {
       u.armL.rotation.x *= 0.85; u.armR.rotation.x *= 0.85;
       u.torso.scale.y = 1 + Math.sin(t*0.003 + (a.bob||0))*0.02;
       u.head.rotation.y = Math.sin(t*0.001 + (a.bob||0))*0.15;
+      // At rest, a person turns back to their own desk.
+      const want = Math.PI;
+      let diff = want - a.avatar.rotation.y;
+      while (diff > Math.PI) diff -= 2*Math.PI;
+      while (diff < -Math.PI) diff += 2*Math.PI;
+      a.avatar.rotation.y += diff * Math.min(1, dt*6);
       if (a.status === 'working') {
         u.armL.rotation.x = -0.8 + Math.sin(t*0.012 + (a.bob||0))*0.15;
         u.armR.rotation.x = -0.8 + Math.sin(t*0.012 + (a.bob||0)+1)*0.15;
@@ -1204,6 +1570,7 @@ function animate() {
     }
   }
   controls.update();
+  updateNameTags();
   renderer.render(scene, camera);
 }
 /** Pause/resume the scene loop with the office view. One loop, never two. */
@@ -1268,12 +1635,22 @@ window.officeStatus = () => ({
   layout: DEPARTMENTS.length ? 'department' : 'phase',
   departments: DEPARTMENTS.slice(),
   rooms: Object.entries(ROOMS)
-    .filter(([key]) => key !== 'breakroom' && key !== 'support')
+    .filter(([key]) => key !== 'common' && key !== 'support')
     .map(([key, room]) => ({
       key,
       label: room.label,
       people: agents.filter((a) => homeRoomFor(a) === room).map((a) => a.name),
     })),
+  // The scene: how far the camera is and what the floor plan is showing.
+  // Name tags are only drawn when the reader is close enough to read them.
+  scene: {
+    rooms: LAYOUT.rooms.length,
+    people: agents.length,
+    cameraDistance: camera.position.distanceTo(controls.target),
+    framedDistance,
+    nameTagsVisible: agents.some((a) => a.tag && a.tag.visible),
+    namesVisible: agents.filter((a) => a.tag && a.tag.visible).length,
+  },
 });
 
 /* ---------- Agency panels (sprint board / workload / delivery metrics) ---------- */
