@@ -1,11 +1,9 @@
-# SE Work
+# SE Work — Development (software_engineer, 5h)
 
-This document records the Software Engineer task for the "Self accept test" project (Development phase, 5h): deliver the implementation that makes the project's acceptance criteria falsifiable and verifiable, within budget and under the office's invariants, with evidence left for QA.
+This work item covers the software engineering implementation for the Development stage under the `software_engineer` role, budgeted at 5 hours, and delivers a focused, accepted change with evidence.
 
-Implementation notes:
+- State handling: edit only the files named in the brief; never touch `state/` or live service files, and commit the change before the task leaves `in_progress`.
+- Validation: validate raw input at trust boundaries and use stable office error codes; refuse caller-supplied verdicts.
+- Gate: pass the Development gate with a `deliverable` of kind `code` carrying the commit SHA in `deliverable.ref`.
 
-- State handling: changes go through the server-side state, never edit JSON files on disk while the server holds state in memory; writes stay atomic and backward compatible with legacy records migrated on read per P1.
-- Validation: every trust boundary is validated and refused with the stable error codes, free-text verdicts and caller-supplied outcomes are rejected, and roles are derived from server state only.
-- Gate: no task leaves `in_progress` without a commit for code deliverables, the commit SHA goes in `deliverable.ref`, and client-visible changes are verified in a real browser before acceptance.
-
-Acceptance check: project reaches `done` only when every criterion is `met` with `metBy[]` evidence and every referenced task is done.
+Acceptance check: task closes only with a commit SHA in `deliverable.ref` and the change verified by the project's checks.
