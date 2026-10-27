@@ -21,6 +21,21 @@ process.env.AGENCY_STATE_DIR = STATE;
 
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 
+/**
+ * The role this site's roster staffs for the given phase.
+ *
+ * These suites are the office's own and run against whichever site is
+ * checked out, so the role comes from the roster rather than being hardcoded:
+ * a company that does not staff the service desk still needs a role that can
+ * work the phase.
+ */
+function roleFor(phase, preferred) {
+  if (preferred && agency.ROSTER.some((a) => a.matrixRole === preferred)) return preferred;
+  const pick = agency.ROSTER.find((a) => !a.manager && a.phases.includes(phase));
+  return pick ? pick.matrixRole : 'business_enablement';
+}
+
+
 let pass = 0;
 let fail = 0;
 function check(label, cond, detail) {
@@ -52,7 +67,7 @@ console.log('--- deliverable.ref handling for code tasks ---');
 
 // 3. advanceTask completion without a summary is refused.
 {
-  const t = agency.createTask({ title: 'Advance no summary', phase: 'Operations', role: 'it_support_service_desk', estimateHours: 4 });
+  const t = agency.createTask({ title: 'Advance no summary', phase: 'Operations', role: roleFor('Operations', 'it_support_service_desk'), estimateHours: 4 });
   const blocked = agency.advanceTask(t.id);
   check('completion without a deliverable summary is refused',
     blocked.ok === false && blocked.reason === 'missing_deliverable', JSON.stringify(blocked));
@@ -62,7 +77,7 @@ console.log('--- deliverable.ref handling for code tasks ---');
 
 // 4. advanceTask completion succeeds once a ref has been added.
 {
-  const t = agency.createTask({ title: 'Advance with ref', phase: 'Operations', role: 'it_support_service_desk', estimateHours: 4 });
+  const t = agency.createTask({ title: 'Advance with ref', phase: 'Operations', role: roleFor('Operations', 'it_support_service_desk'), estimateHours: 4 });
   agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'def5678' } }, CALLER);
   const done = agency.advanceTask(t.id);
   check('completion succeeds after adding a ref', done.ok === true && done.done === true, JSON.stringify(done && done.ok));
@@ -71,7 +86,7 @@ console.log('--- deliverable.ref handling for code tasks ---');
 
   // Also verify the advanceTask path blocks a code deliverable that has only a
   // summary when it is in place before completion.
-  const t2 = agency.createTask({ title: 'Advance code no ref', phase: 'Operations', role: 'it_support_service_desk', estimateHours: 4 });
+  const t2 = agency.createTask({ title: 'Advance code no ref', phase: 'Operations', role: roleFor('Operations', 'it_support_service_desk'), estimateHours: 4 });
   agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Shipped' } }, CALLER);
   // updateTask itself refuses a refless code deliverable, so the stored
   // deliverable (if any) cannot be a refless code one. Confirm updateTask's

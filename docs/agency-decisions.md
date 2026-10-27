@@ -620,3 +620,39 @@ The Orchestrator works in the session for the owner's own requests, and works
 *through* the office for anything that is the office's. Which channel a
 request belongs to is the Orchestrator's call to make and to state, not a
 question to route back to the owner.
+
+## D11 — The second company hires its own capabilities (2026-10-28)
+
+The owner rejected the second site as a converted copy of the tech office:
+"they don't have same skill and capability — why not create an employee for
+stockbroker company?" The company now staffs capabilities the tech office does
+not have, and the tech office is unchanged.
+
+**D11.1 — A capability is what a role is; staffing is who the company hires.**
+`agency.js` holds a catalogue of capabilities: the matrix role, the phases it
+may work, its capacity per sprint and its subagent. These stay the engine's,
+because phase eligibility, the gates and token accounting are computed from
+them. A site profile now says **which** capabilities the company staffs and
+what its people are called and which department they sit in — not only that a
+role may be renamed.
+
+**D11.2 — A capability nobody staffs does not exist at that site.** The tech
+office staffs the 17 technology capabilities and no trader; the stockbroker
+company staffs 21 capabilities, five of which the tech office does not have:
+`trader_execution`, `market_maker`, `broker_dealer_compliance`,
+`risk_manager` and `finance_operations`. The company drops
+`it_support_service_desk`: its back office is Finance & Operations, not an IT
+service desk. Its roster is ordered by the catalogue, so a site cannot change
+which role a task routes to by reordering its own file; its org chart order
+is its own.
+
+**D11.3 — A site that cannot work is refused at load.** A profile that names
+an unknown capability, staffs no role for a phase, staffs no approver for a
+gate, or leaves nobody able to accept work is an error the engine reports by
+name — not a site that deadlocks its own pipeline in the middle of a sprint.
+
+**D11.4 — The company's procedure is its own.** The stockbroker site's
+`docs/sop-virtual-office.md` and `docs/role-guidelines.md` are the company's
+documents: they name its 21 people, its 9 departments and its gates, and were
+ratified by the owner on 2026-10-28. The tech office's documents stay as they
+were (ratified 2026-10-26) and still describe its own 17 roles.

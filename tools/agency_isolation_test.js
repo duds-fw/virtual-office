@@ -39,6 +39,21 @@ process.env.AGENCY_STATE_DIR = STATE;
 
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 
+/**
+ * The role this site's roster staffs for the given phase.
+ *
+ * These suites are the office's own and run against whichever site is
+ * checked out, so the role comes from the roster rather than being hardcoded:
+ * a company that does not staff the service desk still needs a role that can
+ * work the phase.
+ */
+function roleFor(phase, preferred) {
+  if (preferred && agency.ROSTER.some((a) => a.matrixRole === preferred)) return preferred;
+  const pick = agency.ROSTER.find((a) => !a.manager && a.phases.includes(phase));
+  return pick ? pick.matrixRole : 'business_enablement';
+}
+
+
 let pass = 0;
 let fail = 0;
 function check(label, cond, detail) {
@@ -116,7 +131,7 @@ must(sprintA && sprintA.id && sprintB && sprintB.id, 'both projects must open th
 // standup digest is assembled from its own tasks only.
 const tA1 = rec(agency.createTask({ title: 'Aurora checkout design', projectId: A.id, sprintId: sprintA.id, phase: 'Design', role: 'ui_ux_designer', estimateHours: 4 }));
 const tA2 = rec(agency.createTask({ title: 'Aurora checkout build', projectId: A.id, sprintId: sprintA.id, phase: 'Development', role: 'software_engineer', estimateHours: 8 }));
-const tA3 = rec(agency.createTask({ title: 'Aurora checkout runbook', projectId: A.id, sprintId: sprintA.id, phase: 'Operations', role: 'it_support_service_desk', estimateHours: 4 }));
+const tA3 = rec(agency.createTask({ title: 'Aurora checkout runbook', projectId: A.id, sprintId: sprintA.id, phase: 'Operations', role: roleFor('Operations', 'it_support_service_desk'), estimateHours: 4 }));
 const tB1 = rec(agency.createTask({ title: 'Borealis billing engine', projectId: B.id, sprintId: sprintB.id, phase: 'Development', role: 'ai_engineer', estimateHours: 8 }));
 const tB2 = rec(agency.createTask({ title: 'Borealis billing schema', projectId: B.id, sprintId: sprintB.id, phase: 'Design', role: 'database_engineer', estimateHours: 4 }));
 const tB3 = rec(agency.createTask({ title: 'Borealis billing hardening', projectId: B.id, sprintId: sprintB.id, phase: 'Operations', role: 'network_and_security', estimateHours: 4 }));

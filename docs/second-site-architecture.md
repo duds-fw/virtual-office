@@ -9,7 +9,7 @@ The office runs as two sites from one codebase:
 | root | `/home/opencode/virtual-office` | `/home/stocks/virtual-office` |
 | state | `state/` in the root | `/home/stocks/state` |
 | profile | none (a plain office) | `site.json` |
-| roster | the engine's tech roles | 17 stockbroker roles in 9 departments |
+| roster | the office's 17 tech capabilities | 21 capabilities in 9 departments |
 
 ## The split: code is shared, identity is data
 
@@ -21,25 +21,59 @@ The engine is the same code in both sites. What differs is the **site profile**
   "name": "Virtual Stockbroker Company",
   "kind": "company",
   "trade": "AI-powered trading and investment research across equities, futures, FX and digital assets",
+  "departments": ["Executive Office", "Portfolio Management", "Trading & Execution"],
   "people": {
-    "orch": { "name": "Executive Office Lead", "title": "Lead Orchestrator", "department": "Executive Office" },
-    "da":   { "name": "Quantitative Research", "title": "Quantitative Analyst", "department": "Investment Research" }
+    "orch":   { "name": "Executive Office Lead", "title": "Lead Orchestrator", "department": "Executive Office" },
+    "trader": { "name": "Execution Trader",      "title": "Trading Desk",     "department": "Trading & Execution" },
+    "bdc":    { "name": "Broker-Dealer Compliance", "title": "Regulatory Compliance", "department": "Compliance & Governance" }
   }
 }
 ```
 
-The profile may rename a person and seat them in a department. It may **not**
-change what a role *is*: the matrix role, the phases it may work and its
-capacity stay the engine's, because those drive phase eligibility, the gates
-and token accounting. A site that needs a different capability adds a role to
-the engine's roster; the profile only says what this company's people are
-called and where they sit.
+## Capabilities are the engine's; staffing is the company's
+
+`agency.js` holds a **catalogue of capabilities** — what a role *is*:
+
+| field | owner | why it cannot be the site's |
+|---|---|---|
+| `matrixRole` | engine | names the role in gates, escalation and the vocabulary |
+| `phases` | engine | decides phase eligibility and task routing |
+| `capacityHours` | engine | decides what the role may be loaded with |
+| `subagent` | engine | decides which agent does the work |
+| `name`, `title` | site | who this company calls the person |
+| `department` | site | where the person sits |
+| which capabilities are staffed | site | who this company hires |
+
+The profile's `people` map is therefore **membership plus identity**: a key
+means "this company staffs this capability", and the value says what the
+person is called and which department they sit in. A capability nobody
+staffs is not on the board, in the console or in the site's guidelines — the
+tech office has no trader, and the stockbroker company has no UI/UX designer
+under a trading name.
+
+The roster is assembled **in the catalogue's order**, so a site cannot change
+which role a task routes to by reordering its own file. The company's org
+chart order is its own: `departments` lists the departments in the order the
+company puts them.
+
+The engine refuses a profile that cannot work, at load, with a message that
+says what is wrong:
+
+- a capability id the engine does not have;
+- two staffed roles sharing a matrix role;
+- a phase no staffed role may work;
+- a gate with no staffed approver (the deployment gate would deadlock);
+- no staffed role that may accept work;
+- a company site with a person in no department, or a declared department
+  nobody sits in.
 
 ## Site identity travels through the vocabulary
 
 The engine publishes `site` (name, kind, trade), `departments` and a
 `department` per role in `/api/agency/vocabulary`. The console reads them from
-there — it has no hardcoded list of rooms, phases or roles.
+there — it has no hardcoded list of rooms, phases or roles. The tick prompt's
+role matrix is built from the same roster, so the office server never offers
+a role the running company does not staff.
 
 ## The floor plan follows the site's shape
 

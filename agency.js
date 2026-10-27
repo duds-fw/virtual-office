@@ -30,27 +30,45 @@ const DEFAULT_SITE = { name: 'Virtual Office', kind: 'office', trade: null };
  * site is a second root with its own file (and its own state) rather than a
  * hardcoded branch in the model.
  *
- * The profile may rename a role and give it a department. It may not change
- * what a role *is*: the matrix role, the phases it may work and its capacity
- * stay the engine's, because those drive phase eligibility, gates and token
- * accounting. A site that wants a different capability adds a role to the
- * roster in the engine; the profile only says what this company's people
- * are called and which department they sit in.
+ * The profile names the capabilities this company staffs and what its people
+ * are called. It may not change what a capability *is*: the matrix role, the
+ * phases it may work, its capacity and its subagent stay the engine's,
+ * because those drive phase eligibility, gates and token accounting. The
+ * roster is assembled from the engine's catalogue, so the order of the office
+ * is the engine's; the company owns its own org chart through `departments`.
+ *
+ * A profile that exists but cannot be read is an error, not a fallback: a
+ * company that silently ran as somebody else's office would be worse than a
+ * site that refuses to start.
  */
 function readSiteProfile() {
-  try {
-    const raw = JSON.parse(fs.readFileSync(SITE_FILE, 'utf8'));
-    if (!raw || typeof raw !== 'object') return { ...DEFAULT_SITE, people: {} };
-    return {
-      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : DEFAULT_SITE.name,
-      kind: typeof raw.kind === 'string' && raw.kind.trim() ? raw.kind.trim() : DEFAULT_SITE.kind,
-      trade: typeof raw.trade === 'string' && raw.trade.trim() ? raw.trade.trim() : null,
-      // role id -> { name, title, department }
-      people: (raw.people && typeof raw.people === 'object') ? raw.people : {},
-    };
-  } catch (e) {
-    return { ...DEFAULT_SITE, people: {} };
+  if (!fs.existsSync(SITE_FILE)) return { ...DEFAULT_SITE, people: {}, departments: [] };
+  const raw = JSON.parse(fs.readFileSync(SITE_FILE, 'utf8'));
+  if (!raw || typeof raw !== 'object') {
+    throw new Error(`site profile ${SITE_FILE} is not an object`);
   }
+  const people = {};
+  if (raw.people && typeof raw.people === 'object') {
+    for (const [id, person] of Object.entries(raw.people)) {
+      if (!person || typeof person !== 'object') continue;
+      people[id] = {
+        name: typeof person.name === 'string' ? person.name.trim() : '',
+        title: typeof person.title === 'string' ? person.title.trim() : '',
+        department: typeof person.department === 'string' ? person.department.trim() : '',
+      };
+    }
+  }
+  return {
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : DEFAULT_SITE.name,
+    kind: typeof raw.kind === 'string' && raw.kind.trim() ? raw.kind.trim() : DEFAULT_SITE.kind,
+    trade: typeof raw.trade === 'string' && raw.trade.trim() ? raw.trade.trim() : null,
+    // capability id -> { name, title, department }
+    people,
+    // the company's own org chart order for its departments
+    departments: Array.isArray(raw.departments)
+      ? raw.departments.map((d) => (typeof d === 'string' ? d.trim() : '')).filter(Boolean)
+      : [],
+  };
 }
 
 const SITE = readSiteProfile();
@@ -77,6 +95,16 @@ const ESCALATION_PATH = [
   { level: 2, owner: 'Orchestrator', matrixRole: 'orchestrator_lead' },
   { level: 3, owner: 'Client', matrixRole: 'client' },
 ];
+
+/**
+ * Who may accept work, or send it back for changes (D3, D7.2).
+ *
+ * The client, the Orchestrator and the Product Owner accept — QA verifies but
+ * does not decide (D7.2). The executor never accepts its own work (P7), and
+ * the owner ratifies when acceptance would change scope, budget or risk (P8).
+ */
+const ACCEPTOR_ROLES = ['client', 'orchestrator_lead', 'product_owner_product_manager'];
+const ACCEPTOR_KINDS = ['owner', 'console'];
 
 const BLOCK_ESCALATION_MS = Number(process.env.AGENCY_ESCALATION_MS) || 24 * 60 * 60 * 1000;
 
@@ -120,44 +148,146 @@ function roleTokenState(matrixRole) {
 }
 
 /**
- * The resourced roster. capacityHours is per sprint (a 2-week sprint).
- * `subagent` is the OpenCode subagent that actually performs the work.
+ * The catalogue of capabilities the office can staff.
+ *
+ * A capability is what a role *is*: the matrix role that names it in gates,
+ * in the vocabulary and in escalation, the phases it may work in, its
+ * capacity per sprint and the OpenCode subagent that does the work. Those
+ * stay the engine's, because phase eligibility, gates and token accounting
+ * are computed from them — a site may not quietly redefine a capability.
+ *
+ * The catalogue is a menu, not a roster. The tech office staffs one set of
+ * capabilities; a company site staffs another, and may staff capabilities the
+ * tech office does not (a trader, a market maker, a broker-dealer compliance
+ * officer). A capability nobody staffs never appears on a board, in the
+ * console or in a site's guidelines.
  */
-const ROSTER = [
-  { id: 'orch',  name: 'Orchestrator',   title: 'Lead Orchestrator',   matrixRole: 'orchestrator_lead',              subagent: null,             capacityHours: 40, phases: PHASES, manager: true },
-  { id: 'hermes',name: 'Hermes',         title: 'Dispatcher',          matrixRole: 'hermes_dispatcher',               subagent: 'hermes',         capacityHours: 20, phases: PHASES, manager: true },
-  { id: 'po',    name: 'Product Owner',  title: 'Product Mgmt',        matrixRole: 'product_owner_product_manager',  subagent: 'plan',           capacityHours: 24, phases: ['Planning', 'Analysis'] },
-  { id: 'be',    name: 'Biz Enablement', title: 'Business Enablement', matrixRole: 'business_enablement',             subagent: 'researcher',     capacityHours: 16, phases: ['Planning', 'Analysis', 'Operations'] },
-  { id: 'da',    name: 'Data Analyst',   title: 'Data Analyst',        matrixRole: 'data_analyst',                    subagent: 'scout',          capacityHours: 24, phases: ['Analysis', 'Planning'] },
-  { id: 'ux',    name: 'UI/UX',          title: 'UI/UX Designer',      matrixRole: 'ui_ux_designer',                  subagent: 'frontend',       capacityHours: 32, phases: ['Design'] },
-  { id: 'se',    name: 'Software Eng',   title: 'Software Engineer',   matrixRole: 'software_engineer',              subagent: 'build',          capacityHours: 40, phases: ['Development'] },
-  { id: 'de',    name: 'Database Eng',   title: 'Database Engineer',   matrixRole: 'database_engineer',              subagent: 'database-engineer', capacityHours: 32, phases: ['Design', 'Development'] },
-  { id: 'aie',   name: 'AI Eng',         title: 'AI Engineer',         matrixRole: 'ai_engineer',                     subagent: 'researcher',     capacityHours: 32, phases: ['Design', 'Development'] },
-  { id: 'qa',    name: 'QA',             title: 'Quality Assurance',   matrixRole: 'quality_assurance',              subagent: 'tester',         capacityHours: 32, phases: ['Review'] },
-  { id: 'ns',    name: 'NetSec',         title: 'Network & Security',  matrixRole: 'network_and_security',           subagent: 'security-auditor',capacityHours: 24, phases: ['Review', 'Operations'] },
-  { id: 'soc',   name: 'SOC',            title: 'Security Operations', matrixRole: 'security_operations_soc',         subagent: 'security-auditor',capacityHours: 20, phases: ['Review', 'Operations'] },
-  { id: 'dso',   name: 'DevOps',         title: 'DevOps/SRE',          matrixRole: 'devops_sre',                      subagent: 'devops',         capacityHours: 32, phases: ['Deployment', 'Operations'] },
-  { id: 'ce',    name: 'Cloud Eng',      title: 'Cloud Engineer',      matrixRole: 'cloud_engineer',                  subagent: 'devops',         capacityHours: 24, phases: ['Deployment', 'Operations'] },
-  { id: 'iti',   name: 'IT Infra',       title: 'IT Infrastructure',   matrixRole: 'it_infrastructure',              subagent: 'devops',         capacityHours: 24, phases: ['Deployment', 'Operations'] },
-  { id: 'dba',   name: 'DBA',            title: 'Database Admin',      matrixRole: 'database_administrator',         subagent: 'devops',         capacityHours: 20, phases: ['Deployment', 'Operations'] },
-  { id: 'sd',    name: 'Service Desk',   title: 'IT Support',          matrixRole: 'it_support_service_desk',        subagent: 'researcher',     capacityHours: 24, phases: ['Operations'] },
+const CAPABILITIES = {
+  orch:   { matrixRole: 'orchestrator_lead',             name: 'Orchestrator',   title: 'Lead Orchestrator',    subagent: null,              capacityHours: 40, phases: PHASES, manager: true },
+  hermes: { matrixRole: 'hermes_dispatcher',              name: 'Hermes',         title: 'Dispatcher',           subagent: 'hermes',          capacityHours: 20, phases: PHASES, manager: true },
+  po:     { matrixRole: 'product_owner_product_manager', name: 'Product Owner',  title: 'Product Mgmt',         subagent: 'plan',            capacityHours: 24, phases: ['Planning', 'Analysis'] },
+  be:     { matrixRole: 'business_enablement',            name: 'Biz Enablement', title: 'Business Enablement',  subagent: 'researcher',      capacityHours: 16, phases: ['Planning', 'Analysis', 'Operations'] },
+  da:     { matrixRole: 'data_analyst',                   name: 'Data Analyst',   title: 'Data Analyst',         subagent: 'scout',           capacityHours: 24, phases: ['Analysis', 'Planning'] },
+  ux:     { matrixRole: 'ui_ux_designer',                 name: 'UI/UX',          title: 'UI/UX Designer',       subagent: 'frontend',        capacityHours: 32, phases: ['Design'] },
+  se:     { matrixRole: 'software_engineer',             name: 'Software Eng',   title: 'Software Engineer',    subagent: 'build',           capacityHours: 40, phases: ['Development'] },
+  de:     { matrixRole: 'database_engineer',             name: 'Database Eng',   title: 'Database Engineer',    subagent: 'database-engineer', capacityHours: 32, phases: ['Design', 'Development'] },
+  aie:    { matrixRole: 'ai_engineer',                    name: 'AI Eng',         title: 'AI Engineer',          subagent: 'researcher',      capacityHours: 32, phases: ['Design', 'Development'] },
+  qa:     { matrixRole: 'quality_assurance',             name: 'QA',             title: 'Quality Assurance',    subagent: 'tester',          capacityHours: 32, phases: ['Review'] },
+  ns:     { matrixRole: 'network_and_security',          name: 'NetSec',         title: 'Network & Security',   subagent: 'security-auditor', capacityHours: 24, phases: ['Review', 'Operations'] },
+  soc:    { matrixRole: 'security_operations_soc',        name: 'SOC',            title: 'Security Operations',  subagent: 'security-auditor', capacityHours: 20, phases: ['Review', 'Operations'] },
+  dso:    { matrixRole: 'devops_sre',                     name: 'DevOps',         title: 'DevOps/SRE',           subagent: 'devops',          capacityHours: 32, phases: ['Deployment', 'Operations'] },
+  ce:     { matrixRole: 'cloud_engineer',                 name: 'Cloud Eng',      title: 'Cloud Engineer',       subagent: 'devops',          capacityHours: 24, phases: ['Deployment', 'Operations'] },
+  iti:    { matrixRole: 'it_infrastructure',             name: 'IT Infra',       title: 'IT Infrastructure',    subagent: 'devops',          capacityHours: 24, phases: ['Deployment', 'Operations'] },
+  dba:    { matrixRole: 'database_administrator',        name: 'DBA',            title: 'Database Admin',       subagent: 'devops',          capacityHours: 20, phases: ['Deployment', 'Operations'] },
+  sd:     { matrixRole: 'it_support_service_desk',       name: 'Service Desk',   title: 'IT Support',           subagent: 'researcher',      capacityHours: 24, phases: ['Operations'] },
+  // Capabilities a trading company staffs. The tech office does not.
+  trader: { matrixRole: 'trader_execution',              name: 'Trader',         title: 'Trading Desk',         subagent: 'researcher',      capacityHours: 24, phases: ['Analysis', 'Operations'] },
+  mm:     { matrixRole: 'market_maker',                   name: 'Market Maker',   title: 'Market Making',        subagent: 'researcher',      capacityHours: 24, phases: ['Analysis', 'Operations'] },
+  bdc:    { matrixRole: 'broker_dealer_compliance',      name: 'Broker-Dealer Compliance', title: 'Regulatory Compliance', subagent: 'tester',    capacityHours: 24, phases: ['Review', 'Operations'] },
+  rm:     { matrixRole: 'risk_manager',                   name: 'Risk Manager',   title: 'Market Risk & Limits', subagent: 'researcher',      capacityHours: 24, phases: ['Analysis', 'Review', 'Operations'] },
+  fin:    { matrixRole: 'finance_operations',             name: 'Finance & Operations', title: 'Settlement & Reconciliation', subagent: 'scout', capacityHours: 24, phases: ['Analysis', 'Operations'] },
+};
+
+/**
+ * The office's own staffing: the capabilities the tech office hires for.
+ * A site without a profile staffs exactly these.
+ */
+const DEFAULT_ROSTER = [
+  'orch', 'hermes', 'po', 'be', 'da', 'ux', 'se', 'de', 'aie', 'qa',
+  'ns', 'soc', 'dso', 'ce', 'iti', 'dba', 'sd',
 ];
 
 /**
- * A site may rename its people and seat them in its own departments. The
- * matrix role, the phases and the capacity stay the engine's: those are what
- * make a role eligible for a phase and billable, so a site cannot quietly
- * change what a role *is*, only what it is called and where it sits.
+ * The roster this site staffs.
+ *
+ * Without a profile the office staffs its default roster. With one, the
+ * company staffs the capabilities it names: the profile says *who works here*
+ * and *what they are called*, and the engine says *what each capability is*.
+ * The order is the catalogue's, so a site cannot change which role a task
+ * routes to by reordering its own file.
  */
-for (const role of ROSTER) {
-  const person = SITE.people[role.id];
-  if (!person || typeof person !== 'object') continue;
-  if (typeof person.name === 'string' && person.name.trim()) role.name = person.name.trim();
-  if (typeof person.title === 'string' && person.title.trim()) role.title = person.title.trim();
-  if (typeof person.department === 'string' && person.department.trim()) {
-    role.department = person.department.trim();
+function buildRoster(site) {
+  const staffed = (site.people && Object.keys(site.people).length)
+    ? Object.keys(site.people)
+    : DEFAULT_ROSTER;
+  const unknown = staffed.filter((id) => !CAPABILITIES[id]);
+  if (unknown.length) {
+    throw new Error(`site profile names capabilities the engine does not have: ${unknown.join(', ')}`);
+  }
+  const roster = [];
+  for (const id of Object.keys(CAPABILITIES)) {
+    if (!staffed.includes(id)) continue;
+    const cap = CAPABILITIES[id];
+    const person = site.people[id] || {};
+    roster.push({
+      id,
+      name: person.name || cap.name,
+      title: person.title || cap.title,
+      matrixRole: cap.matrixRole,
+      subagent: cap.subagent,
+      capacityHours: cap.capacityHours,
+      phases: cap.phases.slice(),
+      manager: !!cap.manager,
+      department: person.department || '',
+    });
+  }
+  return roster;
+}
+
+/**
+ * A roster that cannot work is refused at load, not discovered mid-sprint.
+ *
+ * Two things must hold for any site: every phase has someone who can work
+ * it, and every gate has someone who can approve it. A company that dropped
+ * every approver of the deployment gate would deadlock its own pipeline —
+ * that is a mistake in the profile, and it is caught here where the message
+ * can say what is wrong.
+ */
+function validateRoster(roster, site) {
+  const roles = new Set();
+  for (const a of roster) {
+    if (roles.has(a.matrixRole)) {
+      throw new Error(`two roster entries share the matrix role "${a.matrixRole}"`);
+    }
+    roles.add(a.matrixRole);
+  }
+  for (const phase of PHASES) {
+    if (!roster.some((a) => !a.manager && a.phases.includes(phase))) {
+      throw new Error(`no staffed role can work the "${phase}" phase`);
+    }
+  }
+  for (const [phase, gate] of Object.entries(GATES)) {
+    if (!roster.some((a) => gate.approverRoles.includes(a.matrixRole))) {
+      throw new Error(`the "${phase}" gate "${gate.id}" has no staffed approver (${gate.approverRoles.join(', ')})`);
+    }
+  }
+  if (!roster.some((a) => ACCEPTOR_ROLES.includes(a.matrixRole))) {
+    throw new Error(`no staffed role may accept work (${ACCEPTOR_ROLES.join(', ')})`);
+  }
+  if (site.kind === 'company') {
+    for (const a of roster) {
+      if (!a.department) throw new Error(`company site: "${a.name}" has no department`);
+    }
+  }
+  for (const d of site.departments || []) {
+    if (!roster.some((a) => a.department === d)) {
+      throw new Error(`site profile declares the department "${d}" but nobody sits in it`);
+    }
   }
 }
+
+/** The resourced roster of this site. capacityHours is per sprint (2 weeks). */
+const ROSTER = buildRoster(SITE);
+validateRoster(ROSTER, SITE);
+
+/**
+ * The site may rename its people and seat them in its own departments. What a
+ * role *is* — its matrix role, its phases and its capacity — stays the
+ * engine's: those are what make a role eligible for a phase and billable, so
+ * a site cannot quietly change a capability, only who holds it and where
+ * they sit. (The names, titles and departments are applied when the roster
+ * is built, in buildRoster.)
+ */
 
 const OPEN_STATUSES = ['ready', 'in_progress', 'review'];
 
@@ -197,16 +327,6 @@ const STATUS_TRANSITIONS = {
   'review:done': 'acceptor_accepts',
   'review:in_progress': 'changes_requested',
 };
-
-/**
- * Who may accept work, or send it back for changes (D3, D7.2).
- *
- * The client, the Orchestrator and the Product Owner accept — QA verifies but
- * does not decide (D7.2). The executor never accepts its own work (P7), and
- * the owner ratifies when acceptance would change scope, budget or risk (P8).
- */
-const ACCEPTOR_ROLES = ['client', 'orchestrator_lead', 'product_owner_product_manager'];
-const ACCEPTOR_KINDS = ['owner', 'console'];
 
 /** An estimate is hours of work: finite and inside this range (F-12). */
 const MIN_ESTIMATE_HOURS = 0.25;
@@ -312,14 +432,24 @@ function seedSprintOne() {
     { title: 'Deploy agency release', phase: 'Deployment', role: 'devops_sre', estimateHours: 4 },
     { title: 'Runbook & SLA monitoring', phase: 'Operations', role: 'it_support_service_desk', estimateHours: 4 },
   ];
+  // The backlog is the tech office's own. A site that staffs a different set
+  // of capabilities gets the same shape of work, done by a role that exists:
+  // a task nobody can work would sit in the backlog forever.
+  const staffed = (role) => ROSTER.some((a) => a.matrixRole === role);
   for (const b of backlog) {
+    let role = b.role;
+    if (!staffed(role)) {
+      const fallback = ROSTER.find((a) => !a.manager && a.phases.includes(b.phase));
+      if (!fallback) continue;
+      role = fallback.matrixRole;
+    }
     const t = {
       id: 'task_' + Math.random().toString(36).slice(2, 8),
       projectId: project.id,
       sprintId: sprint.id,
       title: b.title,
       phase: b.phase,
-      role: b.role,
+      role,
       estimateHours: b.estimateHours,
       points: pointsFor(b.estimateHours),
       ownerId: null,
@@ -388,6 +518,14 @@ function agentByRole(matrixRole) {
  * laid out by delivery phase instead. The order is the engine's, so the
  * console lays the same floor plan out on every visit.
  */
+/**
+ * The departments of this site, in the order the company puts them.
+ *
+ * A site that declares `departments` owns its org chart; the engine keeps the
+ * order in which the departments are met in the roster. A site with no
+ * departments (the tech office) has none, and its floor plan stays the
+ * phase-room plan.
+ */
 function rosterDepartments() {
   const seen = new Set();
   const out = [];
@@ -397,7 +535,11 @@ function rosterDepartments() {
     seen.add(dept);
     out.push(dept);
   }
-  return out;
+  const declared = Array.isArray(SITE.departments) ? SITE.departments : [];
+  if (!declared.length) return out;
+  const ordered = declared.filter((d) => out.includes(d));
+  for (const d of out) if (!ordered.includes(d)) ordered.push(d);
+  return ordered;
 }
 
 function pointsFor(hours) {
@@ -2035,6 +2177,7 @@ module.exports = {
   GATES,
   ESCALATION_PATH,
   ROSTER,
+  CAPABILITIES,
   ROLE_TOKEN_BUDGET,
   getRoleTokenBudget: () => roleTokenBudget,
   setRoleTokenBudget,

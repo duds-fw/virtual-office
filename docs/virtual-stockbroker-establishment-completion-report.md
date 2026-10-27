@@ -231,3 +231,18 @@ No software verification or browser validation was needed because no UI, API,
 service, or runtime behavior changed. The supplied evidence consists only of
 documentation and task-state updates. All changes to repository files remained
 local and non-destructive.
+
+## Appendix 4 — Amendment: the company's own capability set (2026-10-28)
+
+This report records the establishment of the company as the tech office's
+roles in costume. The owner rejected that reading — "they don't have same
+skill and capability" — and the mapping in §5 is superseded by
+`docs/agency-decisions.md` D11.
+
+The company now staffs **21 capabilities in 9 departments**: the technology
+roles it genuinely needs, plus five the tech office does not have —
+`trader_execution`, `market_maker`, `broker_dealer_compliance`,
+`risk_manager` and `finance_operations`. It drops
+`it_support_service_desk`. The company's own procedure and role charters are
+its own documents, ratified 2026-10-28. The engine is unchanged for the tech
+office, and `docs/second-site-architecture.md` describes the model.

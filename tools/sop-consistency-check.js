@@ -76,7 +76,7 @@ for (const a of agency.ROSTER) {
 const headings = [...roles.matchAll(/^###\s+(R-\d+)\s*·\s*([^\n—]+?)\s*—/gm)].map((m) => ({
   id: m[1], name: m[2].trim(),
 }));
-check(`17 role sections present (found ${headings.length})`, headings.length === agency.ROSTER.length);
+check(`${agency.ROSTER.length} role sections present (found ${headings.length})`, headings.length === agency.ROSTER.length);
 const ids = headings.map((h) => h.id);
 check('no duplicate role section ids', new Set(ids).size === ids.length, ids.join(','));
 const rosterNames = agency.ROSTER.map((a) => a.name);
@@ -280,10 +280,22 @@ check('SOP is marked ratified', /Status:\s*RATIFIED/i.test(sop));
 check('role guidelines are marked ratified', /Status:\s*RATIFIED/i.test(roles));
 check('SOP has an owner approval sheet', /Owner approval/i.test(sop) && /Signature/i.test(sop));
 check('role guidelines have an owner approval sheet', /Owner approval/i.test(roles) && /Signature/i.test(roles));
+// The ratification date is the day the owner signed, not a constant: the tech
+// office's procedure and a company's own procedure were ratified on different
+// days. What must hold is that both documents of a site carry a real date,
+// carry the owner's approval, and agree with each other — they are companion
+// documents, ratified together.
+const ratifiedOn = (text) => (text.match(/\*\*Ratified on:\*\*\s*(\d{4}-\d{2}-\d{2})/) || [])[1] || '';
+const sopDate = ratifiedOn(sop);
+const rolesDate = ratifiedOn(roles);
 check('SOP records the owner approval and the ratification date',
-  /\*\*Owner approval\*\*\s*\|\s*✅/.test(sop) && /\*\*Ratified on:\*\*\s*2026-10-26/.test(sop));
+  /\*\*Owner approval\*\*\s*\|\s*✅/.test(sop) && !!sopDate && !Number.isNaN(Date.parse(sopDate)),
+  `date=${sopDate || 'missing'}`);
 check('role guidelines record the owner approval and the ratification date',
-  /\*\*Owner approval\*\*\s*\|\s*✅/.test(roles) && /\*\*Ratified on:\*\*\s*2026-10-26/.test(roles));
+  /\*\*Owner approval\*\*\s*\|\s*✅/.test(roles) && !!rolesDate && !Number.isNaN(Date.parse(rolesDate)),
+  `date=${rolesDate || 'missing'}`);
+check('the SOP and the role guidelines were ratified on the same day',
+  !!sopDate && sopDate === rolesDate, `SOP=${sopDate || 'missing'} guidelines=${rolesDate || 'missing'}`);
 
 // ---------------------------------------------------------------------------
 console.log('\n== cross-references resolve ==');
