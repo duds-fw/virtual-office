@@ -15,6 +15,8 @@
  *   P7  the role that produced the delivery may not accept that delivery
  *   P8  only product_owner_product_manager or client may accept a project
  *   P9  the Orchestrator owns the timeline and may not bypass the stage order
+ *   D3  the review lane has one way in and two ways out, and only the acceptor
+ *       leaves it (docs/agency-decisions.md D3)
  *
  * The rules under test live in project-pipeline.js; agency.js is the state
  * holder and the surface the office (and the HTTP layer) actually calls, so
@@ -110,8 +112,9 @@ function doneTask(projectId, title, role, phase) {
     estimateHours: 4,
   }));
   must(t && t.id, `the task "${title}" must be created`);
-  agency.updateTask(t.id, { deliverable: { kind: 'code', summary: `Shipped ${title}`, ref: 'abc1234' } });
-  const done = agency.setTaskStatus(t.id, 'done', 'completed');
+  agency.updateTask(t.id, { deliverable: { kind: 'code', summary: `Shipped ${title}`, ref: 'abc1234' } }, CLIENT);
+  // Completion outside the acceptance lane is the phase walk's job (F-02).
+  const done = agency.advanceTask(t.id, ORCH);
   must(done.ok === true, `the task "${title}" must reach done: ${JSON.stringify(done.errors)}`);
   return t;
 }
@@ -160,21 +163,34 @@ console.log('--- P2: a project leaves triaged only with a falsifiable checklist 
     planning.ok === true && planning.project.status === 'planning', JSON.stringify(planning.errors));
 }
 
-console.log('--- P3: a task reaches done only with a deliverable ---');
+console.log('--- P3: a task reaches done only with a deliverable naming what it produced ---');
 {
   const p = rec(agency.createProject({ name: 'P3 deliverable' }));
   must(p && p.id, 'the project must be created');
   const t = rec(agency.createTask({
     title: 'P3 ship the release',
     projectId: p.id,
-    phase: 'Deployment',
-    role: 'devops_sre',
+    phase: 'Operations',
+    role: 'it_support_service_desk',
     estimateHours: 4,
   }));
   must(t && t.id, 'the task must be created');
-  agency.approveGate(t.id, 'security_signoff', 'security_operations_soc');
 
-  const noDeliverable = agency.setTaskStatus(t.id, 'done', 'shipped');
+  // Outside the acceptance lane a status write may not close the task: the
+  // phase walk is the only completion there (F-02).
+  const noLane = agency.setTaskStatus(t.id, 'done', 'shipped', CLIENT);
+  check('P3 a task outside review cannot be closed with a status write',
+    noLane.ok === false && noLane.reason === 'completion_requires_advance',
+    JSON.stringify(noLane.errors));
+  check('P3 the refused task is not done',
+    agency.state().tasks.find((x) => x.id === t.id).status !== 'done',
+    agency.state().tasks.find((x) => x.id === t.id).status);
+
+  // In the lane the verdict is the acceptor's, and the deliverable is still
+  // required: the gate is not the only thing standing between work and done.
+  agency.setTaskStatus(t.id, 'in_progress', 'working', CLIENT);
+  agency.setTaskStatus(t.id, 'review', 'ready for acceptance', CLIENT);
+  const noDeliverable = agency.setTaskStatus(t.id, 'done', 'shipped', CLIENT);
   check('P3 a task cannot reach done without a deliverable',
     noDeliverable.ok === false && noDeliverable.reason === 'missing_deliverable',
     JSON.stringify(noDeliverable.errors));
@@ -182,15 +198,130 @@ console.log('--- P3: a task reaches done only with a deliverable ---');
     agency.state().tasks.find((x) => x.id === t.id).status !== 'done',
     agency.state().tasks.find((x) => x.id === t.id).status);
 
-  agency.updateTask(t.id, { deliverable: { kind: 'record', summary: '   ' } });
-  const blank = agency.setTaskStatus(t.id, 'done', 'shipped');
+  agency.updateTask(t.id, { deliverable: { kind: 'record', summary: '   ' } }, CLIENT);
+  const blank = agency.setTaskStatus(t.id, 'done', 'shipped', CLIENT);
   check('P3 a deliverable without a summary is not a deliverable',
     blank.ok === false && blank.reason === 'missing_deliverable', JSON.stringify(blank.errors));
 
-  agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Deployed the pipeline release', ref: 'abc1234' } });
-  const done = agency.setTaskStatus(t.id, 'done', 'shipped');
+  agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Deployed the pipeline release', ref: 'abc1234' } }, CLIENT);
+  const done = agency.setTaskStatus(t.id, 'done', 'shipped', CLIENT);
   check('P3 a task reaches done once a deliverable names what it produced',
     done.ok === true && done.task.status === 'done', JSON.stringify(done.errors));
+}
+
+console.log('--- D3: the review lane has one way in and two ways out ---');
+{
+  const p = rec(agency.createProject({ name: 'D3 review lane' }));
+  must(p && p.id, 'the project must be created');
+  const agent = (id, matrixRole) => ({ id, kind: 'agent', matrixRole, name: matrixRole, scopes: ['board', 'approve'] });
+  const mk = (title, phase, role) => rec(agency.createTask({
+    title, projectId: p.id, phase: phase || 'Review', role: role || 'quality_assurance', estimateHours: 4,
+  }));
+
+  const lane = mk('D3 lane rules');
+  must(lane && lane.id, 'the lane task must be created');
+
+  const early = agency.setTaskStatus(lane.id, 'review', 'ready', CLIENT);
+  check('D3 work is submitted for review from in_progress',
+    early.ok === false && early.reason === 'invalid_transition', JSON.stringify(early.errors));
+
+  agency.setTaskStatus(lane.id, 'in_progress', 'working', CLIENT);
+  const stranger = agency.setTaskStatus(lane.id, 'review', 'ready', agent('qa', 'quality_assurance'));
+  check('D3 a role outside the task may not submit the work for review',
+    stranger.ok === false && stranger.reason === 'not_the_executor', JSON.stringify(stranger.errors));
+
+  const submitted = agency.setTaskStatus(lane.id, 'review', 'ready', CLIENT);
+  check('D3 the office may submit finished work for review',
+    submitted.ok === true && submitted.task.status === 'review', JSON.stringify(submitted.errors));
+
+  const sideways = agency.setTaskStatus(lane.id, 'ready', 'nope', CLIENT);
+  check('D3 a task in review leaves the lane only as done or in_progress',
+    sideways.ok === false && sideways.reason === 'invalid_transition', JSON.stringify(sideways.errors));
+
+  const verifier = agency.setTaskStatus(lane.id, 'done', 'accepted', agent('qa', 'quality_assurance'));
+  check('D3 a role that only verifies may not accept the work',
+    verifier.ok === false && verifier.reason === 'not_an_acceptor', JSON.stringify(verifier.errors));
+
+  // Changes requested: the acceptor sends the work back to the executor.
+  const sentBack = agency.setTaskStatus(lane.id, 'in_progress', 'changes requested', CLIENT);
+  check('D3 the acceptor may request changes and send the work back',
+    sentBack.ok === true && sentBack.task.status === 'in_progress'
+      && sentBack.task.acceptanceStatus === 'changes_requested', JSON.stringify(sentBack.errors));
+
+  // The executor may not accept its own work (P7).
+  const own = mk('D3 self acceptance', 'Planning', 'product_owner_product_manager');
+  must(own && own.id, 'the own-work task must be created');
+  agency.setTaskStatus(own.id, 'in_progress', 'working', CLIENT);
+  agency.assignTask(own.id, 'po', CLIENT);
+  agency.setTaskStatus(own.id, 'review', 'ready', CLIENT);
+  const selfVerdict = agency.setTaskStatus(own.id, 'done', 'accepted', agent('po', 'product_owner_product_manager'));
+  check('D3 the executor may not accept its own work',
+    selfVerdict.ok === false && selfVerdict.reason === 'self_acceptance_forbidden', JSON.stringify(selfVerdict.errors));
+
+  // The acceptor closes the lane, and the verdict is recorded.
+  agency.updateTask(lane.id, { deliverable: { kind: 'doc', summary: 'The lane artifact', ref: 'docs/artifact.md' } }, CLIENT);
+  agency.setTaskStatus(lane.id, 'in_progress', 'working', CLIENT);
+  agency.setTaskStatus(lane.id, 'review', 'ready', CLIENT);
+  const accepted = agency.setTaskStatus(lane.id, 'done', 'accepted', CLIENT);
+  check('D3 the acceptor closes the lane and the verdict is recorded',
+    accepted.ok === true && accepted.task.status === 'done'
+      && accepted.task.acceptanceStatus === 'accepted', JSON.stringify(accepted.errors));
+
+  // The acceptance lane does not open a gate the phase still holds (F-03).
+  const gated = mk('D3 gated phase', 'Deployment', 'devops_sre');
+  must(gated && gated.id, 'the gated task must be created');
+  agency.setTaskStatus(gated.id, 'in_progress', 'working', CLIENT);
+  agency.setTaskStatus(gated.id, 'review', 'ready', CLIENT);
+  agency.updateTask(gated.id, { deliverable: { kind: 'code', summary: 'Deployed the release', ref: 'abc1234' } }, CLIENT);
+  const gatedVerdict = agency.setTaskStatus(gated.id, 'done', 'accepted', CLIENT);
+  check('D3 the acceptance lane does not close a task whose phase gate is unsigned',
+    gatedVerdict.ok === false && gatedVerdict.reason === 'gate_pending', JSON.stringify(gatedVerdict.errors));
+
+  // A task that reached the gated phase legitimately carries the signed gate.
+  const walked = rec(agency.createTask({
+    title: 'D3 gated phase signed off',
+    projectId: p.id,
+    phase: 'Review',
+    role: 'quality_assurance',
+    estimateHours: 4,
+  }));
+  must(walked && walked.id, 'the walked task must be created');
+  const signed = agency.approveGate(walked.id, 'security_signoff', 'security_operations_soc');
+  check('D3 the gate for the next phase can be signed off', signed.ok === true, JSON.stringify(signed.errors));
+  const stepped = agency.advanceTask(walked.id, ORCH);
+  must(stepped.ok === true, `the task must advance to the gated phase: ${JSON.stringify(stepped.errors)}`);
+  agency.setTaskStatus(walked.id, 'in_progress', 'working', CLIENT);
+  agency.setTaskStatus(walked.id, 'review', 'ready', CLIENT);
+  agency.updateTask(walked.id, { deliverable: { kind: 'code', summary: 'Deployed the release', ref: 'abc1234' } }, CLIENT);
+  const walkedVerdict = agency.setTaskStatus(walked.id, 'done', 'accepted', CLIENT);
+  check('D3 a task in a gated phase is accepted once the gate is signed off',
+    walkedVerdict.ok === true && walkedVerdict.task.status === 'done', JSON.stringify(walkedVerdict.errors));
+
+  // The PATCH route obeys the same table as the status route.
+  const patched = mk('D3 patch route', 'Planning', 'product_owner_product_manager');
+  must(patched && patched.id, 'the patch task must be created');
+  const patchDone = agency.updateTask(patched.id, { status: 'done' }, CLIENT);
+  check('D3 a PATCH may not close a task outside the review lane',
+    patchDone.ok === false && patchDone.reason === 'completion_requires_advance', JSON.stringify(patchDone.errors));
+  agency.setTaskStatus(patched.id, 'in_progress', 'working', CLIENT);
+  agency.setTaskStatus(patched.id, 'review', 'ready', CLIENT);
+  const patchAccepted = agency.updateTask(patched.id, {
+    deliverable: { kind: 'doc', summary: 'Patched artifact', ref: 'docs/patched.md' },
+    status: 'done',
+  }, CLIENT);
+  check('D3 a PATCH that carries the deliverable closes the lane',
+    patchAccepted.ok === true && patchAccepted.task.status === 'done', JSON.stringify(patchAccepted.errors));
+
+  // A refused patch leaves the task exactly as it was.
+  const untouched = mk('D3 refused patch', 'Planning', 'product_owner_product_manager');
+  must(untouched && untouched.id, 'the untouched task must be created');
+  const refused = agency.updateTask(untouched.id, {
+    title: 'Renamed by a refused patch',
+    status: 'done',
+  }, CLIENT);
+  check('D3 a refused patch does not change the task',
+    refused.ok === false && agency.state().tasks.find((x) => x.id === untouched.id).title === 'D3 refused patch',
+    JSON.stringify(refused.errors));
 }
 
 console.log('--- P4: a project reaches done only with every criterion met ---');

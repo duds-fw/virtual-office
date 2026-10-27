@@ -128,6 +128,34 @@ const STATUS_TONES = {
   blocked: 'danger', done: 'ok', cancelled: 'muted',
 };
 
+/**
+ * The status transition table (D3).
+ *
+ * `review` is the acceptance lane: the work is finished and waits for a
+ * verdict. The executor submits it, and the acceptor leaves the lane — `done`
+ * when the work is accepted, `in_progress` when changes are requested. The
+ * lane has no other exit.
+ *
+ * Completion outside the lane stays advanceTask's job: it walks the phases and
+ * honours the approval gates (F-02/F-03), so a plain status write may not
+ * close work that was never submitted for acceptance.
+ */
+const STATUS_TRANSITIONS = {
+  'in_progress:review': 'executor_submits',
+  'review:done': 'acceptor_accepts',
+  'review:in_progress': 'changes_requested',
+};
+
+/**
+ * Who may accept work, or send it back for changes (D3, D7.2).
+ *
+ * The client, the Orchestrator and the Product Owner accept — QA verifies but
+ * does not decide (D7.2). The executor never accepts its own work (P7), and
+ * the owner ratifies when acceptance would change scope, budget or risk (P8).
+ */
+const ACCEPTOR_ROLES = ['client', 'orchestrator_lead', 'product_owner_product_manager'];
+const ACCEPTOR_KINDS = ['owner', 'console'];
+
 /** An estimate is hours of work: finite and inside this range (F-12). */
 const MIN_ESTIMATE_HOURS = 0.25;
 const MAX_ESTIMATE_HOURS = 200;
@@ -977,6 +1005,139 @@ function resolveEscalation(id, reason, caller = null) {
   };
 }
 
+/**
+ * May this caller give a verdict on work in the acceptance lane?
+ *
+ * The client, the Orchestrator and the Product Owner accept (D7.2); QA
+ * verifies but does not decide.
+ */
+function isAcceptor(c) {
+  if (!c) return false;
+  if (ACCEPTOR_KINDS.includes(c.kind)) return true;
+  return ACCEPTOR_ROLES.includes(c.matrixRole);
+}
+
+/** Is this caller the executor of the task — the one whose work it is? */
+function isExecutor(c, t) {
+  return !!(c && t && t.ownerId && c.id === t.ownerId);
+}
+
+/**
+ * Check a status write against the transition table (D3).
+ *
+ * `prospectiveDeliverable` is the deliverable a patch would carry, so one
+ * request can record what the work produced and close the lane in the same
+ * call. The verdict is {ok:true, move} or {ok:false, reason, errors}.
+ */
+function checkStatusTransition(t, next, c, prospectiveDeliverable) {
+  const from = t.status;
+  if (next === 'done') {
+    if (from !== 'review') {
+      // F-02/F-03: outside the acceptance lane, completion is advanceTask's
+      // job — it walks the phases and honours the approval gates.
+      return {
+        ok: false,
+        reason: 'completion_requires_advance',
+        errors: ['a task closes through advance in its last phase, or through acceptance of a task in review'],
+      };
+    }
+    if (!isAcceptor(c)) {
+      return {
+        ok: false,
+        reason: 'not_an_acceptor',
+        errors: ['only the client, the Orchestrator or the Product Owner accepts work'],
+      };
+    }
+    if (isExecutor(c, t)) {
+      return { ok: false, reason: 'self_acceptance_forbidden', errors: ['the executor may not accept its own work'] };
+    }
+    // F-03: the acceptance lane does not open a gate the phase still holds.
+    // A task in a gated phase can only be in that phase legitimately if the
+    // gate was signed off, so an unsigned gate means the work is not
+    // releasable yet — accept it, and the gate meant nothing.
+    const phaseGate = GATES[t.phase] || null;
+    if (phaseGate && !(t.gates && t.gates[phaseGate.id] === 'approved')) {
+      return {
+        ok: false,
+        reason: 'gate_pending',
+        gate: phaseGate.id,
+        label: phaseGate.label,
+        errors: [`the ${phaseGate.label} gate for the ${t.phase} phase is not approved`],
+      };
+    }
+    const dv = prospectiveDeliverable || t.deliverable;
+    const summary = dv && typeof dv.summary === 'string' ? dv.summary.trim() : '';
+    const kind = dv && typeof dv.kind === 'string' ? dv.kind.trim() : '';
+    const ref = dv && typeof dv.ref === 'string' ? dv.ref.trim() : '';
+    if (!summary) {
+      return {
+        ok: false,
+        reason: 'missing_deliverable',
+        errors: ['a task cannot be accepted without a deliverable naming what it produced'],
+      };
+    }
+    if (kind === 'code' && !ref) {
+      return { ok: false, reason: 'missing_deliverable_ref', errors: ['a code deliverable must carry the commit SHA in ref'] };
+    }
+    return { ok: true, move: 'acceptor_accepts' };
+  }
+  if (from === 'review') {
+    // The lane has two exits and no others.
+    if (next !== 'in_progress') {
+      return {
+        ok: false,
+        reason: 'invalid_transition',
+        errors: [`a task in review leaves the lane only as done (accepted) or in_progress (changes requested), not ${next}`],
+      };
+    }
+    if (!isAcceptor(c)) {
+      return {
+        ok: false,
+        reason: 'not_an_acceptor',
+        errors: ['only the client, the Orchestrator or the Product Owner decides on work in review'],
+      };
+    }
+    if (isExecutor(c, t)) {
+      return { ok: false, reason: 'self_acceptance_forbidden', errors: ['the executor may not accept its own work'] };
+    }
+    return { ok: true, move: 'changes_requested' };
+  }
+  if (next === 'review') {
+    if (from !== 'in_progress') {
+      return { ok: false, reason: 'invalid_transition', errors: ['work is submitted for review from in_progress'] };
+    }
+    if (!isExecutor(c, t) && !isAcceptor(c)) {
+      return { ok: false, reason: 'not_the_executor', errors: ['only the task owner may submit the work for review'] };
+    }
+    return { ok: true, move: 'executor_submits' };
+  }
+  return { ok: true, move: 'status_write' };
+}
+
+/**
+ * Apply a status write the transition table allowed.
+ *
+ * The verdict and the bookkeeping of the lane live here, so the status route
+ * and the PATCH route cannot drift apart.
+ */
+function applyStatusTransition(t, next, move) {
+  t.status = next;
+  if (move === 'acceptor_accepts') {
+    t.acceptanceStatus = 'accepted';
+    t.completedAt = t.completedAt || Date.now();
+    t.startedAt = t.startedAt || t.createdAt;
+    t.blockedReason = null;
+  } else if (move === 'changes_requested') {
+    t.acceptanceStatus = 'changes_requested';
+    t.blockedReason = null;
+  } else if (move === 'executor_submits') {
+    t.acceptanceStatus = 'pending';
+  } else if (next === 'in_progress') {
+    // Work is moving again: no verdict is outstanding.
+    t.acceptanceStatus = 'pending';
+  }
+}
+
 function setTaskStatus(taskId, status, reason, caller) {
   const t = taskById(taskId);
   if (!t) return { ok: false, reason: 'task_not_found' };
@@ -984,14 +1145,11 @@ function setTaskStatus(taskId, status, reason, caller) {
   if (!c) return { ok: false, reason: 'caller_required' };
   // Fixed vocabulary: an unknown status is refused, never stored (F-13).
   if (!isKnownStatus(status)) return { ok: false, reason: 'invalid_status' };
-  // `done` is never accepted on the status write: completion is advanceTask's
-  // job, which walks the phases and honours gates (F-02). `missing_deliverable`
-  // is still checked on that path (see advanceTask) so P3 survives.
-  if (status === 'done') {
-    return { ok: false, reason: 'completion_requires_advance', task: t };
-  }
+  // The transition table decides whether the write is allowed at all (D3).
+  const check = checkStatusTransition(t, status, c);
+  if (!check.ok) return { ok: false, reason: check.reason, errors: check.errors, task: t };
   const who = c.name || c.matrixRole || 'Orchestrator';
-  t.status = status;
+  applyStatusTransition(t, status, check.move);
   journal.append(journal.EVENT.TASK_STATUS, {
     who,
     text: `"${t.title}" - ${status}`,
@@ -1434,8 +1592,6 @@ function updateTask(taskId, patch, caller) {
     explicitRole = patch.role;
   }
 
-  if (typeof patch.title === 'string' && patch.title.trim()) t.title = patch.title.trim();
-  if (typeof patch.description === 'string') t.description = patch.description.trim();
   // The deliverable names what the task produced (P3). It must be written
   // before the task can close, so it is settable while the task is in flight.
   // A deliverable of kind `code` must carry the commit SHA in `ref` — the
@@ -1446,8 +1602,24 @@ function updateTask(taskId, patch, caller) {
     if (!['pending', 'accepted', 'changes_requested'].includes(av)) {
       return { ok: false, reason: 'invalid_acceptance_status' };
     }
+    // A verdict belongs to the acceptor, never to the executor (P7).
+    if (av !== 'pending') {
+      if (!isAcceptor(c)) {
+        return {
+          ok: false,
+          reason: 'not_an_acceptor',
+          errors: ['only the client, the Orchestrator or the Product Owner accepts work'],
+        };
+      }
+      if (isExecutor(c, t)) {
+        return { ok: false, reason: 'self_acceptance_forbidden', errors: ['the executor may not accept its own work'] };
+      }
+    }
     patchAcceptanceStatus = av;
   }
+  // The deliverable is read, not written, here: a patch that is refused later
+  // must leave the task exactly as it was.
+  let nextDeliverable = null;
   if (patch.deliverable !== undefined && patch.deliverable !== null) {
     const dv = patch.deliverable;
     if (typeof dv !== 'object' || Array.isArray(dv)) {
@@ -1464,7 +1636,7 @@ function updateTask(taskId, patch, caller) {
         errors: ['a code deliverable must carry the commit SHA in ref'],
       };
     }
-    t.deliverable = {
+    nextDeliverable = {
       kind,
       summary,
       ref: ref || null,
@@ -1472,28 +1644,29 @@ function updateTask(taskId, patch, caller) {
       at: Date.now(),
     };
   }
-  if (patchAcceptanceStatus !== null) {
-    t.acceptanceStatus = patchAcceptanceStatus;
-  }
-
-  // Optional task status write through PATCH: honour deliverable gating (B3).
+  // A status write through PATCH obeys the same transition table as the status
+  // route (D3): one way to move a task, one set of rules. The check sees the
+  // deliverable this patch carries, so recording the work and closing the
+  // lane can happen in one call.
+  let statusMove = null;
+  let patchStatus = null;
   if (patch.status !== undefined && patch.status !== null) {
     const st = String(patch.status);
     if (!isKnownStatus(st)) return { ok: false, reason: 'invalid_status' };
-    if (st === 'done') {
-      const dv = t.deliverable;
-      const summary = dv && typeof dv.summary === 'string' ? dv.summary.trim() : '';
-      const kind = dv && typeof dv.kind === 'string' ? dv.kind.trim() : '';
-      const ref = dv && typeof dv.ref === 'string' ? dv.ref.trim() : '';
-      if (!summary) return { ok: false, reason: 'missing_deliverable', errors: ['a task cannot be marked done without a deliverable naming what it produced'] };
-      if (kind === 'code' && !ref) return { ok: false, reason: 'missing_deliverable_ref', errors: ['a code deliverable must carry the commit SHA in ref'] };
-    }
-    t.status = st;
-    if (st === 'done') {
-      t.completedAt = t.completedAt || Date.now();
-      t.startedAt = t.startedAt || t.createdAt;
-      t.blockedReason = null;
-    }
+    const check = checkStatusTransition(t, st, c, nextDeliverable);
+    if (!check.ok) return { ok: false, reason: check.reason, errors: check.errors, task: t };
+    statusMove = check.move;
+    patchStatus = st;
+  }
+
+  if (typeof patch.title === 'string' && patch.title.trim()) t.title = patch.title.trim();
+  if (typeof patch.description === 'string') t.description = patch.description.trim();
+  if (nextDeliverable) t.deliverable = nextDeliverable;
+  if (patchAcceptanceStatus !== null) {
+    t.acceptanceStatus = patchAcceptanceStatus;
+  }
+  if (statusMove) {
+    applyStatusTransition(t, patchStatus, statusMove);
   }
 
   if (estimate !== null) {

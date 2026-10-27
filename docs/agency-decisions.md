@@ -18,7 +18,15 @@ Consequence: `assignTask` must know *why* a task was blocked before it can clear
 - `review → done` — the acceptor accepts it (or `advance` at the last phase).
 - `review → in_progress` — changes requested.
 Actors: only the executor may set `review`; only the acceptor (or the Orchestrator) may leave it.
-Consequence: nothing in the engine sets `review` today, so the board's review lane is unreachable. `setTaskStatus` must gain the transition table from D3/B4, otherwise the lane stays decorative.
+Consequence: `setTaskStatus` — and the PATCH status write, so there is one
+transition table and not two — now carries the transition table from D3/B4.
+`review` is entered from `in_progress` and left only as `done` (the acceptor:
+client, Orchestrator or Product Owner) or `in_progress` (changes requested);
+completion outside the lane stays `advanceTask`'s job, so a status write of
+`done` from any other status is refused with `completion_requires_advance`.
+Acceptance requires a deliverable naming what the work produced, and the
+executor may not accept its own work. `[shipped]` — source: `agency.js`
+symbols `STATUS_TRANSITIONS`, `checkStatusTransition()`, `applyStatusTransition()`.
 
 ## D4 — Sprint lifecycle and sprint→project binding → **Close-and-roll, and enforce the binding.**
 - `POST /api/agency/sprint` becomes close-and-roll: if the target project already has an active sprint, that sprint is demoted to `status: 'completed'` with a `completedAt` stamp, and the new sprint is created `active`. A caller that does not intend to close the incumbent gets `409 duplicate_active_sprint` instead of a silent second active sprint.

@@ -380,14 +380,30 @@ role is Development-only is correct, not anomalous.
 | `backlog` | Sized and placed, not started | PO / Orchestrator |
 | `ready` | Unblocked, waiting for an owner | Orchestrator |
 | `in_progress` | Assigned and being worked | The owner role |
-| `review` | Work done, awaiting review | The owner role |
+| `review` | Work complete, awaiting acceptance | The executor submits it; the acceptor leaves the lane |
 | `blocked` | Cannot proceed; `blockedReason` **MUST** be set | `advanceTask()` |
-| `done` | Complete, with a `deliverable` `[designed]` | The owner role |
+| `done` | Complete, with a `deliverable` | The acceptor (in `review`) or `advanceTask()` in the last phase |
 | `cancelled` | Removed from scope | PO |
 
 **SOP-4.3** — A task **MUST NOT** reach `done` while its phase gate is
-unsigned. `agency.js` `setTaskStatus()` enforces this and returns
+unsigned. `agency.js` `advanceTask()` enforces this and returns
 `gate_pending`. *(This is the shipped control for finding F-03.)*
+
+**SOP-4.3a** — `review` is the acceptance lane, and it has one way in and two
+ways out. The transition table lives in `agency.js` `STATUS_TRANSITIONS` and
+is enforced by `checkStatusTransition()` for both the status route and the
+PATCH status write:
+
+| From | To | Who |
+|---|---|---|
+| `in_progress` | `review` | The executor submits the finished work |
+| `review` | `done` | The acceptor only (client, Orchestrator or Product Owner) |
+| `review` | `in_progress` | The acceptor only — changes requested |
+
+Outside the lane, completion stays `advanceTask()`'s job: a status write of
+`done` from any other status is refused with `completion_requires_advance`.
+Acceptance requires a deliverable naming what the work produced, and the
+executor **MUST NOT** accept its own work (`self_acceptance_forbidden`).
 
 ### 4.3 Gates
 
