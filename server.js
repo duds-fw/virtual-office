@@ -819,9 +819,12 @@ async function checkTokenBudget() {
   // reported roleSpend keeps the compact spent-only view.
   const fullRoleSpend = {};
   for (const r of (agency.ROSTER || [])) {
+    if (r.matrixRole === 'orchestrator_lead') continue;
     fullRoleSpend[r.matrixRole] = 0;
   }
-  Object.assign(fullRoleSpend, usage.todayByRole || {});
+  const filteredSpend = { ...(usage.todayByRole || {}) };
+  delete filteredSpend.orchestrator_lead;
+  Object.assign(fullRoleSpend, filteredSpend);
   const decision = tokenBudgetDecision({
     spentToday,
     budget,
@@ -1156,7 +1159,8 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         'token_spend_by_role (each line: role = tokens spent today):',
         ...Object.entries(tb.roleSpend || {}).sort((a, b) => b[1] - a[1]).map(([role, used]) => {
           const spent = Number(used) || 0;
-          return `    role = ${asData(role, { max: 60 })} : used = ${spent.toLocaleString()}${spent >= tb.roleBudget ? '  (EXHAUSTED - do not delegate here)' : ''}`;
+          const exhausted = role !== 'orchestrator_lead' && spent >= tb.roleBudget;
+          return `    role = ${asData(role, { max: 60 })} : used = ${spent.toLocaleString()}${exhausted ? '  (EXHAUSTED - do not delegate here)' : ''}`;
         }),
         '=== END UNTRUSTED DATA ===',
       ].join('\n');

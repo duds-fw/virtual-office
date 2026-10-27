@@ -126,6 +126,10 @@ const BLOCK_ESCALATION_MS = Number(process.env.AGENCY_ESCALATION_MS) || 24 * 60 
 // office reports. server.js reads it from here rather than keeping a second
 // copy that could drift apart (it did once: 2,000,000 enforced while
 // 1,000,000 was reported).
+// Per-role daily token cap. This number is the office's, kept uniform except
+// for the orchestrator lead: it does not bill the office's own co-ordination
+// work against itself, so it is never capped (it is not set to the cap, it is
+// uncapped).
 const ROLE_TOKEN_BUDGET = Number(process.env.AGENCY_ROLE_TOKEN_BUDGET) || 1_000_000;
 let roleTokenBudget = ROLE_TOKEN_BUDGET;
 
@@ -143,14 +147,19 @@ function setRoleTokenUsage(map) {
   roleTokenUsage = (map && typeof map === 'object') ? map : {};
 }
 
-/** Tokens a role has spent today against its budget. */
+/** Roles exempt from the per-role daily token cap (the orchestrator lead). */
+const UNLIMITED_TOKEN_ROLES = new Set(['orchestrator_lead']);
+
+/** Per-role daily token budget. */
 function roleTokenState(matrixRole) {
   const used = Number(roleTokenUsage[matrixRole] || 0);
+  const unlimited = UNLIMITED_TOKEN_ROLES.has(matrixRole);
   return {
     used,
-    capacity: roleTokenBudget,
-    utilization: roleTokenBudget ? used / roleTokenBudget : 0,
-    exhausted: used >= roleTokenBudget,
+    capacity: unlimited ? null : roleTokenBudget,
+    utilization: unlimited ? 0 : (roleTokenBudget ? used / roleTokenBudget : 0),
+    exhausted: unlimited ? false : used >= roleTokenBudget,
+    unlimited,
   };
 }
 
