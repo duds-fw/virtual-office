@@ -33,7 +33,8 @@ const SCREENS = {
     label: 'Dashboard',
     enter: [{ kind: 'view', view: 'dashboard' }],
     // The capacity panels are filled from /api/agency/capacity and the status
-    // line from /api/opencode/live. Both are read, neither is instant.
+    // line from /api/opencode/live. Both are fetched over the network, so
+    // neither arrives instantly.
     ready: [
       { selector: '#capHealth', kind: 'children' },
       { selector: '#capHost', kind: 'children' },
@@ -103,6 +104,11 @@ const SCREENS = {
       { selector: '#popup-client', kind: 'children' },
     ],
     settle: 800,
+    // The menu is a scrollable panel, so the panels the checks read are not
+    // all in the first picture.
+    captures: [
+      { name: 'lower', selector: '#menu-popup', scroll: 'end' },
+    ],
     measures: [
       { id: 'popupVisible', kind: 'visible', selector: '#menu-popup' },
       { id: 'popupActive', kind: 'hasClass', selector: '#menu-popup', class: 'active' },
@@ -179,6 +185,19 @@ function collect(measures) {
   return out;
 }
 
+/**
+ * Scroll a panel to the place a picture should show.
+ *
+ * The menu is a scrollable panel: one picture cannot show the whole of it,
+ * and the checks read panels that the first picture has scrolled past.
+ */
+function scrollTo(cap) {
+  const el = document.querySelector(cap.selector);
+  if (!el) return;
+  if (cap.scroll === 'end') el.scrollTop = el.scrollHeight;
+  else if (cap.scroll === 'start') el.scrollTop = 0;
+}
+
 /** Put the console into the state a screen is read in. */
 function enter(step) {
   if (step.kind === 'view') {
@@ -203,4 +222,4 @@ function judge(check, probe) {
   }
 }
 
-module.exports = { SCREENS, readyOk, collect, enter, judge };
+module.exports = { SCREENS, readyOk, collect, enter, judge, scrollTo };

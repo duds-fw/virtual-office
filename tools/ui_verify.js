@@ -149,6 +149,28 @@ async function readScreen(page, name) {
   return { probe, failures };
 }
 
+/**
+ * Picture a screen.
+ *
+ * A screen may ask for more than one picture: a scrollable panel cannot be
+ * shown whole in one, and the checks read parts of it.
+ */
+async function captureScreen(page, name, pass, out) {
+  const screen = screens.SCREENS[name];
+  const shots = [];
+  const shot = path.join(out, `${pass}-${name}.png`);
+  await page.screenshot({ path: shot, fullPage: true });
+  shots.push(shot);
+  for (const cap of screen.captures || []) {
+    await page.evaluate(screens.scrollTo, cap).catch(() => {});
+    await page.waitForTimeout(250);
+    const capShot = path.join(out, `${pass}-${name}-${cap.name}.png`);
+    await page.screenshot({ path: capShot, fullPage: true });
+    shots.push(capShot);
+  }
+  return shots;
+}
+
 (async () => {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) { process.stdout.write(USAGE); return; }
@@ -219,8 +241,7 @@ async function readScreen(page, name) {
           const before = consoleErrors.length;
           const { probe, failures } = await readScreen(page, name);
           const errors = consoleErrors.slice(before);
-          const shot = path.join(opts.out, `${pass.name}-${name}.png`);
-          await page.screenshot({ path: shot, fullPage: true });
+          const shots = await captureScreen(page, name, pass.name, opts.out);
           results.push({
             pass: pass.name,
             screen: name,
@@ -228,7 +249,7 @@ async function readScreen(page, name) {
             failures,
             consoleErrors: errors,
             probe,
-            screenshot: shot,
+            screenshots: shots,
           });
           const status = results[results.length - 1].ok ? 'PASS' : 'FAIL';
           process.stdout.write(`  ${status}  ${pass.name}/${name}\n`);

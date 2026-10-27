@@ -355,6 +355,7 @@ async (page) => {
   const enter = ${screens.enter.toString()};
   const judge = ${screens.judge.toString()};
   const readyOk = ${screens.readyOk.toString()};
+  const scrollTo = ${screens.scrollTo.toString()};
 
   const out = { base: BASE, screens: {} };
   const errors = [];
@@ -388,6 +389,11 @@ async (page) => {
         probe,
       };
       await page.screenshot({ path: '.playwright-mcp/ui/mcp-' + name + '.png', fullPage: true });
+      for (const cap of screen.captures || []) {
+        await page.evaluate(scrollTo, cap).catch(() => {});
+        await page.waitForTimeout(250);
+        await page.screenshot({ path: '.playwright-mcp/ui/mcp-' + name + '-' + cap.name + '.png', fullPage: true });
+      }
     }
     out.step = 'done';
   } catch (e) {
