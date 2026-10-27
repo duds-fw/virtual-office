@@ -638,10 +638,40 @@ function loadFor(agentId) {
     .reduce((sum, t) => sum + (t.estimateHours || 0), 0);
 }
 
+function agentSessions() {
+  const d = load();
+  return (d.agentSessions && typeof d.agentSessions === 'object') ? d.agentSessions : {};
+}
+
+function setAgentSession(agentId, patch) {
+  if (!agentId || !patch || typeof patch !== 'object') return null;
+  const d = load();
+  if (!d.agentSessions || typeof d.agentSessions !== 'object') d.agentSessions = {};
+  const prev = d.agentSessions[agentId] || { agentId, createdAt: Date.now() };
+  d.agentSessions[agentId] = {
+    ...prev,
+    ...patch,
+    agentId,
+    updatedAt: Date.now(),
+  };
+  save();
+  return d.agentSessions[agentId];
+}
+
+function clearAgentSession(agentId, status) {
+  if (!agentId) return null;
+  return setAgentSession(agentId, { status: status || 'available', currentTaskId: null, currentTaskTitle: null });
+}
+
 function workload() {
+  const d = load();
+  const sessions = (d.agentSessions && typeof d.agentSessions === 'object') ? d.agentSessions : {};
   return ROSTER.map((a) => {
-    const load = loadFor(a.id);
+    const owned = d.tasks.filter((t) => t.ownerId === a.id && OPEN_STATUSES.includes(t.status));
+    const load = owned.reduce((sum, t) => sum + (t.estimateHours || 0), 0);
     const tokens = roleTokenState(a.matrixRole);
+    const currentTask = owned.find((t) => t.status === 'in_progress') || owned[0] || null;
+    const session = sessions[a.id] || null;
     return {
       ...a,
       loadHours: load,
@@ -652,6 +682,10 @@ function workload() {
       tokenUtilization: tokens.utilization,
       tokenExhausted: tokens.exhausted,
       status: a.manager ? 'manager' : (load > 0 || tokens.used > 0) ? 'working' : 'idle',
+      activeTaskId: currentTask ? currentTask.id : null,
+      activeTaskTitle: currentTask ? (currentTask.title || null) : null,
+      sessionStatus: session && session.status ? session.status : null,
+      sessionId: session ? session.currentTaskId : null,
     };
   });
 }
@@ -1040,6 +1074,12 @@ function assignTask(taskId, agentId, caller = null) {
 
   t.ownerId = agent.id;
   t.status = t.status === 'backlog' ? 'ready' : t.status;
+  setAgentSession(agent.id, {
+    status: 'assigned',
+    currentTaskId: t.id,
+    currentTaskTitle: t.title,
+    phase: t.phase,
+  });
   logActivity(agent.name, `assigned "${t.title}" (${t.estimateHours}h)`);
   save();
   return { ok: true, agentId: agent.id, task: t };
@@ -1390,6 +1430,32 @@ function setTaskStatus(taskId, status, reason, caller) {
     status,
   });
   if (status === 'in_progress' && !t.startedAt) t.startedAt = Date.now();
+  if (t.ownerId) {
+    if (status === 'in_progress') {
+      setAgentSession(t.ownerId, {
+        status: 'working',
+        currentTaskId: t.id,
+        currentTaskTitle: t.title,
+        phase: t.phase,
+      });
+    } else if (status === 'ready') {
+      setAgentSession(t.ownerId, {
+        status: 'assigned',
+        currentTaskId: t.id,
+        currentTaskTitle: t.title,
+        phase: t.phase,
+      });
+    } else if (status === 'blocked') {
+      setAgentSession(t.ownerId, {
+        status: 'blocked',
+        currentTaskId: t.id,
+        currentTaskTitle: t.title,
+        phase: t.phase,
+      });
+    } else if (status === 'done' || status === 'cancelled') {
+      clearAgentSession(t.ownerId, 'available');
+    }
+  }
   if (status === 'blocked') {
     t.blockedReason = reason || 'blocked';
     recordEscalation(t, reason || 'blocked');
