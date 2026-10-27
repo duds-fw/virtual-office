@@ -2603,7 +2603,7 @@ balance. The difference is the finding.
 | **Owner approval** | ✅ ratified 2026-10-28 |
 | Signature | Owner, Virtual Office — `docs/agency-decisions.md` |
 | Companion document | `docs/sop-virtual-office.md` — RATIFIED 2026-10-28 |
-| Applies to roster | `site.json` @ `4863fe2` (2026-10-28), engine `agency.js` @ `8e3d86d` |
+| Applies to roster | the company's `site.json` @ `4863fe2` (2026-10-28); the engine's capability catalogue as of 2026-10-28 |
 | Checked by | `tools/sop-consistency-check.js` |
 
 **Ratified on:** 2026-10-28  **Effective from:** 2026-10-28
