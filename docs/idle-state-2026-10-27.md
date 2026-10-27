@@ -1,0 +1,10 @@
+# Idle State — 2026-10-27
+
+No new project work exists this tick.
+
+- Open work: none.
+- Review lane: empty.
+- Blocked tasks: none.
+- Previous sprint tasks: completed.
+
+No strategic claims are made here. Next available work will be dispatched when it arrives.
