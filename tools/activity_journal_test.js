@@ -21,17 +21,21 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const net = require('net');
 const { spawn } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const STATE = process.env.AGENCY_STATE_DIR || '/tmp/agency-journal-test';
 fs.rmSync(STATE, { recursive: true, force: true });
-fs.mkdirSync(STATE, { recursive: true });
+// The office keeps its credential store in this directory and refuses to start
+// unless the directory is 0700 and the store 0600.
+fs.mkdirSync(STATE, { recursive: true, mode: 0o700 });
 process.env.AGENCY_STATE_DIR = STATE;
 
 const journal = require(path.join(ROOT, 'activity-journal.js'));
 const agency = require(path.join(ROOT, 'agency.js'));
 const server = require(path.join(ROOT, 'server.js'));
+const ui = require(path.join(ROOT, 'tools', 'ui_browser.js'));
 
 let pass = 0;
 let fail = 0;
@@ -42,9 +46,9 @@ function check(label, cond, detail) {
 }
 function skipped(label, why) { skip++; console.log(`  SKIP  ${label} :: ${why}`); }
 
-function getJson(url, timeoutMs = 5000) {
+function getJson(url, timeoutMs = 5000, headers = null) {
   return new Promise((resolve) => {
-    const req = http.get(url, { timeout: timeoutMs }, (res) => {
+    const req = http.get(url, { timeout: timeoutMs, headers: headers || undefined }, (res) => {
       let body = '';
       res.on('data', (c) => { body += c; });
       res.on('end', () => { try { resolve({ status: res.statusCode, json: JSON.parse(body) }); } catch (e) { resolve({ status: res.statusCode, json: null }); } });
@@ -55,6 +59,40 @@ function getJson(url, timeoutMs = 5000) {
 }
 
 const entriesOf = (type) => journal.read().filter((e) => e.type === type);
+
+/**
+ * A port nothing is listening on.
+ *
+ * The office under test must get a port of its own. A fixed port can already
+ * be taken by another office on this host, and then the test would be probing
+ * that other office and believe it had found its own.
+ */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.unref();
+    probe.on('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+/**
+ * The owner token of the isolated office.
+ *
+ * The office writes its owner secret on first start; the API wants the full
+ * token form `<principalId>.<secret>`.
+ */
+function isolatedOwnerToken() {
+  try {
+    const secret = fs.readFileSync(path.join(STATE, 'owner.secret'), 'utf8').trim();
+    return secret ? `owner.${secret}` : '';
+  } catch (e) {
+    return '';
+  }
+}
 
 (async () => {
   // ------------------------------------------------------------------- AC1
@@ -155,22 +193,35 @@ const entriesOf = (type) => journal.read().filter((e) => e.type === type);
   check('the live payload no longer carries scraped delegations',
     !/delegations:/.test(src));
 
-  const PORT = 9013;
+  const PORT = await freePort();
   const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', AGENCY_STATE_DIR: STATE },
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      HOST: '127.0.0.1',
+      AGENCY_STATE_DIR: STATE,
+      // The isolated office must write its own owner secret. Left unset it
+      // would overwrite the live office's secret file and invalidate the
+      // credential the running office answers to.
+      AGENCY_OWNER_SECRET_FILE: path.join(STATE, 'owner.secret'),
+    },
     stdio: 'ignore',
   });
   let childUp = false;
   for (let i = 0; i < 40 && !childUp; i++) {
     await new Promise((r) => setTimeout(r, 250));
-    const probe = await getJson(`http://127.0.0.1:${PORT}/api/agency/activity`, 1500);
+    // The console page is exempt from the credential check; the API is not, so
+    // a 401 there would say nothing about whether the office is up.
+    const probe = await getJson(`http://127.0.0.1:${PORT}/`, 1500);
     if (probe.status === 200) childUp = true;
   }
   if (!childUp) {
     skipped('the endpoint serves the journal', 'the office did not come up');
   } else {
-    const res = await getJson(`http://127.0.0.1:${PORT}/api/agency/activity`);
+    const token = isolatedOwnerToken();
+    const res = await getJson(`http://127.0.0.1:${PORT}/api/agency/activity`, 5000,
+      token ? { 'X-Agency-Token': token } : null);
     const entries = (res.json && res.json.entries) || [];
     check('the endpoint serves the journal', res.status === 200 && Array.isArray(entries) && entries.length > 0,
       `${res.status}, ${entries.length} entries`);
@@ -222,25 +273,27 @@ const entriesOf = (type) => journal.read().filter((e) => e.type === type);
  * that it is rendered as text and never runs.
  */
 async function browserProof(payload) {
-  const pw = loadPlaywright();
-  if (!pw) return null;
-  const chrome = findChromium();
-  if (!chrome) return null;
-  const live = await getJson('http://localhost:9012/api/agency/health', 2000);
+  if (!ui.loadPlaywright()) return null;
+  if (!ui.findChromium()) return null;
+  // The console page is exempt from the credential check, so it is the honest
+  // liveness probe; the API endpoints are not, and answering 401 there says
+  // nothing about whether the office is up.
+  const live = await getJson('http://localhost:9012/', 2000);
   if (live.status !== 200) return null;
   let browser;
   try {
-    browser = await pw.chromium.launch({ executablePath: chrome, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    browser = await ui.launchBrowser();
+    const { page } = await ui.openConsole(browser, {
+      baseUrl: 'http://localhost:9012',
+      onPage: (p) => p.route('**/api/agency/activity', (route) => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ entries: [{ at: Date.now(), type: 'board.change', who: 'caller', text: payload }], count: 1 }),
+      })),
+    });
     const errors = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
     page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
-    await page.route('**/api/agency/activity', (route) => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ entries: [{ at: Date.now(), type: 'board.change', who: 'caller', text: payload }], count: 1 }),
-    }));
-    await page.goto('http://localhost:9012/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(3000);
     await page.evaluate(() => {
       document.querySelectorAll('.vnav-btn').forEach((b) => { if (b.dataset.view === 'office') b.click(); });
@@ -261,27 +314,4 @@ async function browserProof(payload) {
   } finally {
     if (browser) await browser.close().catch(() => {});
   }
-}
-
-function loadPlaywright() {
-  for (const c of ['playwright-core', 'playwright']) { try { return require(c); } catch (e) { /* next */ } }
-  try {
-    for (const d of fs.readdirSync('/root/.npm/_npx')) {
-      const p = path.join('/root/.npm/_npx', d, 'node_modules', 'playwright-core');
-      if (fs.existsSync(p)) { try { return require(p); } catch (e) { /* next */ } }
-    }
-  } catch (e) { /* no npx cache */ }
-  return null;
-}
-
-function findChromium() {
-  const base = '/root/.cache/ms-playwright';
-  let dirs = [];
-  try { dirs = fs.readdirSync(base).filter((d) => d.startsWith('chromium-')); } catch (e) { return null; }
-  dirs.sort();
-  for (const d of dirs.reverse()) {
-    const p = path.join(base, d, 'chrome-linux64', 'chrome');
-    if (fs.existsSync(p)) return p;
-  }
-  return null;
 }

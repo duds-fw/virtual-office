@@ -21,7 +21,7 @@ if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
 
 const OFFICE_ROOT = process.env.AGENCY_ROOT ? path.resolve(process.env.AGENCY_ROOT) : __dirname;
 const SITE_FILE = path.join(OFFICE_ROOT, 'site.json');
-const DEFAULT_SITE = { name: 'Virtual Office', kind: 'office', trade: null };
+const DEFAULT_SITE = { name: 'Virtual Office', kind: 'office', trade: null, present: false };
 
 /**
  * The site this instance is: a company name, the kind of office it is, and
@@ -43,7 +43,12 @@ const DEFAULT_SITE = { name: 'Virtual Office', kind: 'office', trade: null };
  */
 function readSiteProfile() {
   if (!fs.existsSync(SITE_FILE)) return { ...DEFAULT_SITE, people: {}, departments: [] };
-  const raw = JSON.parse(fs.readFileSync(SITE_FILE, 'utf8'));
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(SITE_FILE, 'utf8'));
+  } catch (e) {
+    throw new Error(`site profile ${SITE_FILE} could not be read: ${e.message}`);
+  }
   if (!raw || typeof raw !== 'object') {
     throw new Error(`site profile ${SITE_FILE} is not an object`);
   }
@@ -62,6 +67,8 @@ function readSiteProfile() {
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : DEFAULT_SITE.name,
     kind: typeof raw.kind === 'string' && raw.kind.trim() ? raw.kind.trim() : DEFAULT_SITE.kind,
     trade: typeof raw.trade === 'string' && raw.trade.trim() ? raw.trade.trim() : null,
+    // a profile that exists is a profile that is in force
+    present: true,
     // capability id -> { name, title, department }
     people,
     // the company's own org chart order for its departments
@@ -207,9 +214,11 @@ const DEFAULT_ROSTER = [
  * routes to by reordering its own file.
  */
 function buildRoster(site) {
-  const staffed = (site.people && Object.keys(site.people).length)
-    ? Object.keys(site.people)
-    : DEFAULT_ROSTER;
+  const named = site.people ? Object.keys(site.people) : [];
+  if (site.present && !named.length) {
+    throw new Error(`site profile ${SITE_FILE} names no people: the company would have no staff`);
+  }
+  const staffed = named.length ? named : DEFAULT_ROSTER;
   const unknown = staffed.filter((id) => !CAPABILITIES[id]);
   if (unknown.length) {
     throw new Error(`site profile names capabilities the engine does not have: ${unknown.join(', ')}`);

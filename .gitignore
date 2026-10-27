@@ -7,6 +7,8 @@ state/client.json
 *.env
 .env
 .pat-git.txt
+# An owner secret staged for a browser check, served from public/ for a moment.
+public/.tmp-key.txt
 
 # Tooling state
 .database-mcp/
