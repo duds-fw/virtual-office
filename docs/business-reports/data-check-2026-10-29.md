@@ -1,19 +1,13 @@
 # Market Data Integrity Check — 2026-10-29
 
-**Source:** `/home/stocks/state/business-market.json` (office `"tradable"` verdict + `"reasons"`)
-**Configuration changed:** none
+28 instruments checked; 26 pass and are tradable today.
 
-## Result
+## Not tradable today
 
-Every instrument in the cache summary carries `"tradable": true` with `"reasons": []`. No instrument fails the office's data-integrity verdict, so none is excluded from today's trading on data grounds.
+**CL** — market: futures — exact reasons: no cached series — Verdict: NOT TRADABLE TODAY.
 
-## Failed instruments (tradable: false)
+**GC** — market: futures — exact reasons: no cached series — Verdict: NOT TRADABLE TODAY.
 
-None — 0 of 28 instruments.
+## Tradable today
 
-## Count summary
-
-- Instruments in file: 28
-- Failed (tradable: false): 0
-- Tradable today: 28
-">
+All other 26 instruments are tradable today: AAPL, MSFT, NVDA, AMZN, GOOGL, META, JPM, XOM, SPY, QQQ, IWM, XLK, XLE, GLD, COMP, NDX, EURUSD, JPYUSD, GBPUSD, SGDUSD, AUDUSD, BTCUSDT, ETHUSDT, SOLUSDT, BTCUSDT-PERP, ETHUSDT-PERP. No configuration was changed.
