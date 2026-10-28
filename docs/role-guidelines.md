@@ -4,7 +4,8 @@
 > The owner ratified these guidelines on 2026-10-28. They are the company's
 > standing per-role charters; the approval sheet in §5 is completed.
 >
-> **Applies to roster version:** `agency.js` @ `09fb94d` (2026-10-26)
+> **Applies to roster version:** `site.json` (this site's roster, phases and
+> gates) — `agency.js` @ `09fb94d` (2026-10-26)
 > **Last synced:** 2026-10-28
 > **Companion document:** `docs/sop-virtual-office.md` — clause IDs (`SOP-x.y`)
 > cited below refer to it.
@@ -138,7 +139,7 @@ Every role section uses these 13 headings:
 
 ### R-01 · Executive Office Lead — `orchestrator_lead`
 
-**Roster:** capacity 40 h/sprint · all 7 phases · no subagent.
+**Roster:** capacity 40 h/sprint · All 14 phases · no subagent.
 **Department:** Executive Office · **Title:** Lead Orchestrator
 
 #### 1. Purpose
@@ -156,10 +157,12 @@ mandate, signing a gate, setting or widening a limit.
 
 #### 3. Phase eligibility
 
-**All 7 phases** — Planning, Analysis, Design, Development, Review, Deployment
-and Operations. The Executive Office Lead is the role that keeps the pipeline
-moving, so its eligibility is the widest in the company. Eligibility is not
-authority: it does not make this role an approver, a verifier or an acceptor.
+**All 14 phases** — Research, Thesis, Validation, Risk Approval, Execution,
+Promotion, Monitoring, Review, Planning, Analysis, Design, Development,
+Deployment and Operations. The Executive Office Lead is the role that keeps the
+pipeline moving, so its eligibility is the widest in the company. Eligibility is
+not authority: it does not make this role an approver, a verifier or an
+acceptor.
 
 #### 4. Accountabilities
 
@@ -237,9 +240,9 @@ and T5 and T6 belong to the Head of Portfolio Strategy as well (SOP-3.1).
 
 #### 8. Gates owned or approved
 
-None. The Executive Office Lead **routes** `design_approval` and
-`security_signoff` to their approvers and **MUST NOT** approve either
-(SOP-4.5).
+None. The Executive Office Lead **routes** `design_approval`,
+`security_signoff`, `risk_approval` and `compliance_signoff` to their approvers
+and **MUST NOT** approve any of them (SOP-4.5).
 
 #### 9. KPIs
 
@@ -289,7 +292,7 @@ or suspend a risk limit — limits belong to Market Risk & Limits. It also
 
 ### R-02 · Executive Dispatcher — `hermes_dispatcher`
 
-**Roster:** capacity 20 h/sprint · all 7 phases · subagent `hermes`.
+**Roster:** capacity 20 h/sprint · All 14 phases · subagent `hermes`.
 **Department:** Executive Office · **Title:** Operations Dispatch
 
 #### 1. Purpose
@@ -307,11 +310,7 @@ a gate.
 
 #### 3. Phase eligibility
 
-**All 7 phases** — Planning, Analysis, Design, Development, Review, Deployment
-and Operations, because dispatch is not phase-shaped: the dispatcher may hand
-work to any role the work is eligible for. It still **MUST NOT** change a
-task's phase to make it dispatchable (SOP-4.2).
-
+**All 14 phases** — Research, Thesis, Validation, Risk Approval, Execution, Promotion, Monitoring, Review, Planning, Analysis, Design, Development, Deployment and Operations, because dispatch is not phase-shaped: the dispatcher may hand work to any role the work is eligible for. It still **MUST NOT** change a task's phase to make it dispatchable (SOP-4.2).
 #### 4. Accountabilities
 
 1. Assign every ready task to a role that is eligible for its phase and has
@@ -365,10 +364,7 @@ task's phase to make it dispatchable (SOP-4.2).
 
 #### 8. Gates owned or approved
 
-None. The Executive Dispatcher **MUST NOT** approve `design_approval` or
-`security_signoff`, and **MUST NOT** move a task past a gate it has not
-approved (SOP-4.3, SOP-4.5).
-
+None. The Executive Dispatcher **MUST NOT** approve `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff`, and **MUST NOT** move a task past a gate it has not approved (SOP-4.3, SOP-4.5).
 #### 9. KPIs
 
 | Metric | Source |
@@ -412,7 +408,7 @@ the work will be judged by.
 
 ### R-03 · Head of Portfolio Strategy — `product_owner_product_manager`
 
-**Roster:** capacity 24 h/sprint · Planning, Analysis · subagent `plan`.
+**Roster:** capacity 24 h/sprint · Research, Thesis, Promotion, Review, Planning, Analysis · subagent `plan`.
 **Department:** Portfolio Management · **Title:** Portfolio Management
 
 #### 1. Purpose
@@ -430,11 +426,7 @@ limit, approving its own delivery.
 
 #### 3. Phase eligibility
 
-**Planning** and **Analysis** only. The Head of Portfolio Strategy works where
-the mandate and the work are shaped; the later stages of the company's own
-pipeline belong to the roles named in them. Eligibility to be consulted on
-every stage is not eligibility to work in one.
-
+**Research**, **Thesis**, **Promotion**, **Review**, **Planning** and **Analysis**. The Head of Portfolio Strategy owns the mandate: it shapes the research and the thesis, and it decides whether a strategy is promoted into the live book or sent back for rework. Being eligible to judge the work against the mandate is not authority to verify the evidence behind it.
 #### 4. Accountabilities
 
 1. Own the mandate, scope, `budgetHours` and risk tolerance the company
@@ -506,11 +498,7 @@ Portfolio Strategy **MUST NOT** perform them.
 
 #### 8. Gates owned or approved
 
-Approves `design_approval` — the design is fit to build: scope, intent and
-acceptance are settled (SOP-4.5). It **MUST NOT** approve
-`security_signoff`, and it **MUST NOT** approve a design it specified itself
-where the Research Visualization role is available to counter-sign.
-
+Approves `design_approval` — the design is fit to build: scope, intent and acceptance are settled (SOP-4.5). It **MUST NOT** approve `security_signoff`, `risk_approval` or `compliance_signoff`, and it **MUST NOT** approve a design it specified itself where the Research Visualization role is available to counter-sign.
 #### 9. KPIs
 
 | Metric | Source |
@@ -559,7 +547,7 @@ someone else verified.
 
 ### R-04 · Investment Research Lead — `business_enablement`
 
-**Roster:** capacity 16 h/sprint · Planning, Analysis, Operations · subagent `researcher`.
+**Roster:** capacity 16 h/sprint · Research, Thesis, Planning, Analysis, Operations · subagent `researcher`.
 **Department:** Investment Research · **Title:** Market Intelligence
 
 #### 1. Purpose
@@ -577,10 +565,7 @@ approving a model, publishing a view as a recommendation to act.
 
 #### 3. Phase eligibility
 
-**Planning**, **Analysis** and **Operations**. The research book is shaped
-before work starts and kept alive while the company runs; it is not a
-production activity.
-
+**Research**, **Thesis**, **Planning**, **Analysis** and **Operations**. The research book is shaped before work starts and kept alive while the company runs; it is not a production activity.
 #### 4. Accountabilities
 
 1. Maintain the coverage universe and the research note for every name in it,
@@ -629,10 +614,7 @@ production activity.
 
 #### 8. Gates owned or approved
 
-None. The Investment Research Lead **MUST NOT** approve `design_approval` or
-`security_signoff`. What it verifies instead is the *content* of its own
-notes — that every claim carries a source and an invalidation condition.
-
+None. The Investment Research Lead **MUST NOT** approve `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff`. What it verifies instead is the *content* of its own notes — that every claim carries a source and an invalidation condition.
 #### 9. KPIs
 
 | Metric | Source |
@@ -674,7 +656,7 @@ FINRA Rule 2210 supervisory control; SEC Regulation S-P safeguards practice.
 
 ### R-05 · Quantitative Research — `data_analyst`
 
-**Roster:** capacity 24 h/sprint · Analysis, Planning · subagent `scout`.
+**Roster:** capacity 24 h/sprint · Research, Validation, Planning, Analysis · subagent `scout`.
 **Department:** Investment Research · **Title:** Quantitative Analyst
 
 #### 1. Purpose
@@ -692,10 +674,7 @@ trading path on its own authority, changing market data after the fact.
 
 #### 3. Phase eligibility
 
-**Analysis** and **Planning**. Quantitative work is shaped and measured here;
-putting a model into the trading path is the AI research and engineering
-roles' work.
-
+**Research**, **Validation**, **Analysis** and **Planning**. Quantitative work is shaped, measured and independently reproduced here; putting a model into the trading path is the AI research and engineering roles' work.
 #### 4. Accountabilities
 
 1. Produce every published number from the market-data store, with the query,
@@ -744,10 +723,7 @@ roles' work.
 
 #### 8. Gates owned or approved
 
-None. The Quantitative Research role **MUST NOT** approve `design_approval`
-or `security_signoff`. What it verifies instead is reproducibility: any
-published number can be re-derived from the store by another role.
-
+None. The Quantitative Research role **MUST NOT** approve `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff`. What it verifies instead is reproducibility: any published number can be re-derived from the store by another role.
 #### 9. KPIs
 
 | Metric | Source |
@@ -854,11 +830,7 @@ it does not build them and it does not run them.
 
 #### 8. Gates owned or approved
 
-Approves `design_approval` — the design is fit to build (SOP-4.5). It
-**MUST NOT** approve `security_signoff`, and it **MUST NOT** sign the design
-of an interface it authored where the Head of Portfolio Strategy is available
-to counter-sign.
-
+Approves `design_approval` — the design is fit to build (SOP-4.5). It **MUST NOT** approve `security_signoff`, `risk_approval` or `compliance_signoff`, and it **MUST NOT** sign the design of an interface it authored where the Head of Portfolio Strategy is available to counter-sign.
 #### 9. KPIs
 
 | Metric | Source |
@@ -973,10 +945,7 @@ the decision to trade and the control of risk belong to other roles.
 
 #### 8. Gates owned or approved
 
-None. Trading Execution Engineering delivers **into** `design_approval` and
-**toward** `security_signoff`, and **MUST NOT** approve either — the code it
-writes is the thing those gates certify (SOP-4.5, SOP-7.1).
-
+None. Trading Execution Engineering delivers **into** `design_approval` and **toward** `security_signoff`, and **MUST NOT** approve any of `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff` — the code it writes is the thing those gates certify (SOP-4.5, SOP-7.1).
 #### 9. KPIs
 
 | Metric | Source |
@@ -1085,11 +1054,7 @@ built; the decisions that read it are made elsewhere.
 
 #### 8. Gates owned or approved
 
-None. Market Data Engineering **MUST NOT** approve `design_approval` or
-`security_signoff` for work it produced (SOP-7.1). What it verifies instead is
-data integrity: reconciliation results, lineage, and the reversibility of
-every migration.
-
+None. Market Data Engineering **MUST NOT** approve `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff` for work it produced (SOP-7.1). What it verifies instead is data integrity: reconciliation results, lineage, and the reversibility of every migration.
 #### 9. KPIs
 
 | Metric | Source |
@@ -1134,7 +1099,7 @@ not by the role that wrote it.
 
 ### R-09 · AI Research Engineering — `ai_engineer`
 
-**Roster:** capacity 32 h/sprint · Design, Development · subagent `researcher`.
+**Roster:** capacity 32 h/sprint · Research, Thesis, Validation, Design, Development · subagent `researcher`.
 **Department:** Investment Research · **Title:** Model Research
 
 #### 1. Purpose
@@ -1153,10 +1118,7 @@ model for use.
 
 #### 3. Phase eligibility
 
-**Design** and **Development**. Models are designed and built in the research
-path; anything that touches the desk's money passes through the roles that
-control it.
-
+**Research**, **Thesis**, **Validation**, **Design** and **Development**. Models are designed, built and verified in the research path; anything that touches the desk's money passes through the roles that control it.
 #### 4. Accountabilities
 
 1. Make every model reproducible: versioned data, versioned code, a
@@ -1203,10 +1165,7 @@ control it.
 
 #### 8. Gates owned or approved
 
-None. AI Research Engineering **MUST NOT** approve `design_approval` or
-`security_signoff` for work it produced. What it verifies instead is
-reproducibility and the evaluation's honesty about its own limits.
-
+None. AI Research Engineering **MUST NOT** approve `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff` for work it produced. What it verifies instead is reproducibility and the evaluation's honesty about its own limits.
 #### 9. KPIs
 
 | Metric | Source |
@@ -1248,7 +1207,7 @@ rather than the model.
 
 ### R-10 · Independent Validation — `quality_assurance`
 
-**Roster:** capacity 32 h/sprint · Review · subagent `tester`.
+**Roster:** capacity 32 h/sprint · Validation, Review · subagent `tester`.
 **Department:** Quality Assurance · **Title:** Quality Assurance
 
 #### 1. Purpose
@@ -1267,9 +1226,7 @@ approving a gate.
 
 #### 3. Phase eligibility
 
-**Review** only. Verification happens after the work exists and before the
-decision is taken; it is not a production activity.
-
+**Validation** and **Review**. Verification happens after the work exists and before the decision is taken; it is not a production activity.
 #### 4. Accountabilities
 
 1. Verify each acceptance criterion against recorded evidence and mark it
@@ -1316,11 +1273,7 @@ decision is taken; it is not a production activity.
 
 #### 8. Gates owned or approved
 
-None. Independent Validation **MUST NOT** approve `design_approval` or
-`security_signoff`; it reports findings to their approvers instead. What it
-verifies is the delivery: the criteria, the evidence, and the browser
-behaviour where the change is client-visible.
-
+None. Independent Validation **MUST NOT** approve `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff`; it reports findings to their approvers instead. What it verifies is the delivery: the criteria, the evidence, and the browser behaviour where the change is client-visible.
 #### 9. KPIs
 
 | Metric | Source |
@@ -1363,7 +1316,7 @@ it is verifying, and **MUST NOT** weaken a criterion to make a delivery pass.
 
 ### R-11 · Cyber Security Engineering — `network_and_security`
 
-**Roster:** capacity 24 h/sprint · Review, Operations · subagent `security-auditor`.
+**Roster:** capacity 24 h/sprint · Review, Deployment, Operations · subagent `security-auditor`.
 **Department:** Technology & Data · **Title:** Network & Security
 
 #### 1. Purpose
@@ -1382,9 +1335,7 @@ that a risk is acceptable for the business, approving its own remediation.
 
 #### 3. Phase eligibility
 
-**Review** and **Operations**. Controls are judged against the built
-artefact and then kept in force while the company runs.
-
+**Review**, **Deployment** and **Operations**. Controls are judged against the built artefact, they gate the release that carries them, and they are kept in force while the company runs.
 #### 4. Accountabilities
 
 1. Own the control set for the company's services and for the trading path,
@@ -1429,11 +1380,7 @@ artefact and then kept in force while the company runs.
 
 #### 8. Gates owned or approved
 
-Approves `security_signoff` — the change is safe to release against the open
-findings (SOP-4.5, SOP-7.2). It **MUST NOT** approve `design_approval`, and
-it **MUST NOT** sign off a control remediation it produced without the other
-eligible approver's review.
-
+Approves `security_signoff` — the change is safe to release against the open findings (SOP-4.5, SOP-7.2). It **MUST NOT** approve `design_approval`, `risk_approval` or `compliance_signoff`, and it **MUST NOT** sign off a control remediation it produced without the other eligible approver's review.
 #### 9. KPIs
 
 | Metric | Source |
@@ -1473,7 +1420,7 @@ delete a control to make a change fit (SOP-7.5).
 
 ### R-12 · Security Operations — `security_operations_soc`
 
-**Roster:** capacity 20 h/sprint · Review, Operations · subagent `security-auditor`.
+**Roster:** capacity 20 h/sprint · Review, Deployment, Operations · subagent `security-auditor`.
 **Department:** Compliance & Governance · **Title:** Security Operations
 
 #### 1. Purpose
@@ -1492,9 +1439,7 @@ produced alone.
 
 #### 3. Phase eligibility
 
-**Review** and **Operations**. The operation judges what has been built and
-then runs while the company runs.
-
+**Review**, **Deployment** and **Operations**. The operation judges what has been built, it gates the release against the open environment, and it runs while the company runs.
 #### 4. Accountabilities
 
 1. Keep the open-finding tracker current: every finding has an owner, a
@@ -1539,11 +1484,7 @@ then runs while the company runs.
 
 #### 8. Gates owned or approved
 
-Approves `security_signoff` — the change is safe to release against the open
-findings (SOP-4.5, SOP-7.2). It **MUST NOT** approve `design_approval`, and
-it **MUST NOT** sign off a release whose findings it raised and then closed
-without the other eligible approver's review.
-
+Approves `security_signoff` — the change is safe to release against the open findings (SOP-4.5, SOP-7.2). It **MUST NOT** approve `design_approval`, `risk_approval` or `compliance_signoff`, and it **MUST NOT** sign off a release whose findings it raised and then closed without the other eligible approver's review.
 #### 9. KPIs
 
 | Metric | Source |
@@ -1654,11 +1595,7 @@ other roles built and keeping it running.
 
 #### 8. Gates owned or approved
 
-None. Technology Platform **MUST NOT** approve `design_approval` or
-`security_signoff`. What it verifies instead is **recoverability**: the
-release can be undone, and the check is recorded before the release goes out
-(SOP-8.3).
-
+None. Technology Platform **MUST NOT** approve `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff`. What it verifies instead is **recoverability**: the release can be undone, and the check is recorded before the release goes out (SOP-8.3).
 #### 9. KPIs
 
 | Metric | Source |
@@ -1763,10 +1700,7 @@ force while the company runs.
 
 #### 8. Gates owned or approved
 
-None. Cloud Infrastructure **MUST NOT** approve `design_approval` or
-`security_signoff`. What it verifies instead is that the deployed estate
-matches its code definition and that the network boundaries hold.
-
+None. Cloud Infrastructure **MUST NOT** approve `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff`. What it verifies instead is that the deployed estate matches its code definition and that the network boundaries hold.
 #### 9. KPIs
 
 | Metric | Source |
@@ -1871,10 +1805,7 @@ then kept running.
 
 #### 8. Gates owned or approved
 
-None. Technology Infrastructure **MUST NOT** approve `design_approval` or
-`security_signoff`. What it verifies instead is that the environment the
-office depends on is inventoried, patched and recoverable.
-
+None. Technology Infrastructure **MUST NOT** approve `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff`. What it verifies instead is that the environment the office depends on is inventoried, patched and recoverable.
 #### 9. KPIs
 
 | Metric | Source |
@@ -1981,11 +1912,7 @@ complete while the company runs.
 
 #### 8. Gates owned or approved
 
-None. Data Governance **MUST NOT** approve `design_approval` or
-`security_signoff`. What it verifies instead is record completeness,
-retention and recoverability — and its verdict is judged by Finance &
-Operations and Broker-Dealer Compliance, not by itself.
-
+None. Data Governance **MUST NOT** approve `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff`. What it verifies instead is record completeness, retention and recoverability — and its verdict is judged by Finance & Operations and Broker-Dealer Compliance, not by itself.
 #### 9. KPIs
 
 | Metric | Source |
@@ -2024,7 +1951,7 @@ Data Governance **MUST NOT** sign off its own completeness check, and
 
 ### R-17 · Execution Trader — `trader_execution`
 
-**Roster:** capacity 24 h/sprint · Analysis, Operations · subagent `researcher`.
+**Roster:** capacity 24 h/sprint · Execution, Monitoring · subagent `researcher`.
 **Department:** Trading & Execution · **Title:** Trading Desk
 
 #### 1. Purpose
@@ -2042,9 +1969,7 @@ execution, telling another role what to buy.
 
 #### 3. Phase eligibility
 
-**Analysis** and **Operations**. The desk analyses before it acts and acts
-while the company runs.
-
+**Execution** and **Monitoring**. The desk acts only inside a task that has cleared the `risk_approval` gate, and it reports the resulting book for monitoring.
 #### 4. Accountabilities
 
 1. Size and execute positions strictly inside the published limits, and let
@@ -2093,11 +2018,7 @@ while the company runs.
 
 #### 8. Gates owned or approved
 
-None. The Execution Trader **MUST NOT** approve `design_approval` or
-`security_signoff`, and it **MUST NOT** approve its own execution — the
-execution record is reviewed by Market Risk & Limits and by Broker-Dealer
-Compliance.
-
+None. The Execution Trader **MUST NOT** approve `risk_approval`, `compliance_signoff`, `design_approval` or `security_signoff` — it consumes the risk clearance and never grants it — and it **MUST NOT** approve its own execution; the execution record is reviewed by Market Risk & Limits and by Broker-Dealer Compliance.
 #### 9. KPIs
 
 | Metric | Source |
@@ -2141,7 +2062,7 @@ performance is not a control.
 
 ### R-18 · Market Maker — `market_maker`
 
-**Roster:** capacity 24 h/sprint · Analysis, Operations · subagent `researcher`.
+**Roster:** capacity 24 h/sprint · Execution, Monitoring · subagent `researcher`.
 **Department:** Trading & Execution · **Title:** Market Making
 
 #### 1. Purpose
@@ -2159,9 +2080,7 @@ promising liquidity the simulation cannot provide.
 
 #### 3. Phase eligibility
 
-**Analysis** and **Operations**. The maker analyses its book and quotes while
-the company runs.
-
+**Execution** and **Monitoring**. The maker quotes and works its book inside a task that has cleared the `risk_approval` gate, and it reports the book for monitoring.
 #### 4. Accountabilities
 
 1. Publish a two-sided quote with a spread, and record every quote and every
@@ -2208,10 +2127,7 @@ the company runs.
 
 #### 8. Gates owned or approved
 
-None. The Market Maker **MUST NOT** approve `design_approval` or
-`security_signoff`, and it **MUST NOT** approve its own quoting results — the
-quote record is reviewed by Broker-Dealer Compliance.
-
+None. The Market Maker **MUST NOT** approve `risk_approval`, `compliance_signoff`, `design_approval` or `security_signoff` — it consumes the risk clearance and never grants it — and it **MUST NOT** approve its own quoting results; the quote record is reviewed by Broker-Dealer Compliance.
 #### 9. KPIs
 
 | Metric | Source |
@@ -2251,7 +2167,7 @@ one.
 
 ### R-19 · Market Risk & Limits — `risk_manager`
 
-**Roster:** capacity 24 h/sprint · Analysis, Review, Operations · subagent `researcher`.
+**Roster:** capacity 24 h/sprint · Risk Approval, Monitoring, Review · subagent `researcher`.
 **Department:** Risk Management · **Title:** Risk Manager
 
 #### 1. Purpose
@@ -2269,10 +2185,7 @@ accepting a breach as a performance outcome.
 
 #### 3. Phase eligibility
 
-**Analysis**, **Review** and **Operations**. The limit framework is built and
-measured before a trade, reviewed against what happened, and monitored while
-the company runs.
-
+**Risk Approval**, **Monitoring** and **Review**. The limit framework is the gate before a trade, the supervision of the book while it runs, and the review of what happened.
 #### 4. Accountabilities
 
 1. Publish the limit set: every limit names its metric, its threshold, its
@@ -2320,10 +2233,7 @@ the company runs.
 
 #### 8. Gates owned or approved
 
-None of the company's approval gates. Market Risk & Limits verifies instead
-that the pre-trade check the platform enforces matches the published limit
-set, and that the limit set is versioned, effective-dated and reported.
-
+Approves `risk_approval` — the pre-trade clearance that must hold before the desk may execute (SOP-4.4). It **MUST NOT** approve `compliance_signoff`, `design_approval` or `security_signoff`, and it **MUST NOT** approve a limit set it widened itself.
 #### 9. KPIs
 
 | Metric | Source |
@@ -2368,7 +2278,7 @@ Risk and enforced by the platform, never by the desk.**
 
 ### R-20 · Broker-Dealer Compliance — `broker_dealer_compliance`
 
-**Roster:** capacity 24 h/sprint · Review, Operations · subagent `tester`.
+**Roster:** capacity 24 h/sprint · Promotion, Monitoring, Review · subagent `tester`.
 **Department:** Compliance & Governance · **Title:** Regulatory Compliance
 
 #### 1. Purpose
@@ -2387,9 +2297,7 @@ produced, accepting the desk's own explanation.
 
 #### 3. Phase eligibility
 
-**Review** and **Operations**. The compliance function judges what the
-company did and keeps judging while it runs.
-
+**Promotion**, **Monitoring** and **Review**. Compliance signs off the promotion of a strategy into the live book, judges what the company did, and keeps judging while it runs.
 #### 4. Accountabilities
 
 1. Maintain the obligations register — what the company models, how each
@@ -2435,10 +2343,7 @@ company did and keeps judging while it runs.
 
 #### 8. Gates owned or approved
 
-None. Broker-Dealer Compliance **MUST NOT** approve `design_approval` or
-`security_signoff` — it is the independent review of the desk, not a
-participant in it.
-
+Approves `compliance_signoff` — the compliance clearance a strategy must hold before it is promoted into the live book (SOP-4.4). It **MUST NOT** approve `risk_approval`, `design_approval` or `security_signoff`, and it **MUST NOT** approve its own compliance findings.
 #### 9. KPIs
 
 | Metric | Source |
@@ -2482,7 +2387,7 @@ verifies. It also **MUST NOT** sit in the desk it reviews.
 
 ### R-21 · Finance & Operations — `finance_operations`
 
-**Roster:** capacity 24 h/sprint · Analysis, Operations · subagent `scout`.
+**Roster:** capacity 24 h/sprint · Monitoring, Operations · subagent `scout`.
 **Department:** Finance & Operations · **Title:** Settlement & Reconciliation
 
 #### 1. Purpose
@@ -2500,9 +2405,7 @@ schema, approving its own reconciliation.
 
 #### 3. Phase eligibility
 
-**Analysis** and **Operations**. The settlement function measures the book
-and keeps it whole while the company runs.
-
+**Monitoring** and **Operations**. The settlement function measures the book and keeps it whole while the company runs.
 #### 4. Accountabilities
 
 1. Settle the simulated book: every executed decision has a settlement
@@ -2549,11 +2452,7 @@ and keeps it whole while the company runs.
 
 #### 8. Gates owned or approved
 
-None. Finance & Operations **MUST NOT** approve `design_approval` or
-`security_signoff`. What it verifies instead is settlement and
-reconciliation: the book balances against the records, or the difference is
-recorded as a break.
-
+None. Finance & Operations **MUST NOT** approve `design_approval`, `security_signoff`, `risk_approval` or `compliance_signoff`. What it verifies instead is settlement and reconciliation: the book balances against the records, or the difference is recorded as a break.
 #### 9. KPIs
 
 | Metric | Source |

@@ -103,9 +103,12 @@ for (const a of agency.ROSTER) {
   const allowed = a.phases;
   const allPhases = allowed.length === agency.PHASES.length;
 
-  // Phases the guideline claims. "all 7 phases" means every phase.
+  // Phases the guideline claims. "all N phases" means every phase. The count
+  // comes from the code: a site may staff a different number of phases, and
+  // the document has to name that site's number.
+  const allPhasesPhrase = new RegExp(`all\\s+${agency.PHASES.length}\\s+phases`, 'i');
   const claimed = new Set();
-  if (/all\s+7\s+phases/i.test(text)) {
+  if (allPhasesPhrase.test(text)) {
     for (const p of agency.PHASES) claimed.add(p);
   } else {
     for (const p of agency.PHASES) {
@@ -125,9 +128,9 @@ for (const a of agency.ROSTER) {
     missing.length === 0,
     `missing [${missing.join(', ')}]`);
 
-  // "all 7 phases" is only correct for a role the code allows everywhere.
+  // "all N phases" is only correct for a role the code allows everywhere.
   if (allPhases) {
-    check(`${a.name} may say "all 7 phases"`, /all\s+7\s+phases/i.test(text));
+    check(`${a.name} may say "all ${agency.PHASES.length} phases"`, allPhasesPhrase.test(text));
   }
 }
 
@@ -589,8 +592,15 @@ check('server.js tick prompt uses the site port, not a fixed one',
   /http:\/\/127\.0\.0\.1:\$\{PORT\}/.test(serverSrc));
 check('server.js tick prompt uses the site owner secret file', serverSrc.includes('OWNER_SECRET_FILE'));
 check('server.js tick prompt names the office root', serverSrc.includes('OFFICE_ROOT'));
+// The office root must come from configuration, never from a hardcoded path:
+// either the site profile (site-paths.js) or an explicit AGENCY_ROOT override.
+// A hardcoded root makes the second site write into the first one.
+const sitePathsSrc = fs.existsSync(path.join(ROOT, 'site-paths.js'))
+  ? fs.readFileSync(path.join(ROOT, 'site-paths.js'), 'utf8')
+  : '';
 check('server.js derives the office root from the site config',
-  /AGENCY_ROOT/.test(serverSrc));
+  /AGENCY_ROOT/.test(serverSrc)
+  || (/require\(['"]\.\/site-paths['"]\)/.test(serverSrc) && /AGENCY_ROOT/.test(sitePathsSrc)));
 
 // Savings report exposes MCP counters.
 check('token-savings.js reads the opencode database', tokenSavingsSrc.includes('opencode.db'));

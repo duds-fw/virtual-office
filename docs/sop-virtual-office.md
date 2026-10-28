@@ -5,7 +5,8 @@
 > standing procedure. It does not outrank `AGENTS.md` or the owner decisions
 > in `docs/agency-decisions.md`, which remain the operative authority.
 >
-> **Applies to roster version:** `agency.js` @ `09fb94d` (2026-10-26)
+> **Applies to roster version:** `site.json` (this site's roster, phases and
+> gates) — `agency.js` @ `09fb94d` (2026-10-26)
 > **Last synced:** 2026-10-26
 > **Companion document:** `docs/role-guidelines.md`
 
@@ -70,9 +71,9 @@ autonomy loop, the office's API surface, and the board's own state machine.
 The Virtual Office is an **AI-agent agency simulator**. It has:
 
 - **21 roles** across 9 departments
-- **7 phases**: Planning, Analysis, Design, Development, Review, Deployment, Operations
+- **14 phases**: Research, Thesis, Validation, Risk Approval, Execution, Promotion, Monitoring, Review, Planning, Analysis, Design, Development, Deployment and Operations
 - **7 task statuses**: backlog, ready, in_progress, review, blocked, done, cancelled
-- **2 approval gates**: `design_approval`, `security_signoff`
+- **4 approval gates**: `risk_approval`, `compliance_signoff`, `design_approval`, `security_signoff`
 - **3 escalation levels**: Product Owner → Orchestrator → Client
 - A **client** (the owner) who sets strategy, scope, budget and risk tolerance
 
@@ -142,32 +143,33 @@ re-stages the decision on the client.
 
 ### 3.1 Roster
 
-`[shipped]` — mirrors `agency.js` ROSTER verbatim. Source: `agency.js`
-symbol `ROSTER`.
+`[shipped]` — the roster is this site's own: `site.json` names the people and
+the stages each works in, and `agency.js` `buildRoster()` turns that into
+`ROSTER`. Source: `site.json` `people`, `agency.js` symbol `ROSTER`.
 
 | ID | Role | matrixRole | Subagent | Capacity (h/sprint) | Eligible phases |
 |---|---|---|---|---|---|
-| `orch` | Executive Office Lead | `orchestrator_lead` | — | 40 | All 7 |
-| `hermes` | Executive Dispatcher | `hermes_dispatcher` | `hermes` | 20 | All 7 |
-| `po` | Head of Portfolio Strategy | `product_owner_product_manager` | `plan` | 24 | Planning, Analysis |
-| `be` | Investment Research Lead | `business_enablement` | `researcher` | 16 | Planning, Analysis, Operations |
-| `da` | Quantitative Research | `data_analyst` | `scout` | 24 | Analysis, Planning |
+| `orch` | Executive Office Lead | `orchestrator_lead` | — | 40 | All 14 phases |
+| `hermes` | Executive Dispatcher | `hermes_dispatcher` | `hermes` | 20 | All 14 phases |
+| `po` | Head of Portfolio Strategy | `product_owner_product_manager` | `plan` | 24 | Research, Thesis, Promotion, Review, Planning, Analysis |
+| `be` | Investment Research Lead | `business_enablement` | `researcher` | 16 | Research, Thesis, Planning, Analysis, Operations |
+| `da` | Quantitative Research | `data_analyst` | `scout` | 24 | Research, Validation, Planning, Analysis |
 | `ux` | Research Visualization | `ui_ux_designer` | `frontend` | 32 | Design |
 | `se` | Trading Execution Engineering | `software_engineer` | `build` | 40 | Development |
 | `de` | Market Data Engineering | `database_engineer` | `database-engineer` | 32 | Design, Development |
-| `aie` | AI Research Engineering | `ai_engineer` | `researcher` | 32 | Design, Development |
-| `qa` | Independent Validation | `quality_assurance` | `tester` | 32 | Review |
-| `ns` | Cyber Security Engineering | `network_and_security` | `security-auditor` | 24 | Review, Operations |
-| `soc` | Security Operations | `security_operations_soc` | `security-auditor` | 20 | Review, Operations |
+| `aie` | AI Research Engineering | `ai_engineer` | `researcher` | 32 | Research, Thesis, Validation, Design, Development |
+| `qa` | Independent Validation | `quality_assurance` | `tester` | 32 | Validation, Review |
+| `ns` | Cyber Security Engineering | `network_and_security` | `security-auditor` | 24 | Review, Deployment, Operations |
+| `soc` | Security Operations | `security_operations_soc` | `security-auditor` | 20 | Review, Deployment, Operations |
 | `dso` | Technology Platform | `devops_sre` | `devops` | 32 | Deployment, Operations |
 | `ce` | Cloud Infrastructure | `cloud_engineer` | `devops` | 24 | Deployment, Operations |
 | `iti` | Technology Infrastructure | `it_infrastructure` | `devops` | 24 | Deployment, Operations |
 | `dba` | Data Governance | `database_administrator` | `devops` | 20 | Deployment, Operations |
-| `trader` | Execution Trader | `trader_execution` | `researcher` | 24 | Analysis, Operations |
-| `mm` | Market Maker | `market_maker` | `researcher` | 24 | Analysis, Operations |
-| `rm` | Market Risk & Limits | `risk_manager` | `researcher` | 24 | Analysis, Review, Operations |
-| `bdc` | Broker-Dealer Compliance | `broker_dealer_compliance` | `tester` | 24 | Review, Operations |
-| `fin` | Finance & Operations | `finance_operations` | `scout` | 24 | Analysis, Operations |
+| `trader` | Execution Trader | `trader_execution` | `researcher` | 24 | Execution, Monitoring |
+| `mm` | Market Maker | `market_maker` | `researcher` | 24 | Execution, Monitoring |
+| `rm` | Market Risk & Limits | `risk_manager` | `researcher` | 24 | Risk Approval, Monitoring, Review |
+| `bdc` | Broker-Dealer Compliance | `broker_dealer_compliance` | `tester` | 24 | Promotion, Monitoring, Review |
+| `fin` | Finance & Operations | `finance_operations` | `scout` | 24 | Monitoring, Operations |
 
 ### 3.2 Department model
 
@@ -364,10 +366,10 @@ sequencing decision.
 
 ### 4.1 Phase flow
 
-`[shipped]` — Source: `agency.js` symbol `PHASES`.
+`[shipped]` — Source: `site.json` `phases`, read by `agency.js` symbol `PHASES`.
 
 ```
-Planning → Analysis → Design → Development → Review → Deployment → Operations
+Research → Thesis → Validation → Risk Approval → Execution → Promotion → Monitoring → Review → Planning → Analysis → Design → Development → Deployment → Operations
 ```
 
 **SOP-4.1** — A task's phase determines which roles may own it. The mapping is
@@ -414,10 +416,12 @@ executor **MUST NOT** accept its own work (`self_acceptance_forbidden`).
 
 ### 4.3 Gates
 
-`[shipped]` — Source: `agency.js` symbol `GATES`.
+`[shipped]` — Source: `site.json` `gates`, read by `agency.js` symbol `GATES`.
 
 | Gate id | Label | Phase | Approver roles | What it certifies |
 |---|---|---|---|---|
+| `risk_approval` | Risk approval | Execution | `risk_manager` | The trade is inside the published limit set and the pre-trade check has cleared |
+| `compliance_signoff` | Compliance sign-off | Promotion | `broker_dealer_compliance` | The strategy is inside the compliance policy and may be promoted into the live book |
 | `design_approval` | Design approval | Development | `ui_ux_designer`, `product_owner_product_manager` | The design is fit to build: scope, intent and acceptance are settled |
 | `security_signoff` | Security sign-off | Deployment | `network_and_security`, `security_operations_soc` | The change is safe to release against the open findings |
 
@@ -430,25 +434,43 @@ gate, not by whoever is available. NetSec and SOC both hold
 `security_signoff`; the gate is satisfied by either, and the other is
 **consulted**, not a second mandatory signature.
 
-**SOP-4.6 — Current gate state.** At the time of writing, `security_signoff`
-has **never been approved** and the Deployment gate is **closed**. Findings
-F-01 (no authentication on state-mutating routes), F-06 (owner-channel
-takeover) and F-07 (owner-decision forgery) remain open
-(`docs/agency-security-review.md`). No Deployment-phase task may be signed off
-until those land and a re-review passes. The office **MUST NOT** describe a
-Deployment path as available while this gate is closed.
+**SOP-4.6 — Current gate state.** At the time of writing, **no gate in this
+site has ever been approved** and the Deployment gate is **closed**. The
+re-review (`docs/agency-api-security-review.md`) records **no open Critical** —
+every legacy Critical (F-01, F-02, F-03, F-04, F-06) is mitigated at the API
+boundary, and F-07 with them — and leaves **one High** open: the static-file
+handler (`F-09`, `F-10`). The gate is **eligibly grantable once that High is
+closed**; the remaining Medium findings may ship only as tracked follow-ups
+with explicit risk acceptance. Until then no Deployment-phase task may be
+signed off, and the office **MUST NOT** describe a Deployment path as
+available. *(The deep review, with each legacy finding's trigger and fix, is
+`docs/agency-security-review.md`.)*
+
+The two trading gates are closed for the same reason: `risk_approval` and
+`compliance_signoff` are unapproved, so `advanceTask()` blocks a task that
+would enter **Execution** or **Promotion** with `gate_pending` and
+`awaiting <label>`. The desk's pre-trade limit check is the platform's own
+control (`risk-engine`), not this gate — a simulated fill shows that the
+platform limit held, **not** that the board cleared the trade.
 
 ### 4.4 Entry and exit conditions by phase
 
 | Phase | Entry | Exit | Gate on exit |
 |---|---|---|---|
-| Planning | Project scoped | Sprint open, tasks sized and owned | — |
-| Analysis | Inputs available | Findings recorded | — |
-| Design | Design intent agreed | Design artifacts produced | — |
-| Development | `design_approval` approved | Code + unit tests + `deliverable` | `design_approval` |
-| Review | Build complete | QA verdict, NetSec/SOC verdict | — |
-| Deployment | `security_signoff` approved | Released, rollback plan known | `security_signoff` |
-| Operations | Released | Runbook, monitoring, SLA | — |
+| Research | Question and universe agreed | Evidence gathered and logged | — | |
+| Thesis | Research evidence in hand | A falsifiable thesis recorded | — | |
+| Validation | Thesis recorded | Independent validation verdict | — | |
+| Risk Approval | Validation passed | The limit set cleared for the trade | — | |
+| Execution | `risk_approval` approved | The simulated order placed and booked | `risk_approval` | |
+| Promotion | `compliance_signoff` approved | The strategy live in the book | `compliance_signoff` | |
+| Monitoring | The book is live | Position, P&L and limit utilisation reported | — | |
+| Review | Work complete | QA verdict, NetSec/SOC verdict | — | |
+| Planning | Project scoped | Sprint open, tasks sized and owned | — | |
+| Analysis | Inputs available | Findings recorded | — | |
+| Design | Design intent agreed | Design artifacts produced | — | |
+| Development | `design_approval` approved | Code + unit tests + `deliverable` | `design_approval` | |
+| Deployment | `security_signoff` approved | Released, rollback plan known | `security_signoff` | |
+| Operations | Released | Runbook, monitoring, SLA | — | |
 
 ---
 
