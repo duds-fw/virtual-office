@@ -191,17 +191,26 @@ async function fetchBinance(symbol, market) {
   return { bars: normalizeBars(bars), currency: 'USDT' };
 }
 
-/** Daily OHLCV for any symbol. Off until the owner supplies a key. */
-async function fetchAlphaVantage(symbol) {
+/**
+ * Daily OHLCV for any symbol. Off until the owner supplies a key.
+ *
+ * AlphaVantage's free tier allows `outputsize=compact` (the trailing ~100
+ * sessions); `outputsize=full` is premium-only. The free key still serves
+ * enough history to backtest a rule, so the office tries full, falls back
+ * to compact on the premium gate, and survives either way.
+ */
+async function fetchAlphaVantage(symbol, outputsize = 'full') {
   const key = process.env.ALPHAVANTAGE_API_KEY;
   if (!key) throw new Error('ALPHAVANTAGE_API_KEY not set');
   const url =
     `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(symbol)}` +
-    `&outputsize=full&apikey=${encodeURIComponent(key)}`;
+    `&outputsize=${outputsize}&apikey=${encodeURIComponent(key)}`;
   const body = await httpGet(url);
   const series = body && body['Time Series (Daily)'];
   if (!series || typeof series !== 'object') {
-    throw new Error((body && body['Error Message']) || (body && body.Note) || 'no series');
+    // Free tiers: retry compact if only premium blocks full.
+    if (outputsize === 'full') return fetchAlphaVantage(symbol, 'compact');
+    throw new Error((body && body['Error Message']) || (body && body.Note) || (body && body.Information) || 'no series');
   }
   const bars = Object.entries(series).map(([date, row]) => ({
     t: date,
