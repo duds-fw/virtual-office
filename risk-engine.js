@@ -101,7 +101,7 @@ function checkOrder(intent, { account = null } = {}) {
   const reduces =
     existing && existing.side !== intent.side && Math.abs(intent.units) <= existing.units + 1e-12;
   const opens =
-    !existing || existing.side !== intent.side ? Math.abs(intent.units) : 0;
+    reduces ? 0 : existing && existing.side === intent.side ? 0 : Math.abs(intent.units);
 
   const notional = Math.abs(intent.units * price.idr);
   measured.orderNotionalIdr = notional;
