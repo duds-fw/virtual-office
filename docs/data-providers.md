@@ -33,11 +33,11 @@ state: it can be deleted and refetched at any time.
 
 | | |
 | --- | --- |
-| Scope | `CL`, `GC`, `ES` and the rest of the traditional contract complex |
+| Scope | `CL`, `GC` (ES is not served by AlphaVantage as S&P500 futures, so it stays out of scope) |
 | Adapter | written and wired (`market-data.js`, provider `alphavantage`) |
-| State | `enabled: false` in `business-config.js` |
+| State | `enabled` in `business-config.js`, with `ALPHAVANTAGE_API_KEY` required at runtime |
 | What it needs | one provider key: `ALPHAVANTAGE_API_KEY` |
-| Why it is off | there is no keyless feed for traditional futures that this host can reach |
+| Why it is off | without that key there is no keyless feed for traditional futures that this host can reach |
 
 The office does **not** substitute a proxy. A crude-oil position taken through an equity
 ETF, or a "gold" position taken through `GLD`, is a different instrument with different

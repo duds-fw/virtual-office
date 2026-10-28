@@ -225,6 +225,13 @@ async function fetchAlphaVantage(symbol, outputsize = 'full') {
 
 // ---------------------------------------------------------------- public API
 
+function hasRequiredKey(requires) {
+  if (!requires) return true;
+  const key = String(requires).trim();
+  return Boolean(process.env[key]);
+}
+
+
 /**
  * The full list of instruments the office may trade, as flat specs.
  * `enabled` is false for a family whose provider cannot serve it today.
@@ -270,7 +277,7 @@ function universe() {
           assetClass: def.assetClass,
           calendar: def.calendar,
           currency: 'USD',
-          enabled: Boolean(trad.enabled),
+          enabled: Boolean(trad.enabled) && hasRequiredKey(trad.requires),
           requires: trad.requires,
         });
       }
@@ -303,7 +310,7 @@ function gaps() {
   const out = [];
   for (const [market, def] of Object.entries(config.markets)) {
     const trad = def.traditional;
-    if (trad && trad.enabled === false) {
+    if (trad && (trad.enabled === false || !hasRequiredKey(trad.requires))) {
       out.push({
         market,
         scope: `${def.label} — traditional contracts`,
