@@ -1,1 +1,14 @@
-{"id": "XOM-trend-fast10-slow30", "name": "XOM 10/30 trend", "market": "equities", "symbols": ["XOM"], "type": "trend", "params": {"fast": 10, "slow": 30}, "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-10-28.md"}
+{
+  "id": "XOM-trend-fast10-slow30",
+  "name": "XOM 10/30 trend",
+  "market": "equities",
+  "symbols": [
+    "XOM"
+  ],
+  "type": "trend",
+  "params": {
+    "fast": 10,
+    "slow": 30
+  },
+  "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-10-29.md"
+}

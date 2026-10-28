@@ -33,6 +33,9 @@ const STATE = process.env.AGENCY_STATE_DIR || '/tmp/agency-business-test';
 fs.rmSync(STATE, { recursive: true, force: true });
 fs.mkdirSync(STATE, { recursive: true, mode: 0o700 });
 process.env.AGENCY_STATE_DIR = STATE;
+// The harness never calls a live provider, so a credential that happens to
+// be present in the environment must not change the market's gap assertions.
+delete process.env.ALPHAVANTAGE_API_KEY;
 
 const ROOT = path.join(__dirname, '..');
 const config = require(path.join(ROOT, 'business-config.js'));
