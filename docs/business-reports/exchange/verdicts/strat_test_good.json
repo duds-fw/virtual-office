@@ -1,0 +1,1 @@
+{"id":"strat_test_good","result":"retire","validatedBy":"product_owner_product_manager","notes":"Promoted, but type is null so the desk skips it ('unknown strategy type null'); it holds no book and has no executable rule, so the rule does not hold."}

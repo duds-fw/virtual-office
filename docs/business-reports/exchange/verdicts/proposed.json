@@ -1,0 +1,1 @@
+{"id":"proposed","result":"retire","validatedBy":"product_owner_product_manager","notes":"Promoted on out-of-distribution metrics (Sharpe 5.00, max drawdown 0.01, identical in-sample and out-of-sample) with only an evidence stub; it duplicates the existing XLE momentum book and is not a defensible edge."}
