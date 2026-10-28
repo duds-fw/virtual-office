@@ -10,6 +10,55 @@ const DAEMON = process.argv.includes('--daemon');
 const INTERVAL = Number(process.env.INTEROFFICE_DAEMON_MS) ||
   (DAEMON ? 10 * 60 * 1000 : 0);
 
+function ownerSecret() {
+  const env = process.env.AGENCY_OWNER_SECRET_FILE;
+  const files = [env, '/root/.config/virtual-office/owner.secret']
+    .filter(Boolean);
+  for (const file of files) {
+    try {
+      return require('fs').readFileSync(file, 'utf8').trim();
+    } catch (_) {}
+  }
+  return null;
+}
+
+function agencyBase() {
+  const port = process.env.PORT || 9012;
+  return `http://${process.env.HOST || '127.0.0.1'}:${port}`;
+}
+
+async function createFoundryProject(message) {
+  const secretValue = ownerSecret();
+  if (!secretValue) {
+    console.error('[foundry-inbox] no owner secret for Foundry agency; using local fallback id');
+    return null;
+  }
+  const body = {
+    name: (message.payload && message.payload.title) || message.kind,
+    goal:
+      (message.payload && (message.payload.goal || message.payload.description)) ||
+      (message.payload && message.payload.title) ||
+      message.kind,
+    client: 'harbor',
+    budgetHours:
+      typeof (message.payload && message.payload.estimatedHours) === 'number'
+        ? message.payload.estimatedHours
+        : 8,
+  };
+  const res = await fetch(`${agencyBase()}/api/agency/project`, {
+    method: 'POST',
+    headers: {
+      'X-Agency-Token': `owner.${secretValue}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`agency create failed: ${res.status}`);
+  const json = await res.json();
+  if (!json || !json.ok) throw new Error(`agency create rejected: ${JSON.stringify(json).slice(0, 200)}`);
+  return (json.project && (json.project.id || json.project.projectId)) || null;
+}
+
 const STATE_DIR = process.env.AGENCY_STATE_DIR
   ? path.resolve(process.env.AGENCY_STATE_DIR)
   : '/home/opencode/state';
@@ -32,16 +81,31 @@ async function once() {
   for (const m of messages) {
     if (seen.has(m.id)) continue;
     seen.add(m.id);
-    let foundryProjectId = `fpr_${crypto.randomUUID()}`;
+    let foundryProjectId = null;
+    let state = m.kind === 'project_proposal' ? 'triaged' : 'received';
+
+    if (m.kind === 'project_proposal') {
+      try {
+        foundryProjectId = await createFoundryProject(m);
+        if (!foundryProjectId) {
+          foundryProjectId = `fpr_${crypto.randomUUID()}`;
+        }
+      } catch (e) {
+        console.error('[foundry-inbox] project creation failed:', e.message);
+        foundryProjectId = `fpr_${crypto.randomUUID()}`;
+      }
+    }
+
     const payload = {
       protocol: 'io/1',
       messageId: m.id,
-      state: m.kind === 'project_proposal' ? 'triaged' : 'received',
-      foundryProjectId: m.kind === 'project_proposal' ? foundryProjectId : null,
+      state,
+      foundryProjectId,
       foundryOwner: 'kael',
       receivedAt: new Date().toISOString(),
       summary:
-        `Foundry acknowledged: ${m.kind} "${m.payload && (m.payload.title || m.kind)}"`,
+        `Foundry acknowledged: ${m.kind} "${m.payload && (m.payload.title || m.kind)}"` +
+        (foundryProjectId ? ` → Foundry project ${foundryProjectId}'` : ''),
     };
     const reply = io.send({
       from: 'foundry',
