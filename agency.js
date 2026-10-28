@@ -1638,11 +1638,15 @@ function approveGate(taskId, gateId, caller) {
   const sequence = phaseSequenceFor(t.projectId);
   const idx = sequence.indexOf(t.phase);
   if (idx === -1) return { ok: false, reason: 'bad_phase', task: t };
+  // Gates may be approved both before a task enters a phase (its current
+  // phase's own entry gate) and before it leaves for the next gated phase.
+  const currentGate = GATES[t.phase] || null;
   const nextPhase = idx >= 0 && idx < sequence.length - 1 ? sequence[idx + 1] : null;
-  if (!nextPhase) return { ok: false, reason: 'no_next_phase', task: t };
-  const phaseGate = GATES[nextPhase] || null;
-  if (!phaseGate) return { ok: false, reason: 'no_gate_for_phase', task: t };
-  if (phaseGate.id !== gateId) return { ok: false, reason: 'gate_not_next_phase', task: t };
+  const nextGate = nextPhase ? (GATES[nextPhase] || null) : null;
+  let phaseGate = null;
+  if (currentGate && currentGate.id === gateId) phaseGate = currentGate;
+  else if (nextGate && nextGate.id === gateId) phaseGate = nextGate;
+  if (!phaseGate) return { ok: false, reason: 'gate_not_for_phase', task: t };
   if (t.gates && t.gates[gate.id] === 'approved') {
     return { ok: false, reason: 'gate_already_approved', task: t };
   }
