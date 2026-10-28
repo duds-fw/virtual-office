@@ -88,6 +88,8 @@ const SCOPE_BY_MATRIX_ROLE = {
   product_owner_product_manager: ['approve'],
   network_and_security: ['approve'],
   security_operations_soc: ['approve'],
+  risk_manager: ['approve'],
+  broker_dealer_compliance: ['approve'],
   devops_sre: ['control'],
   orchestrator_lead: ['control'],
 };
