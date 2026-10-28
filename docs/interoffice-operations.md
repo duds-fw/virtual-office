@@ -11,7 +11,6 @@
 
 | Office ID | Role | Call name |
 |---|---|---|
-| orch | Executive Office Lead | Orion |
 | hermes | Operations Dispatch | Echo |
 | po | Product Owner | Mira |
 | be | Market Intelligence | Rhea |
@@ -38,6 +37,7 @@
 | Role | Call name |
 |---|---|
 | Engineering Director | Oren |
+| Orchestrator (office-wide autoloop) | Orion |
 | Delivery Lead | Kael |
 | QA / Security / Release Gate | Niva |
 | Engineering implementation | Evan |
