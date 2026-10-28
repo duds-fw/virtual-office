@@ -1661,6 +1661,21 @@ if (require.main === module) {
   startQueueDrain();
   dailyWatch.startDailyWatch({ agency, autonomyStopped: isAutonomyStopped });
   businessSchedule.startBusinessSchedule({ agency, client, autonomyStopped: isAutonomyStopped });
+
+  // Harbor's own interoffice bridge runs as a first-class office process, not a side channel.
+  if (process.env.INTEROFFICE_BRIDGE_SECRET) {
+    try {
+      const harborBridge = require('./harbor-inbox');
+      setTimeout(() => {
+        harborBridge.once().catch((e) => console.error('[interoffice] harbor startup sync failed:', e.message));
+      }, 5000);
+      setInterval(() => {
+        harborBridge.once().catch((e) => console.error('[interoffice] harbor sync failed:', e.message));
+      }, 10 * 60 * 1000).unref?.();
+    } catch (e) {
+      console.error('[interoffice] failed to load harbor bridge:', e.message);
+    }
+  }
   client.startPolling(handleClientCommand);
   console.log(`[client] owner channel ${client.status().configured ? 'connected' : 'not configured — POST /api/client/setup'}`);
 }

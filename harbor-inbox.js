@@ -48,9 +48,13 @@ async function once() {
   console.log(`[harbor-inbox] scanned ${messages.length}, handled ${handled}`);
 }
 
-Promise.resolve(once()).then(() => {
-  if (DAEMON) {
-    setInterval(() => once().catch((e) => console.error(e.message)), INTERVAL);
-    console.log(`[harbor-inbox] daemon every ${INTERVAL / 1000}s`);
-  }
-});
+module.exports = { once, STATE_DIR, LOG };
+
+if (require.main === module) {
+  Promise.resolve(once()).then(() => {
+    if (DAEMON) {
+      setInterval(() => once().catch((e) => console.error(e.message)), INTERVAL);
+      console.log(`[harbor-inbox] daemon every ${INTERVAL / 1000}s`);
+    }
+  }).catch((e) => { console.error(e.message); process.exitCode = 1; });
+}
