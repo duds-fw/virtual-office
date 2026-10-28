@@ -1,0 +1,7 @@
+{
+  "id": "XOM-trend-fast10-slow30",
+  "result": "pass",
+  "validatedBy": "quality_assurance",
+  "evidence": "/home/stocks/virtual-office/docs/business-reports/validation-2026-10-28.md",
+  "notes": "All five promotion checks pass on the 290-bar evidence (Sharpe 1.6685, drawdown 22.66%, 32 trades, OOS 2.7786 / 12 trades); drawdown headroom is only 2.34 pp."
+}
