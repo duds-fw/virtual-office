@@ -510,8 +510,13 @@ async function refresh(spec) {
     else if (spec.provider === 'frankfurter') fetched = await fetchFrankfurter(spec.base, spec.quote);
     else if (spec.provider === 'binance') fetched = await fetchBinance(spec.binanceSymbol || spec.symbol, 'spot');
     else if (spec.provider === 'binance_perp') fetched = await fetchBinance(spec.binanceSymbol || spec.symbol, 'futures');
-    else if (spec.provider === 'alphavantage') fetched = await fetchAlphaVantage(spec.symbol);
-    else throw new Error(`unknown provider ${spec.provider}`);
+    else if (spec.provider === 'alphavantage') {
+      // Free tier limits burst to 1 call/sec; pace this symbol only so the
+      // keyless providers stay instant.
+      await new Promise((r) => setTimeout(r, 1500));
+      fetched = await fetchAlphaVantage(spec.symbol);
+    } else throw new Error(`unknown provider ${spec.provider}`);
+
 
     const payload = {
       symbol: spec.symbol,

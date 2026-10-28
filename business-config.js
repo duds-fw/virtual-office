@@ -123,8 +123,8 @@ const MARKETS = {
     // as an open gap rather than substituting a proxy for the real contract.
     traditional: {
       provider: 'alphavantage',
-      enabled: false,
-      symbols: [],
+      enabled: true,
+      symbols: ['CL', 'GC'],
       requires: 'ALPHAVANTAGE_API_KEY',
       note: 'Traditional futures feed needs one provider key; crypto perpetuals are trading today.',
     },
