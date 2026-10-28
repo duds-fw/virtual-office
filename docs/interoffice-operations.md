@@ -77,3 +77,24 @@
 ## Exchange
 
 Messages are signed envelopes over `INTEROFFICE_BRIDGE_SECRET`.
+
+## Running the bridge
+
+Foundry side:
+```sh
+INTEROFFICE_BRIDGE_SECRET="$secret" \
+AGENCY_STATE_DIR=/home/opencode/state \
+node foundry-inbox.js --daemon --interval-ms=600000
+```
+
+Harbor side:
+```sh
+INTEROFFICE_BRIDGE_SECRET="$secret" \
+AGENCY_STATE_DIR=/home/stocks/state \
+node harbor-inbox.js --daemon --interval-ms=600000
+```
+
+One-shot test:
+```sh
+INTEROFFICE_BRIDGE_SECRET="$secret" AGENCY_STATE_DIR=/tmp/test node harbor-inbox.js
+```
