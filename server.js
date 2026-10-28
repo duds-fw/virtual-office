@@ -1481,6 +1481,20 @@ if (require.main === module) {
   startQueueDrain();
   dailyWatch.startDailyWatch({ agency, autonomyStopped: isAutonomyStopped });
   client.startPolling(handleClientCommand);
+
+  if (process.env.INTEROFFICE_BRIDGE_SECRET) {
+    try {
+      const foundryBridge = require('./foundry-inbox');
+      setTimeout(() => {
+        foundryBridge.once().catch((e) => console.error('[interoffice] foundry startup sync failed:', e.message));
+      }, 8000);
+      setInterval(() => {
+        foundryBridge.once().catch((e) => console.error('[interoffice] foundry sync failed:', e.message));
+      }, 10 * 60 * 1000).unref?.();
+    } catch (e) {
+      console.error('[interoffice] failed to load foundry bridge:', e.message);
+    }
+  }
   console.log(`[client] owner channel ${client.status().configured ? 'connected' : 'not configured — POST /api/client/setup'}`);
 }
 

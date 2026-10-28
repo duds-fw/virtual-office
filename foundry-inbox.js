@@ -67,9 +67,13 @@ async function once() {
   console.log(`[foundry-inbox] scanned ${messages.length}, acknowledged ${acknowledged}`);
 }
 
-Promise.resolve(once()).then(() => {
-  if (DAEMON) {
-    setInterval(() => once().catch((e) => console.error(e.message)), INTERVAL);
-    console.log(`[foundry-inbox] daemon every ${INTERVAL / 1000}s`);
-  }
-});
+module.exports = { once, STATE_DIR, LOG };
+
+if (require.main === module) {
+  Promise.resolve(once()).then(() => {
+    if (DAEMON) {
+      setInterval(() => once().catch((e) => console.error(e.message)), INTERVAL);
+      console.log(`[foundry-inbox] daemon every ${INTERVAL / 1000}s`);
+    }
+  }).catch((e) => { console.error(e.message); process.exitCode = 1; });
+}
