@@ -36,17 +36,11 @@ function secret() {
 
 function canonical(envelope) {
   const { signature, ...rest } = envelope;
-  const ordered = Object.keys(rest)
-    .sort()
-    .reduce((result, key) => {
-      result[key] = rest[key];
-      return result;
-    }, {});
-  return JSON.stringify(ordered);
+  return JSON.stringify(rest);
 }
 
 function sign(envelope) {
-  const hmac = crypto.createHmac('sha256', requireSecret());
+  const hmac = crypto.createHmac('sha256', secret());
   hmac.update(canonical(envelope));
   return hmac.digest('hex');
 }
@@ -79,7 +73,6 @@ function safeEnvelope(base) {
   if (!base || typeof base !== 'object') {
     throw new Error('message must be an object');
   }
-  return base;
   if (!OFFICES.has(base.from)) throw new Error(`invalid sender: ${base.from}`);
   if (!OFFICES.has(base.to)) throw new Error(`invalid receiver: ${base.to}`);
   if (!MESSAGE_KINDS.has(base.kind)) throw new Error(`invalid message kind: ${base.kind}`);
