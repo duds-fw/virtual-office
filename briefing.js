@@ -202,7 +202,9 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
   const cost = tokens && tokens.cost ? tokens.cost : 0;
   lines.push(`<b>Cost</b> $${cost.toFixed(2)} · office tokens today ${compact(tokens?.spentToday || 0)} · ${tokens?.spentTodayLabel || ''}`);
   const roleBudget = tokens && tokens.roleBudget ? tokens.roleBudget : 0;
-  const hot = ((tokens && tokens.byRole) || []).filter((r) => (r.todayAutopilotTokens || 0) > 0).slice(0, 4);
+  const hot = ((tokens && tokens.byRole) || [])
+    .filter((r) => r.matrixRole !== 'orchestrator_lead' && (r.todayAutopilotTokens || 0) > 0)
+    .slice(0, 4);
   if (hot.length && roleBudget) {
     lines.push('Per role: ' + hot.map((r) => `${r.name || r.matrixRole} ${compact(r.todayAutopilotTokens)}`).join(' · '));
   }
