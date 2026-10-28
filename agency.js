@@ -15,7 +15,7 @@ const path = require('path');
 const pipeline = require('./project-pipeline');
 const journal = require('./activity-journal');
 
-const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
+const { STATE: STATE_DIR } = require('./site-paths');
 const FILE = path.join(STATE_DIR, 'agency.json');
 if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
 

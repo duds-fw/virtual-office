@@ -25,7 +25,7 @@ const path = require('path');
 const config = require('./business-config');
 const portfolio = require('./portfolio');
 
-const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
+const { STATE: STATE_DIR } = require('./site-paths');
 const KILL_SWITCH = path.join(STATE_DIR, config.risk.killSwitchFile);
 
 /** Is the kill switch thrown? Its presence stops all new risk. */

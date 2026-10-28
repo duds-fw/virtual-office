@@ -16,7 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const STATE_DIR = path.join(__dirname, 'state');
+const { STATE: STATE_DIR } = require('./site-paths');
 const CONFIG_FILE = path.join(STATE_DIR, 'client.json');
 const TELEGRAM_API = 'https://api.telegram.org';
 

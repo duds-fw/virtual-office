@@ -19,6 +19,7 @@
  */
 
 const path = require('path');
+const { ROOT, STATE } = require('./site-paths');
 
 const CAPITAL_IDR = 1_000_000;
 
@@ -294,13 +295,9 @@ const CADENCE = {
  * state directory the business lives in.
  */
 const PATHS = {
-  root: process.env.AGENCY_ROOT || '/home/stocks/virtual-office',
-  state: process.env.AGENCY_STATE_DIR || '/home/stocks/state',
-  reports: path.join(
-    process.env.AGENCY_ROOT || '/home/stocks/virtual-office',
-    'docs',
-    'business-reports'
-  ),
+  root: ROOT,
+  state: STATE,
+  reports: path.join(ROOT, 'docs', 'business-reports'),
   /**
    * The exchange: where the office's agents hand a decision to the code.
    *
@@ -309,12 +306,7 @@ const PATHS = {
    * files, and the desk reads them. A strategy proposal, a validation verdict
    * and a retirement are three JSON files in three folders.
    */
-  exchange: path.join(
-    process.env.AGENCY_ROOT || '/home/stocks/virtual-office',
-    'docs',
-    'business-reports',
-    'exchange'
-  ),
+  exchange: path.join(ROOT, 'docs', 'business-reports', 'exchange'),
 };
 
 /** The trading lifecycle. A project's phase list orders its own work. */

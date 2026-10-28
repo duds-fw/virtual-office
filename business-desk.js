@@ -38,7 +38,7 @@ const portfolio = require('./portfolio');
 const riskEngine = require('./risk-engine');
 const strategy = require('./strategy');
 
-const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
+const { STATE: STATE_DIR } = require('./site-paths');
 const SNAPSHOT_FILE = path.join(STATE_DIR, 'business-snapshot.json');
 const MARKET_FILE = path.join(STATE_DIR, 'business-market.json');
 const CANDIDATES_FILE = path.join(STATE_DIR, 'business-candidates.json');

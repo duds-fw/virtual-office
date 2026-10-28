@@ -27,7 +27,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
+const { STATE: STATE_DIR } = require('./site-paths');
 const MARKER_FILE = path.join(STATE_DIR, 'daily-watch.json');
 
 /** The hour (local, office time) the day's watch is allowed to be booked. */

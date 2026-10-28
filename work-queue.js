@@ -11,7 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const STATE_DIR = path.join(__dirname, 'state');
+const { STATE: STATE_DIR } = require('./site-paths');
 const QUEUE_FILE = process.env.WORK_QUEUE_FILE || path.join(STATE_DIR, 'work-queue.json');
 if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
 

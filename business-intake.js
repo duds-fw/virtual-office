@@ -30,7 +30,7 @@ const path = require('path');
 const config = require('./business-config');
 const clock = require('./business-clock');
 
-const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
+const { STATE: STATE_DIR } = require('./site-paths');
 const MARKER_FILE = path.join(STATE_DIR, 'business-intake.json');
 
 /**

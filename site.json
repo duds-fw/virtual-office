@@ -2,6 +2,7 @@
   "name": "Virtual Stockbroker Company",
   "kind": "company",
   "trade": "AI-powered trading and investment research across equities, futures, FX and digital assets",
+  "stateDir": "/home/stocks/state",
   "phases": [
     "Research",
     "Thesis",

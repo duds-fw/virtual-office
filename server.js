@@ -32,16 +32,13 @@ const businessMarket = require('./market-data');
 const businessDesk = require('./business-desk');
 const { createAvailability } = require('./provider-availability');
 
-// The office keeps its state in one directory. The override lets the HTTP
-// layer run against a scratch directory (the harnesses, the auth probe)
-// without touching the live board; agency.js honours the same variable.
-const STATE_DIR = process.env.AGENCY_STATE_DIR
-  ? path.resolve(process.env.AGENCY_STATE_DIR)
-  : path.join(__dirname, 'state');
-// The tree this instance owns. A second isolated site runs the same code
-// with its own root, so the tick prompt names the root it writes into
-// instead of leaving the office to guess where the deliverables belong.
-const OFFICE_ROOT = process.env.AGENCY_ROOT ? path.resolve(process.env.AGENCY_ROOT) : __dirname;
+// The office keeps its state in one directory, and one directory only: the
+// site profile names it, so the server, the desk and every command the
+// office runs read the same book. The environment still overrides it, which
+// is what lets the HTTP layer run against a scratch directory (the
+// harnesses, the auth probe) without touching the live board.
+const { ROOT: OFFICE_ROOT, STATE: STATE_DIR } = require('./site-paths');
+
 const AUTONOMY_KILL_FILE = path.join(__dirname, '.autonomy_stop');
 const RUNS_FILE = path.join(STATE_DIR, 'runs.json');
 const PROJECTS_FILE = path.join(STATE_DIR, 'projects.json');

@@ -27,7 +27,7 @@ const path = require('path');
 const config = require('./business-config');
 const market = require('./market-data');
 
-const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
+const { STATE: STATE_DIR } = require('./site-paths');
 const SNAPSHOT_FILE = path.join(STATE_DIR, 'portfolio.json');
 const JOURNAL_FILE = path.join(STATE_DIR, 'portfolio.jsonl');
 

@@ -25,7 +25,7 @@ const fs = require('fs');
 const path = require('path');
 const config = require('./business-config');
 
-const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
+const { STATE: STATE_DIR } = require('./site-paths');
 const REGISTRY_FILE = path.join(STATE_DIR, 'strategies.json');
 const OUT_OF_SAMPLE = 0.3; // the last 30% of bars is held out
 
