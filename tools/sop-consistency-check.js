@@ -550,6 +550,24 @@ console.log('\n== guardrails: graph-first, token discipline, browser verificatio
 const agentsMd = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8');
 const tokenSavingsSrc = fs.readFileSync(path.join(ROOT, 'token-savings.js'), 'utf8');
 
+// The knowledge graph is this site's own. For weeks site 2's graph was a
+// byte-for-byte copy of site 1's: it named none of the modules this site
+// runs, so "query the graph first" pointed the agents at another company's
+// code and every answer came back empty or wrong. A graph that does not
+// mention this checkout's own modules is a copy of somebody else's.
+const graphFile = path.join(ROOT, 'graphify-out', 'graph.json');
+if (!fs.existsSync(graphFile)) {
+  console.log('  SKIP  knowledge graph is not built (run: graphify update .)');
+} else {
+  const graphSrc = fs.readFileSync(graphFile, 'utf8');
+  const ownModules = fs.readdirSync(ROOT)
+    .filter((f) => f.endsWith('.js') && !f.startsWith('.'))
+    .sort();
+  const missing = ownModules.filter((f) => !graphSrc.includes(f));
+  check(`knowledge graph describes this site's own modules (${ownModules.length})`,
+    missing.length === 0, `missing [${missing.join(', ')}]`);
+}
+
 // Graph-first knowledge recall.
 check('AGENTS.md documents the graph-first rule (graphify query)', /graphify query/.test(agentsMd));
 check('AGENTS.md names graphify-out/graph.json', /graphify-out\/graph\.json/.test(agentsMd));

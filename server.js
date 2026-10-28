@@ -1112,7 +1112,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '- The board API already returns a summary. Do not fetch whole files or session exports to understand the board.',
         '- Every delegation must name the exact files to read and the expected output size.',
         '- Prefer rtk-wrapped commands (rtk read, rtk grep, rtk ls) and filtered JSON over raw dumps.',
-        '- Query the knowledge graph first: before grepping or reading the repository, run `graphify query` against `graphify-out/graph.json` (refresh with `graphify . --update` if it is missing or older than a day) and read files only for what the query did not answer; register what you learn back into the graph.',
+        '- Query the knowledge graph first: before grepping or reading the repository, run `graphify query` against `graphify-out/graph.json` (refresh it with `graphify update .` — that pass needs no API key; the full `graphify . --update` needs one and fails here) and read files only for what the query did not answer; register what you learn back into the graph.',
         '- Require caveman for any payload that would otherwise land in context: `caveman_compress` for text and `caveman_toon_encode` for tabular JSON; recover with `caveman_retrieve`.',
         '- For a UI change, state in the brief that the acceptance evidence is a browser check through the playwright MCP server (enabled and available to every agent); do not hand-roll HTTP assertions for UI behaviour.',
         '- If a delegation would cost more than the work is worth, defer it to the next tick.',
