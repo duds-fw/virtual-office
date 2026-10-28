@@ -28,6 +28,7 @@ const config = require('./business-config');
 const clock = require('./business-clock');
 const intake = require('./business-intake');
 const report = require('./business-report');
+const desk = require('./business-desk');
 
 const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
 const MARKER_FILE = path.join(STATE_DIR, 'business-schedule.json');
@@ -78,6 +79,25 @@ function boardOf(agency) {
 // ------------------------------------------------------------------ clocks
 
 /**
+ * Run the trading desk.
+ *
+ * The desk comes first: it refreshes the market cache, imports the agents'
+ * decisions, promotes what has earned it, trades what is promoted, and writes
+ * the snapshot the agents read. The standing work is booked afterwards, so
+ * every agent starts its day with fresh data and an up-to-date book.
+ */
+async function ensureDesk({ agency, now = Date.now(), autonomyStopped = false } = {}) {
+  if (autonomyStopped) return { ok: true, action: 'skipped', reason: 'autonomy_stopped' };
+  try {
+    const result = await desk.run({ now });
+    return { ok: result.ok !== false, action: 'ran', result };
+  } catch (e) {
+    console.error('[business] desk failed:', e.message);
+    return { ok: false, action: 'skipped', reason: 'error', error: e.message };
+  }
+}
+
+/**
  * Book the day's standing work.
  *
  * The intake owns its own marker, so this is safe to call often: it books
@@ -92,6 +112,15 @@ function ensureIntake({ agency, now = Date.now(), autonomyStopped = false } = {}
     const booked = (result.results || []).filter((r) => r.action === 'booked');
     if (booked.length) {
       console.log(`[business] booked ${booked.length} standing task(s): ${booked.map((b) => b.stream).join(', ')}`);
+    }
+    // A stream the office cannot staff is a standing gap, not a quiet one: it
+    // is retried every tick, and the owner should see that it is not running.
+    const refused = (result.results || []).filter((r) => r.action === 'create_failed');
+    if (refused.length) {
+      console.error(
+        `[business] ${refused.length} standing task(s) could not be booked: ` +
+          refused.map((r) => `${r.stream} (${r.reason || 'refused'})`).join(', ')
+      );
     }
     return { ok: result.ok !== false, action: booked.length ? 'booked' : 'nothing_due', results: result.results };
   } catch (e) {
@@ -168,6 +197,7 @@ async function ensureWeekly({ agency, client, now = Date.now() } = {}) {
  */
 async function tick({ agency, client, now = Date.now(), autonomyStopped = false } = {}) {
   const results = {};
+  results.desk = await ensureDesk({ agency, now, autonomyStopped });
   results.intake = ensureIntake({ agency, now, autonomyStopped });
   try {
     results.digest = await ensureDigest({ agency, client, now });
@@ -215,6 +245,7 @@ module.exports = {
   readMarker,
   writeMarker,
   boardOf,
+  ensureDesk,
   ensureIntake,
   ensureDigest,
   ensureWeekly,

@@ -77,6 +77,7 @@ function upsert(strategy) {
     name: strategy.name || strategy.id,
     market: strategy.market || null,
     symbols: strategy.symbols || [],
+    type: strategy.type || null,
     params: strategy.params || {},
     thesis: strategy.thesis || '',
     status: strategy.status || 'research',
@@ -240,6 +241,23 @@ const SIGNALS = {
 };
 
 // --------------------------------------------------------------- backtest
+
+/**
+ * The target weight a rule asks for on the most recent bar.
+ *
+ * This is what the desk trades: not a share count, but a weight in [-1, 1]
+ * that the desk turns into a notional from net asset value. The rule is
+ * evaluated over the whole series and only the last weight is used, so the
+ * signal for today never sees a bar after today.
+ */
+function latestWeight(bars, spec) {
+  const signalFn = SIGNALS[spec.type];
+  if (!signalFn) throw new Error(`unknown strategy type ${spec.type}`);
+  if (!bars || !bars.length) return 0;
+  const weights = signalFn(bars, spec.params || {});
+  const w = weights[weights.length - 1];
+  return Number.isFinite(w) ? w : 0;
+}
 
 /**
  * Score a strategy over a series of bars.
@@ -446,6 +464,7 @@ module.exports = {
   retire,
   backtest,
   evaluate,
+  latestWeight,
   computeMetrics,
 };
 

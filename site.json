@@ -76,7 +76,7 @@
     "po":     { "name": "Head of Portfolio Strategy",    "title": "Portfolio Management",      "department": "Portfolio Management", "phases": ["Research", "Thesis", "Promotion", "Review", "Planning", "Analysis"] },
     "be":     { "name": "Investment Research Lead",      "title": "Market Intelligence",       "department": "Investment Research",  "phases": ["Research", "Thesis", "Planning", "Analysis", "Operations"] },
     "da":     { "name": "Quantitative Research",          "title": "Quantitative Analyst",      "department": "Investment Research",  "phases": ["Research", "Validation", "Analysis", "Planning"] },
-    "aie":    { "name": "AI Research Engineering",       "title": "Model Research",            "department": "Investment Research",  "phases": ["Research", "Validation", "Design", "Development"] },
+    "aie":    { "name": "AI Research Engineering",       "title": "Model Research",            "department": "Investment Research",  "phases": ["Research", "Thesis", "Validation", "Design", "Development"] },
     "se":     { "name": "Trading Execution Engineering", "title": "Trading Systems",           "department": "Trading & Execution",  "phases": ["Development"] },
     "trader": { "name": "Execution Trader",              "title": "Trading Desk",              "department": "Trading & Execution",  "phases": ["Execution", "Monitoring"] },
     "mm":     { "name": "Market Maker",                  "title": "Market Making",             "department": "Trading & Execution",  "phases": ["Execution", "Monitoring"] },

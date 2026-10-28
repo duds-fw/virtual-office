@@ -85,15 +85,24 @@ function daysAgo(n) {
   return isoDate(new Date(Date.now() - n * 24 * 60 * 60 * 1000));
 }
 
-/** Drop bars with no price, sort oldest first, and remove duplicate days. */
+/**
+ * Drop bars with no price, sort oldest first, and remove duplicate days.
+ *
+ * The bar date is always an ISO day. A cache written by hand, or by an
+ * earlier version of this office, may carry an epoch instead; it is
+ * converted here so that every consumer — the backtester, the integrity
+ * check, the reports — sees one shape and the calendar checks mean something.
+ */
 function normalizeBars(bars) {
   const seen = new Map();
-  for (const b of bars) {
-    if (!b || !b.t) continue;
+  for (const b of bars || []) {
+    if (!b) continue;
+    const t = isoDay(b.t);
+    if (!t) continue;
     const c = num(b.c);
     if (c === null || c <= 0) continue;
-    seen.set(b.t, {
-      t: b.t,
+    seen.set(t, {
+      t,
       o: num(b.o) ?? c,
       h: num(b.h) ?? c,
       l: num(b.l) ?? c,
@@ -102,6 +111,20 @@ function normalizeBars(bars) {
     });
   }
   return [...seen.values()].sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+}
+
+/** An ISO day from an ISO day or an epoch timestamp. */
+function isoDay(t) {
+  if (typeof t === 'string') {
+    const m = /^(\d{4}-\d{2}-\d{2})/.exec(t.trim());
+    return m ? m[1] : null;
+  }
+  if (typeof t === 'number' && Number.isFinite(t)) {
+    const ms = t > 1e11 ? t : t * 1000;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- providers
@@ -206,6 +229,8 @@ function universe() {
           market,
           symbol: `${sym}${def.quote}`,
           provider: def.provider,
+          assetClass: def.assetClass,
+          calendar: def.calendar,
           currency: def.currency,
           base: sym,
           quote: def.quote,
@@ -220,6 +245,8 @@ function universe() {
           market,
           symbol: `${sym}-PERP`,
           provider: def.provider,
+          assetClass: def.assetClass,
+          calendar: def.calendar,
           currency: def.currency,
           binanceSymbol: sym,
           enabled: true,
@@ -231,6 +258,8 @@ function universe() {
           market,
           symbol: sym,
           provider: trad.provider,
+          assetClass: def.assetClass,
+          calendar: def.calendar,
           currency: 'USD',
           enabled: Boolean(trad.enabled),
           requires: trad.requires,
@@ -244,6 +273,7 @@ function universe() {
         symbol: sym,
         provider: def.provider,
         assetClass: def.assetClass,
+        calendar: def.calendar,
         currency: def.currency,
         enabled: true,
       });
@@ -288,12 +318,165 @@ function gaps() {
   return out;
 }
 
+/**
+ * The sessions a series should have between its first and last bar.
+ *
+ * A market that trades weekdays has no weekend bars; a market that trades
+ * every day has no gaps at all. A holiday is a single missing session, so
+ * the office looks for holes — a stretch of missing sessions — rather than
+ * for a missing session, which a holiday would look like.
+ */
+function sessionGaps(dates, calendar) {
+  const present = new Set(dates);
+  let missing = 0;
+  let longest = 0;
+  let run = 0;
+  const end = dates[dates.length - 1];
+  for (let d = new Date(`${dates[0]}T00:00:00Z`); d <= new Date(`${end}T00:00:00Z`); ) {
+    const iso = d.toISOString().slice(0, 10);
+    const day = d.getUTCDay();
+    const trades = calendar === 'daily' || (day !== 0 && day !== 6);
+    if (trades && !present.has(iso)) {
+      missing += 1;
+      run += 1;
+      if (run > longest) longest = run;
+    } else if (present.has(iso)) {
+      // A weekend is not a hole: the run counts the sessions that are absent,
+      // and only a bar that is present ends it.
+      run = 0;
+    }
+    d = new Date(d.getTime() + 86400000);
+  }
+  return { missing, longest, expected: dates.length + missing };
+}
+
+/**
+ * A compact view of every instrument the office trades on.
+ *
+ * The agents cannot run a command, so they read this file instead of the
+ * cache: it carries the few numbers a judgement needs — where the series
+ * ends, how it moved, whether the history has holes — and the office's own
+ * integrity verdict on it. The verdict is code, not an opinion: an
+ * instrument that fails is not tradable today.
+ *
+ * Every check is about the data. A large one-session move is judged against
+ * what the asset class can do (see config.dataIntegrity), so an earnings gap
+ * is allowed and a bad print is not.
+ */
+function summary({ today = null } = {}) {
+  const out = [];
+  const limits = config.dataIntegrity;
+  for (const spec of universe()) {
+    const bars = series(spec.symbol);
+    if (!bars || !bars.length) {
+      out.push({
+        symbol: spec.symbol,
+        market: spec.market,
+        provider: spec.provider,
+        currency: spec.currency,
+        bars: 0,
+        tradable: false,
+        reasons: ['no cached series'],
+      });
+      continue;
+    }
+    const closes = bars.map((b) => b.c);
+    const last = closes[closes.length - 1];
+    const ret = (n) => {
+      if (closes.length <= n) return null;
+      const prev = closes[closes.length - 1 - n];
+      return prev ? last / prev - 1 : null;
+    };
+    let maxMove = 0;
+    let maxMoveAt = null;
+    let flatRun = 0;
+    let longestFlat = 0;
+    for (let i = 1; i < closes.length; i += 1) {
+      const prev = closes[i - 1];
+      const move = prev ? Math.abs(closes[i] / prev - 1) : 0;
+      if (move > maxMove) {
+        maxMove = move;
+        maxMoveAt = bars[i].t;
+      }
+      if (closes[i] === prev) {
+        flatRun += 1;
+        if (flatRun > longestFlat) longestFlat = flatRun;
+      } else {
+        flatRun = 0;
+      }
+    }
+    const lastBar = bars[bars.length - 1].t;
+    const ageMs = today
+      ? new Date(`${today}T00:00:00Z`).getTime() - new Date(`${lastBar}T00:00:00Z`).getTime()
+      : NaN;
+    const ageDays = Number.isFinite(ageMs) ? Math.round(ageMs / 86400000) : null;
+    const idr = toIdr(last, spec.currency);
+    const holes = sessionGaps(
+      bars.map((b) => b.t),
+      spec.calendar
+    );
+    const missingPct = holes.expected ? holes.missing / holes.expected : 0;
+    const moveLimit =
+      limits.maxSessionMove[spec.assetClass] ?? limits.maxSessionMove.stocks;
+
+    const reasons = [];
+    if (ageDays !== null && ageDays > limits.maxAgeDays) {
+      reasons.push(`last bar ${lastBar} is ${ageDays} days old`);
+    }
+    if (longestFlat >= limits.maxFlatSessions) {
+      reasons.push(`price unchanged for ${longestFlat} sessions`);
+    }
+    if (holes.longest > limits.maxHoleSessions) {
+      reasons.push(`${holes.longest} consecutive sessions missing from the history`);
+    }
+    if (missingPct > limits.maxMissingPct) {
+      reasons.push(`${(missingPct * 100).toFixed(1)}% of expected sessions missing`);
+    }
+    if (maxMove > moveLimit) {
+      reasons.push(
+        `move of ${(maxMove * 100).toFixed(1)}% on ${maxMoveAt} is beyond what a ${spec.assetClass || 'price'} can do`
+      );
+    }
+    if (idr === null) reasons.push(`currency ${spec.currency} cannot be valued in IDR`);
+
+    out.push({
+      symbol: spec.symbol,
+      market: spec.market,
+      provider: spec.provider,
+      assetClass: spec.assetClass || null,
+      currency: spec.currency,
+      bars: bars.length,
+      from: bars[0].t,
+      to: lastBar,
+      last,
+      ret1d: ret(1),
+      ret5d: ret(5),
+      ret20d: ret(20),
+      maxMovePct: maxMove,
+      maxMoveAt,
+      maxMoveLimitPct: moveLimit,
+      missingSessions: holes.missing,
+      longestHole: holes.longest,
+      longestFlatRun: longestFlat,
+      ageDays,
+      tradable: reasons.length === 0,
+      reasons,
+    });
+  }
+  return out;
+}
+
+
 /** The cached series for one instrument, or null when it has never been fetched. */
 function readCache(spec) {
   const p = cachePath(spec.provider, spec.symbol);
   if (!fs.existsSync(p)) return null;
   try {
-    return JSON.parse(fs.readFileSync(p, 'utf8'));
+    const body = JSON.parse(fs.readFileSync(p, 'utf8'));
+    if (!body || typeof body !== 'object') return null;
+    // The cache is normalised on the way out, not only on the way in: a file
+    // written by hand still reaches the office as a series it can measure.
+    return { ...body, bars: normalizeBars(body.bars) };
   } catch (e) {
     return null;
   }
@@ -419,6 +602,7 @@ function toIdr(price, currency) {
 module.exports = {
   universe,
   gaps,
+  summary,
   refresh,
   refreshAll,
   series,

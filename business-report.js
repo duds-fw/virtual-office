@@ -25,6 +25,7 @@ const portfolio = require('./portfolio');
 const riskEngine = require('./risk-engine');
 const strategy = require('./strategy');
 const market = require('./market-data');
+const desk = require('./business-desk');
 
 const OFFICE_ROOT = process.env.AGENCY_ROOT || path.join(__dirname);
 const REPORT_DIR = path.join(OFFICE_ROOT, 'docs', 'business-reports');
@@ -63,6 +64,33 @@ function esc(s) {
     .replace(/>/g, '&gt;');
 }
 
+/**
+ * The owner's own read of the day, if the office has written one.
+ *
+ * The brief is the one piece of the digest that is judgement rather than
+ * arithmetic, so it is quoted rather than summarised — but only if it is
+ * there, and only as much of it as fits on a phone.
+ */
+function ownerBrief(date) {
+  const file = path.join(REPORT_DIR, `brief-${date}.md`);
+  if (!fs.existsSync(file)) return null;
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    return null;
+  }
+  const body = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#') && !l.startsWith('|'))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!body) return null;
+  return body.length > 700 ? `${body.slice(0, 700)}…` : body;
+}
+
 function todayLabel() {
   return clock.dateKey();
 }
@@ -88,6 +116,16 @@ function boardSummary(board) {
   };
 }
 
+/** What the desk did today, as the last run left it. */
+function deskSnapshot() {
+  if (!fs.existsSync(desk.SNAPSHOT_FILE)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(desk.SNAPSHOT_FILE, 'utf8'));
+  } catch (e) {
+    return null;
+  }
+}
+
 /** Everything the reports need, gathered once. */
 function gather(board) {
   const acct = portfolio.account();
@@ -95,6 +133,7 @@ function gather(board) {
   const strategies = strategy.list();
   const byStatus = { research: 0, validated: 0, promoted: 0, retired: 0 };
   for (const s of strategies) byStatus[s.status] = (byStatus[s.status] || 0) + 1;
+  const deskState = deskSnapshot();
 
   const positions = acct.positions.map((p) => ({
     symbol: p.symbol,
@@ -131,6 +170,14 @@ function gather(board) {
     board: boardSummary(board),
     capital: config.capital,
     gaps: market.gaps(),
+    desk: deskState
+      ? {
+          date: deskState.date,
+          decisions: deskState.decisions || [],
+          orders: (deskState.orders || []).slice(0, 10),
+        }
+      : null,
+    brief: ownerBrief(todayLabel()),
   };
 }
 
@@ -177,6 +224,31 @@ function dailyDigest(board) {
   );
   lines.push(`  Kill switch: ${d.risk.killSwitch ? 'ENGAGED — no new risk' : 'off'}`);
   lines.push('');
+
+  lines.push('<b>Trading today</b>');
+  if (!d.desk || !d.desk.decisions.length) {
+    lines.push('  the desk placed no orders');
+  } else {
+    for (const dec of d.desk.decisions.slice(0, 6)) {
+      const verb =
+        dec.action === 'opened'
+          ? `opened ${dec.side} ${Number(dec.units || 0).toFixed(4)}`
+          : dec.action === 'closed'
+            ? `closed ${dec.side} ${Number(dec.units || 0).toFixed(4)}`
+            : dec.action === 'refused'
+              ? `refused ${dec.symbol}`
+              : `skipped ${dec.symbol}`;
+      const why = dec.reason ? ` — ${dec.reason}` : '';
+      lines.push(`  ${esc(verb)} · ${esc(dec.strategyId || 'no strategy')}${esc(why)}`);
+    }
+  }
+  lines.push('');
+
+  if (d.brief) {
+    lines.push('<b>Owner brief</b>');
+    lines.push(`  ${esc(d.brief)}`);
+    lines.push('');
+  }
 
   lines.push('<b>Strategies</b>');
   lines.push(
@@ -259,6 +331,21 @@ function weeklyReport(board) {
     for (const p of d.positions) {
       lines.push(
         `| ${p.symbol} | ${p.market} | ${p.side} | ${p.units.toFixed(4)} | ${Math.round(p.valueIdr).toLocaleString('en-US')} | ${pct(p.unrealisedPct)} |`
+      );
+    }
+  }
+  lines.push('');
+
+  lines.push('## Trading');
+  lines.push('');
+  if (!d.desk || !d.desk.decisions.length) {
+    lines.push('The desk placed no orders on the last run.');
+  } else {
+    lines.push('| Instrument | Action | Side | Units | Strategy | Reason |');
+    lines.push('| --- | --- | --- | ---: | --- | --- |');
+    for (const dec of d.desk.decisions) {
+      lines.push(
+        `| ${dec.symbol} | ${dec.action} | ${dec.side || '—'} | ${Number(dec.units || 0).toFixed(4)} | ${dec.strategyId || '—'} | ${(dec.reason || '').replace(/\|/g, '/')} |`
       );
     }
   }

@@ -29,6 +29,7 @@ const businessPortfolio = require('./portfolio');
 const businessRisk = require('./risk-engine');
 const businessStrategy = require('./strategy');
 const businessMarket = require('./market-data');
+const businessDesk = require('./business-desk');
 const { createAvailability } = require('./provider-availability');
 
 // The office keeps its state in one directory. The override lets the HTTP
@@ -579,12 +580,20 @@ function mandateBlock() {
     `- at most ${r.maxOpenPositions} open positions · ${r.maxDailyTrades} trades a day · one order ${Math.round(r.maxOrderNotionalPct * 100)}% of NAV`,
     '- no order opens risk unless a promoted strategy stands behind it, and a risk-reducing order is never blocked',
     '',
-    'THE BUSINESS TOOLS (run them; they print facts and make no decisions):',
-    `- node market-data.js refresh|bars <SYMBOL> <N>|price <SYMBOL>   — the market data the office trades on`,
+    'THE BUSINESS TOOLS (these are yours, the orchestrator\'s — run them from ' + OFFICE_ROOT +
+      ' when you need to check a fact yourself; never ask a specialist to run one):',
+    '- node market-data.js refresh|bars <SYMBOL> <N>|price <SYMBOL>   — the market data the office trades on',
     '- node portfolio.js account|orders|reconcile|mark   — the book, the ledger and its reconciliation',
     '- node risk-engine.js report|check   — the risk state and the pre-trade check',
     '- node strategy.js list|evaluate|upsert|promote|retire   — the strategy registry and its promotion criteria',
+    '- node business-desk.js run   — the trading desk: refresh, sweep, promote, trade, snapshot',
     '- node business-report.js digest|weekly   — the owner\'s digest and the weekly report',
+    '',
+    'THE BUSINESS FILES (a specialist reads these and writes files; it runs nothing):',
+    '- ' + businessConfig.paths.state + '/business-snapshot.json   — the account, the risk state, the orders and the desk\'s decisions',
+    '- ' + businessConfig.paths.state + '/business-market.json     — every instrument and its data-integrity verdict',
+    '- ' + businessConfig.paths.state + '/business-candidates.json — the measured shortlist of candidate rules',
+    '- ' + businessConfig.paths.exchange + '/strategies/ and /verdicts/ — where a proposal or a verdict is handed to the office',
     '- deliverables go under ' + OFFICE_ROOT + '/docs/business-reports/ and are committed with the office\'s git',
     '',
   ];
@@ -3315,6 +3324,45 @@ const server = http.createServer(async (req, res) => {
     const weekly = businessReport.weeklyReport(businessSchedule.boardOf(agency));
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     return res.end(JSON.stringify({ ok: true, file: weekly.file, markdown: weekly.markdown }));
+  }
+
+  if (pathname === '/api/business/desk' && req.method === 'GET') {
+    if (denyScope(res, req.agencyCaller, 'board')) return;
+    const readFile = (file) => {
+      try {
+        return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+      } catch (e) {
+        return null;
+      }
+    };
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({
+      ok: true,
+      snapshot: readFile(businessDesk.SNAPSHOT_FILE),
+      market: readFile(businessDesk.MARKET_FILE),
+      candidates: readFile(businessDesk.CANDIDATES_FILE),
+    }));
+  }
+
+  if (pathname === '/api/business/desk' && req.method === 'POST') {
+    if (denyScope(res, req.agencyCaller, 'control')) return;
+    try {
+      const result = await businessDesk.run();
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({
+        ok: true,
+        orders: result.orders,
+        placed: result.placed,
+        refused: result.refused,
+        candidates: result.candidates,
+        candidatesPassing: result.candidatesPassing,
+        imported: result.imported,
+        decisions: result.decisions,
+      }));
+    } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
+    }
   }
 
   if (pathname === '/api/business/refresh' && req.method === 'POST') {

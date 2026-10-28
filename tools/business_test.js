@@ -17,6 +17,8 @@
  *   AC8  the owner's reports carry the money, the risk and the gaps, escaped
  *   AC9  the standing work is booked once per day, and only on a business day
  *   AC10 nothing in the office may reach real money
+ *   AC13 the integrity check reads the data, not the market: a real move is
+ *        allowed, an impossible one is refused
  *
  * The harness runs against an isolated state directory and seeds its own
  * market prices, so it never touches live office data and never calls a
@@ -62,24 +64,51 @@ function check(label, cond, detail) {
  */
 const IDR_PER_USD = 16_000;
 const QUOTE_USD = 100;
+
+/**
+ * A deterministic price path for one instrument, newest bar first.
+ *
+ * The office refuses a price that has not moved (see DATA_INTEGRITY), so the
+ * harness's own seed cannot be a flat line: a placeholder is exactly what the
+ * integrity check is there to catch. Every session differs from the one
+ * before it, the step stays inside what the asset class can do, and the path
+ * is walked backwards from the newest bar so the last close is exactly the
+ * quote the office prices against.
+ */
+const SEED_STEPS = [-4, -3, -2, -1, 1, 2, 3, 4]; // tenths of a percent
+function seededCloses(symbol, quote) {
+  const closes = [];
+  let close = quote;
+  let h = 0;
+  for (const ch of symbol) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  for (let i = 0; i <= 60; i += 1) {
+    closes.push(close);
+    const step = SEED_STEPS[(h + i) % SEED_STEPS.length] / 1000;
+    close = Math.round(close * (1 - step) * 100) / 100;
+  }
+  return closes;
+}
+
 function seedPrices() {
   const dir = market.CACHE_DIR;
   fs.mkdirSync(dir, { recursive: true });
   const now = Date.now();
-  const bars = [];
-  for (let i = 60; i >= 0; i -= 1) {
-    bars.push({
-      t: now - i * 24 * 3600 * 1000,
-      o: QUOTE_USD,
-      h: QUOTE_USD * 1.01,
-      l: QUOTE_USD * 0.99,
-      c: QUOTE_USD,
-      v: 1000,
-    });
-  }
   for (const spec of market.universe()) {
     if (!spec.enabled) continue;
-    const quote = spec.currency === 'USD' || spec.currency === 'USDT' ? QUOTE_USD : QUOTE_USD;
+    const quote = QUOTE_USD;
+    const closes = seededCloses(spec.symbol, quote);
+    const bars = [];
+    for (let i = closes.length - 1; i >= 0; i -= 1) {
+      const c = closes[i];
+      bars.push({
+        t: now - i * 24 * 3600 * 1000,
+        o: c,
+        h: c * 1.01,
+        l: c * 0.99,
+        c,
+        v: 1000,
+      });
+    }
     fs.writeFileSync(
       path.join(dir, `${spec.provider}-${spec.symbol.replace(/[^A-Za-z0-9._-]/g, '_')}.json`),
       JSON.stringify({
@@ -88,7 +117,7 @@ function seedPrices() {
         provider: spec.provider,
         currency: spec.currency,
         fetchedAt: now,
-        bars: bars.map((b) => ({ ...b, c: quote })),
+        bars,
       }),
       'utf8'
     );
@@ -345,6 +374,68 @@ console.log('\nAC7  the data is priced, and the gaps are named');
     market.universe().filter((s) => !s.enabled).every((s) => portfolio.priceIdr(s.symbol) === null));
 }
 
+// -------------------------------------------------------------------- AC13
+console.log('\nAC13 the integrity check reads the data, not the market');
+
+{
+  const spec = market.universe().find((s) => s.symbol === 'AAPL');
+  const file = path.join(market.CACHE_DIR, `${spec.provider}-${spec.symbol}.json`);
+  const original = fs.readFileSync(file, 'utf8');
+
+  /**
+   * Write a series and return the office's verdict on it.
+   *
+   * The fixture ends on 2025-11-30, so it is judged the day after: a series
+   * that ends long before "today" is stale, and the freshness rule would
+   * answer for the fixture instead of the rule under test.
+   */
+  const FIXTURE_TODAY = '2025-12-01';
+  const verdictOn = (bars) => {
+    fs.writeFileSync(file, JSON.stringify({ symbol: 'AAPL', provider: spec.provider, currency: spec.currency, bars }), 'utf8');
+    const row = market.summary({ today: FIXTURE_TODAY }).find((r) => r.symbol === 'AAPL');
+    return row;
+  };
+
+  const day = (offset, close) => ({
+    t: `2025-11-${String(offset).padStart(2, '0')}`,
+    o: close, h: close, l: close, c: close, v: 1,
+  });
+  const flat = [];
+  for (let i = 1; i <= 30; i += 1) flat.push(day(i, 100 + i));
+
+  // A real move: the asset class can do it, so the office must not refuse it.
+  const gapped = flat.map((b, i) => (i === 15 ? { ...b, c: b.c * 1.15, o: b.c * 1.15, h: b.c * 1.15, l: b.c * 1.15 } : b));
+  const gappedRow = verdictOn(gapped);
+  check('a real move inside the asset class is not a data failure',
+    gappedRow.tradable === true, JSON.stringify(gappedRow.reasons));
+
+  // A price that could not have happened.
+  const broken = flat.map((b, i) => (i === 15 ? { ...b, c: b.c * 3, o: b.c * 3, h: b.c * 3, l: b.c * 3 } : b));
+  const brokenRow = verdictOn(broken);
+  check('an impossible move is refused',
+    brokenRow.tradable === false && /beyond what/.test(brokenRow.reasons.join(' ')),
+    JSON.stringify(brokenRow.reasons));
+
+  // A provider that has stopped updating.
+  const stuck = flat.map((b) => ({ ...b, c: 100, o: 100, h: 100, l: 100 }));
+  const stuckRow = verdictOn(stuck);
+  check('a price that stands still is refused',
+    stuckRow.tradable === false && /stood still|unchanged/.test(stuckRow.reasons.join(' ')),
+    JSON.stringify(stuckRow.reasons));
+
+  // A hole in the history.
+  const holed = flat.slice(0, 10).concat(flat.slice(20));
+  const holedRow = verdictOn(holed);
+  check('a hole in the history is refused',
+    holedRow.tradable === false && /missing/.test(holedRow.reasons.join(' ')),
+    JSON.stringify(holedRow.reasons));
+
+  fs.writeFileSync(file, original, 'utf8');
+  // The seed's newest bar is today, so today is the day it is judged on.
+  const restored = market.summary({ today: clock.dateKey() }).find((r) => r.symbol === 'AAPL');
+  check('the seeded series is tradable again', restored.tradable === true, JSON.stringify(restored.reasons));
+}
+
 // --------------------------------------------------------------------- AC8
 console.log('\nAC8  the reports carry the truth');
 
@@ -386,6 +477,14 @@ console.log('\nAC9  the standing work is booked once, on a business day');
   const first = intake.run(agency, { now: monday });
   const booked = first.results.filter((r) => r.action === 'booked');
   check('the daily streams are booked on a business morning', booked.length >= 8, String(booked.length));
+  const failed = first.results.filter((r) => r.action === 'create_failed');
+  check('every due stream is booked, none is refused',
+    failed.length === 0, JSON.stringify(failed));
+  check('every stream in the plan is a stream the office can staff',
+    intake.STREAMS.every((s) => agency.ROSTER.some((a) =>
+      a.matrixRole === s.role && a.phases.includes(s.phase))),
+    intake.STREAMS.filter((s) => !agency.ROSTER.some((a) =>
+      a.matrixRole === s.role && a.phases.includes(s.phase))).map((s) => s.id).join(', '));
   check('the intake points at the business project',
     first.project === project.id, String(first.project));
 
@@ -439,6 +538,150 @@ console.log('\nAC10 nothing in the office may reach real money');
   const names = Object.keys(creds).map((k) => k.toLowerCase());
   check('no broker credential is stored',
     !names.some((n) => /broker|alpaca|binance|ibkr|interactive/.test(n)), names.join(', '));
+}
+
+// -------------------------------------------------------------------- AC11
+console.log('\nAC11 the desk trades only what has earned it');
+
+{
+  const desk = require(path.join(ROOT, 'business-desk.js'));
+
+  // A rising series, so a momentum rule asks for a long position.
+  const rising = [];
+  const from = Date.now() - 200 * 24 * 3600 * 1000;
+  for (let i = 0; i < 200; i += 1) {
+    const c = 100 * (1 + i * 0.003);
+    rising.push({
+      t: new Date(from + i * 24 * 3600 * 1000).toISOString().slice(0, 10),
+      o: c, h: c, l: c, c, v: 1000,
+    });
+  }
+  const spec = market.universe().find((s) => s.symbol === 'XLE');
+  fs.writeFileSync(
+    path.join(market.CACHE_DIR, `${spec.provider}-${spec.symbol}.json`),
+    JSON.stringify({ symbol: spec.symbol, market: spec.market, provider: spec.provider, currency: spec.currency, fetchedAt: Date.now(), bars: rising }),
+    'utf8'
+  );
+
+  // A promoted strategy and one that is still in research, on the same series.
+  strategy.upsert({
+    id: 'desk_promoted', name: 'Promoted', market: 'etfs', symbols: ['XLE'],
+    type: 'momentum', params: { lookback: 20, threshold: 0 }, status: 'promoted',
+  });
+  strategy.upsert({
+    id: 'desk_research', name: 'Research', market: 'etfs', symbols: ['XLE'],
+    type: 'momentum', params: { lookback: 20, threshold: 0 }, status: 'research',
+  });
+
+  const traded = desk.trade();
+  const promotedDecision = traded.decisions.find((d) => d.strategyId === 'desk_promoted');
+  const researchDecision = traded.decisions.find((d) => d.strategyId === 'desk_research');
+  check('the desk trades a promoted strategy', Boolean(promotedDecision && promotedDecision.action === 'opened'),
+    JSON.stringify(promotedDecision));
+  check('the desk does not trade a strategy that is still in research',
+    !researchDecision, JSON.stringify(researchDecision));
+
+  const acct = portfolio.account();
+  const xle = acct.positions.find((p) => p.symbol === 'XLE');
+  check('the desk opened a position', Boolean(xle), JSON.stringify(acct.positions));
+  if (xle) {
+    const pctOfNav = (xle.units * xle.priceIdr) / acct.nav;
+    check('the position is inside the per-instrument limit',
+      pctOfNav <= config.risk.maxPositionPct + 1e-9,
+      `${(pctOfNav * 100).toFixed(2)}% of NAV`);
+    check('the order was inside the per-order limit',
+      Math.abs(xle.units * xle.priceIdr) <= acct.nav * config.risk.maxOrderNotionalPct + 1e-9);
+  }
+
+  // The office's own files: what the agents read and what the owner is told.
+  desk.trade();
+  const snapshot = desk.snapshotForTests ? null : null;
+  void snapshot;
+  const { run } = desk;
+  void run;
+
+  // A proposal the office accepts, and one it refuses.
+  const exchangeRoot = path.join(STATE, 'exchange');
+  const proposals = path.join(exchangeRoot, 'strategies');
+  const verdicts = path.join(exchangeRoot, 'verdicts');
+  fs.mkdirSync(proposals, { recursive: true });
+  fs.mkdirSync(verdicts, { recursive: true });
+  fs.writeFileSync(
+    path.join(proposals, 'proposed.json'),
+    JSON.stringify({ id: 'proposed', name: 'Proposed', market: 'etfs', symbols: ['XLE'], type: 'momentum', params: { lookback: 20, threshold: 0 }, thesis: 'docs/business-reports/thesis-x.md' }),
+    'utf8'
+  );
+  fs.writeFileSync(
+    path.join(proposals, 'bad-rule.json'),
+    JSON.stringify({ id: 'bad-rule', type: 'not-a-rule', symbols: ['XLE'], params: {} }),
+    'utf8'
+  );
+  fs.writeFileSync(
+    path.join(verdicts, 'proposed.json'),
+    JSON.stringify({ id: 'proposed', result: 'pass', validatedBy: 'quality_assurance', evidence: 'v.md', notes: 'ok' }),
+    'utf8'
+  );
+
+  const imported = desk.importDecisions({ proposalsDir: proposals, verdictsDir: verdicts });
+  const accepted = imported.find((o) => o.kind === 'proposal' && o.id === 'proposed');
+  const refused = imported.find((o) => o.kind === 'proposal' && /bad-rule\.json$/.test(o.file));
+  check('the office accepts a proposal it can measure', Boolean(accepted && accepted.ok),
+    JSON.stringify(accepted));
+  check('the office refuses a proposal with a rule it does not have',
+    Boolean(refused && !refused.ok), JSON.stringify(refused));
+
+  const recorded = strategy.get('proposed');
+  check('a proposed strategy enters the registry as research',
+    Boolean(recorded) && recorded.status === 'research', JSON.stringify(recorded));
+  check('a proposed strategy carries the measured metrics',
+    Boolean(recorded && recorded.metrics && typeof recorded.metrics.sharpe === 'number'));
+
+  // The verdict asks for promotion; the criteria decide.
+  strategy.upsert({ ...recorded, metrics: { sharpe: 5, outOfSample: { sharpe: 5, trades: 40 }, trades: 40, maxDrawdown: 0.01 } });
+  const promoted = strategy.promote('proposed', { validatedBy: 'quality_assurance' });
+  check('a validated strategy that clears the criteria is promoted', promoted.ok === true,
+    JSON.stringify(promoted.failures || []));
+
+  const sweep = desk.sweep();
+  check('the sweep measures the declared menu only',
+    sweep.candidates.every((c) => config.research.menu.some((m) => m.type === c.type)),
+    'a candidate used a rule outside the menu');
+  check('every candidate carries a check per promotion criterion',
+    sweep.candidates.length > 0 &&
+      sweep.candidates.every((c) => Object.keys(c.checks).length === Object.keys(strategy.PROMOTION_CRITERIA).length),
+    'a candidate was missing a criterion check');
+  const firstPass = sweep.candidates.findIndex((c) => c.passes);
+  const firstFail = sweep.candidates.findIndex((c) => !c.passes);
+  check('the shortlist ranks the candidates that clear the criteria first',
+    firstPass === -1 || firstFail === -1 || firstPass < firstFail,
+    `first pass at ${firstPass}, first fail at ${firstFail}`);
+}
+
+// -------------------------------------------------------------------- AC12
+console.log('\nAC12 the briefs can be executed by a delegation that cannot run a command');
+
+{
+  const commandish = /\bnode\s+[^\s]*\.js\b|\bcurl\b|\bnpm\b|\bbash\b|\bsh\s+-c\b|\|\s*sh\b|\bgit\s+(commit|push|add)\b/;
+  const offenders = intake.STREAMS.filter((s) => commandish.test(s.brief)).map((s) => s.id);
+  check('no brief tells the specialist to run a command', offenders.length === 0, offenders.join(', '));
+
+  const noToolNote = intake.STREAMS.filter((s) => !/file tools only/i.test(s.brief)).map((s) => s.id);
+  check('every brief states the tool constraint', noToolNote.length === 0, noToolNote.join(', '));
+
+  const noRead = intake.STREAMS.filter((s) => !/Read /.test(s.brief)).map((s) => s.id);
+  check('every brief names something to read', noRead.length === 0, noRead.join(', '));
+
+  const noWrite = intake.STREAMS.filter((s) => !/Write /.test(s.brief)).map((s) => s.id);
+  check('every brief names something to write', noWrite.length === 0, noWrite.join(', '));
+
+  const noPath = intake.STREAMS.filter((s) => !/\/home\/|\/tmp\/|\.json|\.md/.test(s.brief)).map((s) => s.id);
+  check('every brief names an absolute path', noPath.length === 0, noPath.join(', '));
+
+  const writesOutside = intake.STREAMS.filter(
+    (s) => !/business-reports/.test(s.brief) && !/business-config\.js|risk-engine\.js/.test(s.brief)
+  ).map((s) => s.id);
+  check("every brief writes inside the office's own report folder", writesOutside.length === 0,
+    writesOutside.join(', '));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

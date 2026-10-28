@@ -18,6 +18,8 @@
  *    owner is told about is the risk that is actually enforced.
  */
 
+const path = require('path');
+
 const CAPITAL_IDR = 1_000_000;
 
 /**
@@ -64,6 +66,7 @@ const MARKETS = {
     label: 'US Equities',
     provider: 'nasdaq',
     assetClass: 'stocks',
+    calendar: 'weekday',
     currency: 'USD',
     symbols: ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'JPM', 'XOM'],
   },
@@ -71,6 +74,7 @@ const MARKETS = {
     label: 'US ETFs',
     provider: 'nasdaq',
     assetClass: 'etf',
+    calendar: 'weekday',
     currency: 'USD',
     symbols: ['SPY', 'QQQ', 'IWM', 'XLK', 'XLE', 'GLD'],
   },
@@ -78,6 +82,7 @@ const MARKETS = {
     label: 'Equity Indices',
     provider: 'nasdaq',
     assetClass: 'index',
+    calendar: 'weekday',
     currency: 'USD',
     // The only index series the Nasdaq public feed serves under these names.
     // Broad index exposure the office cannot read directly (S&P 500, Dow) is
@@ -88,6 +93,8 @@ const MARKETS = {
   fx: {
     label: 'Foreign Exchange',
     provider: 'frankfurter',
+    assetClass: 'fx',
+    calendar: 'weekday',
     currency: 'USD',
     // Each symbol is a currency; the pair is that currency against USD and is
     // quoted as USD per one unit of the currency.
@@ -97,12 +104,16 @@ const MARKETS = {
   crypto: {
     label: 'Digital Assets (spot)',
     provider: 'binance',
+    assetClass: 'crypto',
+    calendar: 'daily',
     currency: 'USDT',
     symbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
   },
   futures: {
     label: 'Futures',
     provider: 'binance_perp',
+    assetClass: 'crypto',
+    calendar: 'daily',
     currency: 'USDT',
     symbols: ['BTCUSDT', 'ETHUSDT'],
     // Traditional futures (crude, metals, index futures) have no keyless
@@ -176,6 +187,37 @@ const RISK = {
 };
 
 /**
+ * What counts as broken data.
+ *
+ * The office trades the series the free feeds give it, so it has to know
+ * which series it may believe. Every check here is about the *data*, not
+ * about the market: a series that has stopped, a provider that has stopped
+ * updating, a hole in the history, or a price that moved further than its
+ * asset class can move, are reasons to refuse the instrument.
+ *
+ * A big but real move is not one of them. An earnings gap is the market
+ * working; treating it as corruption would silence exactly the instruments
+ * the owner most wants traded, and would have left the desk with nothing to
+ * do but explain itself. The thresholds are per asset class because a 12%
+ * session is routine in crypto and a crisis in FX.
+ */
+const DATA_INTEGRITY = {
+  maxAgeDays: 5,            // a series that ends more than this many days ago is stale
+  maxFlatSessions: 10,      // a price that has not moved for this many sessions is stuck
+  maxHoleSessions: 5,       // a stretch of missing sessions longer than this is a hole, not a holiday
+  maxMissingPct: 0.1,       // more than this share of expected sessions missing is a hole
+  // The largest one-session move an asset class can plausibly make. Past it
+  // the price is suspect: a bad print, a split, a decimal error.
+  maxSessionMove: {
+    stocks: 0.3,
+    etf: 0.3,
+    index: 0.3,
+    fx: 0.05,
+    crypto: 0.5,
+  },
+};
+
+/**
  * What a trade costs. Charged on notional, in basis points, and always
  * applied to both sides, so a round trip pays twice what a one-way does.
  */
@@ -187,6 +229,52 @@ const COSTS = {
   oneWayBps: 20,                // commission + spread + slippage, one way
 };
 
+/**
+ * How the desk trades.
+ *
+ * The desk is code, not judgement: it takes the target weight a promoted
+ * strategy asks for on the latest bar, sizes it from net asset value, and
+ * submits the order to the risk engine, which decides. `positionPct` is the
+ * share of net asset value one instrument may carry; the risk limits in
+ * `RISK` remain the hard ceiling and are checked on every order.
+ */
+const TRADING = {
+  positionPct: 0.15,          // target notional per instrument, share of NAV
+  maxOrdersPerRun: 12,        // the desk will not open more than this many orders a day
+  refreshHours: 6,            // how often the market cache is refetched
+  minBars: 80,                // a series shorter than this may not be traded
+};
+
+/**
+ * The candidate menu the office researches.
+ *
+ * The office does not invent parameters from nothing and it does not ask an
+ * agent to write code. It evaluates a declared grid of standard rules against
+ * the cached series, and the grid lives here so the search is the same every
+ * day and is visible in version control. The grid is coarse and systematic,
+ * not hand-picked: the out-of-sample split in strategy.js is what keeps a
+ * rule that only works on the half it was written against from being
+ * promoted.
+ */
+const RESEARCH_MENU = (() => {
+  const menu = [];
+  for (const lookback of [10, 20, 30, 40]) {
+    menu.push({ type: 'momentum', params: { lookback, threshold: 0 } });
+    menu.push({ type: 'momentum', params: { lookback, threshold: 0.02 } });
+  }
+  for (const fast of [5, 10, 15, 20, 30]) {
+    for (const slow of [20, 30, 40, 60]) {
+      if (fast < slow) menu.push({ type: 'trend', params: { fast, slow } });
+    }
+  }
+  for (const period of [5, 10, 20, 30]) {
+    for (const entry of [1, 1.5, 2, 2.5]) {
+      menu.push({ type: 'mean_reversion', params: { period, entry } });
+    }
+  }
+  return menu;
+})();
+
 /** How often the office reports and books work. */
 const CADENCE = {
   timezone: 'Asia/Jakarta',
@@ -195,6 +283,38 @@ const CADENCE = {
   weeklyHour: 9,                // the weekly report
   intakeHour: 6,                // when standing work is booked for the day
   businessDays: [1, 2, 3, 4, 5],// Monday..Friday
+};
+
+/**
+ * Where the office runs, and where its state lives.
+ *
+ * The office's agents read and write the business through commands, and a
+ * command that runs in the wrong directory reads the wrong book. The briefs
+ * name these paths, so an agent never has to guess which checkout or which
+ * state directory the business lives in.
+ */
+const PATHS = {
+  root: process.env.AGENCY_ROOT || '/home/stocks/virtual-office',
+  state: process.env.AGENCY_STATE_DIR || '/home/stocks/state',
+  reports: path.join(
+    process.env.AGENCY_ROOT || '/home/stocks/virtual-office',
+    'docs',
+    'business-reports'
+  ),
+  /**
+   * The exchange: where the office's agents hand a decision to the code.
+   *
+   * An unattended delegation may not run a shell command — the approval it
+   * would wait for never arrives, and the work is lost. So the agents write
+   * files, and the desk reads them. A strategy proposal, a validation verdict
+   * and a retirement are three JSON files in three folders.
+   */
+  exchange: path.join(
+    process.env.AGENCY_ROOT || '/home/stocks/virtual-office',
+    'docs',
+    'business-reports',
+    'exchange'
+  ),
 };
 
 /** The trading lifecycle. A project's phase list orders its own work. */
@@ -233,8 +353,12 @@ module.exports = {
   acceptance: ACCEPTANCE,
   markets: MARKETS,
   risk: RISK,
+  dataIntegrity: DATA_INTEGRITY,
+  trading: TRADING,
+  research: { menu: RESEARCH_MENU },
   costs: COSTS,
   cadence: CADENCE,
   phases: PHASES,
   gates: GATES,
+  paths: PATHS,
 };

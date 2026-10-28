@@ -34,6 +34,52 @@ const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
 const MARKER_FILE = path.join(STATE_DIR, 'business-intake.json');
 
 /**
+ * How the office's agents reach the business.
+ *
+ * An unattended delegation may not run a shell command: the approval it would
+ * wait for never arrives, the office interrupts it and the work is lost. So
+ * the agents read files and write files, and the office's code does the
+ * running. Every brief below therefore names a file to read and a file to
+ * write, never a command to run.
+ */
+
+/** The day's account, risk state, orders and the desk's decisions. */
+function snapshot() {
+  return `${config.paths.state}/business-snapshot.json`;
+}
+
+/** Every instrument, with the office's own data-integrity verdict on it. */
+function marketFile() {
+  return `${config.paths.state}/business-market.json`;
+}
+
+/** The measured shortlist of candidate rules the research agents work from. */
+function candidatesFile() {
+  return `${config.paths.state}/business-candidates.json`;
+}
+
+/** Where a report belongs: the office's own report folder. */
+function report(file) {
+  return `${config.paths.reports}/${file}`;
+}
+
+/** Where a decision is handed to the code: the exchange inbox. */
+function exchange(kind, file) {
+  return `${config.paths.exchange}/${kind}/${file}`;
+}
+
+/**
+ * The line every brief carries.
+ *
+ * The office runs unattended, so a delegation that waits for a human is a
+ * delegation whose work is thrown away. The constraint is stated once here
+ * rather than left to be rediscovered by every agent.
+ */
+const TOOLS =
+  'Work with your file tools only — read, grep, glob, write. Do not run a shell command: an ' +
+  'unattended tick has nobody to approve it, and the work would be lost.\n\n';
+
+/**
  * The streams.
  *
  * `hours` is the work's budget against the owning role's capacity, not the
@@ -51,11 +97,14 @@ const STREAMS = [
     ownerId: 'be',
     hours: 1.5,
     brief:
+      TOOLS +
       'Scan the traded universe for opportunities across all four market families ' +
       '(equities, ETFs, indices, FX, crypto spot, crypto perpetuals).\n\n' +
-      'Read the cached series with: node market-data.js bars <SYMBOL> 20\n' +
-      'and refresh first with: node market-data.js refresh\n\n' +
-      'Produce docs/business-reports/scan-<YYYY-MM-DD>.md with, for each market family: the ' +
+      'Read the market summary the office wrote this morning: ' + marketFile() + '\n' +
+      'It lists every instrument with its market family, provider, bar count, last close, the ' +
+      '1-, 5- and 20-session returns, the largest gap between sessions, and the office\'s own ' +
+      'integrity verdict. Use that file; do not open the raw cache.\n\n' +
+      'Write ' + report('scan-<YYYY-MM-DD>.md') + ' with, for each market family: the ' +
       'instruments that moved most, the ones whose price sits outside its own recent range, and ' +
       'two sentences on what the move looks like (liquidity, gap, or a catalyst you can evidence). ' +
       'Rank the candidates by interest. Name no trade: this is research, and an idea becomes a ' +
@@ -71,12 +120,15 @@ const STREAMS = [
     ownerId: 'da',
     hours: 1,
     brief:
+      TOOLS +
       'Check that the market data the office trades on is sound.\n\n' +
-      'Run: node market-data.js refresh\n' +
-      'Then check each instrument for: a stale last bar (older than the last closed session), a ' +
-      'gap larger than 5% between sessions, a price that has not moved at all for ten sessions, ' +
-      'and a currency mismatch between the instrument and its cash value.\n\n' +
-      'Write docs/business-reports/data-check-<YYYY-MM-DD>.md listing every instrument that fails, ' +
+      'Read ' + marketFile() + '. Every instrument carries a "tradable" verdict. It is true when ' +
+      'the series is fresh, has no hole of more than five sessions and no more than a tenth ' +
+      'of its sessions missing, has not stood still for ten sessions, has not moved further ' +
+      'in one session than its asset class can move, and is quoted in a currency the office ' +
+      'can value in rupiah. An instrument with ' +
+      '"tradable": false lists the reasons.\n\n' +
+      'Write ' + report('data-check-<YYYY-MM-DD>.md') + ' listing every instrument that fails, ' +
       'why, and whether it may be traded today. A failed instrument must not be traded. Do not ' +
       'change any configuration to fix what you find: report it.',
   },
@@ -90,15 +142,45 @@ const STREAMS = [
     ownerId: 'aie',
     hours: 2,
     brief:
-      'Develop one investment thesis for a strategy the office does not run yet.\n\n' +
-      'Read the series with: node market-data.js bars <SYMBOL> 300\n' +
-      'A starting set of rules is in strategy.js (SIGNALS): trend, momentum, mean_reversion, ' +
-      'buy_hold. Read strategy.js before proposing anything.\n\n' +
-      'Write docs/business-reports/thesis-<YYYY-MM-DD>.md with: the market family, the instruments, ' +
-      'the rule in plain language, the economic reason the rule should work, and the conditions ' +
-      'that would prove it wrong. Register it for review with:\n' +
-      'node strategy.js upsert <ID> --name "<name>" --market <market> --symbols <A,B> --thesis "<file>"\n' +
-      'Do NOT promote it. Promotion is a separate act, taken only after independent validation.',
+      TOOLS +
+      'Turn the office\'s measured candidates into a thesis.\n\n' +
+      'Read the shortlist the office measured today: ' + candidatesFile() + '\n' +
+      'Each candidate is one rule applied to one instrument, with its in-sample and out-of-sample ' +
+      'metrics and one check per promotion criterion. Read the metrics as they stand; do not ' +
+      'recompute them and do not invent a rule the shortlist does not contain.\n\n' +
+      'Write ' + report('thesis-<YYYY-MM-DD>.md') + ' with: the market family, the instrument, ' +
+      'the rule in words, why the rule should work on this instrument, the measured evidence, ' +
+      'and the risk that makes it wrong. Begin the file with the candidate id on a line of its ' +
+      'own, so the next agent can find the rule you argued for.\n\n' +
+      'Then hand your proposal to the office as one JSON file at\n' +
+      '  ' + exchange('strategies', '<the candidate id>.json') + '\n' +
+      'with exactly these keys and nothing else:\n' +
+      '  {"id": "<the candidate id>", "name": "<a short name>", "market": "<market family>", ' +
+      '"symbols": ["<the symbol>"], "type": "<the rule type>", "params": {<the rule parameters>}, ' +
+      '"thesis": "' + report('thesis-<YYYY-MM-DD>.md') + '"}\n' +
+      'The office reads that file and measures the rule itself. A proposal whose rule type or ' +
+      'symbol is outside the traded universe is refused, and no proposal opens any risk: that ' +
+      'needs an independent validation and a passing verdict.',
+  },
+  {
+    id: 'digest-commentary',
+    cadence: 'daily',
+    at: 6,
+    title: 'Owner brief: the day in the business',
+    phase: 'Review',
+    role: 'product_owner_product_manager',
+    ownerId: 'po',
+    hours: 0.5,
+    brief:
+      TOOLS +
+      'Write the owner\'s read of the business day.\n\n' +
+      'Read ' + snapshot() + ' for the account, the positions, the orders and the desk\'s ' +
+      'decisions, and ' + marketFile() + ' for what the market did.\n\n' +
+      'Write ' + report('brief-<YYYY-MM-DD>.md') + ' with four sentences: what happened to the ' +
+      'capital, what the desk traded or refused and why, what the research found, and the one ' +
+      'thing the owner should know. Write for an owner reading on a phone: plain, no jargon, no ' +
+      'numbers you cannot justify from the files you read. The owner\'s daily digest quotes this ' +
+      'brief, so it must stand on its own.',
   },
   {
     id: 'risk-review',
@@ -110,13 +192,15 @@ const STREAMS = [
     ownerId: 'rm',
     hours: 1,
     brief:
-      'Review the live book against the hard limits and report the state of the risk.\n\n' +
-      'Read: node risk-engine.js report\n' +
-      'The limits are in business-config.js and are enforced in code. Do not change them.\n\n' +
-      'Write docs/business-reports/risk-<YYYY-MM-DD>.md with: current exposure by market family, ' +
-      'distance to each limit, whether any rule is close to being hit, and anything that looks ' +
-      'wrong in the book. If a limit is close, say which order it would block. If the kill switch ' +
-      'should be engaged, say so and say why — engaging it is the owner\'s decision.',
+      TOOLS +
+      'Review the risk the office is carrying today.\n\n' +
+      'Read ' + snapshot() + '. It holds the account, the open positions, the last thirty orders ' +
+      'and fills, the limits in force, and every decision the desk made with its reason.\n\n' +
+      'Write ' + report('risk-<YYYY-MM-DD>.md') + ' with: current exposure by market family, ' +
+      'the position furthest from its limit, the orders the risk engine refused and why, and ' +
+      'whether any limit is close enough to bind. The limits are recorded in ' +
+      config.paths.root + '/business-config.js and are enforced in code: report a limit you think ' +
+      'is wrong, do not change it.',
   },
   {
     id: 'position-review',
@@ -128,12 +212,13 @@ const STREAMS = [
     ownerId: 'trader',
     hours: 1.5,
     brief:
-      'Review the open positions and the execution quality of the day.\n\n' +
-      'Read: node portfolio.js account\n' +
-      'Write docs/business-reports/positions-<YYYY-MM-DD>.md with: each open position, why it is ' +
-      'still held (the thesis it came from), what the cost of holding it is, and any exit ' +
-      'condition that has been met. If a thesis has been invalidated, say so plainly — an exit ' +
-      'proposal is welcome, but the order is placed only after the risk engine approves it.',
+      TOOLS +
+      'Review the book the desk is holding.\n\n' +
+      'Read ' + snapshot() + '.\n\n' +
+      'Write ' + report('positions-<YYYY-MM-DD>.md') + ' with: each open position, why it is ' +
+      'open, which promoted strategy it belongs to, the unrealised result, and what would make ' +
+      'you close it. A position with no promoted strategy behind it is a finding: the risk engine ' +
+      'refuses to open one, so it should not exist.',
   },
   {
     id: 'reconciliation',
@@ -145,13 +230,12 @@ const STREAMS = [
     ownerId: 'fin',
     hours: 1,
     brief:
+      TOOLS +
       'Reconcile the book.\n\n' +
-      'Read: node portfolio.js reconcile\n' +
-      'Write docs/business-reports/reconciliation-<YYYY-MM-DD>.md with: cash, positions, market ' +
-      'value and net asset value, each checked against the last close; every fee and cost charged; ' +
-      'and the realised result. If cash, positions and net asset value do not agree, say so and ' +
-      'show the difference. A reconciliation that finds a discrepancy is worth more than a clean ' +
-      'one that was not checked.',
+      'Read ' + snapshot() + '. It holds the account, the positions, the orders and the fills.\n\n' +
+      'Write ' + report('reconciliation-<YYYY-MM-DD>.md') + ' with: cash, positions, market value, ' +
+      'net asset value, the fees paid, and whether every order has a matching fill. Where the ' +
+      'record does not add up, that is the finding: say which numbers disagree and by how much.',
   },
   {
     id: 'compliance-check',
@@ -163,72 +247,71 @@ const STREAMS = [
     ownerId: 'bdc',
     hours: 1,
     brief:
-      'Check the day\'s activity against the company\'s policy and the recorded decisions.\n\n' +
-      'Read: node portfolio.js orders\n' +
-      'and the office\'s own rules in docs/agency-decisions.md.\n\n' +
-      'Write docs/business-reports/compliance-<YYYY-MM-DD>.md with: every order placed today and ' +
-      'whether it was approved, any order that was refused and why, whether any order was made ' +
-      'without a promoted strategy behind it, and anything that would need disclosure. The company ' +
-      'is an AI research and simulated-trading organisation and is not a licensed broker, adviser ' +
-      'or fund manager: check that nothing says otherwise.',
+      TOOLS +
+      'Check the office against its own rules.\n\n' +
+      'Read ' + snapshot() + ' for the orders, the decisions and the limits, and the office\'s own ' +
+      'rules in ' + config.paths.root + '/docs/agency-decisions.md.\n\n' +
+      'Write ' + report('compliance-<YYYY-MM-DD>.md') + ' with: every order placed today and the ' +
+      'risk approval it carried, every order refused and the rule that refused it, every order ' +
+      'that opened risk without a promoted strategy (there must be none), and every gap you found. ' +
+      'This office is not a licensed broker and does not present itself as one; say so plainly if a ' +
+      'report would otherwise read as a regulated activity.',
   },
-  {
-    id: 'digest-commentary',
-    cadence: 'daily',
-    at: 8,
-    title: 'Owner brief: the day in the business',
-    phase: 'Review',
-    role: 'product_owner_product_manager',
-    ownerId: 'po',
-    hours: 0.5,
-    brief:
-      'Write the note that accompanies the daily digest.\n\n' +
-      'Read: node business-report.js digest\n' +
-      'Write docs/business-reports/brief-<YYYY-MM-DD>.md with four sentences: what happened to the ' +
-      'money, what the office learned, what it decided, and what it needs from the owner. No ' +
-      'numbers that are not in the digest. No forecast.',
-  },
-
-  // ---- weekly --------------------------------------------------------
   {
     id: 'strategy-validation',
-    cadence: 'weekly',
-    at: 6,
+    cadence: 'daily',
+    at: 7,
     title: 'Independent validation of candidate strategies',
     phase: 'Validation',
     role: 'quality_assurance',
     ownerId: 'qa',
-    hours: 4,
+    hours: 2,
     brief:
-      'Independently validate the strategies that are waiting to be checked.\n\n' +
-      'Run: node strategy.js list\n' +
-      'and for each candidate: node strategy.js evaluate <ID>\n\n' +
-      'A candidate passes only if it clears the promotion criteria in strategy.js on the ' +
-      'out-of-sample half as well as the whole: sharpe, drawdown, number of round trips, and ' +
-      'out-of-sample sharpe. Check the numbers are reproducible from the cached bars.\n\n' +
-      'Write docs/business-reports/validation-<YYYY-MM-DD>.md with, for each candidate: the ' +
-      'measured metrics, whether it passes or fails and against which criterion, and your ' +
-      'verdict. Do NOT promote a strategy: the Product Owner does that, on your verdict.',
+      TOOLS +
+      'Validate one candidate strategy independently.\n\n' +
+      'Read the shortlist the office measured today: ' + candidatesFile() + '\n' +
+      'Read the account and the risk state in ' + snapshot() + '.\n' +
+      'Read the most recent thesis in ' + config.paths.reports + '/ and check the rule it argues ' +
+      'for against the measured metrics. If the thesis for today is not there yet, validate the ' +
+      'best candidate that has one.\n\n' +
+      'The id you validate is the id the thesis begins with, and it is the id your verdict file ' +
+      'must carry: a verdict for an id the office does not know is refused.\n\n' +
+      'Write ' + report('validation-<YYYY-MM-DD>.md') + ' with: the candidate you validated, the ' +
+      'evidence you checked, whether it clears each promotion criterion, and your verdict.\n\n' +
+      'Then hand your verdict to the office as one JSON file at\n' +
+      '  ' + exchange('verdicts', '<the strategy id>.json') + '\n' +
+      'with exactly these keys and nothing else:\n' +
+      '  {"id": "<the strategy id>", "result": "pass" or "fail", "validatedBy": ' +
+      '"quality_assurance", "evidence": "' + report('validation-<YYYY-MM-DD>.md') + '", "notes": ' +
+      '"<one line>"}\n' +
+      'A "pass" is necessary but never sufficient: the office measures the rule again at the ' +
+      'moment of promotion and refuses anything that does not clear the criteria. You may not ' +
+      'validate a rule you wrote, and you may not write the rule you validate.',
   },
   {
     id: 'portfolio-construction',
     cadence: 'weekly',
     at: 6,
-    title: 'Portfolio construction and strategy promotion',
+    title: 'Portfolio construction and strategy review',
     phase: 'Thesis',
     role: 'product_owner_product_manager',
     ownerId: 'po',
     hours: 3,
     brief:
-      'Decide what the office should be running next week.\n\n' +
-      'Read: node strategy.js list\n' +
-      'and the latest validation report in docs/business-reports/.\n\n' +
-      'Promote the strategies that were independently validated and pass every criterion:\n' +
-      'node strategy.js promote <ID> --validated-by quality_assurance\n' +
-      'Retire the ones that have stopped working: node strategy.js retire <ID> --reason "<why>"\n\n' +
-      'Write docs/business-reports/construction-<YYYY-MM-DD>.md with: what is now running, what ' +
-      'was promoted or retired and on what evidence, and the intended allocation between them. ' +
-      'Allocation must respect the limits in business-config.js.',
+      TOOLS +
+      'Decide what the office should be running this week.\n\n' +
+      'Read ' + snapshot() + ' for the strategies on record, the book, and the desk\'s decisions ' +
+      'this week, and ' + candidatesFile() + ' for the measured shortlist.\n\n' +
+      'Write ' + report('construction-<YYYY-MM-DD>.md') + ' with: what is running and why, what ' +
+      'the book should hold next, what should be retired and why, and what the office should ' +
+      'research next week.\n\n' +
+      'Retire a strategy by handing the office one JSON file at\n' +
+      '  ' + exchange('verdicts', '<the strategy id>.json') + '\n' +
+      'with exactly these keys and nothing else:\n' +
+      '  {"id": "<the strategy id>", "result": "retire", "validatedBy": ' +
+      '"product_owner_product_manager", "notes": "<why>"}\n' +
+      'Do not retire a strategy because it lost money in one week; retire it because the rule no ' +
+      'longer holds or because the risk no longer fits.',
   },
   {
     id: 'risk-model-review',
@@ -240,9 +323,11 @@ const STREAMS = [
     ownerId: 'rm',
     hours: 3,
     brief:
-      'Review the risk engine itself, not just today\'s exposure.\n\n' +
-      'Read: risk-engine.js and business-config.js.\n\n' +
-      'Write docs/business-reports/risk-model-<YYYY-MM-DD>.md with: whether each limit is still the ' +
+      TOOLS +
+      'Review the risk engine itself, not just this week\'s exposure.\n\n' +
+      'Read ' + config.paths.root + '/risk-engine.js and ' + config.paths.root +
+      '/business-config.js, and ' + snapshot() + ' for how the book has behaved.\n\n' +
+      'Write ' + report('risk-model-<YYYY-MM-DD>.md') + ' with: whether each limit is still the ' +
       'right limit given how the book has behaved, which rule has fired and which has never been ' +
       'tested, and any gap in the controls. Propose changes — do not make them. Changing a limit ' +
       'is the owner\'s decision, and the limits are enforced in code.',
@@ -251,19 +336,22 @@ const STREAMS = [
     id: 'execution-plan',
     cadence: 'weekly',
     at: 6,
-    title: 'Execution plan for the week',
+    title: 'Execution review for the week',
     phase: 'Execution',
     role: 'trader_execution',
     ownerId: 'trader',
     hours: 3,
     brief:
-      'Plan the week\'s trading from the strategies that are promoted.\n\n' +
-      'Read: node strategy.js list\n' +
-      'and node portfolio.js account\n\n' +
-      'Write docs/business-reports/execution-<YYYY-MM-DD>.md with: the trades planned, the ' +
-      'instrument, the side, the size as a percentage of net asset value, and the reason. Sizes ' +
-      'must fit the limits in business-config.js. State which promoted strategy each trade belongs ' +
-      'to: an order without a promoted strategy behind it is refused by the risk engine.',
+      TOOLS +
+      'Review how the week was executed and what the week ahead should hold.\n\n' +
+      'Read ' + snapshot() + '. It holds the strategies on record, the orders, the fills and the ' +
+      'desk\'s decisions with their reasons.\n\n' +
+      'Write ' + report('execution-<YYYY-MM-DD>.md') + ' with: the trades the desk placed, the ' +
+      'instrument, the side, the size as a percentage of net asset value, the promoted strategy ' +
+      'each belonged to, and the reason. Then set out what the week ahead should hold and what ' +
+      'would change it. Sizes must fit the limits in ' + config.paths.root +
+      '/business-config.js. An order without a promoted strategy behind it is refused by the risk ' +
+      'engine.',
   },
   {
     id: 'compliance-audit',
@@ -275,10 +363,11 @@ const STREAMS = [
     ownerId: 'bdc',
     hours: 3,
     brief:
+      TOOLS +
       'Audit the week.\n\n' +
-      'Read: node portfolio.js orders\n' +
-      'and the journals in state/.\n\n' +
-      'Write docs/business-reports/audit-<YYYY-MM-DD>.md with: every order, the risk approval it ' +
+      'Read ' + snapshot() + ' for every order, fill and decision of the week, and the journals ' +
+      'in ' + config.paths.state + '/.\n\n' +
+      'Write ' + report('audit-<YYYY-MM-DD>.md') + ' with: every order, the risk approval it ' +
       'carried, every refusal, every limit that fired, every change to the strategy registry, and ' +
       'anything that cannot be explained from the record. Where the record does not explain ' +
       'something, that is the finding.',
