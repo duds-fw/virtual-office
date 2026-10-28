@@ -36,7 +36,13 @@ function secret() {
 
 function canonical(envelope) {
   const { signature, ...rest } = envelope;
-  return JSON.stringify(rest, Object.keys(rest).sort());
+  const ordered = Object.keys(rest)
+    .sort()
+    .reduce((result, key) => {
+      result[key] = rest[key];
+      return result;
+    }, {});
+  return JSON.stringify(ordered);
 }
 
 function sign(envelope) {
