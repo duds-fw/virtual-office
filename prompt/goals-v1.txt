@@ -1,0 +1,101 @@
+Task: Upgrade Existing Virtual Company — Office Visualization
+
+Objective
+
+Inspect the existing Virtual Company implementation and improve its visualization into a more professional, realistic, and well-organized virtual office.
+
+This is an enhancement of the existing system, not a greenfield redesign.
+
+1. Mandatory Discovery
+
+Before making any changes:
+
+1. Inspect "/docs" and read all relevant SOPs, guidelines, architecture documents, and requirements.
+2. Identify the existing Virtual Company implementation, including its organization, departments, agents, workflows, office visualization, and supporting data structures.
+3. Inspect the current UI, components, assets, routing, state management, and existing integrations.
+4. Identify what already works, what is incomplete, and what can be improved.
+5. Map the existing implementation against the applicable documentation.
+
+Treat the existing "/docs" as the authoritative source of truth.
+
+Do not invent new organizational structures, roles, policies, workflows, or business requirements. If an important detail is undocumented or ambiguous, preserve the existing behavior and report the ambiguity rather than making up a replacement.
+
+2. Improve the Existing Virtual Office
+
+Transform the current visualization into a more professional virtual company office while preserving the existing system's underlying logic.
+
+Evaluate and improve the following areas wherever they exist in the current implementation:
+
+- Office layout: Arrange existing departments, work areas, and personnel in a coherent office environment.
+- Organizational visibility: Make existing departments, agents, responsibilities, and reporting relationships easy to understand.
+- Agent representation: Visually distinguish agents and reflect their actual status, assignments, and activities using available data.
+- Work activity: Make existing tasks, collaborations, ongoing work, and completed activities visible where supported.
+- Navigation: Allow users to explore departments, inspect agents, and access relevant details through the existing application.
+- Visual hierarchy: Improve spacing, alignment, typography, visual consistency, and information density.
+- Responsive design: Ensure the office remains usable on desktop and mobile screens.
+- Existing interactions: Preserve and improve working interactions rather than replacing them with static mockups.
+
+Use the existing architecture, data models, components, and APIs wherever possible.
+
+Do not introduce fabricated agent activity, fake operational metrics, or hardcoded status information that contradicts the actual system state.
+
+3. Design Direction
+
+Aim for a polished, modern virtual office that combines:
+
+- A recognizable physical office layout.
+- Clear departmental organization.
+- An intuitive view of the company's workforce.
+- Real-time or current operational visibility where supported.
+- Detailed inspection of existing agents and their work.
+- A clean, professional interface suitable for managing an autonomous AI company.
+
+Use your design judgment to improve the presentation, but derive the actual organizational content from the existing implementation and "/docs".
+
+Prefer enhancing existing components over introducing unnecessary dependencies or rebuilding the application.
+
+4. Implementation Requirements
+
+After completing discovery:
+
+1. Summarize the current implementation and relevant documentation.
+2. Identify the specific visualization problems and proposed improvements.
+3. Map the proposed changes to existing components and documented requirements.
+4. Implement the improvements directly in the existing application.
+5. Preserve existing functionality, integrations, configuration, and data contracts.
+6. Reuse existing design systems and assets where appropriate.
+7. Run the available tests, linting, type checks, and build.
+8. Fix regressions introduced by the changes.
+9. Verify the office layout and interactions at desktop and mobile viewport sizes.
+
+Do not stop after producing a proposal or a screenshot. Implement the changes in the actual application.
+
+5. Constraints
+
+- "/docs" takes precedence over assumptions.
+- Existing implementation takes precedence over speculative redesign.
+- Do not rewrite working subsystems unnecessarily.
+- Do not create a parallel implementation of existing functionality.
+- Do not change agent execution logic merely to improve the visualization.
+- Do not remove existing features without documented justification.
+- Do not claim that an integration or interaction works unless verified.
+- Do not modify unrelated parts of the project.
+
+If a desired visualization requires unavailable data or unsupported functionality, document the limitation and implement the best accurate representation using the available system.
+
+6. Completion Report
+
+When finished, report:
+
+- What was discovered in "/docs".
+- What existed before the changes.
+- What was modified and why.
+- Which existing components and data sources were reused.
+- Which tests and build checks passed or failed.
+- Any remaining limitations or undocumented decisions.
+
+Definition of Done
+
+The existing Virtual Company is visibly improved in the running application, its office layout is more professional and understandable, its displayed information reflects actual system data, and its existing functionality remains intact.
+
+All changes must remain consistent with "/docs" and the established implementation.
