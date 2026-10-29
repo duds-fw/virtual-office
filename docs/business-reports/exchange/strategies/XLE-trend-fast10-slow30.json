@@ -1,0 +1,12 @@
+{
+  "id": "XLE-trend-fast10-slow30",
+  "name": "XLE trend 10/30 crossover",
+  "market": "etfs",
+  "symbols": ["XLE"],
+  "type": "trend",
+  "params": {
+    "fast": 10,
+    "slow": 30
+  },
+  "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-10-30.md"
+}
