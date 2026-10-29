@@ -1,0 +1,3 @@
+Standing portfolio patrol 2026-10-30 03:43. Capital/NAV IDR 871,128.50 (cash IDR 727,311.03; gross IDR 143,817.47; leverage 0.165). Open positions: JPM 60,000 IDR and XOM 83,817.47 IDR (unrealised -89,181.20 IDR); 2 of 6 slots used.
+Risk: drawdown 24.37% against the 25% limit, with today's loss -19.53% past the 5% daily limit and the kill switch off. Opportunity: XLE holds a promoted 20-day trend with a 20-day return of 11.30% and 290 bars; the desk also refused a new XLE buy under the daily-loss cap.
+Action: hold the two positions and do not add risk until the daily-loss block clears; revisit the XLE trend only after a risk-reducing or cash-raising event.

@@ -1,0 +1,1 @@
+Clear report: cash IDR 727,311.03 + gross IDR 143,817.47 = NAV IDR 871,128.50; 2 open positions reconcile to fills (JPM 0.0375, XOM 0.0523859); 12 filled orders match 12 fills; no cash or position mismatch.
