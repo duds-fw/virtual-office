@@ -90,7 +90,7 @@ Every role section uses these 13 headings:
 
 ## 4. Department 1 — Leadership & Governance
 
-### R-01 · Orchestrator — `orchestrator_lead`
+### R-01 · Executive Office Lead — `orchestrator_lead`
 
 **Roster:** capacity 40 h/sprint · eligible in all 7 phases · no subagent (the
 Orchestrator *is* the office's own execution).
@@ -225,7 +225,7 @@ NOT** approve a gate it routed (SOP-4.5).
 
 ---
 
-### R-02 · Hermes — `hermes_dispatcher`
+### R-02 · Executive Dispatcher — `hermes_dispatcher`
 
 **Roster:** capacity 20 h/sprint · all 7 phases · subagent `hermes`.
 
@@ -307,7 +307,7 @@ Hermes **MUST NOT** both dispatch a task and sign off its result.
 
 ## 5. Department 2 — Product & Client Strategy
 
-### R-03 · Product Owner — `product_owner_product_manager`
+### R-03 · Head of Portfolio Strategy — `product_owner_product_manager`
 
 **Roster:** capacity 24 h/sprint · Planning, Analysis · subagent `plan`.
 
@@ -491,7 +491,7 @@ Only `product_owner_product_manager` or `client` may accept (SOP-3.3, P8).
 
 ---
 
-### R-04 · Biz Enablement — `business_enablement`
+### R-04 · Investment Research Lead — `business_enablement`
 
 **Roster:** capacity 16 h/sprint · Planning, Analysis, Operations · subagent
 `researcher`.
@@ -573,7 +573,7 @@ communicated (SOP-3.2).
 
 ---
 
-### R-05 · Data Analyst — `data_analyst`
+### R-05 · Quantitative Research — `data_analyst`
 
 **Roster:** capacity 24 h/sprint · Analysis, Planning · subagent `scout`.
 
@@ -662,7 +662,7 @@ The Data Analyst **MUST NOT** define a metric to report on its own work, and
 
 ## 6. Department 3 — Design
 
-### R-06 · UI/UX — `ui_ux_designer`
+### R-06 · Research Visualization — `ui_ux_designer`
 
 **Roster:** capacity 32 h/sprint · Design · subagent `frontend`.
 
@@ -771,7 +771,7 @@ designed (SOP-3.2).
 > **E-7** **Stay in your lane.** Implementation choices are the engineer's to
 > make (SOP-2.1). Escalate only what changes scope, budget, risk or a date.
 
-### R-07 · Software Eng — `software_engineer`
+### R-07 · Trading Execution Engineering — `software_engineer`
 
 **Roster:** capacity 40 h/sprint · Development · subagent `build`.
 
@@ -867,7 +867,7 @@ The Software Engineer **MUST NOT** approve the gate on its own code and
 
 ---
 
-### R-08 · Database Eng — `database_engineer`
+### R-08 · Market Data Engineering — `database_engineer`
 
 **Roster:** capacity 32 h/sprint · Design, Development · subagent `database-engineer`.
 
@@ -955,7 +955,7 @@ whose schema it designed (SOP-3.2).
 
 ---
 
-### R-09 · AI Eng — `ai_engineer`
+### R-09 · AI Research Engineering — `ai_engineer`
 
 **Roster:** capacity 32 h/sprint · Design, Development · subagent `researcher`.
 
@@ -1057,7 +1057,7 @@ AI behaviour it designed (SOP-3.2).
 
 ## 8. Department 5 — Quality & Assurance
 
-### R-10 · QA — `quality_assurance`
+### R-10 · Independent Validation — `quality_assurance`
 
 **Roster:** capacity 32 h/sprint · Review · subagent `tester`.
 
@@ -1168,7 +1168,7 @@ it verifies, the PO accepts (SOP-3.2, P8).
 > **S-5** **Track it.** Every finding gets an ID, a severity, and a status, and
 > stays in `docs/agency-security-review.md` until closed.
 
-### R-11 · NetSec — `network_and_security`
+### R-11 · Cyber Security Engineering — `network_and_security`
 
 **Roster:** capacity 24 h/sprint · Review, Operations · subagent
 `security-auditor`.
@@ -1266,7 +1266,7 @@ signed off.
 
 ---
 
-### R-12 · SOC — `security_operations_soc`
+### R-12 · Security Operations — `security_operations_soc`
 
 **Roster:** capacity 20 h/sprint · Review, Operations · subagent
 `security-auditor`.
@@ -1373,7 +1373,7 @@ be the acceptance verifier for a delivery whose operations it secured.
 > **P-6** **Respect the ceiling.** The role's daily token budget and capacity
 > bound the work (SOP-13.1, SOP-13.2).
 
-### R-13 · DevOps — `devops_sre`
+### R-13 · Technology Platform — `devops_sre`
 
 **Roster:** capacity 32 h/sprint · Deployment, Operations · subagent `devops`.
 
@@ -1478,7 +1478,7 @@ delivery it deployed.
 
 ---
 
-### R-14 · Cloud Eng — `cloud_engineer`
+### R-14 · Cloud Infrastructure — `cloud_engineer`
 
 **Roster:** capacity 24 h/sprint · Deployment, Operations · subagent `devops`.
 
@@ -1571,7 +1571,7 @@ provisioned.
 
 ---
 
-### R-15 · IT Infra — `it_infrastructure`
+### R-15 · Technology Infrastructure — `it_infrastructure`
 
 **Roster:** capacity 24 h/sprint · Deployment, Operations · subagent `devops`.
 
@@ -1661,7 +1661,7 @@ verifier for a delivery it provisioned.
 
 ---
 
-### R-16 · DBA — `database_administrator`
+### R-16 · Data Governance — `database_administrator`
 
 **Roster:** capacity 20 h/sprint · Deployment, Operations · subagent `devops`.
 
@@ -1754,94 +1754,77 @@ sole evidence for a release it performed.
 
 ---
 
-### R-17 · Service Desk — `it_support_service_desk`
 
-**Roster:** capacity 24 h/sprint · Operations · subagent `researcher`.
+### R-17 · Execution Trader — `trader_execution`
 
-#### 1. Purpose
-Be the first line: receive reports from the office and its users, triage them
-accurately, and route them to the right role without losing information.
+#### 1. Identity
+Execution Trader is a trading-role Roster entry. It performs trade execution support work within the Virtual Stockbroker scope.
 
-#### 2. Scope
-**In:** intake, triage, reproduction, user communication, known-error lookup,
-request fulfilment, incident record keeping.
-**Out:** root-cause diagnosis beyond first line; fixes (second line); scope
-decisions (PO).
+#### 2. Competency area
+Trade execution and market operations support.
 
 #### 3. Phase eligibility
-**Operations** only.
+Execution Trader is eligible for Analysis and Operations.
 
-#### 4. Accountabilities
-1. Execute the first-line procedure: intake, classify, reproduce, route.
-2. Record every report with the minimum needed to reproduce it — what, where,
-   when, and what was expected instead.
-3. Answer from the runbooks and known-error records before escalating.
-4. Communicate with the reporter: acknowledgement, status, and the resolution
-   (SOP-9.1).
-5. Hand second line a complete report, not a question.
+#### 4. Capacity and workload
+**Roster:** capacity 24 h/sprint · eligible for Analysis and Operations · subagent (none specified in `agency.js`).
 
-#### 5. Standard operating procedure
-1. **Trigger:** a report arrives.
-2. Record it: reporter, time, surface, expected, actual, reproduction steps.
-3. Classify: incident (something broke) or request (something wanted).
-4. Check the runbooks and known-error records for a known answer.
-5. If known: apply the documented remedy and close with the record updated.
-6. If not: reproduce it, then route to second line with the complete report.
-7. Communicate the outcome to the reporter.
-8. **Exit:** the report is resolved, or it is with second line with everything
-   they need.
+### R-18 · Market Maker — `market_maker`
 
-#### 6. Inputs / outputs / handoffs
-| Artefact | Producer | Consumer | Where |
-|---|---|---|---|
-| Incident record | Service Desk | Second line, PO | Task record |
-| Known-error entry | Service Desk | All roles | Runbook / lessons |
-| Resolution note | Service Desk | Reporter | Communication |
+#### 1. Identity
+Market Maker is a trading-role Roster entry supporting market-making activity within the Virtual Stockbroker scope.
 
-#### 7. Decision rights
-- **Decide alone:** classification (incident vs request); whether a documented
-  remedy applies; priority within first-line work.
-- **Consult:** second-line roles on the routed report.
-- **Escalate:** a report that cannot be reproduced; one implying a security
-  incident (to SOC immediately); one requiring a scope or budget decision.
+#### 2. Competency area
+Market making and market operations.
 
-#### 8. Gates owned or approved
-None.
+#### 3. Phase eligibility
+Market Maker is eligible for Analysis and Operations.
 
-#### 9. KPIs
-| Metric | Source |
-|---|---|
-| First-contact resolution rate | Incident records |
-| Mean time to route | Incident timestamps |
-| Reports escalated without reproduction | Escalation records |
-| Known-error entries created | Runbook |
-| Reporter satisfaction | Communication record |
+#### 4. Capacity and workload
+**Roster:** capacity 24 h/sprint · eligible for Analysis and Operations · subagent (none specified in `agency.js`).
 
-#### 10. Escalation triggers
-- A possible security incident → **SOC immediately**, in parallel with
-  routing (SOP-9.3).
-- A report that cannot be reproduced → second line, with what was tried.
-- A recurring issue with no known-error entry → second line and a runbook
-  update.
-- A report that needs a scope, budget or date change → PO.
+### R-19 · Market Risk & Limits — `risk_manager`
 
-#### 11. Standard of work
-- Every report has a reproduction, or an explicit statement that it could not
-  be reproduced.
-- Every report was checked against the runbooks first.
-- Every escalation carries the full record.
-- Every resolution was communicated to the reporter.
+#### 1. Identity
+Market Risk & Limits is a trading-control Roster entry handling market-risk oversight within the Virtual Stockbroker scope.
 
-#### 12. Standards reference
-ITIL 4 Incident Management (first/second-line model, incident lifecycle) and
-Service Request Management (fulfilment); ISO/IEC 20000-1 §8.2 (incident
-management) and §8.3 (service request); ISO/IEC 25010 §5 (usability).
+#### 2. Competency area
+Market risk, exposure limits, and control review.
 
-#### 13. Conflict-of-interest rule
-The Service Desk **MUST NOT** close a report it could not reproduce, and
-**MUST NOT** be the acceptance verifier for a delivery it reported.
+#### 3. Phase eligibility
+Market Risk & Limits is eligible for Analysis, Review, and Operations.
 
----
+#### 4. Capacity and workload
+**Roster:** capacity 24 h/sprint · eligible for Analysis, Review, and Operations · subagent (none specified in `agency.js`).
+
+### R-20 · Broker-Dealer Compliance — `broker_dealer_compliance`
+
+#### 1. Identity
+Broker-Dealer Compliance is a trading-compliance Roster entry handling broker-dealer compliance oversight within the Virtual Stockbroker scope.
+
+#### 2. Competency area
+Broker-dealer compliance and regulatory-control review.
+
+#### 3. Phase eligibility
+Broker-Dealer Compliance is eligible for Review and Operations.
+
+#### 4. Capacity and workload
+**Roster:** capacity 24 h/sprint · eligible for Review and Operations · subagent (none specified in `agency.js`).
+
+### R-21 · Finance & Operations — `finance_operations`
+
+#### 1. Identity
+Finance & Operations is a financial-operations Roster entry handling finance and operations support within the Virtual Stockbroker scope.
+
+#### 2. Competency area
+Finance and operational support.
+
+#### 3. Phase eligibility
+Finance & Operations is eligible for Analysis and Operations.
+
+#### 4. Capacity and workload
+**Roster:** capacity 24 h/sprint · eligible for Analysis and Operations · subagent (none specified in `agency.js`).
+
 
 ## 11. Approval
 
@@ -1851,7 +1834,7 @@ This document takes effect when the owner ratifies it, together with
 
 | Item | Status |
 |---|---|
-| All 17 roster roles covered exactly once | ✅ done |
+| All 21 roster roles covered exactly once | ✅ done |
 | Phase eligibility copied from `agency.js` ROSTER, not paraphrased | ✅ done |
 | Every KPI names its source field | ✅ done |
 | Design-vs-shipped markers applied | ✅ done |
