@@ -1,0 +1,3 @@
+# Standing compliance patrol — 2026-10-30 00:05
+
+Required source `/home/stocks/state/business-snapshot.json` is absent at this tick. No orders, risk approvals, refusals, or validation records could be read from it, so none are reported. Flagged as a control gap: compliance could not evidence any blocked trade, limit breach, or order-level anomaly this cycle. No facts drawn from other records. Await the next successful desk run and regenerated snapshot before clearing the book.
