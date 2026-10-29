@@ -1,34 +1,10 @@
-# Positions Report - 2026-10-29
+# Position and Portfolio Review — 2026-10-29
 
-Date: 2026-10-29
-NAV: IDR 1,146,976.29 | Cash: IDR 497,537.77 | Gross: IDR 649,438.52 | Net: IDR 649,438.52 | Leverage: 0.57
-Open positions: 3 (limit 6) | Unrealised PnL total: +IDR 147,979.21 | Realised PnL: 0 | Fees paid: IDR 1,002.92 | Drawdown: 0%
+## Open positions
+- JPM, equities: 0.0375 units @ 6,103,654.83 IDR — value 228,887.06 IDR; unrealised +168,887.06 IDR. Open from the opening harness purchase and a later add; **no promoted strategy** observed in the decision record. It is 19.96% of NAV (limit 20%), i.e. 0.04 pp of headroom, and is the primary finding. Close trigger: sustained breach of the 20% position cap or continued drift without a promoted strategy behind it.
+- XLE, ETFs: 0.1388293 units @ 1,239,853.17 IDR — value 172,127.89 IDR; unrealised -77,203.53 IDR. Promoted strategy: desk_promoted (target weight 1.00). Open from two approved target-weight buys. Close trigger: sector trend reversal/strategy retirement or weight reduction.
+- XOM, equities: 0.0526349 units @ 3,270,224.07 IDR — value 172,127.89 IDR; unrealised 0.00 IDR. Promoted strategy: XOM-trend-fast10-slow30. Open at its 15.00% target from an approved desk buy. Close trigger: fast/slow crossover exit signal.
+- Position with no promoted strategy: JPM, flagged above. The risk engine refuses risk-opening buys without a promoted strategy; the JPM lot exists from the opening harness trade.
 
-## Position-by-position
-
-1. JPM (equities) - long 0.05 units @ mark IDR 6,103,654.83
-   - Value IDR 305,182.74; unrealised +IDR 225,182.74 (cost basis IDR 80,000 at IDR 1,600,000).
-   - Why open: entered by the office harness ("reason: harness", source "office", order ord_mvse2ah5015), not by any desk strategy signal.
-   - Promoted strategy: NONE. No promoted strategy names JPM; the AAPL-tagged research strategies are unrelated and not promoted. JPM is an orphan position.
-   - Close trigger: none automated; requires manual decision/liquidation since no strategy exit rule governs it.
-
-2. XLE (etfs) - long 0.1388 units @ mark IDR 1,239,853.17 (two fills blended)
-   - Value IDR 172,127.89; unrealised -IDR 77,203.53.
-   - Why open: desk targeted weight 1.00 for "desk_promoted" (reason "desk_promoted: target weight 1.00", source "desk", orders ord_mvse2akv017 + ord_mvse507r001), totalling 0.15 of NAV.
-   - Promoted strategy: "desk_promoted" (id `desk_promoted`), status `promoted`, market etfs, type momentum, lookback 20, threshold 0. Caveat: promotedAt/promotedBy/metrics/validation are all null, so the promotion lineage is unrecorded even though status reads promoted.
-   - Close trigger: desk target weight falls below 1.00 (momentum signal reverses), or daily-loss 5% / drawdown 25% guardrail trips.
-
-3. XOM (equities) - long 0.0526 units @ mark IDR 3,270,224.07
-   - Value IDR 172,127.89; unrealised IDR 0.00.
-   - Why open: desk targeted weight 1.00 (reason "XOM-trend-fast10-slow30: target weight 1.00", source "desk", order ord_mvse508p003).
-   - Promoted strategy: "XOM-trend-fast10-slow30" ("XOM 10/30 trend"), status promoted, validated by quality_assurance (thesis docs/.../thesis-2026-10-29.md, validation report validation-2026-10-29.md). Sharpe 1.5533, max drawdown 22.66%, 32 trades, OOS Sharpe 2.0548 / 18 trades.
-   - Close trigger: fast10 crosses below slow30 (target weight drops to 0), or a drawdown/loss limit fires.
-
-## Findings
-
-- FINDING: JPM has no promoted strategy behind it. It was placed by the "harness" as an office-side test fill and is not governed by any strategy exit rule or risk model beyond the generic guards (max position 20% of NAV = IDR 200,000 would have been exceeded had it been entered at today's mark). Its mark-to-cash gain of +IDR 225,182.74 is unmanaged exposure and should be flagged to the owner / PM for reconciliation or liquidation.
-- desk_promoted carries status `promoted` but null promotion metadata; confirm whether it should count as promoted for audit, even though the desk is running it at target weight 1.00.
-- A second XLE fill later in the day (ord_mvse507r001, higher price) worsened the unrealised loss; position is down -IDR 77,203.53 (~45% of its value).
-- No position is at the 20% single-name cap today (each ~15% of NAV or less after XLE/JPM blending); gross exposure 56.6% against a 100% limit.
-
-Risk posture: kill switch off, 4 trades taken today (limit 20), drawdown 0%. No close triggered by guards this session.
+## Portfolio read
+Total gross 573,142.83 IDR (49.98% of NAV), NAV 1,146,823.70 IDR. Book is roughly 70% energy exposure (JPM removed, energy total ~344,256 IDR), so sector concentration risk is the dominant portfolio risk outside per-instrument caps.
