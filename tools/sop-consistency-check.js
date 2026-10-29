@@ -587,6 +587,18 @@ check('server.js tick prompt requires caveman for payloads', serverSrc.includes(
 check('AGENTS.md has the browser-verification rule', /real browser/i.test(agentsMd) && /playwright/i.test(agentsMd));
 check('server.js tick prompt names playwright for UI tasks', serverSrc.includes('playwright MCP'));
 
+// The ratified procedure's status must be stated the same way everywhere.
+// AGENTS.md outranks both documents, so a stale "draft" line there told every
+// agent the live procedure was still a proposal, and the checker never looked.
+check('AGENTS.md states the procedure is ratified and in force',
+  /## Procedure \(in force\)/.test(agentsMd) &&
+  /ratified and in\s*\n?\s*force/i.test(agentsMd));
+check('AGENTS.md does not call the ratified procedure a draft',
+  !/drafts awaiting the owner/i.test(agentsMd) &&
+  !/## Procedure \(draft/.test(agentsMd));
+check('AGENTS.md records the periodic review commitment',
+  /periodically/i.test(agentsMd));
+
 // Capacity reservation at assignment (SOP-13.5). The engine reserves an
 // owner's capacity when a task is staffed, so a task that already has an
 // owner always fits that owner. A tick prompt that gates starting owned work

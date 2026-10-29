@@ -139,12 +139,14 @@ without asking whether they were the intended answers — they were.
   genuine strategic forks — different business outcomes — not for a decision
   with a defensible answer. Decide, record the reasoning, and carry it.
 
-## Procedure (draft — not yet in force)
-The office's Standard Operating Procedure is drafted at
-`docs/sop-virtual-office.md` and the per-role guidelines at
-`docs/role-guidelines.md`. **Both are drafts awaiting the owner's review.**
-Until they are ratified they do not override this file, `docs/agency-decisions.md`,
-or the code.
+## Procedure (in force)
+The office's Standard Operating Procedure is at `docs/sop-virtual-office.md` and
+the per-role guidelines at `docs/role-guidelines.md`. **Both are ratified and in
+force** (owner ratification D8, recorded 2026-10-26; this site's copies marked
+RATIFIED from 2026-10-28; re-affirmed by the owner on 2026-10-30). They do not
+override this file, `docs/agency-decisions.md`, or the code — precedence is
+unchanged. The owner updates and evaluates them periodically, so read the
+current version rather than a memory of it.
 
 - **The code wins.** `agency.js` is the mechanism; `docs/agency-decisions.md` is
   the authority; the SOP is the procedure; the role guidelines are role detail.
@@ -153,10 +155,10 @@ or the code.
 - **Read the clause for your role.** Your role's section names the SOP clauses
   that bind you. When a task touches one of those areas, the clause is the
   procedure you follow.
-- **If a clause looks wrong, say so and keep working.** The owner reviews these
-  drafts. A role that finds an unworkable clause records the objection in the
-  task and raises it — it does not silently ignore the clause, and it does not
-  stop the work waiting for the answer.
+- **If a clause looks wrong, say so and keep working.** The owner updates and
+  evaluates these documents periodically. A role that finds an unworkable clause
+  records the objection in the task and raises it — it does not silently ignore
+  the clause, and it does not stop the work waiting for the answer.
 - **Standards are references, not claims.** The office is not certified to any
   standard. Never describe the office, its work, or a role's output as
   "ISO compliant", "certified", or "audit-ready".
