@@ -1,6 +1,6 @@
 # Compliance & Policy Check — 2026-10-29
 
-**Scope:** Virtual Office simulated book for 2026-10-29. Capital IDR 1,000,000; account NAV IDR 1,146,823.70; cash IDR 573,680.87; gross exposure IDR 573,142.83; leverage 0.50; 3 open positions; realized PnL IDR 56,295.69 (fees IDR 1,155.51); drawdown 0.013%; kill switch off. Source of truth: `/home/stocks/state/business-snapshot.json`.
+**Scope:** Virtual Office simulated book for 2026-10-29. Capital IDR 1,000,000; account NAV IDR 1,151,840.62; cash IDR 573,680.87; gross exposure IDR 578,159.75; leverage 0.50; 3 open positions; realized PnL IDR 56,295.69 (fees IDR 1,155.51); drawdown 0.0%; kill switch off. Source of truth: `/home/stocks/state/business-snapshot.json`.
 
 ## 1. Orders placed today (5, all filled)
 
@@ -22,7 +22,7 @@ All five fills (fil_*) match their orders. Kill switch remained false; no order 
 ## 3. Orders that opened risk without a promoted strategy
 
 - **ord_mvsew86v015 (JPM buy, IDR 80,000)** opened the JPM book (0.05 unit @ IDR 1.6M) with `reason: "harness"`, `source: "office"`, citing no strategy id. This is the one case of risk opened without a promoted (or any) strategy. It is a test-harness artifact, not desk research.
-- **ord_mvsew8ai017 / ord_mvseyver001 (XLE buys)** were routed on `desk_promoted`, whose status field is `promoted`. Counted by status, these are promoted-strategy trades. However, that strategy carries **no metrics, no validation, no promotedAt, and no promotedBy** — see gap G1 below. No evidence the XLE exposure (XLE now ~IDR 172,127.89, unrealized -IDR 77,203.53) traces to a defensible promotion.
+- **ord_mvsew8ai017 / ord_mvseyver001 (XLE buys)** were routed on `desk_promoted`, whose status field is `promoted`. Counted by status, these are promoted-strategy trades. However, that strategy carries **no metrics, no validation, no promotedAt, and no promotedBy** — see gap G1 below. No evidence the XLE exposure (XLE now ~IDR 172,733.53, unrealized -IDR 76,597.89) traces to a defensible promotion.
 - All other strategies in `research`/`retired` status were not traded; `XOM-trend-fast10-slow30` is the only promoted strategy with full validation and was the basis of order 4.
 
 Note: a 15% NAV XOM position (unrealized ~0) and ~15% XLE position now exist; XLE's -44.9% unrealized drawdown on ~IDR 172k is a monitoring item but does not trip the 25% portfolio drawdown limit (0.013%).
@@ -30,7 +30,7 @@ Note: a 15% NAV XOM position (unrealized ~0) and ~15% XLE position now exist; XL
 ## 4. Gaps found (G1–G7)
 
 1. **G1 — Unevidenced "promoted" strategy.** `desk_promoted` (etfs/XLE, momentum) has `status: promoted` but `metrics: null`, `validation: null`, `promotedAt: null`, `promotedBy: null`. It carried no validation record, yet it is the driver behind ~IDR 249,331 of XLE buys (orders 2+3) and the current XLE position at -IDR 77,203.53 unrealized. Promotion is not evidenced.
-2. **G2 — Real book risk opened by a test harness.** Order 1 (`reason: "harness"`) put IDR 80,000 of JPM exposure into the live book with no strategy, no eligibility check, and no audit trail beyond the risk approval. The eventual JPM position (IDR 228,887.06 at +IDR 168,887.06 unrealized) rests partly on this leg.
+2. **G2 — Real book risk opened by a test harness.** Order 1 (`reason: "harness"`) put IDR 80,000 of JPM exposure into the live book with no strategy, no eligibility check, and no audit trail beyond the risk approval. The eventual JPM position (IDR 231,279.60 at +IDR 171,279.60 unrealized) rests partly on this leg.
 3. **G3 — Promotion gate admitted an out-of-distribution strategy.** Strategy `proposed` shows `validation.result: pass` (validatedBy QA) and `status: retired` with notes admitting it was promoted on unrealistic metrics (Sharpe 5.00, max drawdown 0.01, identical in- and out-of-sample) on only an evidence stub and as a duplicate of the XLE momentum book. It is now retired, but the audit trail shows the promotion checks passed it.
 4. **G4 — Promotion criteria unevenly applied.** `XLE-trend-fast10-slow20` (sharpe 1.667, OOS 1.305, drawdown 13.94%, 58 trades) has strong evidence but is still `research` with `validation: null` and `promotedAt: null`; conversely `strat_test_good` is `retired` with `type: null` ("unknown strategy type null" — desk skips it), so it holds no book and no executable rule. Promotion state and evidence are not consistent across the registry.
 5. **G5 — Currency labelling inconsistency.** Fills are tagged `currency: "USD"` while the account, risk limits, and capital are IDR-denominated and positions are priced in IDR (priceIdr). Notional arithmetic is internally consistent (unit × priceIdr), but the currency field on fills is wrong and would misstate reporting if consumed by an external tool.
