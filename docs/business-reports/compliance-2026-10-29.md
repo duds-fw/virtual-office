@@ -1,39 +1,39 @@
-# Compliance Check — 2026-10-29
+# Compliance Report — 2026-10-29 (internal)
 
-Source: `/home/stocks/state/business-snapshot.json` (generated 2026-10-29). Scope: orders, risk approvals, refusals, non-promoted risk openings, and control gaps. Values in IDR.
+This office is **not a licensed broker** and does not present itself as one. This report checks the office's own rules only.
 
-## Account / limit posture
-- NAV 1,082,557; cash 554,198; gross 528,358; leverage 0.49; drawdown 6.0%; open positions 3; trades today 7/20.
-- No kill switch active. Limits in force: max position 20%, max gross exposure 100%, max leverage 2.0, max drawdown 25%, max daily loss 5%, min notional 5,000, max order notional 20%.
+## Orders placed today (7, all filled)
 
-## Orders and risk approvals (7 filled, 7 risk-approved)
-| Order | Symbol | Side | Notional IDR | Status | Risk warnings |
-|---|---|---|---|---|---|
-| ord_mvtj4m88003 | XOM | buy | 9,100 | filled | none |
-| ord_mvtj4m65001 | XLE | buy | 10,344 | filled | none |
-| ord_mvsg6886001 | JPM | sell | 76,296 | filled | near_max_position (20% limit) |
-| ord_mvseyvfn003 | XOM | buy | 172,128 | filled | none |
-| ord_mvseyver001 | XLE | buy | 99,355 | filled | none |
-| ord_mvsew8ai017 | XLE | buy | 149,976 | filled | none |
-| ord_mvsew86v015 | JPM | buy | 80,000 | filled | none |
+| ID | Symbol | Side | Notional IDR | Risk approval carried |
+|---|---|---|---|---|
+| ord_mvsew86v015 | JPM | buy | 80,000 | none; order 8.00% NAV, post pos 8.00%, post gross 8.00%, tradesToday 0 |
+| ord_mvsew8ai017 | XLE | buy | 149,976 | none; 15.00%/15.00%/23.00%, trades 1 |
+| ord_mvseyver001 | XLE | buy | 99,355 | none; 8.66%/15.00%/41.59%, trades 2 |
+| ord_mvseyvfn003 | XOM | buy | 172,128 | none; 15.00%/15.00%/56.60%, trades 3 |
+| ord_mvsg6886001 | JPM | sell | 76,296 | warning `near_max_position` (JPM near 20% limit); reduceOnly; post pos 19.96%, gross 49.97%, trades 4 |
+| ord_mvtj4m65001 | XLE | buy | 10,344 | none; 0.96%/15.00%/47.96%, trades 5 |
+| ord_mvtj4m88003 | XOM | buy | 9,100 | none; 0.84%/15.00%/48.81%, trades 6 |
 
-- Largest order notional was 15.0% of NAV (under the 20% cap). JPM sell was reduce-only and post-trade JPM sits at ~19.96% of NAV, leaving ~0.04 percentage points (≈433 IDR) of headroom; no new JPM buy may be approved.
+All carried measured riskApproval blocks (orderPctOfNav/postPositionPctOfNav/postGrossPctOfNav). Kill switch false; leverage 0.488 < 2; drawdown 6.01% < 25%.
 
-## Refusals recorded
-- None in the snapshot: every order shows `status: filled` with a populated `riskApproval`, and `risk.killSwitch` is false. There is no refused/blocked order or denial-reason record in state.
+## Orders refused today
 
-## Non-promoted risk openings
-- `desk_promoted` (XLE) is marked `status: promoted` yet has `metrics: null`, `validation: null`, `promotedAt: null`, `promotedBy: null`; it still drove ~259.7k IDR of XLE exposure across three buys.
-- `strat_test_weak_metrics` carries `validation.result: pass` while its notes document failure of all five thresholds (Sharpe 0.4, drawdown 40%, 5 trades, 1 OOS trade); state is internally inconsistent and promotion-prone.
-- `strat_test_unvalidated` meets all metrics but has no independent `validation` record (validate by a named role missing).
-- Open market risk: XLE (~15% of NAV) and XOM (~15% of NAV) are single-name energy exposure; JPM is at the 20% concentration limit.
+None recorded in the snapshot (no cancelled/refused orders). Refusal log not evidenced.
 
-## Gaps
-- No refusal/audit log for denied trades; compliance cannot evidence blocked attempts from this snapshot.
-- Strategy promotion evidence missing for `desk_promoted`; violates the QA-gated promotion trail used by other promoted strategies.
-- Daily-loss limit (5%) is unmeasurable from the snapshot (no realised-unrealised daily delta field); only drawdown (6.0%) is observable.
-- Strategy validation inconsistencies (`strat_test_weak_metrics`, `strat_test_unvalidated`) allow weak/unvalidated strategies to drift toward promotion.
-- Security/Deployment gate remains closed (F-01 no auth on state-mutating routes; `security_signoff` not granted), so this report is an internal artifact only.
+## Orders opening risk without a promoted strategy (compliance: none allowed)
 
-## Disclaimer
-This is an internal compliance read-out produced for bookkeeping and risk monitoring; it is **not** produced by, and does not represent, a licensed broker, dealer, investment adviser, or other regulated entity, and nothing herein is investment advice or a recommendation.
+- ord_mvsew86v015 (JPM buy, reason "harness", source office): opened risk with **no strategy id** -> violation.
+- ord_mvtj4m65001 / ord_mvseyver001 / ord_mvsew8ai017 (XLE buys via `desk_promoted`): `desk_promoted` has status promoted but `promotedAt=null`, `promotedBy=null`, no metrics/validation -> not a validly promoted strategy -> openings not substantiated.
+
+Correctly substantiated: ord_mvseyvfn003 and ord_mvtj4m88003 (XOM via `XOM-trend-fast10-slow30`, promoted by quality_assurance, OOS Sharpe 2.409, MD 22.66%).
+
+## Gaps found
+
+1. `risk.tradesToday = 0` contradicts 7 filled orders; daily trade counter stale/unreconciled.
+2. `desk_promoted` strategy marked promoted without promotion provenance (promotedAt/promotedBy null, no metrics/validation) — 3 XLE buys rest on it.
+3. JPM `harness` buy opened risk with no promoted strategy.
+4. `reduceOnly` is null (not boolean) on 3 opening buys — incomplete audit metadata.
+5. No refused-order trail in the snapshot; cannot evidence refusals.
+6. Fills recorded `currency: USD` while amounts/notional are IDR-denominated — unit labelling mismatch.
+
+Recommendation: reconcile trade counter; validate strategy promotion metadata before desk use; block risk-opening orders lacking a promoted strategy id.

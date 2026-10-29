@@ -1,7 +1,1 @@
-{
-  "id": "XOM-trend-fast10-slow30",
-  "result": "pass",
-  "validatedBy": "quality_assurance",
-  "evidence": "/home/stocks/virtual-office/docs/business-reports/validation-2026-10-29.md",
-  "notes": "Passes all five checks on 290 bars: Sharpe 1.6001, drawdown 22.66%, 33 trades (OOS Sharpe 2.4090, 11 trades); headroom 2.34 pp to the 25% cap."
-}
+{"id": "XOM-trend-fast10-slow30", "result": "pass", "validatedBy": "quality_assurance", "evidence": "/home/stocks/virtual-office/docs/business-reports/validation-2026-10-29.md", "notes": "Passes all five measured promotion criteria; OOS 11 trades, wide CI; promotion stays simulated."}
