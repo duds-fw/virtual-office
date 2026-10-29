@@ -586,6 +586,47 @@ the `frontend` agent, `database_engineer` to `database-engineer`, and the
 five roles that ran through the two unscopable built-in agents moved to
 `scout` and `researcher`.
 
+## D8.2 — The owner re-affirms the ratified procedure and sets a review cadence (2026-10-30)
+
+The owner confirmed: *"i approve that sop and guideline. we will update and
+evaluate periodically."*
+
+This is a re-affirmation, not a new ratification. D8 was already ratified on
+2026-10-26 and this office's copies of both documents have carried
+`Status: RATIFIED` since that date. The decision adds one thing that was
+never written down: **the ratified documents are living documents.** They are
+updated and evaluated on a periodic cadence rather than frozen at the moment of
+signature.
+
+- **Ratification is not expiry.** A clause is in force until it is amended.
+  A role that reads the current document follows the current clause; it does
+  not work from a remembered version.
+- **The review is the owner's.** Nothing in the office may self-ratify, widen,
+  or narrow a ratified clause. A role that finds a clause unworkable records
+  the objection and raises it (AGENTS.md) — the objection is an input to the
+  review, not a substitute for it.
+- **Precedence is unchanged.** `AGENTS.md` and the owner decisions in this file
+  still outrank both documents; the two documents outrank `AGENTS.md` only
+  where it is silent.
+- **No compliance claim is created.** The office is not certified against any
+  standard, and SOP §17 still says exactly that.
+
+### The drift this closes
+
+`AGENTS.md` — the highest-precedence working rule in the office — described
+both documents as *"drafts awaiting the owner's review"* from the day after
+ratification until this decision. The authority (`agency-decisions.md`) said
+in force; the documents themselves said in force; the file that outranks both
+said draft. Agents reading `AGENTS.md` first were told to treat a live
+procedure as a proposal.
+
+`AGENTS.md` now states that both documents are ratified and in force, names
+the dates, and carries the periodic-review commitment. The consistency
+checker (`tools/sop-consistency-check.js`) already asserted the RATIFIED
+headers, the completed approval sheet and the ratification date; it never
+asserted that `AGENTS.md` agrees with them, which is why the contradiction
+survived the whole passing suite. That assertion is added in the same change.
+
 ## D10 — Two channels: this chat is the owner's agent, the office is the agency (2026-10-26)
 
 The owner drew the boundary between the session and the office.
