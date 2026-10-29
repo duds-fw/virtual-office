@@ -890,7 +890,9 @@ async function checkTokenBudget() {
   const usage = await fetchTokenUsage();
   const today = localDate();
   // A failed usage fetch has no `today` field at all. The tick must survive it.
-  const todaySpend = Math.max(0, (usage.today && usage.today.autopilot) || 0);
+  // Only paid-model spend is budgeted: a free model costs the office nothing,
+  // so its tokens never count against a budget (D11).
+  const todaySpend = Math.max(0, (usage.today && usage.today.paidAutopilot) || 0);
   if (today !== tokenDay) {
     tokenDay = today;
     tokensAtDayStart = todaySpend;
@@ -907,7 +909,7 @@ async function checkTokenBudget() {
     if (r.matrixRole === 'orchestrator_lead') continue;
     fullRoleSpend[r.matrixRole] = 0;
   }
-  const filteredSpend = { ...(usage.todayByRole || {}) };
+  const filteredSpend = { ...(usage.todayPaidByRole || {}) };
   delete filteredSpend.orchestrator_lead;
   Object.assign(fullRoleSpend, filteredSpend);
   const decision = tokenBudgetDecision({
@@ -923,7 +925,7 @@ async function checkTokenBudget() {
     budget,
     percent: budget ? spentToday / budget : 0,
     roleBudget,
-    roleSpend: usage.todayByRole || {},
+    roleSpend: usage.todayPaidByRole || {},
     exhaustedRoles: decision.exhaustedRoles,
     pendingDecisions: agency.pendingDecisions(),
     usage,
@@ -1894,6 +1896,7 @@ async function fetchTokenUsage() {
   let cost = 0;
   let humanTokens = 0;
   let autopilotTokens = 0;
+  let paidAutopilotTokens = 0;
 
   for (const s of sessions) {
     const root = rootOf.get(s.id);
@@ -1904,14 +1907,21 @@ async function fetchTokenUsage() {
     cacheRead += (t.cache && t.cache.read) || 0;
     cost += s.cost || 0;
 
+    // A session's cost is what separates a paid model from a free one. The
+    // office's budget is denominated in money: tokens a free model served are
+    // free, so they never count against a budget (D11).
+    const paid = (s.cost || 0) > 0;
+
     // Sessions touched today carry today's spend. A session that started
     // earlier and ran on is charged for its full run — an upper bound, not
     // a fabrication.
     const updated = (s.time && s.time.updated) || s.updated || 0;
     const activeToday = isToday(updated);
     if (activeToday) {
-      if (root === autopilotRoot) autopilotTokens += used;
-      else humanTokens += used;
+      if (root === autopilotRoot) {
+        autopilotTokens += used;
+        if (paid) paidAutopilotTokens += used;
+      } else humanTokens += used;
     }
 
     const agentName = (s.agent || '').toLowerCase();
@@ -1922,13 +1932,18 @@ async function fetchTokenUsage() {
     const entry = byRole.get(roleKey) || {
       matrixRole: roleKey, name: displayName, agentId: mapping ? mapping.agentIds[0] : null,
       tokens: 0, cost: 0, sessions: 0, todayTokens: 0, todayAutopilotTokens: 0,
+      todayPaidTokens: 0, todayFreeTokens: 0,
     };
     entry.tokens += used;
     entry.cost += s.cost || 0;
     entry.sessions += 1;
     if (activeToday) {
       entry.todayTokens += used;
-      if (isAutopilot) entry.todayAutopilotTokens += used;
+      if (isAutopilot) {
+        entry.todayAutopilotTokens += used;
+        if (paid) entry.todayPaidTokens += used;
+        else entry.todayFreeTokens += used;
+      }
     }
     byRole.set(roleKey, entry);
 
@@ -1942,6 +1957,8 @@ async function fetchTokenUsage() {
       tokens: used,
       todayTokens: activeToday ? used : 0,
       todayAutopilotTokens: activeToday && isAutopilot ? used : 0,
+      todayPaidTokens: activeToday && isAutopilot && paid ? used : 0,
+      paid,
       cost: s.cost || 0,
       outcome: s.outcome || null,
       parentID: s.parentID || null,
@@ -1952,12 +1969,15 @@ async function fetchTokenUsage() {
   const roles = [...byRole.values()].sort((a, b) => b.tokens - a.tokens);
 
   // Spend today per role, for the autopilot only — this is what the per-role
-  // budget is measured against. The human's conversation is not office cost.
+  // budget is measured against. The human's conversation is not office cost,
+  // and neither is a token a free model served (D11).
   const todayByRole = {};
+  const todayPaidByRole = {};
   for (const r of roles) {
     if (r.todayAutopilotTokens > 0) todayByRole[r.matrixRole] = r.todayAutopilotTokens;
+    if (r.todayPaidTokens > 0) todayPaidByRole[r.matrixRole] = r.todayPaidTokens;
   }
-  agency.setRoleTokenUsage(todayByRole);
+  agency.setRoleTokenUsage(todayPaidByRole);
 
   return {
     ok: true,
@@ -1965,9 +1985,10 @@ async function fetchTokenUsage() {
     cacheRead,
     cost,
     sessionCount: bySession.length,
-    today: { human: humanTokens, autopilot: autopilotTokens },
+    today: { human: humanTokens, autopilot: autopilotTokens, paidAutopilot: paidAutopilotTokens },
     byRole: roles,
     todayByRole,
+    todayPaidByRole,
     roleBudget: agency.getRoleTokenBudget(),
     bySession: bySession.slice(0, 25),
     budget: AUTONOMY.dailyTokenBudget,
@@ -2110,12 +2131,19 @@ async function handleClientCommand(cmd) {
     case 'token': {
       const tokens = await fetchTokenUsage();
       const budget = agency.getRoleTokenBudget();
-      const lines = ['<b>Token budget per role</b>', `limit ${budget.toLocaleString()} each per day`, ''];
+      const lines = [
+        '<b>Token budget per role</b>',
+        `${budget.toLocaleString()} paid tokens each per day`,
+        'Free-model tokens are not budgeted — they cost the office nothing.',
+        '',
+      ];
       const roles = (tokens.byRole || []).filter((r) => (r.todayAutopilotTokens || 0) > 0);
       if (!roles.length) lines.push('No office spend recorded today.');
       for (const r of roles) {
-        const pct = Math.round((r.todayAutopilotTokens / budget) * 100);
-        lines.push(`• ${r.name || r.matrixRole}: ${r.todayAutopilotTokens.toLocaleString()} (${pct}%)`);
+        const paid = r.todayPaidTokens || 0;
+        const free = r.todayFreeTokens || 0;
+        const pct = paid ? Math.round((paid / budget) * 100) : 0;
+        lines.push(`• ${r.name || r.matrixRole}: ${free.toLocaleString()} free` + (paid ? ` · ${paid.toLocaleString()} paid (${pct}%)` : ''));
       }
       lines.push('', `Office lifetime: ${(tokens.total / 1e6).toFixed(2)}M tokens, $${tokens.cost.toFixed(2)}`);
       await reply(lines.join('\n'));

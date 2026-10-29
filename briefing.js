@@ -65,15 +65,17 @@ function authorityItems(state, metrics, tokens) {
     }
   }
 
-  // A role pinned at its token ceiling — it cannot take more work.
+  // A role pinned at its token ceiling — it cannot take more work. Only paid
+  // spend counts: tokens a free model served cost the office nothing and
+  // never exhaust a role (D11).
   const roleBudget = tokens && tokens.roleBudget ? tokens.roleBudget : 0;
-  const hotRoles = ((tokens && tokens.byRole) || []).filter((r) => r.matrixRole !== 'orchestrator_lead' && roleBudget && (r.todayAutopilotTokens || 0) >= roleBudget);
+  const hotRoles = ((tokens && tokens.byRole) || []).filter((r) => r.matrixRole !== 'orchestrator_lead' && roleBudget && (r.todayPaidTokens || 0) >= roleBudget);
   for (const r of hotRoles) {
     items.push({
       kind: 'token_budget',
       severity: SEV.AUTHORITY,
-      title: `${r.name || r.matrixRole} is out of token budget`,
-      detail: `${compact(r.todayAutopilotTokens)} of ${compact(roleBudget)} used today — that role cannot take more work`,
+      title: `${r.name || r.matrixRole} is out of paid token budget`,
+      detail: `${compact(r.todayPaidTokens)} of ${compact(roleBudget)} paid tokens used today — that role cannot take more work`,
       needs: 'Raise its budget, or let it wait until tomorrow.',
     });
   }

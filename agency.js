@@ -203,6 +203,11 @@ const BLOCK_ESCALATION_MS = Number(process.env.AGENCY_ESCALATION_MS) || 24 * 60 
  *
  * Token spend is a resource like hours: a role that has already burned its
  * daily budget is not eligible for more work until the next local day.
+ *
+ * The budget is denominated in **paid** tokens (D11). A token served by a free
+ * model costs the office nothing, so it never counts against the cap and
+ * never makes a role ineligible. Server-resource limits — tick rate,
+ * concurrency, context — are what bound free work.
  */
 // The per-role daily token cap. This number is the office's: it decides
 // whether a role may take more work, so it must be the same number the
@@ -223,7 +228,9 @@ function setRoleTokenBudget(n) {
   return roleTokenBudget;
 }
 
-/** Token spend today per matrix role, injected by the server from session usage. */
+/** Token spend today per matrix role, injected by the server from session usage.
+ * Only paid-model spend arrives here: a token a free model served costs the
+ * office nothing, so it must never exhaust a role (D11). */
 let roleTokenUsage = {};
 
 function setRoleTokenUsage(map) {
@@ -1150,14 +1157,16 @@ function assignTask(taskId, agentId, caller = null) {
   const t = taskById(taskId);
   if (!t) return { ok: false, reason: 'task_not_found' };
 
-  // A role that has spent its daily token budget takes no more work.
+  // A role that has spent its paid daily token budget takes no more work.
+  // Free-model tokens never count here (D11), so an office running on a free
+  // model is bounded by server resources, not by this cap.
   const tokenState = roleTokenState(t.role);
   if (tokenState.exhausted) {
     t.status = 'blocked';
-    t.blockedReason = `role token budget exhausted: ${t.role} used ${tokenState.used.toLocaleString()} of ${tokenState.capacity.toLocaleString()}`;
+    t.blockedReason = `role paid token budget exhausted: ${t.role} used ${tokenState.used.toLocaleString()} of ${tokenState.capacity.toLocaleString()}`;
     journal.append(journal.EVENT.BUDGET_EXHAUSTED, {
       who: 'Orchestrator',
-      text: `budget exhausted: ${t.role} used ${tokenState.used.toLocaleString()} of ${tokenState.capacity.toLocaleString()}`,
+      text: `paid token budget exhausted: ${t.role} used ${tokenState.used.toLocaleString()} of ${tokenState.capacity.toLocaleString()}`,
       taskId: t.id,
       role: t.role,
       scope: 'role_tokens',
