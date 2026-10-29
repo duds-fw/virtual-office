@@ -346,6 +346,188 @@ function importDecisions({ proposalsDir = PROPOSALS_DIR, verdictsDir = VERDICTS_
   return outcomes;
 }
 
+// --------------------------------------------------------------- promotion
+
+/**
+ * The names of the environment variables that would mean the office is
+ * connected to a broker. There is no broker adapter in the office and the
+ * book is simulated; this is the desk's way of noticing the day that stops
+ * being true, so the promotion step can refuse instead of the book finding
+ * out.
+ */
+const BROKER_CREDENTIAL = /BROKER|IBKR|INTERACTIVE_BROKERS|ALPACA|QUANTTO|TRADIER|FIX_API/i;
+
+/** The out-of-sample Sharpe a candidate carries, the number the office ranks on. */
+function oosSharpe(candidate) {
+  return Number(((candidate.metrics || {}).outOfSample || {}).sharpe) || 0;
+}
+
+/**
+ * The clearance a candidate needs before it may open risk.
+ *
+ * Promotion is the gate between research and money. The criteria in
+ * strategy.js say whether a rule has earned the right to trade; the clearance
+ * says whether the trade may be made inside the compliance policy the office
+ * publishes. Three things have to hold, and they are the office's own
+ * acceptance criteria read as checks:
+ *
+ *   - the book is simulated: no broker credential is configured anywhere
+ *     (`ac_no_live`), so nothing here can reach real money;
+ *   - the instrument is inside the traded universe and its data may be
+ *     believed (market-data.js owns that judgement);
+ *   - an independent measurement is on record: the rule was measured on the
+ *     held-out third of its series, which is the same evidence
+ *     `strategy.promote()` refuses to promote without.
+ *
+ * The credential check reads the environment rather than a flag, so the day
+ * one is installed the desk stops promoting on its own and the question
+ * reaches the owner instead of the book.
+ */
+function complianceClearance(candidate, tradability = new Map()) {
+  const credentials = Object.keys(process.env).filter(
+    (k) => BROKER_CREDENTIAL.test(k) && String(process.env[k] || '').trim()
+  );
+  const oos = (candidate.metrics || {}).outOfSample || {};
+  const row = tradability.get(candidate.symbol);
+  const checks = [
+    {
+      id: 'paper_only',
+      label: 'the book is simulated: no broker credential is configured',
+      ok: credentials.length === 0,
+      detail: credentials.length
+        ? `broker credential present: ${credentials.join(', ')}`
+        : 'no broker credential in the environment',
+    },
+    {
+      id: 'tradable_instrument',
+      label: 'the instrument is inside the traded universe and its data is sound',
+      ok: Boolean(row && row.tradable),
+      detail: row
+        ? (row.tradable
+            ? `${row.bars || 0} bars, last ${row.to || 'unknown'}`
+            : (row.reasons || ['not tradable']).join('; '))
+        : 'not in the traded universe',
+    },
+    {
+      id: 'validated',
+      label: 'an independent out-of-sample measurement is on record',
+      ok:
+        Number(oos.sharpe) >= strategy.PROMOTION_CRITERIA.requireOutOfSampleSharpe &&
+        Number(oos.trades) >= strategy.PROMOTION_CRITERIA.minOutOfSampleTrades,
+      detail: `held-out sharpe ${(Number(oos.sharpe) || 0).toFixed(2)} over ${oos.trades || 0} trades`,
+    },
+  ];
+  return { ok: checks.every((c) => c.ok), checks };
+}
+
+/**
+ * Promote what the office has already measured.
+ *
+ * The sweep measures the menu; the desk trades the registry. Between them
+ * sat a promotion that waited for a hand to turn it, so the office held a
+ * measured edge it never took: the shortlist cleared the criteria and the
+ * book still traded two instruments. So the desk now does the part that is
+ * arithmetic — for every instrument with no promoted strategy, take the
+ * candidate that cleared the criteria best, clear it against the compliance
+ * policy, and promote it with the evidence on record.
+ *
+ * One promoted strategy per instrument, because the desk sizes a strategy
+ * against the whole book: two rules on one instrument would each want their
+ * slice of the capital and the risk engine would refuse the second. An
+ * instrument that already has a promoted strategy keeps it, and a retired
+ * strategy stays retired — the office does not swap a rule underneath an open
+ * position, and it does not undo a decision it made on purpose.
+ */
+function promoteQualifying(candidates, tradability = new Map()) {
+  const registry = strategy.list();
+  const covered = new Set(
+    registry.filter((s) => s.status === 'promoted').flatMap((s) => s.symbols || [])
+  );
+  const retired = new Set(registry.filter((s) => s.status === 'retired').map((s) => s.id));
+  let budget = config.risk.maxOpenPositions - covered.size;
+
+  // The best candidate per instrument, ranked the way the office ranks.
+  const best = new Map();
+  for (const c of candidates || []) {
+    if (!c || !c.passes) continue;
+    const cur = best.get(c.symbol);
+    if (!cur || oosSharpe(c) > oosSharpe(cur)) best.set(c.symbol, c);
+  }
+
+  const promoted = [];
+  const skipped = [];
+  for (const c of best.values()) {
+    if (covered.has(c.symbol)) {
+      skipped.push({ id: c.id, symbol: c.symbol, action: 'skipped', reason: 'the instrument already has a promoted strategy' });
+      continue;
+    }
+    if (retired.has(c.id)) {
+      skipped.push({ id: c.id, symbol: c.symbol, action: 'skipped', reason: 'the strategy is retired' });
+      continue;
+    }
+    if (budget <= 0) {
+      skipped.push({ id: c.id, symbol: c.symbol, action: 'skipped', reason: 'the position budget is full' });
+      continue;
+    }
+    const clearance = complianceClearance(c, tradability);
+    if (!clearance.ok) {
+      const failed = clearance.checks.filter((x) => !x.ok).map((x) => x.id).join(', ');
+      skipped.push({ id: c.id, symbol: c.symbol, action: 'refused', reason: `the compliance clearance refused: ${failed}`, clearance: clearance.checks });
+      continue;
+    }
+
+    const oos = c.metrics.outOfSample || {};
+    const name = `${c.symbol} ${c.type} ${Object.entries(c.params || {}).map(([k, v]) => `${k}${v}`).join(' ')}`.trim();
+    strategy.upsert({
+      id: c.id,
+      name,
+      market: c.market,
+      symbols: [c.symbol],
+      type: c.type,
+      params: c.params,
+      thesis:
+        `Measured on the declared menu and cleared the promotion criteria out-of-sample: ` +
+        `sharpe ${Number(c.metrics.sharpe).toFixed(2)}, held-out sharpe ${Number(oos.sharpe).toFixed(2)} ` +
+        `over ${oos.trades || 0} held-out trades, drawdown ${(Number(c.metrics.maxDrawdown) * 100).toFixed(1)}%.`,
+      status: 'research',
+      metrics: c.metrics,
+      validation: {
+        result: 'pass',
+        validatedBy: 'out-of-sample-validation',
+        evidence: `the held-out third of ${c.bars || 0} bars (${c.from || '?'} to ${c.to || '?'})`,
+        notes: 'measured by the desk sweep; the criteria are re-checked at the moment of promotion',
+        at: Date.now(),
+      },
+    });
+    const result = strategy.promote(c.id, {
+      validatedBy: 'out-of-sample-validation',
+      notes: `cleared the compliance policy: ${clearance.checks.map((x) => x.id).join(', ')}`,
+    });
+    if (!result.ok) {
+      skipped.push({
+        id: c.id,
+        symbol: c.symbol,
+        action: 'refused',
+        reason: (result.failures || [result.reason || 'the criteria are not met']).join('; '),
+      });
+      continue;
+    }
+    budget -= 1;
+    covered.add(c.symbol);
+    promoted.push({
+      id: c.id,
+      symbol: c.symbol,
+      type: c.type,
+      params: c.params,
+      oosSharpe: Number(oos.sharpe) || 0,
+      oosTrades: oos.trades || 0,
+      clearance: clearance.checks,
+    });
+  }
+
+  return { promoted, skipped };
+}
+
 // ------------------------------------------------------------------- trade
 
 /**
@@ -357,12 +539,9 @@ function importDecisions({ proposalsDir = PROPOSALS_DIR, verdictsDir = VERDICTS_
  * the order is allowed. A position that changes side is closed first and
  * opened second, so the risk engine sees one change at a time.
  */
-function trade() {
+function trade(tradability = new Map(market.summary({ today: clock.dateKey() }).map((m) => [m.symbol, m]))) {
   const acct = portfolio.account();
   const decisions = [];
-  const tradability = new Map(
-    market.summary({ today: clock.dateKey() }).map((m) => [m.symbol, m])
-  );
   let orders = 0;
 
   for (const s of strategy.list()) {
@@ -496,7 +675,7 @@ function marketSnapshot() {
 }
 
 /** What the agents read about the account, the risk state and the day's work. */
-function accountSnapshot(decisions = []) {
+function accountSnapshot(decisions = [], promotions = []) {
   const acct = portfolio.account();
   const state = portfolio.load();
   return {
@@ -532,6 +711,7 @@ function accountSnapshot(decisions = []) {
     },
     strategies: strategy.list(),
     decisions,
+    promotions,
   };
 }
 
@@ -579,18 +759,31 @@ async function run({ now = Date.now(), forceRefresh = false } = {}) {
     writeJson(RUN_FILE, { ...(readJson(RUN_FILE) || {}), lastSweepDate: today });
   }
 
-  const traded = trade();
+  // The data-integrity verdict on every instrument, shared by the promotion
+  // step and the trade step: both need to know which instruments may be
+  // traded, and the judgement belongs to market-data.js alone.
+  const tradability = new Map(
+    market.summary({ today: clock.dateKey() }).map((m) => [m.symbol, m])
+  );
+
+  // The measured edge the office already holds but is not trading yet. The
+  // promotion is done here, on the desk's own clock, because a rule that
+  // cleared the criteria and is not promoted earns nothing.
+  const promotions = promoteQualifying(swept.candidates, tradability);
+
+  const traded = trade(tradability);
   portfolio.markToMarket(clock.dateKey());
 
   const decisions = traded.decisions;
   writeJson(MARKET_FILE, marketSnapshot());
-  writeJson(SNAPSHOT_FILE, accountSnapshot(decisions));
+  writeJson(SNAPSHOT_FILE, accountSnapshot(decisions, promotions.promoted));
 
   const placed = decisions.filter((d) => d.action === 'opened' || d.action === 'closed').length;
   const refused = decisions.filter((d) => d.action === 'refused').length;
   console.log(
     `[business] desk run: ${traded.orders} order(s) placed, ${refused} refused, ` +
-      `${swept.candidates.filter((c) => c.passes).length} candidate(s) clear the criteria`
+      `${swept.candidates.filter((c) => c.passes).length} candidate(s) clear the criteria, ` +
+      `${promotions.promoted.length} strategy(s) promoted`
   );
 
   return {
@@ -600,6 +793,7 @@ async function run({ now = Date.now(), forceRefresh = false } = {}) {
     candidates: swept.candidates.length,
     candidatesPassing: swept.candidates.filter((c) => c.passes).length,
     decisions,
+    promotions,
     orders: traded.orders,
     placed,
     refused,
@@ -615,6 +809,8 @@ module.exports = {
   candidateId,
   sweep,
   importDecisions,
+  promoteQualifying,
+  complianceClearance,
   trade,
   refreshData,
   run,

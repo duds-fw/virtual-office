@@ -19,6 +19,8 @@
  *   AC10 nothing in the office may reach real money
  *   AC13 the integrity check reads the data, not the market: a real move is
  *        allowed, an impossible one is refused
+ *   AC14 the office promotes the edge it has already measured, inside the
+ *        compliance policy and the position budget
  *
  * The harness runs against an isolated state directory and seeds its own
  * market prices, so it never touches live office data and never calls a
@@ -686,6 +688,103 @@ console.log('\nAC12 the briefs can be executed by a delegation that cannot run a
   ).map((s) => s.id);
   check("every brief writes inside the office's own report folder", writesOutside.length === 0,
     writesOutside.join(', '));
+}
+
+// -------------------------------------------------------------------- AC14
+console.log('\nAC14 the office promotes the edge it has already measured');
+
+{
+  const desk = require(path.join(ROOT, 'business-desk.js'));
+
+  const candidate = (over = {}) => ({
+    id: 'TEST-GLD-momentum-lookback30-threshold0',
+    symbol: 'GLD',
+    market: 'commodities',
+    type: 'momentum',
+    params: { lookback: 30, threshold: 0 },
+    passes: true,
+    bars: 300,
+    from: '2025-01-01',
+    to: '2026-10-29',
+    metrics: {
+      sharpe: 1.8,
+      trades: 60,
+      maxDrawdown: 0.12,
+      outOfSample: { sharpe: 1.1, trades: 20 },
+    },
+    ...over,
+  });
+  const tradable = (symbol) => new Map([[symbol, { symbol, tradable: true, bars: 300, to: '2026-10-29' }]]);
+
+  const liveBefore = strategy.list().filter((s) => s.status === 'promoted').length;
+
+  const result = desk.promoteQualifying([candidate()], tradable('GLD'));
+  check('a candidate that clears the criteria and the policy is promoted',
+    result.promoted.length === 1, JSON.stringify(result));
+
+  const record = strategy.get('TEST-GLD-momentum-lookback30-threshold0');
+  check('the promoted strategy is in the registry as live',
+    Boolean(record) && record.status === 'promoted', JSON.stringify(record));
+  check('the promotion names the validating role',
+    Boolean(record) && record.promotedBy === 'out-of-sample-validation', JSON.stringify(record && record.promotedBy));
+  check('the promoted strategy carries the evidence it was promoted on',
+    Boolean(record && record.metrics && record.metrics.outOfSample && record.validation && record.validation.result === 'pass'),
+    JSON.stringify(record && record.validation));
+
+  const again = desk.promoteQualifying([candidate()], tradable('GLD'));
+  check('an instrument that already has a live strategy is not promoted twice',
+    again.promoted.length === 0 && again.skipped.length === 1, JSON.stringify(again));
+
+  // The compliance policy reads the environment: the day a broker credential
+  // exists, the desk stops promoting on its own.
+  process.env.TEST_BROKER_CREDENTIAL = 'not-a-real-credential';
+  const withCredential = desk.promoteQualifying(
+    [candidate({ id: 'TEST-SPY-momentum-lookback30-threshold0', symbol: 'SPY' })],
+    tradable('SPY')
+  );
+  delete process.env.TEST_BROKER_CREDENTIAL;
+  check('a broker credential in the environment stops the promotion',
+    withCredential.promoted.length === 0 &&
+      withCredential.skipped.some((s) => /paper_only/.test(s.reason || '')),
+    JSON.stringify(withCredential));
+
+  const badData = desk.promoteQualifying(
+    [candidate({ id: 'TEST-XXX-momentum-lookback30-threshold0', symbol: 'XXX' })],
+    new Map([['XXX', { symbol: 'XXX', tradable: false, reasons: ['the series is stale'] }]])
+  );
+  check('an instrument the data check refuses is not promoted',
+    badData.promoted.length === 0 &&
+      badData.skipped.some((s) => /tradable_instrument/.test(s.reason || '')),
+    JSON.stringify(badData));
+
+  const weak = desk.promoteQualifying(
+    [candidate({
+      id: 'TEST-WEAK-momentum-lookback30-threshold0',
+      symbol: 'WEAK',
+      metrics: { sharpe: 1.8, trades: 60, maxDrawdown: 0.12, outOfSample: { sharpe: 0.2, trades: 20 } },
+    })],
+    tradable('WEAK')
+  );
+  check('a candidate without a held-out edge is not promoted',
+    weak.promoted.length === 0 &&
+      weak.skipped.some((s) => /validated/.test(s.reason || '')),
+    JSON.stringify(weak));
+
+  // The risk engine's position budget bounds how much of the book the desk
+  // may open at once.
+  const many = [];
+  for (let i = 0; i < 12; i += 1) {
+    many.push(candidate({ id: `TEST-SYM${i}-momentum-lookback30-threshold0`, symbol: `SYM${i}` }));
+  }
+  const manyTradable = new Map(many.map((c) => [c.symbol, { symbol: c.symbol, tradable: true, bars: 300 }]));
+  const bulk = desk.promoteQualifying(many, manyTradable);
+  const liveAfter = strategy.list().filter((s) => s.status === 'promoted').length;
+  check('the promotion stays inside the position budget',
+    liveAfter - liveBefore <= config.risk.maxOpenPositions,
+    `${liveAfter - liveBefore} promoted, budget ${config.risk.maxOpenPositions}`);
+  check('the promotions that were refused say why',
+    bulk.promoted.length + bulk.skipped.length === many.length,
+    JSON.stringify({ promoted: bulk.promoted.length, skipped: bulk.skipped.length }));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

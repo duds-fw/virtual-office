@@ -154,6 +154,12 @@ function gather(board) {
     strategies,
     strategyCounts: byStatus,
     promoted: strategies.filter((s) => s.status === 'promoted'),
+    promotedToday: strategies.filter(
+      (s) => s.status === 'promoted' && s.promotedAt && clock.dateKey(s.promotedAt) === todayLabel()
+    ),
+    promotedWeek: strategies.filter(
+      (s) => s.status === 'promoted' && Number(s.promotedAt || 0) >= Date.now() - 7 * 86400000
+    ),
     risk: {
       killSwitch: riskEngine.killSwitchEngaged(),
       drawdownPct: acct.drawdownPct,
@@ -175,6 +181,7 @@ function gather(board) {
           date: deskState.date,
           decisions: deskState.decisions || [],
           orders: (deskState.orders || []).slice(0, 10),
+          promotions: deskState.promotions || [],
         }
       : null,
     brief: ownerBrief(todayLabel()),
@@ -259,6 +266,14 @@ function dailyDigest(board) {
     lines.push(
       `  live: ${esc(s.name)} (${esc((s.symbols || []).join(', '))}) sharpe ${esc((m.sharpe ?? 0).toFixed(2))}`
     );
+  }
+  if (d.promotedToday.length) {
+    for (const s of d.promotedToday) {
+      const oos = (s.metrics || {}).outOfSample || {};
+      lines.push(
+        `  promoted today: ${esc(s.name)} (${esc((s.symbols || []).join(', '))}) held-out sharpe ${esc((oos.sharpe ?? 0).toFixed(2))} over ${esc(oos.trades || 0)} held-out trades`
+      );
+    }
   }
   lines.push('');
 
@@ -346,6 +361,22 @@ function weeklyReport(board) {
     for (const dec of d.desk.decisions) {
       lines.push(
         `| ${dec.symbol} | ${dec.action} | ${dec.side || '—'} | ${Number(dec.units || 0).toFixed(4)} | ${dec.strategyId || '—'} | ${(dec.reason || '').replace(/\|/g, '/')} |`
+      );
+    }
+  }
+  lines.push('');
+
+  lines.push('## Promotions');
+  lines.push('');
+  if (!d.promotedWeek.length) {
+    lines.push('No strategy was promoted in the last seven days.');
+  } else {
+    lines.push('| Instrument | Strategy | Held-out sharpe | Held-out trades |');
+    lines.push('| --- | --- | ---: | ---: |');
+    for (const s of d.promotedWeek) {
+      const oos = (s.metrics || {}).outOfSample || {};
+      lines.push(
+        `| ${(s.symbols || []).join(', ')} | ${(s.name || s.id).replace(/\|/g, '/')} | ${(oos.sharpe ?? 0).toFixed(2)} | ${oos.trades || 0} |`
       );
     }
   }
