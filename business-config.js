@@ -283,6 +283,7 @@ const CADENCE = {
   weeklyWeekday: 1,             // Monday
   weeklyHour: 9,                // the weekly report
   intakeHour: 6,                // when standing work is booked for the day
+  standingIntervalMinutes: 10,   // how often standing work is eligible for a refresh
   businessDays: [1, 2, 3, 4, 5],// Monday..Friday
 };
 

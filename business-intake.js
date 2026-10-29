@@ -374,6 +374,147 @@ const STREAMS = [
   },
 ];
 
+// ------------------------------------------------------------------ standing work
+const STANDING_STREAMS = [
+  {
+    id: 'standing-intelligence-refresh',
+    cadence: 'standing',
+    title: 'Standing intelligence refresh',
+    phase: 'Research',
+    role: 'business_enablement',
+    ownerId: 'be',
+    hours: 0.25,
+    skipIfOpen: true,
+    brief:
+      TOOLS +
+      'Refresh the office intelligence between the scheduled intakes.\n\n' +
+      'Read ' + snapshot() + ' and ' + marketFile() + '.\n\n' +
+      'Write ' + report('standing-intel-<YYYY-MM-DD-HHMM>.md') + ' with the markets that moved most, the standing positions and the one thing that changed since the last report.',
+  },
+  {
+    id: 'standing-data-patrol',
+    cadence: 'standing',
+    title: 'Standing data-integrity patrol',
+    phase: 'Research',
+    role: 'data_analyst',
+    ownerId: 'da',
+    hours: 0.25,
+    skipIfOpen: true,
+    brief:
+      TOOLS +
+      'Patrol the market data between scheduled intakes.\n\n' +
+      'Read ' + marketFile() + '.\n\n' +
+      'Write ' + report('standing-data-<YYYY-MM-DD-HHMM>.md') + ' listing any instrument that became untradable or suspicious, or a one-line clear report if none changed.',
+  },
+  {
+    id: 'standing-thesis-refresh',
+    cadence: 'standing',
+    title: 'Standing thesis refresh',
+    phase: 'Thesis',
+    role: 'ai_engineer',
+    ownerId: 'aie',
+    hours: 0.25,
+    skipIfOpen: true,
+    brief:
+      TOOLS +
+      'Refresh the thesis lane between scheduled intakes.\n\n' +
+      'Read ' + candidatesFile() + '.\n\n' +
+      'Write ' + report('standing-thesis-<YYYY-MM-DD-HHMM>.md') + ' with one paragraph on the strongest candidate now and the fact that would change the call.',
+  },
+  {
+    id: 'standing-execution-patrol',
+    cadence: 'standing',
+    title: 'Standing execution-book patrol',
+    phase: 'Monitoring',
+    role: 'trader_execution',
+    ownerId: 'trader',
+    hours: 0.25,
+    skipIfOpen: true,
+    brief:
+      TOOLS +
+      'Patrol the book between scheduled intakes.\n\n' +
+      'Read ' + snapshot() + '.\n\n' +
+      'Write ' + report('standing-positions-<YYYY-MM-DD-HHMM>.md') + ' with every open position and what you would close, or that nothing has changed.',
+  },
+  {
+    id: 'standing-risk-patrol',
+    cadence: 'standing',
+    title: 'Standing risk patrol',
+    phase: 'Monitoring',
+    role: 'risk_manager',
+    ownerId: 'rm',
+    hours: 0.25,
+    skipIfOpen: true,
+    brief:
+      TOOLS +
+      'Patrol the risk the office is carrying between scheduled intakes.\n\n' +
+      'Read ' + snapshot() + '.\n\n' +
+      'Write ' + report('standing-risk-<YYYY-MM-DD-HHMM>.md') + ' with exposure by family and any limit that is close to binding, or a one-line clear report.',
+  },
+  {
+    id: 'standing-market-making-patrol',
+    cadence: 'standing',
+    title: 'Standing market-making patrol',
+    phase: 'Monitoring',
+    role: 'market_maker',
+    ownerId: 'mm',
+    hours: 0.25,
+    skipIfOpen: true,
+    brief:
+      TOOLS +
+      'Patrol liquidity and spreads between scheduled intakes.\n\n' +
+      'Read ' + marketFile() + ' and ' + snapshot() + '.\n\n' +
+      'Write ' + report('standing-liquidity-<YYYY-MM-DD-HHMM>.md') + ' with any spread or liquidity change that merits notice, or a one-line clear report.',
+  },
+  {
+    id: 'standing-compliance-patrol',
+    cadence: 'standing',
+    title: 'Standing compliance patrol',
+    phase: 'Review',
+    role: 'broker_dealer_compliance',
+    ownerId: 'bdc',
+    hours: 0.25,
+    skipIfOpen: true,
+    brief:
+      TOOLS +
+      'Patrol the office against its own rules between scheduled intakes.\n\n' +
+      'Read ' + snapshot() + '.\n\n' +
+      'Write ' + report('standing-compliance-<YYYY-MM-DD-HHMM>.md') + ' with any order or refusal worth noting, or a one-line clear report.',
+  },
+  {
+    id: 'standing-settlement-patrol',
+    cadence: 'standing',
+    title: 'Standing settlement patrol',
+    phase: 'Monitoring',
+    role: 'finance_operations',
+    ownerId: 'fin',
+    hours: 0.25,
+    skipIfOpen: true,
+    brief:
+      TOOLS +
+      'Patrol the book for settlement and cash integrity between scheduled intakes.\n\n' +
+      'Read ' + snapshot() + '.\n\n' +
+      'Write ' + report('standing-reconciliation-<YYYY-MM-DD-HHMM>.md') + ' with any cash or position mismatch, or a one-line clear report.',
+  },
+  {
+    id: 'standing-portfolio-patrol',
+    cadence: 'standing',
+    title: 'Standing portfolio patrol',
+    phase: 'Review',
+    role: 'product_owner_product_manager',
+    ownerId: 'po',
+    hours: 0.25,
+    skipIfOpen: true,
+    brief:
+      TOOLS +
+      'Patrol the business state between scheduled intakes.\n\n' +
+      'Read ' + snapshot() + ' and ' + marketFile() + '.\n\n' +
+      'Write ' + report('standing-portfolio-<YYYY-MM-DD-HHMM>.md') + ' with capital, exposure, one risk, one opportunity and one action.',
+  },
+];
+
+STREAMS.push(...STANDING_STREAMS);
+
 // ------------------------------------------------------------------ state
 
 function readMarker() {
@@ -418,11 +559,34 @@ function isDue(stream, now = new Date()) {
     if (clock.weekdayOf(now.getTime()) !== config.cadence.weeklyWeekday) return false;
     return clock.hourOf(now.getTime()) >= (stream.at ?? config.cadence.intakeHour);
   }
+  if (stream.cadence === 'standing') {
+    return isBusinessDay(now);
+  }
   return false;
 }
 
 /** Has this stream already been booked for its current period? */
+function standingCycleKey(now = new Date()) {
+  const interval = (config.cadence.standingIntervalMinutes || 10) * 60 * 1000;
+  return dateKey(now) + '-' + Math.floor(now.getTime() / interval);
+}
+
+/** Does this role already have work open on the board? */
+function roleHasOpenWork(agency, role) {
+  if (!agency || typeof agency.state !== 'function') return false;
+  let tasks = [];
+  try {
+    tasks = agency.state().tasks || [];
+  } catch (e) {
+    return false;
+  }
+  return tasks.some((t) => t.role === role && ['ready', 'in_progress', 'review'].includes(t.status));
+}
+
 function alreadyBooked(stream, marker, now = new Date()) {
+  if (stream.cadence === 'standing') {
+    return marker.booked[stream.id] === standingCycleKey(now);
+  }
   const key = stream.cadence === 'daily' ? dateKey(now) : weekKey(now);
   return marker.booked[stream.id] === key;
 }
@@ -451,6 +615,10 @@ function run(agency, { now = new Date(), projectId = null, dryRun = false } = {}
       results.push({ stream: stream.id, action: 'already_booked' });
       continue;
     }
+    if (stream.skipIfOpen && roleHasOpenWork(agency, stream.role)) {
+      results.push({ stream: stream.id, action: 'role_has_open_work' });
+      continue;
+    }
     if (dryRun) {
       results.push({ stream: stream.id, action: 'would_book' });
       continue;
@@ -476,7 +644,9 @@ function run(agency, { now = new Date(), projectId = null, dryRun = false } = {}
       const res = agency.assignTask(task.id, stream.ownerId);
       assigned = Boolean(res && res.ok);
     }
-    marker.booked[stream.id] = stream.cadence === 'daily' ? dateKey(now) : weekKey(now);
+    marker.booked[stream.id] =
+      stream.cadence === 'daily' ? dateKey(now) :
+      stream.cadence === 'standing' ? standingCycleKey(now) : weekKey(now);
     writeMarker(marker);
     results.push({
       stream: stream.id,
@@ -513,5 +683,7 @@ module.exports = {
   isBusinessDay,
   dateKey,
   weekKey,
+  standingCycleKey,
+  roleHasOpenWork,
   readMarker,
 };
