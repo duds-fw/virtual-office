@@ -1,14 +1,1 @@
-{
-  "id": "XOM-trend-fast10-slow30",
-  "name": "XOM 10/30 Trend Crossover",
-  "market": "equities",
-  "symbols": [
-    "XOM"
-  ],
-  "type": "trend",
-  "params": {
-    "fast": 10,
-    "slow": 30
-  },
-  "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-10-30.md"
-}
+{"id": "XOM-trend-fast10-slow30", "name": "XOM trend 10/30", "market": "equities", "symbols": ["XOM"], "type": "trend", "params": {"fast": 10, "slow": 30}, "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-10-30.md"}
