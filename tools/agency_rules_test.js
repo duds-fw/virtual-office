@@ -14,10 +14,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const STATE = process.env.AGENCY_STATE_DIR || '/tmp/agency-test';
-fs.rmSync(STATE, { recursive: true, force: true });
-fs.mkdirSync(STATE, { recursive: true });
-process.env.AGENCY_STATE_DIR = STATE;
+const { prepareState } = require('./test-state');
+const STATE = prepareState('/tmp/agency-test');
 // Short escalation window so the ladder is observable in a test.
 // The production default is 24h per level. Must be set before agency.js loads.
 // The window is 1s, not the smallest workable value: the check reads the board

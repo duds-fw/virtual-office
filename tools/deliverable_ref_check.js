@@ -11,13 +11,13 @@
  * Run against an isolated state directory (never touches live office data).
  *   AGENCY_STATE_DIR=/tmp/deliverable-ref-test node tools/deliverable_ref_check.js
  */
-const fs = require('fs');
 const path = require('path');
 
-const STATE = process.env.AGENCY_STATE_DIR || '/tmp/deliverable-ref-test';
-fs.rmSync(STATE, { recursive: true, force: true });
-fs.mkdirSync(STATE, { recursive: true });
-process.env.AGENCY_STATE_DIR = STATE;
+// The state dir, wired through the same AGENCY_STATE_DIR mechanism agency.js
+// reads at load time. The guard decides: the live office state is never
+// destroyed, whatever the environment says.
+const { prepareState } = require('./test-state');
+const STATE = prepareState('/tmp/deliverable-ref-test');
 
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 

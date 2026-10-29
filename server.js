@@ -1170,6 +1170,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '- `node ' + OFFICE_ROOT + '/tools/business_test.js` — the desk, the book and the risk rules (run it when you touched the desk, the risk engine, the market data or the strategy layer).',
         '- `node ' + OFFICE_ROOT + '/tools/agency_rules_test.js` and `node ' + OFFICE_ROOT + '/tools/agency_transition_test.js` — the board rules and the status lanes.',
         '- `node ' + OFFICE_ROOT + '/tools/project_pipeline_test.js` — the project pipeline.',
+        '- `node ' + OFFICE_ROOT + '/tools/test-state_test.js` — the harnesses must never be able to destroy live office state.',
         '- A UI change is verified in a real browser through the playwright MCP server (node ' + OFFICE_ROOT + '/tools/ui_verify.js runs the sweep); a hand-rolled HTTP assertion is not a browser check.',
         '',
         'DELEGATION RULES (the office runs unattended — nobody is there to answer a question):',

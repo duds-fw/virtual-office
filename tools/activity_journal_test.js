@@ -25,17 +25,21 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-const STATE = process.env.AGENCY_STATE_DIR || '/tmp/agency-journal-test';
-fs.rmSync(STATE, { recursive: true, force: true });
-// The office keeps its credential store in this directory and refuses to start
-// unless the directory is 0700 and the store 0600.
-fs.mkdirSync(STATE, { recursive: true, mode: 0o700 });
-process.env.AGENCY_STATE_DIR = STATE;
+const ui = require(path.join(ROOT, 'tools', 'ui_browser.js'));
+// The browser proof below talks to the console that is already running on
+// this host, so it needs that console's credential — the one the environment
+// names. It is taken before the guard moves the environment onto scratch
+// state, because the console it proves against is not the office under test.
+const AMBIENT_OWNER_TOKEN = ui.ownerToken();
+// The state dir, wired through the same AGENCY_STATE_DIR mechanism agency.js
+// reads at load time. The guard decides: the live office state is never
+// destroyed, whatever the environment says.
+const { prepareState } = require('./test-state');
+const STATE = prepareState('/tmp/agency-journal-test');
 
 const journal = require(path.join(ROOT, 'activity-journal.js'));
 const agency = require(path.join(ROOT, 'agency.js'));
 const server = require(path.join(ROOT, 'server.js'));
-const ui = require(path.join(ROOT, 'tools', 'ui_browser.js'));
 
 /**
  * The lifecycle this harness walks.
@@ -302,6 +306,7 @@ async function browserProof(payload) {
     browser = await ui.launchBrowser();
     const { page } = await ui.openConsole(browser, {
       baseUrl: 'http://localhost:9012',
+      token: AMBIENT_OWNER_TOKEN,
       onPage: (p) => p.route('**/api/agency/activity', (route) => route.fulfill({
         status: 200,
         contentType: 'application/json',

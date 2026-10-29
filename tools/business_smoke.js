@@ -1,7 +1,10 @@
 'use strict';
 /** Ad-hoc smoke test of the business core. */
-const path = require('path');
-process.env.AGENCY_STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, '..', 'state');
+const { prepareState } = require('./test-state');
+// This smoke test resets a portfolio, so it may only ever run against scratch
+// state. The guard decides: the office's live book is never reset, whatever
+// the environment says.
+prepareState('/tmp/agency-business-smoke');
 
 const portfolio = require('../portfolio');
 const risk = require('../risk-engine');

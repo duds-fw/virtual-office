@@ -29,10 +29,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const STATE = process.env.AGENCY_STATE_DIR || '/tmp/agency-business-test';
-fs.rmSync(STATE, { recursive: true, force: true });
-fs.mkdirSync(STATE, { recursive: true, mode: 0o700 });
-process.env.AGENCY_STATE_DIR = STATE;
+// The state dir, wired through the same AGENCY_STATE_DIR mechanism the office
+// reads at load time. The guard decides: the live office state is never
+// destroyed, whatever the environment says.
+const { prepareState } = require('./test-state');
+const STATE = prepareState('/tmp/agency-business-test');
 // The harness never calls a live provider, so a credential that happens to
 // be present in the environment must not change the market's gap assertions.
 delete process.env.ALPHAVANTAGE_API_KEY;

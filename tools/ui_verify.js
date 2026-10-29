@@ -29,6 +29,7 @@ const { spawn } = require('child_process');
 
 const ui = require('./ui_browser.js');
 const screens = require('./ui_screens.js');
+const { isolatedStateEnv } = require('./test-state.js');
 
 const ROOT = path.join(__dirname, '..');
 const OUT_DIR = path.resolve(ROOT, process.env.AGENCY_UI_OUT || '.playwright-mcp/ui');
@@ -55,23 +56,42 @@ function endpointOf(baseUrl) {
 }
 
 /**
+ * The owner credential of an office that was started for this run.
+ *
+ * That office keeps its own credential store, so the credential that opens its
+ * console is its own owner secret, not the one the environment names.
+ */
+function ownerTokenOf(stateDir) {
+  try {
+    const secret = fs.readFileSync(path.join(stateDir, 'owner.secret'), 'utf8').trim();
+    return secret ? `owner.${secret}` : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+/**
  * The office, running.
  *
  * The office that is already serving is used as it is. When nothing answers,
- * one is started for the run and stopped again at the end — never a second
- * office against the same state directory.
+ * one is started for the run and stopped again at the end — and it keeps its
+ * own state and its own credentials, so a second office never fights the one
+ * that is already running against the live book.
  */
 async function ensureOffice(baseUrl, allowStart) {
   const { host, port } = endpointOf(baseUrl);
   const url = `${baseUrl}/`;
-  if ((await probeHttp(url)) > 0) return { started: false, stop: async () => {} };
+  if ((await probeHttp(url)) > 0) {
+    return { started: false, stop: async () => {}, token: ui.ownerToken() };
+  }
 
   if (!allowStart) {
     throw new Error(`the office is not answering at ${baseUrl} (pass --start to start one)`);
   }
+  const isolated = isolatedStateEnv('/tmp/ui-verify-state');
   const proc = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     cwd: ROOT,
-    env: { ...process.env, HOST: host, PORT: port, NODE_ENV: process.env.NODE_ENV || 'production' },
+    env: { ...isolated.env, HOST: host, PORT: port, NODE_ENV: process.env.NODE_ENV || 'production' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
@@ -84,7 +104,7 @@ async function ensureOffice(baseUrl, allowStart) {
       throw new Error(`the office exited (code ${proc.exitCode}):\n${log.slice(-2000)}`);
     }
     if ((await probeHttp(url)) > 0) {
-      return { started: true, stop: async () => { proc.kill('SIGTERM'); } };
+      return { started: true, stop: async () => { proc.kill('SIGTERM'); }, token: ownerTokenOf(isolated.dir) };
     }
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -215,7 +235,7 @@ async function captureScreen(page, name, pass, out) {
   // the credential for its browser is written to a file it is handed by path.
   // The file carries a console session, not the owner credential, and lives in
   // the gitignored .playwright-mcp/ directory.
-  const session = await ui.mintConsoleSession(opts.baseUrl);
+  const session = await ui.mintConsoleSession(opts.baseUrl, { token: office.token });
   ui.writeMcpScript(MCP_SCRIPT, { baseUrl: opts.baseUrl, session });
   if (!session) {
     process.stdout.write('no console session minted — the MCP script will not be authenticated\n');
@@ -235,6 +255,7 @@ async function captureScreen(page, name, pass, out) {
       const { page, consoleErrors } = await ui.openConsole(browser, {
         baseUrl: opts.baseUrl,
         viewport: pass.viewport,
+        token: office.token,
       });
       try {
         for (const name of names) {
