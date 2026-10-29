@@ -1,6 +1,6 @@
 {
   "id": "XOM-trend-fast10-slow30",
-  "name": "XOM 10/30 trend",
+  "name": "XOM 10/30 Trend Crossover",
   "market": "equities",
   "symbols": [
     "XOM"
