@@ -1,1 +1,35 @@
-"# Reconciliation 2026-10-29\n\n## Account snapshot\n- Cash: 573,680.8685 IDR\n- Gross / net market value of open positions: 573,142.8344 IDR\n- NAV: 1,146,823.7030 IDR\n- Open positions: 3\n- Leverage: 0.4998\n- Realized PnL: 56,295.6854 IDR\n- Fees paid: 1,155.5100 IDR\n- Drawdown: 0.0133%\n\n## Positions\n| Symbol | Market | Side | Units | Price (IDR) | Value (IDR) | Unrealised PnL (IDR) |\n|---|---|---|---|---|---|---|\n| JPM | equities | buy | 0.0375 | 6,103,654.83 | 228,887.0561 | 168,887.0561 |\n| XLE | etfs | buy | 0.1388292528 | 1,239,853.17 | 172,127.8891 | -77,203.5286 |\n| XOM | equities | buy | 0.0526348915 | 3,270,224.07 | 172,127.8891 | 0.0000 |\n\n## Orders vs fills\nAll 5 orders have matching fills (symbol, side, units, price):\n1. ord_mvsg6886001 (JPM sell 0.0125 @ 6,103,654.83) -> fil_mvsg6886002\n2. ord_mvseyvfn003 (XOM buy 0.0526349 @ 3,270,224.07) -> fil_mvseyvfn004\n3. ord_mvseyver001 (XLE buy 0.0801348 @ 1,239,853.17) -> fil_mvseyver002\n4. ord_mvsew8ai017 (XLE buy 0.0586944 @ 2,555,200.00) -> fil_mvsew8ai018\n5. ord_mvsew86v015 (JPM buy 0.05 @ 1,600,000.00) -> fil_mvsew86v016\n\n## Numerical checks\n- Sum position values 573,142.8344 = account.gross/net. OK\n- Cash + position values = 1,146,823.7030 = NAV. OK\n- Capital 1,000,000 + realized PnL 56,295.6854 - fees 1,155.5100 + unrealised PnL 91,683.5276 = 1,146,823.7030. OK\n- Realized PnL 56,295.6854 = sale 76,295.6854 - cost 20,000.00. OK\n- JPM net units 0.05 - 0.0125 = 0.0375. OK\n- XLE net units 0.0801348 + 0.0586944 = 0.1388293. OK\n\n## Disagreements / notes\n- No numerical disagreement on NAV, cash, market value, or fee totals.\n- XLE second lot filled at 2,555,200 vs position mark price 1,239,853.17: priceIdr is current mark, not cost basis. Value still reconciles (0.0586944 x 2,555,200 = 149,976.00). Valuation-basis note only."
+# Reconciliation — 2026-10-29
+
+## Ledger vs book
+
+- **Cash (IDR):** 573,680.87
+- **Open positions (IDR):**
+  - JPM (equities) 231,279.60
+  - XLE (ETFs) 172,733.53
+  - XOM (equities) 174,146.62
+  - **Total positions 578,159.75**
+- **Gross market value 578,159.75** — equals the sum of the three position values (no rounding gap).
+- **Net asset value 1,151,840.62** = cash + gross (573,680.87 + 578,159.75) — the book ties exactly.
+- **Realised P&L (IDR):** 56,295.69
+- **Fees paid (IDR):** 1,155.51
+- **Leverage:** 0.502x of NAV. **Open positions:** 3 of a 6-position limit.
+
+## Order / fill matching
+
+Five orders recorded, five fills recorded; each order has a fill with the matching `orderId` and identical units and price:
+
+| Order | Side | Symbol | Units | Fill matched |
+|---|---|---|---|---|
+| ord_mvsew86v015 | buy | JPM | 0.050000 | fil_mvsew86v016 |
+| ord_mvsew8ai017 | buy | XLE | 0.058694 | fil_mvsew8ai018 |
+| ord_mvseyver001 | buy | XLE | 0.080135 | fil_mvseyver002 |
+| ord_mvseyvfn003 | buy | XOM | 0.052635 | fil_mvseyvfn004 |
+| ord_mvsg6886001 | sell | JPM | 0.012500 | fil_mvsg6886002 |
+
+Position units were checked against the fills: JPM net 0.050000 − 0.012500 = 0.037500 (recorded 0.037500); XLE 0.058694 + 0.080135 = 0.138829 (recorded 0.138829); XOM 0.052635 (recorded 0.052635). No unmatched or orphaned fill.
+
+## Finding
+
+- **No numerical discrepancy:** cash, positions, market value and NAV agree to the cent, and every order has a matching fill. The only item outside a pure arithmetic tie is JPM now at 20.08% of NAV against a 20.00% cap, but that is a mark-to-market move after a risk-approved reduce-only sell, not a reconciliation break — it is flagged in the risk review.
+- **Drawdown** is recorded as 0.0% against a 25% limit; no high-water-mark breach is evident on the current ledger.
+- **Recommendation:** no bookkeeping action needed; keep the JPM limit observation on the risk agenda.
