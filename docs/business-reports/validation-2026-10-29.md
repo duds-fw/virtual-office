@@ -19,8 +19,7 @@ All five measured checks are true and `passes: true` on the shortlist.
 
 ## Risks
 - OOS window contains only 11 trades; edge estimate has wide confidence interval.
-- No promoted-strategy provenance in the snapshot; promotion must still pass the office's own re-measurement at promotion time.
-- Independent of this verdict, a prior validation of this same id cannot stand in for re-validation after material code/param changes.
+- Promotion must still pass the office's own re-measurement at promotion time.
 
 ## Verdict
 pass — rule clears all measured promotion criteria on both in-sample and out-of-sample data. Promotion, if approved, remains simulation only (paper trading) per office boundary.
