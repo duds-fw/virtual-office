@@ -34,6 +34,7 @@ function check(label, cond, detail) {
 const ROOT = path.join(__dirname, '..');
 const SOP = path.join(ROOT, 'docs', 'sop-virtual-office.md');
 const ROLES = path.join(ROOT, 'docs', 'role-guidelines.md');
+const DECISIONS = path.join(ROOT, 'docs', 'agency-decisions.md');
 
 // agency.js does not export STATUSES, and this check must not change
 // production code to serve a test. Read the authoritative list from source
@@ -59,6 +60,7 @@ function readOrSkip(p, label) {
 console.log('\n== documents present ==');
 const sop = readOrSkip(SOP, 'SOP document');
 const roles = readOrSkip(ROLES, 'role guidelines document');
+const decisions = readOrSkip(DECISIONS, 'owner decisions document');
 if (!sop || !roles) {
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(1);
@@ -598,6 +600,23 @@ check('AGENTS.md does not call the ratified procedure a draft',
   !/## Procedure \(draft/.test(agentsMd));
 check('AGENTS.md records the periodic review commitment',
   /periodically/i.test(agentsMd));
+
+// The token budget is denominated in paid tokens (D11). These assertions keep
+// the three places that state the rule — AGENTS.md, the SOP and the owner's
+// decisions — saying the same thing about the same number. The office's own
+// code already records that this drifted once before.
+check('AGENTS.md states the per-role budget in paid tokens',
+  /paid/i.test(agentsMd) && /1,000,000/.test(agentsMd));
+check('AGENTS.md does not state the per-role budget as 2M',
+  !/2M\/day/.test(agentsMd));
+check('SOP states the per-role budget in paid tokens',
+  /1,000,000 \*\*paid\*\*|1,000,000 paid/i.test(sop));
+check('SOP and AGENTS.md state the same per-role budget',
+  /1,000,000/.test(sop) && /1,000,000/.test(agentsMd));
+check('SOP-6.6 exempts free-model tokens from the cap',
+  /SOP-6\.6[\s\S]{0,400}free/i.test(sop));
+check('owner decisions record D11 (paid-token budget)',
+  /## D11 —/.test(decisions) && /paid/i.test(decisions));
 
 // Capacity reservation at assignment (SOP-13.5). The engine reserves an
 // owner's capacity when a task is staffed, so a task that already has an

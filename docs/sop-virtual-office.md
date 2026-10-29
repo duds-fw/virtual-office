@@ -1,13 +1,15 @@
 # Standard Operating Procedure — Virtual Stockbroker Company
 
-> **Status: RATIFIED — in force from 2026-10-28.**
-> The owner ratified this procedure on 2026-10-28. It is the company's
-> standing procedure. It does not outrank `AGENTS.md` or the owner decisions
-> in `docs/agency-decisions.md`, which remain the operative authority.
+> **Status: RATIFIED — in force from 2026-10-28; amended by D11 (2026-10-30).**
+> The owner ratified this procedure on 2026-10-28 and amended it on
+> 2026-10-30 (D11 — the token budget is denominated in paid tokens). It is the
+> company's standing procedure. It does not outrank `AGENTS.md` or the owner
+> decisions in `docs/agency-decisions.md`, which remain the operative
+> authority.
 >
 > **Applies to roster version:** `site.json` (this site's roster, phases and
 > gates) — `agency.js` @ `09fb94d` (2026-10-26)
-> **Last synced:** 2026-10-26
+> **Last synced:** 2026-10-30
 > **Companion document:** `docs/role-guidelines.md`
 
 ---
@@ -579,13 +581,21 @@ scope to what is already done and record the remainder as a new task. It
 
 ### 6.3 Token discipline
 
-`[shipped]` — Source: `agency.js` `ROLE_TOKEN_BUDGET` (1,000,000 tokens per
-role per local day).
+`[shipped]` — Source: `agency.js` `ROLE_TOKEN_BUDGET` (1,000,000 **paid**
+tokens per role per local day).
 
 **SOP-6.6** — Token spend is a **capacity** resource, not merely a cost. A
-role that has exhausted its daily budget is **ineligible** for further work
-until the next local day. A task **MAY** therefore be blocked by budget, not
-only by a gate.
+role that has exhausted its daily **paid** budget is **ineligible** for
+further work until the next local day. A task **MAY** therefore be blocked by
+budget, not only by a gate. A token served by a **free** model costs the
+office nothing: it **MUST NOT** count against the cap and **MUST NOT** make a
+role ineligible (D11). Free work is bounded by server resources — tick rate,
+concurrency, context — not by a money ceiling that does not exist.
+
+**SOP-6.6.1** — The budget is denominated in **paid** tokens. A session is
+paid when the provider charged for it; a session served at no cost is free.
+The office reports the two separately and never presents free spend as budget
+consumption.
 
 **SOP-6.7** — A role **MUST** read only what it needs: filter at the source
 (`jq`, `grep -m`, `head`), never load a whole document to read one field, and
@@ -876,9 +886,10 @@ design decision.*
 **SOP-13.1** — `capacityHours` is a per-role ceiling per sprint (14 days). A
 role **MUST NOT** be assigned work exceeding its remaining capacity.
 
-**SOP-13.2** — The daily token budget is a **spend ceiling**. Exhausting it
-makes the role ineligible for further work until the next local day, which
-**MAY** block a task that is otherwise unblocked.
+**SOP-13.2** — The daily token budget is a **spend ceiling** over **paid**
+tokens. Exhausting it makes the role ineligible for further work until the
+next local day, which **MAY** block a task that is otherwise unblocked. Tokens
+served by a free model are not spend and do not count against it (D11).
 
 **SOP-13.3** — No international standard governs LLM token budgets. This is a
 bespoke local control and **MUST** be described as such, not as compliance with
@@ -1134,8 +1145,11 @@ approval sheet below is completed.
 |---|---|---|---|
 | Client (owner) | owner | 2026-10-26 | ratified in session — task `task_ybbvwd` |
 | Orchestrator | duDDev Virtual Office | 2026-10-26 | recorded in `docs/agency-decisions.md` |
+| Client (owner) | owner | 2026-10-30 | **amended §6.3, SOP-6.6, SOP-6.6.1, SOP-13.2** — D11, the token budget is denominated in paid tokens |
 
 **Ratified on:** 2026-10-28  **Effective from:** 2026-10-28
+**Amended on:** 2026-10-30 (D11) — the budget counts **paid** tokens only.
 
 **Next review:** sprint boundary, or on change to `agency.js` ROSTER / PHASES /
-GATES / STATUSES / ESCALATION_PATH.
+GATES / STATUSES / ESCALATION_PATH. The owner reviews the ratified procedure
+periodically (D8.2).

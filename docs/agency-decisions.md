@@ -661,3 +661,71 @@ The Orchestrator works in the session for the owner's own requests, and works
 *through* the office for anything that is the office's. Which channel a
 request belongs to is the Orchestrator's call to make and to state, not a
 question to route back to the owner.
+
+## D11 — The token budget is denominated in paid tokens (2026-10-30)
+
+The owner: *"isnt it we dont limit anything except sever ressource if usng
+free model? why i still find the usage limit or out of token budget?"* and then
+*"if the rules against me now, change it."*
+
+**The rule that stood against the owner is changed.** The office's budget is
+now denominated in **paid** tokens.
+
+- **A token served by a free model costs the office nothing, so it never
+  counts against a budget.** It cannot exhaust a role, block a task, or come
+  back to the owner as a decision.
+- **While the office runs on a free model, the only limits are server
+  resources** — tick rate, concurrent runs, context. There is no money ceiling
+  to hit, so the office does not pretend there is one.
+- **Paid spend is still budgeted.** 1,000,000 paid tokens per role per local
+  day, and the aggregate tick budget still applies to paid-model ticks. When
+  the office falls back to a paid provider, the budget applies to that spend
+  and to nothing else.
+
+### What was wrong
+
+Two of the three limits were conflated under the word "budget", and only one
+of them was exempt for a free model:
+
+| Limit | Before | After |
+|---|---|---|
+| Tick aggregate budget | waived for free models | unchanged — waived for free models |
+| Per-role daily cap | counted **all** tokens | counts **paid** tokens only |
+| Tick rate / concurrency | unchanged | unchanged |
+
+The per-role cap had no free-model exemption anywhere. It was enforced in
+`agency.js` `assignTask()`, which blocks the task and escalates to the owner
+when a role is over it, and it was reported as *"is out of token budget"* with
+authority severity — a decision the owner was asked to make about money the
+office had not spent. Two roles were over that cap on free-model tokens
+(`data_analyst` at 199%, `business_enablement` at 135%) while the office spent
+$0.
+
+The clause was ratified as written (SOP-6.6: *"token spend is a capacity
+resource, not merely a cost"*), so it is not a defect the office may fix on
+its own. The owner has now amended it.
+
+### What changed
+
+- `server.js` `fetchTokenUsage()` separates **paid** from **free** tokens per
+  role, per session and per day, using the provider's own cost. The cap is fed
+  paid tokens only.
+- `agency.js` `roleTokenState()` and `assignTask()` count paid tokens; the
+  block reason names the *paid* budget.
+- `checkTokenBudget()` measures the aggregate ceiling on paid autopilot tokens.
+- `briefing.js` raises an authority item only for a role over its **paid**
+  budget, and says so.
+- The Telegram `/token` command reports free and paid spend separately.
+- `AGENTS.md` states the 1,000,000 paid-token cap, the free-model rule, and
+  that server resources are what bound free work.
+- `docs/sop-virtual-office.md` §6.3, SOP-6.6, the new SOP-6.6.1 and SOP-13.2
+  are amended; the approval sheet records the owner's signature on
+  2026-10-30.
+
+### The drift this also closes
+
+`AGENTS.md` said the per-role budget was "2M/day" while `agency.js` and the
+SOP both said 1,000,000. The code carries a comment recording that this exact
+drift happened once before (2,000,000 enforced while 1,000,000 was reported).
+The consistency checker now asserts that `AGENTS.md` and the SOP state the
+same number and the same rule, so it cannot happen again.

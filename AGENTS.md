@@ -46,8 +46,13 @@ so the rules below are about not wasting the office's token budget.
 - The authority for this split is `docs/agency-decisions.md` §D10.
 
 ## Token discipline (strict)
-The office is billed per token and tracks spend per role against a 2M/day
-budget. Every role that exceeds its budget is refused further work until the
+The office's budget is denominated in **paid** tokens: 1,000,000 per role per
+local day. A token served by a **free** model costs the office nothing, so it
+never counts against that cap, never blocks a task, and never comes back to
+the owner as a decision (D11). While the office runs on a free model, the only
+limits are **server resources** — tick rate, concurrency, context.
+
+A role that exhausts its **paid** budget is refused further work until the
 next local day.
 
 - **Read only what you need.** Use `rtk read`, `rtk grep`, `rtk ls`, `rtk find`,

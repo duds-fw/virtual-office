@@ -1,12 +1,14 @@
 # Role & Department Guidelines — Virtual Stockbroker Company
 
-> **Status: RATIFIED — in force from 2026-10-28.**
-> The owner ratified these guidelines on 2026-10-28. They are the company's
-> standing per-role charters; the approval sheet in §5 is completed.
+> **Status: RATIFIED — in force from 2026-10-28; amended by D11 (2026-10-30).**
+> The owner ratified these guidelines on 2026-10-28 and amended them on
+> 2026-10-30 (D11 — the token budget is denominated in paid tokens). They are
+> the company's standing per-role charters; the approval sheet in §5 is
+> completed.
 >
 > **Applies to roster version:** `site.json` (this site's roster, phases and
 > gates) — `agency.js` @ `09fb94d` (2026-10-26)
-> **Last synced:** 2026-10-28
+> **Last synced:** 2026-10-30
 > **Companion document:** `docs/sop-virtual-office.md` — clause IDs (`SOP-x.y`)
 > cited below refer to it.
 > **Authority:** `docs/agency-decisions.md` (owner decisions) >
@@ -262,8 +264,9 @@ and **MUST NOT** approve any of them (SOP-4.5).
   → L3 with options.
 - Committed work exceeds the project's `budgetHours` → a budget report item,
   not extra hours (SOP-5.5).
-- A role's daily token budget is exhausted → park the role; do not spin
-  (SOP-13.2).
+- A role's daily **paid** token budget is exhausted → park the role; do not
+  spin (SOP-13.2). Tokens served by a free model are not spend and never park
+  a role (D11).
 - Shipping would require bypassing a limit, a gate or a control → stop and
   escalate. An emergency reduces authority, it never widens it.
 
@@ -381,8 +384,8 @@ None. The Executive Dispatcher **MUST NOT** approve `design_approval`, `security
   the Executive Office Lead (SOP-12.1).
 - A role is over its `capacityHours` ceiling → escalate before more work is
   assigned to it (SOP-13.1).
-- An owner's daily token budget is exhausted → park the role and report; do
-  not spin (SOP-13.2).
+- An owner's daily **paid** token budget is exhausted → park the role and
+  report; do not spin (SOP-13.2).
 - A task's only eligible owner is the role that produced the work it needs
   reviewed → escalate rather than self-assign (SOP-7.1).
 
