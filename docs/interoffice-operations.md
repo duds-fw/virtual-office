@@ -98,3 +98,58 @@ One-shot test:
 ```sh
 INTEROFFICE_BRIDGE_SECRET="$secret" AGENCY_STATE_DIR=/tmp/test node harbor-inbox.js
 ```
+
+Note: `--interval-ms` is **not** a flag either inbox reads. The interval comes
+from `INTEROFFICE_DAEMON_MS`, defaulting to 600000 (10 minutes). The documented
+command line happens to produce the same number by accident, not by parsing.
+
+## Current state (verified 2026-10-30)
+
+The bridge is a **half-wired protocol, not a running pipeline**. Three facts
+decide whether a request actually reaches Foundry.
+
+**1. Harbor cannot send.** The protocol defines nine message kinds, but only
+two are ever emitted by any production code — `proposal_ack` and
+`status_update`, both by `foundry-inbox.js`. No production code path calls
+`io.send({ from: 'harbor', ... })`. `tools/interoffice_test.js` is the only
+sender in the tree. A Harbor request has to be written by hand; the office
+cannot originate one from its own board.
+
+**2. Neither bridge runs on a schedule.** Both servers gate the bridge on
+`process.env.INTEROFFICE_BRIDGE_SECRET` (`server.js` in each office), and
+neither systemd unit sets it, so neither bridge starts with its service. Run
+by hand, the daemon works — that is how the only traffic in the log was
+produced (2026-10-28, five `project_proposal` messages, one-shot). The
+exchange directory `/home/shared/interoffice-exchange/` is empty; every message
+it held has been marked processed.
+
+**3. There is no acceptance leg.** `delivery_ready`, `accepted`,
+`rejected`, `rework_request`, `uatt_result` and `build_question` are defined
+in `interoffice.js` and never emitted. Foundry acknowledges a proposal and
+then goes silent: nothing tells Harbor a build finished, nothing lets Harbor
+accept it, and the loop has no way to close.
+
+### What a working bridge needs
+
+- A **sender** in Harbor: a path from a Harbor task to a signed
+  `project_proposal` envelope with a budget estimate.
+- The **secret** in both systemd units, so the bridges run with the services
+  rather than by hand.
+- **Intake that actually creates a project.** On 2026-10-28, four of five
+  proposals fell back to a synthetic `fpr_*` id — meaning
+  `createFoundryProject` failed and no project reached Foundry's board. One
+  succeeded (`proj_a64wy8`, client `harbor`). The failure was not recorded
+  beyond the console.
+- The **acceptance state machine**: `delivery_ready` → Harbor's Product Owner
+  accepts or requests rework → `accepted` / `rework_request`, with Foundry
+  reporting status in between.
+
+### Ownership, for whoever wires it
+
+Harbor owns the business need, the priority and the acceptance. Foundry owns
+implementation. A gap in Harbor's *own* domain — a risk tolerance, a
+compliance rule, a retention policy — is not a build request and does not
+belong to Foundry: Harbor's own `rm` and `bdc` roles own it. A gap that is
+*engineered* — a retention index, a compliance queue, TCA instrumentation —
+is the shape of work this bridge exists for, and Foundry's engineering roles
+are the ones that should build it.
