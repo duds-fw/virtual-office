@@ -1,0 +1,3 @@
+# Standing Compliance Patrol — 2026-10-30 23:17
+
+Account healthy: NAV 1,616,623 IDR, leverage 0.74, drawdown ~0%, 5/6 open positions, kill switch off. No limit breaches; two risk warnings logged (not blocking): GLD sell near_max_gross at 80.7% of NAV (ord_mvu0iw87003) and JPM sell near_max_position at ~20% of NAV (ord_mvsg6886001). Flag: manual office-origin JPM buy (ord_mvsew86v015, reason "harness", 80,000 IDR) outside desk strategy flow — verify authorization/audit trail. Trades today: 0 (current snapshot day). No refusals recorded. All promoted strategies carry validation evidence.
