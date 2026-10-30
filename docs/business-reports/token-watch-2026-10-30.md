@@ -1,0 +1,1 @@
+Token optimisation watch 2026-10-30: no new opencode/routing/compression tooling adopted this tick; rtk + caveman remain the in-use tooling, and no config or skill changes were made.
