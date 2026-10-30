@@ -23,10 +23,10 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
-const ROOT = path.join(__dirname, '..');
+const { ROOT, STATE: STATE_DIR } = require(path.join(__dirname, '..', 'site-paths'));
 const CREDENTIALS_FILE = process.env.AGENCY_CREDENTIALS_FILE
   ? path.resolve(process.env.AGENCY_CREDENTIALS_FILE)
-  : path.join(ROOT, 'state', 'credentials.json');
+  : path.join(STATE_DIR, 'credentials.json');
 const OWNER_SECRET_FILE = process.env.AGENCY_OWNER_SECRET_FILE
   ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
   : path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
