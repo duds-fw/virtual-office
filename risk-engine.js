@@ -23,6 +23,7 @@
 const fs = require('fs');
 const path = require('path');
 const config = require('./business-config');
+const clock = require('./business-clock');
 const portfolio = require('./portfolio');
 
 const { STATE: STATE_DIR } = require('./site-paths');
@@ -49,9 +50,8 @@ function setKillSwitch(engaged, reason = '') {
 
 /** How many trades were placed today. */
 function tradesToday(state) {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  return state.orders.filter((o) => o.createdAt >= start.getTime()).length;
+  const today = clock.dateKey();
+  return state.orders.filter((o) => clock.dateKey(o.createdAt) === today).length;
 }
 
 /**
