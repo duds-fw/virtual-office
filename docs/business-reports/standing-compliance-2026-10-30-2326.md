@@ -1,0 +1,3 @@
+# Standing Compliance Patrol — 2026-10-30 23:26
+
+Kill switch off. All 30 orders filled; no refusals. Two orders carried risk warnings and were still executed: GLD sell (ord_mvu0iw87003) "near_max_gross" (gross 80.7% vs 100% limit) and JPM sell (ord_mvsg6886001) "near_max_position" (20.0% vs 20% limit, reduce-only). Current leverage 0.74 (limit 2.0), drawdown 0.000014% (limit 25%), realized PnL -36,762 IDR (3.68% of capital, under 5% daily-loss limit). Open positions 5/6, trades reset to 0. Strategy XLE-trend-fast10-slow30 remains in research (no validation); no new promotions. No limit breaches.

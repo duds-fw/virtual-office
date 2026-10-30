@@ -155,7 +155,7 @@ function account() {
       ...p,
       priceIdr: price,
       valueIdr: value,
-      unrealisedPnlIdr: p.side === 'short' ? (p.avgPriceIdr - price) * p.units : (price - p.avgPriceIdr) * p.units,
+      unrealisedPnlIdr: p.side === 'sell' || p.side === 'short' ? (p.avgPriceIdr - price) * p.units : (price - p.avgPriceIdr) * p.units,
     };
   });
   const nav = state.cash + positionsValue;
