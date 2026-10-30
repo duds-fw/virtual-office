@@ -1,0 +1,3 @@
+# Standing thesis refresh — 2026-10-30 20:17
+
+Strongest candidate now is XOM-trend-fast15-slow20 (Sharpe 2.27, Sortino 2.82, 68.1% total return, 13.4% max drawdown, 60 trades, 78% hit rate; out-of-sample Sharpe 1.97 over 17 trades and 5.8% OOS drawdown). It is not yet promoted and its 101.4 profit factor suggests a heavily concentrated payoff; the call would change if the largest winning trades are excluded or no longer execute, because removing them would reduce strategy expectancy below the promotion threshold.
