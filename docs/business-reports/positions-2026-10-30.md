@@ -1,39 +1,15 @@
-# Position Review — 2026-10-30
+# Positions — 2026-10-30
 
-Source: `/home/stocks/state/business-snapshot.json` (date 2026-10-30, generatedAt 1793295639687; NAV IDR 1,082,557.43; cash IDR 554,198.53; gross IDR 528,358.89, 48.8% of NAV; realised PnL IDR 56,295.69; fees IDR 1,194.40; drawdown 6.01%; open positions 3).
+Source `/home/stocks/state/business-snapshot.json`: date 2026-10-30, NAV IDR 1,600,784.43, cash IDR 427,604.64, gross IDR 1,173,179.79 (73.3% of NAV), realised PnL IDR -36,762.22, fees IDR 4,466.75, drawdown 0.00%, 5 open positions.
 
-## JPM — equities, buy, 0.0375 units
-- **Why open:** Seeded by an office harness market buy (`ord_mvsew86v015`, source office, reason "harness") of 0.05 units @ IDR 1,600,000 (notional IDR 80,000), then trimmed by a reduce-only sell of 0.0125 units (`ord_mvsg6886001`, `near_max_position` warning, would have been 20% of NAV). Remaining 0.0375 units; no desk strategy ever targeted JPM.
-- **Promoted strategy behind it:** **None.** No snapshot strategy lists JPM under symbols or produced a fill for it. **Finding.**
-- **Unrealised result:** Value IDR 203,580.00 vs. cost basis IDR 60,000.00 = +IDR 143,580.00 (+239.3%); 18.8% of NAV.
-- **Would close on:** No automated trigger exists. Exit/trim at trader or owner discretion — profit harvest or risk trim to hold inside the 20% `maxPositionPct` cap.
+- **JPM** (equities, buy, 0.0375 units) — WHY OPEN: harness seed buy 0.05 @ IDR 1.60M (ord_mvsew86v015, source office, reason "harness"), then reduce-only trim 0.0125 @ IDR 6.10M (ord_mvsg6886001, `near_max_position` warning). PROMOTED STRATEGY: **none** — no snapshot strategy lists JPM or produced a JPM fill. **Finding.** UNREALISED: +IDR 170,847.00 (value 230,847.00 vs cost basis 60,000.00; +284.7%). CLOSE WHEN: no automated trigger; trim to the 20% `maxPositionPct` cap or adopt a promoted JPM strategy.
 
-## XLE — etfs, buy, 0.148274 units
-- **Why open:** Desk accumulation under `desk_promoted`, three fills "desk_promoted: target weight 1.00": 0.058694 @ IDR 2,555,200 (`ord_mvsew8ai017`), 0.080135 @ IDR 1,239,853.17 (`ord_mvseyver001`), 0.009445 @ IDR 1,095,200 (`ord_mvtj4m65001`); combined notional IDR 259,675.07. Later trend scaling for `desk_promoted`, `proposed` and `XLE-trend-fast10-slow20` skipped ("already at target").
-- **Promoted strategy behind it:** `desk_promoted` (etfs momentum, lookback 20 / threshold 0), status promoted, but metrics, validation, promotedAt and promotedBy are all null. Two other promoted strategies also target XLE (`proposed`, `XLE-trend-fast10-slow20`), but no fills are attributed to them. **Finding (see below).**
-- **Unrealised result:** Value IDR 162,389.45 vs. cost basis IDR 259,675.07 = -IDR 97,285.62 (-37.5%); 15.0% of NAV.
-- **Would close on:** Momentum target weight moving to 0, an owner-approved drawdown discipline, or discretion. `desk_promoted` records no stop or validated max-drawdown threshold.
+- **XLE** (etfs, buy, 0.189698 units) — WHY OPEN: desk target-weight 1.00 buys under `XLE-trend-fast10-slow20` (0.136625 @ 1.2419M, 0.040852 @ 1.2419M, 0.012220 @ 1.2419M, 0.139303 @ 1.2419M) plus earlier `desk_promoted` buys; net 0.189698. PROMOTED STRATEGY: `XLE-trend-fast10-slow20` (promoted; validation pass). `XLE-trend-fast10-slow30` is research only. UNREALISED: IDR 0.00 (value 235,583.20). CLOSE WHEN: trend target changes sign / fast (10-bar) SMA crosses below slow (20-bar) SMA, or risk limits (25% kill, 20% name cap).
 
-## XOM — equities, buy, 0.055759 units
-- **Why open:** Desk buys under `XOM-trend-fast10-slow30`: 0.052635 @ IDR 3,270,224.07 (`ord_mvseyvfn003`) plus a top-up of 0.003125 @ IDR 2,912,320 (`ord_mvtj4m88003`); combined notional IDR 181,227.69. Further scaling skipped ("already at target").
-- **Promoted strategy behind it:** `XOM-trend-fast10-slow30` (trend, fast 10 / slow 30), promoted by quality_assurance. Backtest Sharpe 1.600, hit rate 48.5%, profit factor 5.08, max drawdown 22.66% (2.34 pp headroom to the 25% kill); OOS Sharpe 2.409. Validation pass recorded.
-- **Unrealised result:** Value IDR 162,389.45 vs. cost basis IDR 181,227.69 = -IDR 18,838.24 (-10.4%); 15.0% of NAV.
-- **Would close on:** Trend exit — fast (10-bar) SMA crossing below slow (30-bar) SMA; also drawdown toward the 22.66% backtest max, the 25% portfolio kill, risk limits, or owner discretion.
+- **XOM** (equities, buy, 0.071337 units) — WHY OPEN: trend buys net of a changed-sign sell: 0.052635 @ 3.2702M, 0.003125 @ 2.9123M, 0.052386 @ 3.3024M, 0.014356 @ 3.3024M, 0.004595 @ 3.3024M minus 0.055759 @ 3.3024M = 0.071337. PROMOTED STRATEGY: `XOM-trend-fast10-slow30` (promoted; validation pass; backtest max DD 22.66%). UNREALISED: IDR 0.00 (value 235,583.20). CLOSE WHEN: fast (10-bar) SMA crosses below slow (30-bar) SMA / target sign flip, or drawdown toward 22.66% backtest max / 25% kill.
 
-## Strategy linkage summary
-| Position | Promoted strategy behind it |
-|---|---|
-| JPM (equities) | None — finding |
-| XLE (etfs) | `desk_promoted` (promoted, unvalidated metadata) |
-| XOM (equities) | `XOM-trend-fast10-slow30` (promoted, QA-validated) |
+- **NVDA** (equities, buy, 0.060288 units) — WHY OPEN: mean-reversion accumulation at target weight 1.00: 0.043408 @ 3.9076M, 0.012996 @ 3.9076M, 0.003884 @ 3.9076M = 0.060288. PROMOTED STRATEGY: `NVDA-mean_reversion-entry1-period30` (promoted; backtest max DD 18.28%). UNREALISED: IDR 0.00 (value 235,583.20). CLOSE WHEN: mean-reversion target moves to 0 / exit signal, or risk limits.
 
-## Findings
-1. **JPM has no promoted strategy behind it.** Created by an office "harness" seed order (`reason: "harness"`) with only a risk-driven partial trim; no thesis, signal logic or automated exit. The +239.3% unrealised gain is unmanaged and the holding is 18.8% of NAV. Adopt a JPM strategy through the promotion pipeline before further scaling, or realise profits / trim to policy.
-2. **`desk_promoted`, which backs the XLE lot, carries promoted status with null metrics, validation, promotedAt and promotedBy.** It has not met the promotion evidence standard met by `XLE-trend-fast10-slow20` and `XOM-trend-fast10-slow30`, yet XLE is the only position carrying a material unrealised loss (-37.5%). Reconcile `desk_promoted` with QA validation before treating XLE exposure as promoted-strategy capital.
+- **GLD** (etfs, sell, 0.034764 units) — WHY OPEN: momentum target weight -1.00 sells 0.025031 @ 6.7766M, 0.007494 @ 6.7766M, 0.002239 @ 6.7766M = 0.034764. PROMOTED STRATEGY: `GLD-momentum-lookback30-threshold0` (promoted; backtest max DD 13.87%). UNREALISED: ~IDR 0.00 (value 235,583.20). CLOSE WHEN: momentum target flips to 0 or +1.00, or risk limits.
 
-## Open follow-ups
-- XLE is the only position with a material unrealised loss (-37.5%); reassess whether momentum exposure should hold or drawdown discipline should override.
-- XOM drawdown headroom is thin (2.34 pp to the 25% kill) on a 22.66% backtest max drawdown — monitor closely.
-- JPM has no automated exit; define a trim/profit-harvest rule or reduce to within the 20% name cap.
-
-Report.
+Finding: JPM is the only position with no promoted strategy behind it.
