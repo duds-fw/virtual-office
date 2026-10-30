@@ -50,17 +50,27 @@ function emptyState() {
   };
 }
 
+// Cross-process safe cache: portfolio is edited by both long-running
+// processes (the server's modules) and short-lived CLI commands, so a
+// purely in-process cache goes stale whenever another process writes the
+// file. Invalidate against the snapshot's mtime instead of trusting a
+// cached copy blindly.
 let cache = null;
+let cacheMtime = null;
 
 function load() {
-  if (cache) return cache;
   if (!fs.existsSync(SNAPSHOT_FILE)) {
+    if (cache && cacheMtime === null) return cache;
     cache = emptyState();
+    cacheMtime = null;
     return cache;
   }
+  const mt = fs.statSync(SNAPSHOT_FILE).mtimeMs;
+  if (cache && mt === cacheMtime) return cache;
   try {
     const parsed = JSON.parse(fs.readFileSync(SNAPSHOT_FILE, 'utf8'));
     cache = { ...emptyState(), ...parsed };
+    cacheMtime = mt;
     return cache;
   } catch (e) {
     // A corrupt snapshot is not a reason to lose the account: the journal is
@@ -68,6 +78,7 @@ function load() {
     // journalled state rather than from zeroes.
     console.error(`[portfolio] snapshot unreadable (${e.message}); rebuilding from journal`);
     cache = rebuildFromJournal();
+    cacheMtime = mt;
     return cache;
   }
 }
@@ -100,7 +111,9 @@ function save(state) {
   const tmp = `${SNAPSHOT_FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
   fs.renameSync(tmp, SNAPSHOT_FILE);
+  try { cacheMtime = fs.statSync(SNAPSHOT_FILE).mtimeMs; } catch (e) { cacheMtime = null; }
   cache = state;
+  if (cacheMtime === null) cache = state;
 }
 
 // ------------------------------------------------------------------ pricing
