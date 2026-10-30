@@ -1,0 +1,1 @@
+Standing reconciliation 2026-10-30 17:27: cash IDR 417,499.29 + gross 1,199,124.07 = NAV 1,616,623.36; 5 positions and 27 fills reconcile; no cash or position mismatch.
