@@ -147,7 +147,7 @@ function account() {
   const positions = state.positions.map((p) => {
     const price = prices[p.symbol] ?? p.avgPriceIdr;
     const value = p.units * price;
-    const signed = p.side === 'short' ? -value : value;
+    const signed = p.side === 'sell' || p.side === 'short' ? -value : value;
     positionsValue += signed;
     gross += Math.abs(value);
     net += signed;
@@ -460,7 +460,7 @@ if (require.main === module) {
     let ok = true;
     const implied = a.cash + a.positions.reduce((sum, p) => {
       const v = p.units * p.priceIdr;
-      return sum + (p.side === 'short' ? -v : v);
+      return sum + (p.side === 'sell' || p.side === 'short' ? -v : v);
     }, 0);
     const navOk = Math.abs(implied - a.nav) < 1e-6;
     checks.push({ check: 'nav equals cash plus position value', ok: navOk, implied, nav: a.nav });
