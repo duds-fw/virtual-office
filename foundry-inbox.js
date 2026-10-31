@@ -59,6 +59,37 @@ async function createFoundryProject(message) {
   return (json.project && (json.project.id || json.project.projectId)) || null;
 }
 
+/**
+ * Turn an incoming Harbor request into staffable Foundry work.
+ * Foundry's tick only staffs tasks, so a proposal must become a task before
+ * the office self-executes.
+ */
+async function createFoundryTask(projectId, message) {
+  var sv = ownerSecret();
+  if (!sv || !projectId) return null;
+  var payload = (message && message.payload) || {};
+  var body = {
+    title: ("Deliver " + String(payload.title || payload.kind || "Harbor request")).slice(0, 120),
+    projectId: projectId,
+    phase: "Planning",
+    role: "product_owner_product_manager",
+    estimateHours: typeof payload.estimatedHours === "number" ? payload.estimatedHours : 8,
+    description: typeof payload.description === "string" ? payload.description.slice(0, 4000) : "Harbor build request (interoffice proposal)",
+  };
+  try {
+    var res = await fetch(agencyBase() + "/api/agency/task", {
+      method: "POST",
+      headers: { "X-Agency-Token": "owner." + sv, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    var json = await res.json();
+    if (!res.ok || !json || json.ok === false) return null;
+    var t = json && (json.task || json);
+    return t && t.id ? t.id : null;
+  } catch (e) {
+    return null;
+  }
+}
 const STATE_DIR = process.env.AGENCY_STATE_DIR
   ? path.resolve(process.env.AGENCY_STATE_DIR)
   : '/home/opencode/state';
@@ -84,6 +115,7 @@ async function once() {
     let foundryProjectId = null;
     let state = m.kind === 'project_proposal' ? 'triaged' : 'received';
 
+    let foundryTaskId = null;
     if (m.kind === 'project_proposal') {
       try {
         foundryProjectId = await createFoundryProject(m);
@@ -94,6 +126,9 @@ async function once() {
         console.error('[foundry-inbox] project creation failed:', e.message);
         foundryProjectId = `fpr_${crypto.randomUUID()}`;
       }
+      if (foundryProjectId && !String(foundryProjectId).startsWith('fpr_')) {
+        foundryTaskId = await createFoundryTask(foundryProjectId, m);
+      }
     }
 
     const payload = {
@@ -101,6 +136,7 @@ async function once() {
       messageId: m.id,
       state,
       foundryProjectId,
+      foundryTaskId,
       foundryOwner: 'kael',
       receivedAt: new Date().toISOString(),
       summary:
