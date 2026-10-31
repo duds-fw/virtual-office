@@ -464,9 +464,10 @@ const ESCALATION_RESOLVE_STATUS = {
 const AUTONOMY = {
   enabled: true,
   // The tick interval and the hourly cap are one setting, not two: at 15
-  // minutes the office could only ever tick 4 times an hour, so the cap of 6
-  // was dead configuration that read like headroom. At 10 minutes the interval
-  // yields 6 ticks an hour and the cap is the governor that actually binds.
+  // minutes the office could only ever tick 4 times an hour, so a cap above 4
+  // was dead configuration that read like headroom. At 10 minutes a rolling
+  // 60-minute window admits 7 starts, and the cap is the governor that
+  // actually binds.
   intervalMs: 10 * 60 * 1000,
   maxConcurrentRuns: 3,
   // The ticker's daily ceiling. Measured against the paid model's weekly
@@ -481,7 +482,7 @@ const AUTONOMY = {
   // for a human that is not there; the office interrupts it so the lead agent
   // can finish the work instead of losing the tick to it.
   stalledDelegateMinutes: 5,
-  maxTicksPerHour: 6,
+  maxTicksPerHour: 7,
   // Per-role daily token budget — the real control. A role that has spent it
   // is not given more work until the next local day. The number belongs to
   // agency.js, because that is where it is enforced; the office reads it
