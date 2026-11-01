@@ -1,0 +1,159 @@
+# Harbor → Foundry Bridge Plan
+
+Status: plan only. No implementation changes.
+
+## 1. Purpose
+
+This plan defines how a Harbor Trading project proposal is turned into a
+Foundry project and staffable Foundry tasks, how delivery is verified against
+Foundry's own done gate, and how acceptance is handed back to Harbor. It
+applies the interoffice rules in `docs/interoffice-operations.md` and the
+pipeline invariants in `project-pipeline.js`.
+
+## 2. Current foundry-inbox flow (as implemented)
+
+File: `foundry-inbox.js`, functions `once()`, `createFoundryProject()`,
+`createFoundryTask()`.
+
+1. Poll signed envelopes `from: harbor, to: foundry` (`io.readAll`).
+2. For each distinct envelope:
+   - `project_proposal` → state `triaged`; others → `received`.
+   - For `project_proposal`:
+     - POST `/api/agency/project` (owner token) with
+       `{ name, goal, client: 'harbor', budgetHours }` using
+       `payload.title / goal / description / estimatedHours` (default 8).
+     - On success, POST `/api/agency/task` with
+       `{ title: "Deliver …", projectId, phase: "Planning", role: "product_owner_product_manager", estimateHours, description }`.
+     - Fallback project id `fpr_<uuid>` if API fails; task creation is then
+       skipped.
+   - Reply envelope `proposal_ack` (or `status_update`) with
+     `state, foundryProjectId, foundryTaskId, foundryOwner: 'kael'`.
+   - `io.markProcessed({ envelope, byOffice: 'foundry' })`; append log line.
+3. Harbor-side companion is assumed to be `harbor-inbox.js` per the running
+   bridge docs.
+
+Flow checks:
+- file: `foundry-inbox.js` exists.
+- file: `state/interoffice-foundry-log.jsonl` gains one JSON line per handled
+  message, with `messageId, kind, foundryProjectId`.
+- task: Foundry project record has `client === 'harbor'`.
+- task: at least one Foundry task with `projectId === foundryProjectId`,
+  `phase === "Planning"`, `role === "product_owner_product_manager"`.
+- envelope: reply kind is `proposal_ack` with `replyTo === m.id` and a
+  signed envelope under `INTEROFFICE_BRIDGE_SECRET`.
+
+## 3. Ownership (interoffice rules)
+
+Foundry owns:
+- implementation execution and release engineering.
+- Foundry project/task state, sprints, verification evidence, and the Foundry
+  done gate (`checkDoneGates`, `canTransition`).
+
+Harbor owns:
+- business need, priority, acceptance.
+- Mira (Product Owner) accepts or rejects delivery.
+- Oren (Engineering Director) deploys.
+- Nina/Niva own security/release gates.
+- Asha owns Harbor risk/compliance boundaries.
+- Finn reconciles business/technical deltas.
+
+Primary handoff path: `Ella (Harbor) → Kael (Foundry)`. Development decisions
+are office-to-office unless they affect owner authority, risk, capital, live
+trading, credentials, or scope/governance.
+
+## 4. "Holds after delivery" — Foundry gate + Harbor handoff
+
+Acceptance has two distinct owners.
+
+Foundry-side gate (Foundry-owned, must hold before handoff):
+- Foundry project reaches `acceptance` only via legal transition
+  `delivering → acceptance`.
+- All acceptance criteria have `met === true` with non-empty `metBy`.
+- Each `metBy` task id is `done` and belongs to the same project
+  (`checkDoneGates`).
+- The accepting role is not a producer role (P7) and is an authorised acceptor
+  (P8: product owner or client).
+- Each completed task carries a `deliverable` (P3); for kind `code`, the
+  deliverable ref is the commit SHA.
+
+Harbor acceptance handoff (Harbor-owned, after delivery):
+- Foundry emits a `delivery_ready` envelope to Harbor with evidence
+  summaries and refs.
+- Harbor (Mira) performs UAT and sends `uatt_result`, then
+  `accepted` / `rework_request` / `rejected`.
+- Foundry project may close to `done` only after Harbor's `accepted`
+  arrives and Foundry re-verifies its done gate; Foundry does not assert that
+  Harbor has accepted.
+
+## 5. Staged plan and milestones
+
+M1 — Ingest (Foundry inbox): signed Harbor envelope received and marked
+processed; reply ack sent; log line written.
+
+M2 — Register/triage (Foundry): Foundry project created with `client ===
+'harbor'`; Foundry task created in `Planning` phase. Harbor business
+priority stored in proposal payload; Foundry does not reprioritise.
+
+M3 — Plan (Foundry, PO): checklist normalised via `normaliseCriterion`;
+`validateChecklist` passes before `triaged → planning`; sprints created only
+after planning (P1).
+
+M4 — Deliver (Foundry): tasks moved through `planning → delivering`;
+implementation merged locally with commit SHAs; task `deliverable` recorded.
+
+M5 — Verify per criterion (Foundry QA/Niva): each criterion set
+`met/metBy` with evidence; self-acceptance forbidden.
+
+M6 — Report completion (Foundry→Harbor): `delivery_ready` envelope with
+project/task ids, criterion states, commit refs, budget spent.
+
+M7 — Harbor acceptance: `uatt_result` then `accepted` / rework /
+rejected; on accepted, Foundry closes after re-verifying done gate.
+
+## 6. Deliverables and acceptance criteria (inspectable)
+
+D1 Plan file `docs/harbor-stafffoundry-bridge-plan.md` (this file).
+D2 Foundry project record for a Harbor proposal with `client === 'harbor'`.
+D3 Foundry task record with `phase === "Planning"`, role
+`product_owner_product_manager`, and matching `projectId`.
+D4 Envelope signature valid under `INTEROFFICE_BRIDGE_SECRET`; reply kind
+`proposal_ack`.
+D5 Foundry done-gate pass: all criteria `met === true`, non-empty
+`metBy`, all referenced tasks `done`, same project.
+D6 Commit SHA present in `deliverable.ref` for every code task.
+D7 Harbor acceptance message `accepted` received and matches
+`replyTo`.
+
+Acceptance criteria (Harbor-owned, pending input):
+- The exact Harbor business acceptance criteria are not defined in this
+  repository. Marked pending: Harbor owner must supply a typed binary
+  checklist (id, text, met, metBy). Foundry has no basis to invent them.
+- Inspectable placeholders only: when supplied, each Harbor criterion maps to a
+  Foundry `acceptanceCriteria` entry passing `isFalsifiableCriterion`.
+
+## 7. Risks and owner boundaries
+
+- Risk: proposals carry no acceptance criteria today; Foundry cannot enter
+  planning without a valid checklist (`triaged → planning` requires
+  `validateChecklist`). Mitigation: Harbor includes criteria or an explicit
+  follow-up is required before M3.
+- Risk: task creation is skipped when project id starts with `fpr_`
+  (fallback). Mitigation: Foundry logs the fallback; Kael must escalate.
+- Risk: budget default 8 hours may be insufficient; Foundry must not exceed
+  budget and must raise a report item with overrun/reason/options.
+- Boundary: no self-acceptance (P7); Harbor accepting role differs from Foundry
+  producer roles. Boundary: no config change to ports, secrets, state dir, or
+  daemon interval in this plan.
+
+## 8. Budget and time
+
+- Estimate 8 hours Foundry effort per proposal (`estimatedHours` default 8,
+  mirrored to `budgetHours` and `estimateHours`).
+- Inbox polling every 10 minutes (`--interval-ms=600000`); any handoff
+  latency ≤ 10 minutes per step.
+- No additional infra cost; uses existing bridge and state dirs.
+
+## 9. Open question for Harbor owner
+
+What are the exact acceptance criteria (typed binary checklist) for Harbor to
+accept a Foundry delivery? Until supplied, Foundry M3 cannot start.
