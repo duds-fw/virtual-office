@@ -28,7 +28,9 @@ const market = require('./market-data');
 const desk = require('./business-desk');
 
 const OFFICE_ROOT = process.env.AGENCY_ROOT || path.join(__dirname);
-const REPORT_DIR = path.join(OFFICE_ROOT, 'docs', 'business-reports');
+const REPORT_DIR = process.env.AGENCY_REPORT_DIR
+  ? path.resolve(process.env.AGENCY_REPORT_DIR)
+  : path.join(OFFICE_ROOT, 'docs', 'business-reports');
 const TELEGRAM_MAX = 4000;
 
 if (!fs.existsSync(REPORT_DIR)) fs.mkdirSync(REPORT_DIR, { recursive: true });
