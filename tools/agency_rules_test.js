@@ -14,7 +14,13 @@
 const fs = require('fs');
 const path = require('path');
 
-const STATE = process.env.AGENCY_STATE_DIR || '/tmp/agency-test';
+const ISOLATED_STATE = '/tmp/agency-test';
+const LIVE_STATE = path.resolve(__dirname, '..', 'state');
+const requested = process.env.AGENCY_STATE_DIR || ISOLATED_STATE;
+const resolved = path.resolve(requested);
+const STATE = resolved === LIVE_STATE || resolved.startsWith(LIVE_STATE + path.sep)
+  ? ISOLATED_STATE
+  : requested;
 fs.rmSync(STATE, { recursive: true, force: true });
 fs.mkdirSync(STATE, { recursive: true });
 process.env.AGENCY_STATE_DIR = STATE;
