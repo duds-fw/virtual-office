@@ -55,7 +55,7 @@
      sits beside the scene, on a narrow one it sits under it. A panel that
      floats over the scene hides the office it describes. */
   /* Full-screen office: the canvas owns the floor; other panels float over it. */
-  .view-office { position:absolute; inset:0; overflow:hidden; }
+  .view-office { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; overflow:hidden; position:relative; }
   .view-office .scene-wrap { position:absolute; inset:0; min-width:0; min-height:0; }
   .roster-panel { position:absolute; right:12px; top:12px; width:230px; max-height:46%;
     background:rgba(7,12,23,.72); border:1px solid rgba(148,163,184,.22); border-radius:12px;
@@ -591,6 +591,7 @@ async function submitOwnerKey(raw) {
   }
   // The console's own refresh path: the live view and the dashboard.
   syncOpenCodeLive();
+setTimeout(() => { setView('office'); }, 10);
   refreshCapacity();
 }
 
@@ -659,7 +660,7 @@ const DEPLOY_PHASE = (VOCAB.phaseFlags && VOCAB.phaseFlags.deploy) || null;
 
 const feedLines = [];
 /** Which of the two views is on screen: 'dashboard' (landing) or 'office'. */
-let currentView = 'office';
+let currentView = 'dashboard';
 
 /**
  * Live state: what the office last told us.
