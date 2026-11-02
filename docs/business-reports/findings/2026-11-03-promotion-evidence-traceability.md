@@ -71,3 +71,35 @@ target").
 Still open, in the same lane: the `XOM-trend-fast10-slow30` verdict still cites an
 absolute path, against the office's relative-path convention, and the fill ledger
 still labels `currency: "USD"` against IDR notionals. Both are labelling only.
+
+## Second pass — 2026-11-03 02:51 (compliance patrol)
+
+The compliance patrol re-checked the whole promotion trail and found the trail
+still incomplete for two live strategies:
+
+- `GLD-momentum-lookback30-threshold0` and `NVDA-mean_reversion-entry1-period20`
+  carry `validation.result: "pass"` but their `validation.evidence` is prose
+  ("the held-out third of 290 bars"), not a document. No independent validation
+  document exists for either under `docs/business-reports/`. Unlike the XLE case
+  there is no wrong-document mismatch — there is simply no document, so these two
+  promotions rest on the desk sweep alone.
+
+Queue for the QA lane (broker_dealer_compliance), each a measured validation
+document plus a corrected verdict file, exactly as done for XLE on 2026-11-03:
+
+1. `GLD-momentum-lookback30-threshold0` — measured from the candidate record.
+2. `NVDA-mean_reversion-entry1-period20` — measured from the candidate record.
+3. `XOM-trend-fast15-slow20` — the candidate the Product Owner chose on
+   2026-11-03 02:51 to **replace** `XOM-trend-fast10-slow30` by substitution
+   (the book already holds XOM at 15.02% of NAV against a 20% one-instrument
+   cap, so a second live XOM rule is arithmetically impossible). It must be
+   validated and promoted **before** the old rule is retired, and both changes
+   must land before the next desk run, so that XOM is never left without a
+   backing rule. Measured: in-sample Sharpe 2.28, max drawdown 13.4%, 64 trades;
+   out-of-sample Sharpe 2.45, 20 trades.
+
+Note for whoever executes the swap: promoting the new rule while the old one is
+live makes the desk size XOM to 30% of NAV, which the risk engine must refuse
+(20% one-instrument cap). That refusal is the engine working, and the office
+reports it rather than hiding it; the end state is XOM unchanged at 150,000 IDR
+once the old rule is retired.
