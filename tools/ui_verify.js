@@ -115,7 +115,7 @@ async function ensureOffice(baseUrl, allowStart) {
 
 function parseArgs(argv) {
   const opts = {
-    baseUrl: process.env.AGENCY_UI_URL || 'http://127.0.0.1:9012',
+    baseUrl: process.env.AGENCY_UI_URL || 'http://127.0.0.1:9013',
     out: OUT_DIR,
     views: [],
     mobile: true,
@@ -139,7 +139,7 @@ function parseArgs(argv) {
 
 const USAGE = `ui_verify.js — verify the office console in a real browser (headless)
 
-  --base-url <url>   office console (default http://127.0.0.1:9012)
+  --base-url <url>   office console (default http://127.0.0.1:9013)
   --out <dir>        where the screenshots go (default .playwright-mcp/ui)
   --view <name>      verify only this screen; repeatable
   --no-mobile        skip the phone viewport pass

@@ -228,7 +228,9 @@ function mintConsoleSession(baseUrl, options = {}) {
 function ownerToken() {
   const file = process.env.AGENCY_OWNER_SECRET_FILE
     ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
-    : path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
+    : (fs.existsSync('/home/stocks/owner.secret')
+      ? '/home/stocks/owner.secret'
+      : path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret'));
   let secret = '';
   try {
     secret = fs.readFileSync(file, 'utf8').trim();
@@ -280,7 +282,7 @@ async function launchBrowser(options = {}) {
  * credential on every cross-origin request the console makes.
  */
 async function openConsole(browser, options = {}) {
-  const baseUrl = (options.baseUrl || 'http://127.0.0.1:9012').replace(/\/+$/, '');
+  const baseUrl = (options.baseUrl || 'http://127.0.0.1:9013').replace(/\/+$/, '');
   const token = options.token !== undefined ? options.token : ownerToken();
   const context = await browser.newContext({
     viewport: options.viewport || DEFAULT_VIEWPORT,
@@ -336,7 +338,7 @@ async function showView(page, view, settleMs = 1500) {
  * judge a screen the same way.
  */
 function mcpScript(options = {}) {
-  const baseUrl = (options.baseUrl || 'http://127.0.0.1:9012').replace(/\/+$/, '');
+  const baseUrl = (options.baseUrl || 'http://127.0.0.1:9013').replace(/\/+$/, '');
   const session = options.session || null;
   const screens = require('./ui_screens.js');
   const screensJson = JSON.stringify(screens.SCREENS);

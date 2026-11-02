@@ -15,7 +15,7 @@
  * Usage:
  *   node tools/task_evidence.js <taskId> <file> [--kind screenshot|file]
  *                              [--summary "what this shows"]
- *                              [--base http://127.0.0.1:9012]
+ *                              [--base http://127.0.0.1:9013]
  *                              [--secret-file /path/to/owner.secret]
  *                              [--replace]
  */
@@ -41,7 +41,7 @@ function parseArgs(argv) {
 function ownerToken(secretFile) {
   const file = secretFile
     ? path.resolve(secretFile)
-    : path.join(process.env.HOME || '/root', '.config', 'virtual-office', 'owner.secret');
+    : (require('fs').existsSync('/home/stocks/owner.secret') ? '/home/stocks/owner.secret' : path.join(process.env.HOME || '/root', '.config', 'virtual-office', 'owner.secret'));
   let secret = '';
   try {
     secret = fs.readFileSync(file, 'utf8').trim();
@@ -64,7 +64,7 @@ function ownerToken(secretFile) {
     console.error(`no such file: ${source}`);
     process.exit(2);
   }
-  const base = (args.base || process.env.AGENCY_BASE_URL || 'http://127.0.0.1:9012').replace(/\/+$/, '');
+  const base = (args.base || process.env.AGENCY_BASE_URL || 'http://127.0.0.1:9013').replace(/\/+$/, '');
   const token = ownerToken(args.secretFile);
   if (!token) {
     console.error('no owner credential found (pass --secret-file)');
