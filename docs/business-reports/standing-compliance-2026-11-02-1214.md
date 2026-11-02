@@ -1,0 +1,1 @@
+Risk limits all within configured thresholds; kill switch off.
