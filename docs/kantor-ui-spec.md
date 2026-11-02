@@ -129,7 +129,17 @@ kantor screen definition:
 
 The existing office screen should be replaced by this definition rather than left expecting a canvas. Measurements canvasSize and sceneCanvas are no longer applicable; any external MCP copy that still asserts a canvas would fail and must be updated alongside this change.
 
-## 9 Design decisions and risks
+## 9 Development amendments (recorded after implementation)
+
+Development changed three details of this specification. The reasons are recorded here so that the document and the code agree.
+
+1. **The room is framed on its content, not on the fixed 1000 by 700 plate.** The floor plate is drawn around the desks that were drawn, and the SVG viewBox follows the plate. A fixed plate left the room as a small cluster in the middle of an empty floor at every screen size, and the names were unreadable on a phone. The viewBox attribute in the markup keeps its initial value; script replaces it on every draw.
+2. **The name plates are their own group.** `g#kantor-names` is painted after `g#kantor-agents`, so a name is never hidden by the person sitting in front of it. The plate carries the name, the agent group keeps a title element with the name and the status.
+3. **The pitch was raised.** basePitchX is 150 and basePitchY is 80, with floors of 120 and 64. The original 70 by 54 pitch was narrower than a desk and its name, so the desks overlapped. The layout algorithm is otherwise unchanged.
+
+The status bar, the activity panel, the bubble rules, the roster and the accessibility contract are unchanged.
+
+## 10 Design decisions and risks
 
 Decisions taken:
 
@@ -143,8 +153,13 @@ Decisions taken:
 Risks and handling notes:
 
 - Development must clear g#kantor-desks, g#kantor-agents and g#kantor-bubbles before redrawing, but not g#kantor-floor.
-- Bubble matching depends on entry.who equaling the agent name; "Orchestrator" or "office" do not bubble.
+- Bubble matching depends on entry.who equaling the agent name. The Lead Orchestrator is on the roster and has its own desk, so a journal line in its name bubbles it like any other agent; a line whose who is not the name of a roster agent (the owner, for example) belongs to nobody and draws no bubble.
 - The SVG scales automatically, but the 46 by 38 unit pitch floor means an exceptionally large roster could crowd. Geometry scaling at 0.65 is the fallback.
 - tools/ui_verify.js and the Playwright MCP script do not share code, so both must receive the new screen and lose the canvas assertion.
 - Site name is shown in an overlay that may be hidden until the first successful live call; readiness waits for kantor status text instead.
 - This document is design only. Acceptance starts after Development completes implementation and records browser evidence.
+
+## 11 Acceptance verification
+
+The client acceptance run for this specification, with the browser evidence
+for every criterion, is recorded in `docs/kantor-acceptance-verification.md`.

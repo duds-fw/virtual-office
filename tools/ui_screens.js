@@ -28,6 +28,58 @@
  * checks: what must hold of those measurements. ops are truthy, falsy, eq,
  * neq, gte and in.
  */
+/**
+ * The office view: the Kantor room.
+ *
+ * The room is drawn as one inline SVG from the roster, so the checks look
+ * for the drawn people and for the absence of the old 3D canvas.
+ */
+const KANTOR_SCREEN = {
+  label: 'Kantor',
+  enter: [{ kind: 'view', view: 'office' }],
+  // The roster is filled from the engine's vocabulary, and the room is drawn
+  // from that roster: both arrive after the module has run.
+  ready: [
+    { selector: '#agentList', kind: 'children' },
+    { selector: '#kantor', kind: 'children' },
+    { selector: '#kantorOfficeStatus', kind: 'text' },
+  ],
+  settle: 800,
+  measures: [
+    { id: 'viewVisible', kind: 'visible', selector: '#view-office' },
+    { id: 'navView', kind: 'attr', selector: '#viewNav .vnav-btn.is-active', attr: 'data-view' },
+    { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
+    { id: 'kantorPresent', kind: 'count', selector: '#scene svg#kantor' },
+    { id: 'kantorNodeCount', kind: 'count', selector: '#kantor .agent-node' },
+    { id: 'kantorBubbleCount', kind: 'count', selector: '#kantor .speech-bubble' },
+    { id: 'canvasCount', kind: 'count', selector: '#scene canvas' },
+    { id: 'rosterVisible', kind: 'visible', selector: '#rosterPanel' },
+    { id: 'rosterKids', kind: 'children', selector: '#agentList' },
+    { id: 'rosterCards', kind: 'count', selector: '#agentList .agent[data-agent-id]' },
+    { id: 'siteNameLen', kind: 'text', selector: '#siteName' },
+    { id: 'officeStatusLen', kind: 'text', selector: '#kantorOfficeStatus' },
+    { id: 'activeTasksLen', kind: 'text', selector: '#kantorActiveTasks' },
+    { id: 'activeSprintsLen', kind: 'text', selector: '#kantorActiveSprints' },
+    { id: 'activityKids', kind: 'children', selector: '#kantorActivityFeed' },
+  ],
+  checks: [
+    { label: 'the office view is shown', measure: 'viewVisible', op: 'truthy' },
+    { label: 'the office view is active', measure: 'navView', op: 'eq', value: 'office' },
+    { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
+    { label: 'the Kantor room is drawn', measure: 'kantorPresent', op: 'gte', value: 1 },
+    { label: 'the agents are drawn', measure: 'kantorNodeCount', op: 'gte', value: 1 },
+    { label: 'no 3D canvas remains', measure: 'canvasCount', op: 'eq', value: 0 },
+    { label: 'the roster is shown', measure: 'rosterVisible', op: 'truthy' },
+    { label: 'the roster is populated', measure: 'rosterKids', op: 'gte', value: 1 },
+    { label: 'the roster cards carry agent ids', measure: 'rosterCards', op: 'gte', value: 1 },
+    { label: 'the site is named', measure: 'siteNameLen', op: 'gte', value: 1 },
+    { label: 'the office status is populated', measure: 'officeStatusLen', op: 'gte', value: 1 },
+    { label: 'the active task count is populated', measure: 'activeTasksLen', op: 'gte', value: 1 },
+    { label: 'the active sprint count is populated', measure: 'activeSprintsLen', op: 'gte', value: 1 },
+    { label: 'the activity panel has content', measure: 'activityKids', op: 'gte', value: 1 },
+  ],
+};
+
 const SCREENS = {
   dashboard: {
     label: 'Dashboard',
@@ -62,35 +114,10 @@ const SCREENS = {
     ],
   },
 
-  office: {
-    label: 'Office',
-    enter: [{ kind: 'view', view: 'office' }],
-    // The scene's canvas is appended by three.js once the module has loaded,
-    // so the scene is ready when it has a child.
-    ready: [
-      { selector: '#agentList', kind: 'children' },
-      { selector: '#scene', kind: 'children' },
-    ],
-    settle: 1500,
-    measures: [
-      { id: 'viewVisible', kind: 'visible', selector: '#view-office' },
-      { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
-      { id: 'sceneCanvas', kind: 'count', selector: '#scene canvas' },
-      { id: 'canvasSize', kind: 'size', selector: '#scene canvas' },
-      { id: 'rosterVisible', kind: 'visible', selector: '#rosterPanel' },
-      { id: 'rosterKids', kind: 'children', selector: '#agentList' },
-      { id: 'siteNameLen', kind: 'text', selector: '#siteName' },
-    ],
-    checks: [
-      { label: 'the office view is shown', measure: 'viewVisible', op: 'truthy' },
-      { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
-      { label: 'the 3D scene has a canvas', measure: 'sceneCanvas', op: 'gte', value: 1 },
-      { label: 'the canvas has a real size', measure: 'canvasSize', op: 'neq', value: '0x0' },
-      { label: 'the roster is shown', measure: 'rosterVisible', op: 'truthy' },
-      { label: 'the roster is populated', measure: 'rosterKids', op: 'gte', value: 1 },
-      { label: 'the site is named', measure: 'siteNameLen', op: 'gte', value: 1 },
-    ],
-  },
+  // The office view. `office` is the alias of `kantor`: the old name still
+  // works, so every existing --view office invocation stays valid.
+  kantor: KANTOR_SCREEN,
+  office: KANTOR_SCREEN,
 
   menu: {
     label: 'Menu',
@@ -198,9 +225,23 @@ function scrollTo(cap) {
   else if (cap.scroll === 'start') el.scrollTop = 0;
 }
 
-/** Put the console into the state a screen is read in. */
-function enter(step) {
+/**
+ * Put the console into the state a screen is read in.
+ *
+ * The console's module is deferred and loads its vocabulary before it wires
+ * the views up, so a click can arrive before the console is ready to react to
+ * it. Waiting for the console's ready flag keeps that race out of the check.
+ */
+async function enter(step) {
   if (step.kind === 'view') {
+    await new Promise((resolve) => {
+      const started = Date.now();
+      const check = () => {
+        if (window.consoleReady || Date.now() - started > 10000) resolve();
+        else setTimeout(check, 50);
+      };
+      check();
+    });
     const btn = document.querySelector(`#viewNav .vnav-btn[data-view="${step.view}"]`);
     if (btn) btn.click();
   } else if (step.kind === 'menu') {

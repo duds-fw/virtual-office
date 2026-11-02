@@ -275,10 +275,9 @@ async function launchBrowser(options = {}) {
  * the key into the console once, and lets the console drive its own session
  * logic.
  *
- * The credential is deliberately NOT sent as a header on every request. The
- * console loads three.js from a CDN, and a blanket header would put the owner
- * credential on that cross-origin request, whose CORS preflight the CDN
- * rejects — the 3D scene would then never start.
+ * The credential is deliberately NOT sent as a header on every request. It
+ * goes to the office and nowhere else: a blanket header would put the owner
+ * credential on every cross-origin request the console makes.
  */
 async function openConsole(browser, options = {}) {
   const baseUrl = (options.baseUrl || 'http://127.0.0.1:9012').replace(/\/+$/, '');
@@ -288,10 +287,7 @@ async function openConsole(browser, options = {}) {
     deviceScaleFactor: options.deviceScaleFactor || 1,
   });
   if (token) {
-    // The credential goes to the office and nowhere else. The console loads
-    // three.js from a CDN, and a blanket header would put the credential on
-    // that cross-origin request, whose CORS preflight the CDN rejects — the
-    // 3D scene would then never start.
+    // The credential goes to the office and nowhere else.
     await context.route((url) => url.toString().startsWith(`${baseUrl}/`), async (route, request) => {
       await route.continue({
         headers: { ...request.headers(), 'X-Agency-Token': token },
