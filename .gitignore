@@ -18,6 +18,9 @@ __pycache__/
 .playwright-mcp/
 graphify-out/
 
+# The evidence a task carries: the files live on this host, not in the history.
+evidence/
+
 # OS noise
 .DS_Store
 Thumbs.db

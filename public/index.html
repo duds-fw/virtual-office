@@ -120,6 +120,9 @@
   .task .t-title { font-size:10px; color:var(--text); line-height:1.3; }
   .task .t-meta { display:flex; gap:8px; font-size:10px; color:var(--muted); margin-top:2px; }
   .task .t-blocked { font-size:10px; color:var(--danger); margin-top:3px; }
+  .task .t-evidence { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+  .task .t-evidence a { font-size:9px; color:var(--accent); text-decoration:none; border:1px solid var(--border); border-radius:6px; padding:1px 6px; }
+  .task .t-evidence a:hover { border-color:var(--accent); }
   .pill { font-size:8px; text-transform:uppercase; letter-spacing:.06em; padding:1px 5px; border-radius:99px;
     border:1px solid var(--border); color:var(--muted); white-space:nowrap; }
   .pill-info { color:#93c5fd; border-color:rgba(147,197,253,.35); }
@@ -1605,6 +1608,22 @@ function renderBoard(agency) {
       meta.appendChild(el('span', null, `${num(t.points)} pts`));
       row.appendChild(meta);
       if (t.blockedReason) row.appendChild(el('div', 't-blocked', t.blockedReason));
+      // The evidence a task carries. The link is the office's own route, so
+      // the browser carries the console session with it.
+      const attachments = Array.isArray(t.attachments) ? t.attachments : [];
+      if (attachments.length) {
+        const evidenceBox = el('div', 't-evidence');
+        for (const a of attachments) {
+          if (!a || !a.name) continue;
+          const link = el('a', null, a.kind === 'screenshot' ? 'screenshot' : a.name);
+          link.href = `/api/agency/task/${encodeURIComponent(t.id)}/attachment/${encodeURIComponent(a.name)}`;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.title = a.summary || a.name;
+          evidenceBox.appendChild(link);
+        }
+        row.appendChild(evidenceBox);
+      }
       box.appendChild(row);
     }
   }

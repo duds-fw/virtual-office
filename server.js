@@ -33,6 +33,9 @@ const STATE_DIR = process.env.AGENCY_STATE_DIR
 // with its own root, so the tick prompt names the root it writes into
 // instead of leaving the office to guess where the deliverables belong.
 const OFFICE_ROOT = process.env.AGENCY_ROOT ? path.resolve(process.env.AGENCY_ROOT) : __dirname;
+// The evidence a task carries: evidence/<taskId>/<file>. It is served over
+// the board's own credential, never as a static file.
+const EVIDENCE_DIR = path.join(OFFICE_ROOT, 'evidence');
 const AUTONOMY_KILL_FILE = path.join(__dirname, '.autonomy_stop');
 const RUNS_FILE = path.join(STATE_DIR, 'runs.json');
 const PROJECTS_FILE = path.join(STATE_DIR, 'projects.json');
@@ -2759,6 +2762,43 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
     }
+  }
+
+  // GET /api/agency/task/:id/attachment/:name — the evidence a task carries.
+  // The file lives under the office root, in evidence/<taskId>/. It is served
+  // over the same credential as the rest of the board, never as a static
+  // file: the office can be reachable from the internet through a tunnel.
+  let attachmentMatch = pathname.match(/^\/api\/agency\/task\/([^/]+)\/attachment\/([^/]+)$/);
+  if (attachmentMatch && req.method === 'GET') {
+    const taskId = decodeURIComponent(attachmentMatch[1]);
+    const name = decodeURIComponent(attachmentMatch[2]);
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(name) || name.includes('..')) {
+      return sendError(res, 400, 'invalid_attachment_name', 'the attachment name is not a plain file name');
+    }
+    const task = agency.tasksById(agency.load())[taskId];
+    if (!task) return sendError(res, 404, 'task_not_found', `unknown task ${taskId}`);
+    const claimed = (task.attachments || []).some((a) => a && a.name === name);
+    if (!claimed) return sendError(res, 404, 'attachment_not_found', `task ${taskId} carries no attachment named ${name}`);
+    const dir = path.join(EVIDENCE_DIR, taskId);
+    const filePath = path.join(dir, name);
+    if (!filePath.startsWith(dir + path.sep)) {
+      return sendError(res, 400, 'invalid_attachment_name', 'the attachment name is not a plain file name');
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain; charset=utf-8' };
+    if (!types[ext]) return sendError(res, 415, 'invalid_attachment_type', `${ext || 'that'} is not a servable attachment type`);
+    fs.readFile(filePath, (err, content) => {
+      if (err) return sendError(res, 404, 'attachment_not_found', `the file for ${name} is not on this host`);
+      res.writeHead(200, {
+        'Content-Type': types[ext],
+        'Content-Length': content.length,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+        'Cache-Control': 'no-store',
+      });
+      res.end(content);
+    });
+    return undefined;
   }
 
   let taskMatch = pathname.match(/^\/api\/agency\/task\/([^/]+)$/);

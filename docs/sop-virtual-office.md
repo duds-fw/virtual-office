@@ -622,6 +622,24 @@ functional suitability, performance efficiency, compatibility, usability,
 reliability, security, maintainability, portability and safety. The office
 **MUST NOT** claim a numeric non-functional target it cannot measure.
 
+### 7.4 Evidence on the task
+
+`[shipped]` — Source: `agency.js` (`ATTACHMENT_KINDS`), `server.js`
+(`GET /api/agency/task/:id/attachment/:name`), `tools/task_evidence.js`,
+`tools/task_attachment_test.js`.
+
+**SOP-7.8** — Work that is verified in a browser **MUST** leave its evidence
+on the task it belongs to: the file is stored under `evidence/<taskId>/` and
+the task names it in `attachments`. An evidence file **MUST NOT** be
+committed to git, and **MUST NOT** be served as a static file — the office is
+reachable from the internet through a tunnel, so the file is served only over
+the board's own credential.
+
+**SOP-7.9** — An attachment **MUST** carry a known kind (`screenshot` or
+`file`), a plain file name and a summary of at most 280 characters, and a
+task **MUST NOT** carry more than eight attachments. A refused patch **MUST**
+leave the task exactly as it was.
+
 ---
 
 ## 8. Deployment and release
