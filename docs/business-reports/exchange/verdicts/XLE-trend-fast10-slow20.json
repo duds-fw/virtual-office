@@ -1,1 +1,1 @@
-{"id":"XLE-trend-fast10-slow20","result":"pass","validatedBy":"quality_assurance","evidence":"/home/stocks/virtual-office/docs/business-reports/validation-2026-10-29.md","notes":"pass all five criteria; OOS Sharpe 1.305 and max drawdown 13.94%"}
+{"id":"XLE-trend-fast10-slow20","result":"pass","validatedBy":"quality_assurance","evidence":"docs/business-reports/validation-2026-11-03.md","notes":"all five office criteria met on the candidate record: in-sample Sharpe 1.8142787127347912, out-of-sample Sharpe 2.2572577440528554, 61 in-sample trades and 14 out-of-sample trades"}
