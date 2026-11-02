@@ -1,0 +1,1 @@
+Tradable 26/28; gaps: [] (CL,GC non-tradable: no cached series).

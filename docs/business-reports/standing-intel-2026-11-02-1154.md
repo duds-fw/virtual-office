@@ -1,0 +1,1 @@
+Intel refresh 2026-11-02 11:54: movers 5d GOOGL -12.6%, NVDA -12.5%, SOL -6.9%, XLE +10.0%; book unchanged. Changed since 11:44: no fills/decisions, CL/GC still untradable, task board refreshed with new standing set.
