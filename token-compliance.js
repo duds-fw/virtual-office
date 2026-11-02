@@ -59,8 +59,12 @@ async function collect({ tokens } = {}) {
 
   const byRole = (tokens && tokens.byRole) || [];
   const roleBudget = (tokens && tokens.roleBudget) || 0;
-  const overBudget = byRole.filter((r) => roleBudget && (r.todayAutopilotTokens || 0) >= roleBudget);
-  const nearBudget = byRole.filter((r) => roleBudget && (r.todayAutopilotTokens || 0) >= roleBudget * 0.8);
+  // The office's own lead is never capped (agency.js UNLIMITED_TOKEN_ROLES),
+  // so it is not a role at its ceiling — reporting it as one would tell the
+  // office it is throttling work when it is not.
+  const capped = byRole.filter((r) => r.matrixRole !== 'orchestrator_lead');
+  const overBudget = capped.filter((r) => roleBudget && (r.todayAutopilotTokens || 0) >= roleBudget);
+  const nearBudget = capped.filter((r) => roleBudget && (r.todayAutopilotTokens || 0) >= roleBudget * 0.8);
 
   // The health of the optimisation layer, in one judgement.
   let grade = 'unknown';
