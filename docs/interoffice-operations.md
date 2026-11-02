@@ -80,6 +80,12 @@ Messages are signed envelopes over `INTEROFFICE_BRIDGE_SECRET`.
 
 ## Running the bridge
 
+The bridge runs **with the services**: both systemd units carry
+`INTEROFFICE_BRIDGE_SECRET`, so each office starts its bridge when it starts
+and syncs it every ten minutes (inbox first, then outbox). The commands below
+are for running one leg by hand — a one-shot pass, or a daemon on a different
+schedule.
+
 Foundry side:
 ```sh
 INTEROFFICE_BRIDGE_SECRET="$secret" \
@@ -103,46 +109,58 @@ Note: `--interval-ms` is **not** a flag either inbox reads. The interval comes
 from `INTEROFFICE_DAEMON_MS`, defaulting to 600000 (10 minutes). The documented
 command line happens to produce the same number by accident, not by parsing.
 
-## Current state (verified 2026-10-30)
+## Current state (verified 2026-11-02)
 
-The bridge is a **half-wired protocol, not a running pipeline**. Three facts
-decide whether a request actually reaches Foundry.
+The bridge is a **running pipeline in both directions**. Both offices send
+through one file each, both services carry the bridge secret, and the
+acceptance leg exists end to end.
 
-**1. Harbor cannot send.** The protocol defines nine message kinds, but only
-two are ever emitted by any production code — `proposal_ack` and
-`status_update`, both by `foundry-inbox.js`. No production code path calls
-`io.send({ from: 'harbor', ... })`. `tools/interoffice_test.js` is the only
-sender in the tree. A Harbor request has to be written by hand; the office
-cannot originate one from its own board.
+**Who sends what.**
 
-**2. Neither bridge runs on a schedule.** Both servers gate the bridge on
-`process.env.INTEROFFICE_BRIDGE_SECRET` (`server.js` in each office), and
-neither systemd unit sets it, so neither bridge starts with its service. Run
-by hand, the daemon works — that is how the only traffic in the log was
-produced (2026-10-28, five `project_proposal` messages, one-shot). The
-exchange directory `/home/shared/interoffice-exchange/` is empty; every message
-it held has been marked processed.
+| Direction | Sender | Messages |
+|---|---|---|
+| Harbor → Foundry | `harbor-outbox.js` | `project_proposal`, `uatt_result`, `accepted` / `rework_request` / `rejected` |
+| Foundry → Harbor | `foundry-outbox.js` | `delivery_ready` |
 
-**3. There is no acceptance leg.** `delivery_ready`, `accepted`,
-`rejected`, `rework_request`, `uatt_result` and `build_question` are defined
-in `interoffice.js` and never emitted. Foundry acknowledges a proposal and
-then goes silent: nothing tells Harbor a build finished, nothing lets Harbor
-accept it, and the loop has no way to close.
+Every message Harbor sends goes through `harbor-outbox.js`; every message
+Foundry sends goes through `foundry-outbox.js`. The inboxes receive and
+record, the outboxes send. There is no second sender for either office.
 
-### What a working bridge needs
+**How a request travels.**
 
-- A **sender** in Harbor: a path from a Harbor task to a signed
-  `project_proposal` envelope with a budget estimate.
-- The **secret** in both systemd units, so the bridges run with the services
-  rather than by hand.
-- **Intake that actually creates a project.** On 2026-10-28, four of five
-  proposals fell back to a synthetic `fpr_*` id — meaning
-  `createFoundryProject` failed and no project reached Foundry's board. One
-  succeeded (`proj_a64wy8`, client `harbor`). The failure was not recorded
-  beyond the console.
-- The **acceptance state machine**: `delivery_ready` → Harbor's Product Owner
-  accepts or requests rework → `accepted` / `rework_request`, with Foundry
-  reporting status in between.
+1. A project on Harbor's board carries `handoff: { to: 'foundry' }` and the
+   client's own typed acceptance checklist.
+2. `harbor-outbox.js` sends it as a signed `project_proposal` carrying that
+   checklist and the budget estimate. A request without a checklist is not
+   sent: it could not be accepted later.
+3. `foundry-inbox.js` adopts the request onto the Foundry project that is
+   already open for it, or creates a Foundry project with `client: 'harbor'`
+   and a Planning task. The checklist is merged, never replaced, so a repeat
+   request does not clear a criterion that was already verified.
+4. When the Foundry project enters `acceptance` and its own done gate holds,
+   `foundry-outbox.js` sends `delivery_ready` with the criterion verdicts, the
+   deliverables and the hours.
+5. Harbor's inbox checks the delivery against the checklist the request was
+   sent with and records the verdict on the project. A criterion the delivery
+   does not meet is unmet — the delivery gets no benefit of the doubt.
+6. `harbor-outbox.js` sends the verdict back: `uatt_result` and then
+   `accepted`, `rework_request` or `rejected`. Foundry's inbox closes the
+   project, returns it for rework, or cancels it.
+
+**The handoff record.** A project carries the interoffice record of the
+request: `requested → proposed → delivered → accepted | rework_requested |
+rejected`. The states are the same in both offices, and a state may only move
+along those edges. The record lives on the project, because the project *is*
+the request.
+
+**The bridge runs with the services.** Both systemd units carry
+`INTEROFFICE_BRIDGE_SECRET`, so `server.js` starts the bridge when the office
+starts and syncs it every ten minutes: the inbox first, then the outbox, so
+a delivery that arrived tonight is answered in the same pass.
+
+**Proof.** `tools/bridge_test.js` in each office exercises the leg that
+office owns, over a scratch exchange and a scratch board:
+`node tools/bridge_test.js`.
 
 ### Ownership, for whoever wires it
 
