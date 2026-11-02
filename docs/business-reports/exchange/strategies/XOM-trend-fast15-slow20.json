@@ -1,0 +1,1 @@
+{"id": "XOM-trend-fast15-slow20", "name": "XOM trend 15/20", "market": "equities", "symbols": ["XOM"], "type": "trend", "params": {"fast": 15, "slow": 20}, "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-11-03.md"}
