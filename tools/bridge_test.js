@@ -202,6 +202,22 @@ function finishedTask(projectId, title, ref) {
   check('the office can staff the request', planning.length === 1,
     tasks.filter((t) => t.projectId === (carried && carried.id)).map((t) => `${t.title}/${t.phase}`).join(', '));
 
+  // A verdict reached against evidence belongs to the claim it was checked
+  // against. The repeat proposal must not be able to take it back: the
+  // acceptance-criteria route is owned by one handler, and that handler
+  // honours `merge`.
+  const carriedTask = planning[0] && planning[0].id;
+  const marked = await api('POST', `/api/agency/project/${carried.id}/verify`, {
+    criterionId: 'ac_1',
+    met: true,
+    evidence: 'commit aaaaaaa records the delivered script',
+    metBy: carriedTask ? [carriedTask] : [],
+  });
+  check('a criterion on the request is verified against evidence',
+    marked.json && marked.json.ok === true && marked.json.criterion &&
+    marked.json.criterion.met === true,
+    JSON.stringify(marked.json && marked.json.error));
+
   const acks = sent('foundry', 'harbor').filter((m) => m.kind === 'proposal_ack');
   check('the request was acknowledged', acks.length === 1, sent('foundry', 'harbor').map((m) => m.kind).join(','));
   check('the acknowledgement names the Foundry project',
@@ -238,6 +254,15 @@ function finishedTask(projectId, title, ref) {
     repeatDetail && Array.isArray(repeatDetail.acceptanceCriteria) &&
     repeatDetail.acceptanceCriteria.length === 3,
     repeatDetail ? String((repeatDetail.acceptanceCriteria || []).length) : 'no project');
+  const kept = repeatDetail && (repeatDetail.acceptanceCriteria || []).find((c) => c.id === 'ac_1');
+  check('the repeat kept the verdict on the criterion',
+    kept && kept.met === true, JSON.stringify(kept));
+  check('the repeat kept the evidence behind the verdict',
+    kept && kept.evidence === 'commit aaaaaaa records the delivered script',
+    JSON.stringify(kept));
+  check('the repeat kept the moment the verdict was reached',
+    kept && typeof kept.verifiedAt === 'number' && kept.verifiedAt > 0,
+    JSON.stringify(kept && kept.verifiedAt));
   const tasksAfter = ((await api('GET', '/api/agency/state')).json.tasks || [])
     .filter((t) => t.projectId === (stillOne[0] && stillOne[0].id));
   check('the repeat did not open a second task', tasksAfter.length === 1, `${tasksAfter.length}`);
