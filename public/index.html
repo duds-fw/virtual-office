@@ -96,7 +96,7 @@
   .feed .time { color:var(--muted); font-size:9px; }
   .feed .agent { color:var(--accent); font-weight:600; }
   .feed .action { color:var(--text); }
-  .popup { position:fixed; top:60px; right:12px; width:min(320px,calc(100vw - 24px)); max-height:min(80vh,calc(100vh - 60px)); background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:12px; overflow:auto; z-index:100; display:none; backdrop-filter:blur(16px); box-shadow:0 20px 40px rgba(0,0,0,0.5); }
+  .popup { position:fixed; top:60px; right:12px; width:min(320px,calc(100vw - 24px)); max-height:min(80vh,calc(100dvh - 60px),calc(100vh - 60px)); background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:12px; overflow:auto; z-index:100; display:none; backdrop-filter:blur(16px); box-shadow:0 20px 40px rgba(0,0,0,0.5); }
   .popup.active { display:block; animation:fadeIn .2s ease; }
   @keyframes fadeIn { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:translateY(0)} }
   .popup .agent { background:var(--panel2); border:1px solid var(--border); border-radius:8px; padding:6px; margin-bottom:4px; }
@@ -298,7 +298,7 @@
     header .brand .wordmark { display:none; }
     .scene-wrap { min-height:40vh; }
     .popup { position:fixed; top:auto; right:0; bottom:0; left:0; width:100%; max-width:none;
-      max-height:min(75vh,calc(100vh - 40px)); border-radius:12px 12px 0 0; }
+      max-height:min(75vh,calc(100dvh - 40px),calc(100vh - 40px)); border-radius:12px 12px 0 0; }
   }
   /* plan/token rows keep readable labels on phones */
   @media (max-width:420px) {
@@ -1863,12 +1863,31 @@ function setSceneActive(on) {
 }
 setSceneActive(currentView === 'office');
 
+function fitMenuPopup() {
+  const p = document.getElementById('menu-popup');
+  if (!p || !p.classList.contains('active')) return;
+  const vv = window.visualViewport;
+  const height = Math.max(240, Math.floor((vv ? vv.height : window.innerHeight)) - 16);
+  p.style.maxHeight = height + 'px';
+  if (vv && Math.abs(vv.offsetTop || 0) > 0) {
+    p.style.top = Math.max(4, (vv.offsetTop || 0) + 4) + 'px';
+  }
+}
 function toggleMenu() {
   const p = document.getElementById('menu-popup');
   p.classList.toggle('active');
-  if (p.classList.contains('active')) updatePopup();
+  if (p.classList.contains('active')) {
+    updatePopup();
+    fitMenuPopup();
+    requestAnimationFrame(fitMenuPopup);
+  } else {
+    p.style.maxHeight = '';
+    p.style.top = '';
+  }
 }
 window.toggleMenu = toggleMenu;
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitMenuPopup);
+window.addEventListener('resize', fitMenuPopup, { passive: true });
 async function startGoalFromMenu() {
   const goalEl = document.getElementById('goal-input');
   const descEl = document.getElementById('goal-desc');
