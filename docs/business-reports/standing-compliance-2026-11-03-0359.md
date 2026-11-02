@@ -1,0 +1,1 @@
+Standing compliance 2026-11-03: no refusals or risk warnings; kill switch off. 4 open positions at 15% NAV each; gross 60%, leverage 0.60, drawdown 0.12% — all within limits. Clear.
