@@ -51,6 +51,7 @@ All claims below were read out of `agency.js` / `server.js`; where the stated ru
 | `ownerId` | string \| null | roster id; null = unstaffed |
 | `status` | enum(6) | `backlog, ready, in_progress, review, blocked, done` — **not validated on write** |
 | `gates` | object | `<gateId>: "approved"`, `<gateId>_by: role`, `<gateId>_at: ms` |
+| `attachments` | array | the evidence the task carries: `{kind: screenshot\|file, name, summary, at}`. The file lives in `evidence/<taskId>/` and is served by `GET /api/agency/task/:id/attachment/:name` over the board's own credential. Written by `PATCH /api/agency/task/:id` (SOP-7.8) |
 | `blockedReason` | string \| null | **stale after a successful re-assign** |
 | `createdAt` / `startedAt` / `completedAt` / `dueAt` | ms \| null | `completedAt` is written **only** by `advanceTask` |
 | `defect` | boolean | **no writer** — `metrics().defects.count` is therefore always 0 |
@@ -133,6 +134,8 @@ Base `http://127.0.0.1:9012`; CORS `*`; JSON. **No authentication, no authorizat
 | `POST /api/agency/task/:id/status` | `{status, reason?}` | 200 `{ok, task}` | 404 `task_not_found` — the only error surfaced; no vocabulary or transition check |
 | `POST /api/agency/sprint` | `{projectId?, name?, goal?, days?}` | 200 | — |
 | `POST /api/agency/project` | `{name?, goal?, client?, budgetHours?}` | 200 | — |
+| `PATCH /api/agency/task/:id` | `{description?, deliverable?, status?, sprintId?, attachments?}` | 200 `{ok, task}` | 400 `invalid_attachments`, `invalid_deliverable`, `missing_deliverable_ref` — a refused patch leaves the task as it was |
+| `GET /api/agency/task/:id/attachment/:name` | — | 200 the file | 400 `invalid_attachment_name`, 404 `task_not_found` / `attachment_not_found`, 415 `invalid_attachment_type` — served over the board's own credential, never as a static file |
 
 Malformed JSON → `400 {ok:false, error}`.
 

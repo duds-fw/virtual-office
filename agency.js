@@ -179,6 +179,19 @@ const DEFAULT_GATES = {
 const PHASES = SITE.phases.length ? SITE.phases : DEFAULT_PHASES;
 const GATES = Object.keys(SITE.gates).length ? SITE.gates : DEFAULT_GATES;
 
+/**
+ * Task attachments — the files a task carries as evidence of its work.
+ *
+ * An attachment is a record, not a payload: the office stores the file under
+ * `evidence/<taskId>/` and the task names it. The name is the file name, and
+ * the office serves it back over its own authenticated route, so an evidence
+ * file is never public even when the office is reachable through a tunnel.
+ */
+const ATTACHMENT_KINDS = ['screenshot', 'file'];
+const ATTACHMENT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+const ATTACHMENT_SUMMARY_MAX = 280;
+const MAX_TASK_ATTACHMENTS = 8;
+
 /** Escalation path for blocked work: agent -> PM -> Orchestrator -> client. */
 const ESCALATION_PATH = [
   { level: 1, owner: 'Product Owner', matrixRole: 'product_owner_product_manager' },
@@ -1202,6 +1215,7 @@ function projectDetail(projectId) {
       estimateHours: t.estimateHours, ownerId: t.ownerId,
       deliverable: t.deliverable || null,
       acceptanceStatus: t.acceptanceStatus || 'pending',
+      attachments: t.attachments || [],
     })),
     delivery: project.delivery || null,
   };
@@ -1305,6 +1319,7 @@ function createTask({ title, projectId, sprintId, phase, role, estimateHours, ow
     dueAt: sprint ? sprint.endDate : null,
     deliverable: null,
     acceptanceStatus: 'pending',
+    attachments: [],
   };
   d.tasks.unshift(t);
   logActivity('Orchestrator', `created task "${t.title}" (${ph}, ${hours}h)`);
@@ -2268,6 +2283,38 @@ function updateTask(taskId, patch, caller) {
       at: Date.now(),
     };
   }
+  // Attachments name the files the task carries as evidence. They are read,
+  // not written, here: a patch that is refused later must leave the task
+  // exactly as it was.
+  let nextAttachments = null;
+  if (patch.attachments !== undefined && patch.attachments !== null) {
+    if (!Array.isArray(patch.attachments)) {
+      return { ok: false, reason: 'invalid_attachments', errors: ['attachments must be an array'] };
+    }
+    if (patch.attachments.length > MAX_TASK_ATTACHMENTS) {
+      return { ok: false, reason: 'invalid_attachments', errors: [`a task may carry at most ${MAX_TASK_ATTACHMENTS} attachments`] };
+    }
+    const list = [];
+    for (const a of patch.attachments) {
+      if (!a || typeof a !== 'object' || Array.isArray(a)) {
+        return { ok: false, reason: 'invalid_attachments', errors: ['each attachment must be an object'] };
+      }
+      const kind = typeof a.kind === 'string' ? a.kind.trim() : '';
+      const name = typeof a.name === 'string' ? a.name.trim() : '';
+      const summary = typeof a.summary === 'string' ? a.summary.trim() : '';
+      if (!ATTACHMENT_KINDS.includes(kind)) {
+        return { ok: false, reason: 'invalid_attachments', errors: [`unknown attachment kind ${kind || '(none)'}`] };
+      }
+      if (!ATTACHMENT_NAME_RE.test(name)) {
+        return { ok: false, reason: 'invalid_attachments', errors: [`invalid attachment name ${name || '(none)'}`] };
+      }
+      if (summary.length > ATTACHMENT_SUMMARY_MAX) {
+        return { ok: false, reason: 'invalid_attachments', errors: [`attachment summary is longer than ${ATTACHMENT_SUMMARY_MAX} characters`] };
+      }
+      list.push({ kind, name, summary, at: Date.now() });
+    }
+    nextAttachments = list;
+  }
   // A status write through PATCH obeys the same transition table as the status
   // route (D3): one way to move a task, one set of rules. The check sees the
   // deliverable this patch carries, so recording the work and closing the
@@ -2286,6 +2333,7 @@ function updateTask(taskId, patch, caller) {
   if (typeof patch.title === 'string' && patch.title.trim()) t.title = patch.title.trim();
   if (typeof patch.description === 'string') t.description = patch.description.trim();
   if (nextDeliverable) t.deliverable = nextDeliverable;
+  if (nextAttachments) t.attachments = nextAttachments;
   if (patchAcceptanceStatus !== null) {
     t.acceptanceStatus = patchAcceptanceStatus;
   }

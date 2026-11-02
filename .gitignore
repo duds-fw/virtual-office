@@ -18,6 +18,9 @@ __pycache__/
 .playwright-mcp/
 graphify-out/
 
+# The evidence a task carries: the files live on this host, not in the history.
+evidence/
+
 # The stand-in live state the state guard check uses. It is created and
 # removed by that check; a crashed run must not leave it for a commit.
 .tmp-test-state-live/
