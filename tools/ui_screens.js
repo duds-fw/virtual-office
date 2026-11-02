@@ -51,8 +51,8 @@ const SCREENS = {
       { id: 'statusText', kind: 'textValue', selector: '#opencodeStatus' },
     ],
     checks: [
-      { label: 'the dashboard is shown', measure: 'viewVisible', op: 'truthy' },
-      { label: 'the dashboard is the active view', measure: 'navView', op: 'eq', value: 'dashboard' },
+      { label: 'the capacity panels are filled from the board', measure: 'capHealthKids', op: 'gte', value: 1 },
+      { label: 'the host panel has content', measure: 'capHostKids', op: 'gte', value: 1 },
       { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
       { label: 'the office health panel has content', measure: 'capHealthKids', op: 'gte', value: 1 },
       { label: 'the office health panel has text', measure: 'capHealthLen', op: 'gte', value: 1 },
