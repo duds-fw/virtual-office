@@ -35,6 +35,7 @@ const agency = require(path.join(ROOT, 'agency.js'));
 const io = require(path.join(ROOT, 'interoffice.js'));
 const outbox = require(path.join(ROOT, 'harbor-outbox.js'));
 const inbox = require(path.join(ROOT, 'harbor-inbox.js'));
+const office = require(path.join(ROOT, 'server.js'));
 
 let pass = 0;
 let fail = 0;
@@ -45,7 +46,28 @@ function check(label, cond, detail) {
 
 const sent = (from, to) => io.readAll({ from, to });
 
+/** A call to the office's own API, as the owner. */
+async function api(method, route, body) {
+  const res = await fetch(`http://127.0.0.1:${process.env.PORT}${route}`, {
+    method,
+    headers: {
+      'X-Agency-Token': `owner.${fs.readFileSync(path.join(STATE, 'owner.secret'), 'utf8').trim()}`,
+      'Content-Type': 'application/json',
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let json = null;
+  try { json = await res.json(); } catch (_) { json = null; }
+  return { status: res.status, json };
+}
+
 (async () => {
+  // The office's API, served by this process: a second office process would
+  // keep its own copy of the board and the two would write over each other.
+  office.initCredentialStore();
+  await new Promise((resolve) => office.server.listen(0, '127.0.0.1', resolve));
+  process.env.PORT = String(office.server.address().port);
+
   console.log('\nHarbor sends the request');
 
   const project = agency.createProject({
@@ -187,6 +209,51 @@ const sent = (from, to) => io.readAll({ from, to });
   const final = agency.listProjects().projects.find((p) => p.id === project.id);
   check('the handoff ended accepted', final.handoff.state === 'accepted', final.handoff.state);
 
+  console.log('\nOne route, one owner');
+
+  // The acceptance-criteria route is owned by a single handler, and that
+  // handler honours `merge`. A repeat request must not be able to take back a
+  // verdict that was reached against evidence.
+  const owned = agency.createProject({
+    name: 'Route ownership fixture',
+    goal: 'A project whose checklist is rewritten by a repeat request.',
+    client: 'harbor',
+    budgetHours: 8,
+  });
+  agency.setAcceptanceCriteria(owned.id, [
+    { id: 'ac_1', text: 'The delivered script carries its commit ref.' },
+  ]);
+  const marked = await api('POST', `/api/agency/project/${owned.id}/verify`, {
+    criterionId: 'ac_1',
+    met: true,
+    evidence: 'commit aaaaaaa',
+  });
+  check('a criterion is verified against evidence',
+    marked.json && marked.json.ok === true && marked.json.criterion &&
+    marked.json.criterion.met === true,
+    JSON.stringify(marked.json && marked.json.error));
+
+  const merged = await api('POST', `/api/agency/project/${owned.id}/acceptance-criteria`, {
+    merge: true,
+    acceptanceCriteria: [
+      { id: 'ac_1', text: 'The delivered script carries its commit ref.' },
+      { id: 'ac_2', text: 'The request id of the Harbor project is on the record.' },
+    ],
+  });
+  check('the merged request is accepted', merged.json && merged.json.ok === true,
+    JSON.stringify(merged.json && merged.json.error));
+  const ownedAfter = (await api('GET', `/api/agency/project/${owned.id}`)).json.project;
+  const kept = ownedAfter && (ownedAfter.acceptanceCriteria || []).find((c) => c.id === 'ac_1');
+  check('the merge kept the verdict on the criterion', kept && kept.met === true, JSON.stringify(kept));
+  check('the merge kept the evidence behind the verdict',
+    kept && kept.evidence === 'commit aaaaaaa', JSON.stringify(kept));
+  check('the merge kept the moment the verdict was reached',
+    kept && typeof kept.verifiedAt === 'number' && kept.verifiedAt > 0,
+    JSON.stringify(kept && kept.verifiedAt));
+  check('the merge added the criterion the project did not have',
+    ownedAfter && ownedAfter.acceptanceCriteria.length === 2,
+    ownedAfter ? String(ownedAfter.acceptanceCriteria.length) : 'no project');
+
   console.log('\nThe handoff only moves along the protocol');
 
   const illegal = agency.recordHandoff(project.id, { state: 'proposed' });
@@ -209,6 +276,7 @@ const sent = (from, to) => io.readAll({ from, to });
   check('a handoff on an unknown project is refused',
     stray.ok === false && stray.reason === 'project_not_registered');
 
+  await new Promise((resolve) => office.server.close(resolve));
   fs.rmSync(exchange, { recursive: true, force: true });
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
