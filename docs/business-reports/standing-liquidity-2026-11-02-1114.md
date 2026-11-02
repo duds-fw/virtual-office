@@ -1,0 +1,1 @@
+Standing liquidity watch 2026-11-02 11:14: 26/28 tradable, all four held names liquid, NAV flat. Verdict: CLEAR. Filename: standing-liquidity-2026-11-02-1114.md

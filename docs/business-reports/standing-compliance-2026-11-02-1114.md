@@ -1,0 +1,1 @@
+Standing compliance patrol 2026-11-02 11:14: four positions 150,000 IDR each; all limits/trades respected; kill switch off. Verdict: clear. Filename: standing-compliance-2026-11-02-1114.md

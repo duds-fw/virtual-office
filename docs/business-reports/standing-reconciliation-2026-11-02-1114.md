@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-02 11:14: cash 698,800 + net 300,000 = NAV 998,800; no mismatch. Verdict: CLEAR
