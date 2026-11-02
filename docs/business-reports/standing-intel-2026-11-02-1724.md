@@ -1,0 +1,1 @@
+Standing intel 2026-11-02 17:24: promoted 4, validated 0, research 1, retired 0; no new official promotion this tick.
