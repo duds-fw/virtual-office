@@ -1867,11 +1867,19 @@ function fitMenuPopup() {
   const p = document.getElementById('menu-popup');
   if (!p || !p.classList.contains('active')) return;
   const vv = window.visualViewport;
-  const height = Math.max(240, Math.floor((vv ? vv.height : window.innerHeight)) - 16);
-  p.style.maxHeight = height + 'px';
-  if (vv && Math.abs(vv.offsetTop || 0) > 0) {
-    p.style.top = Math.max(4, (vv.offsetTop || 0) + 4) + 'px';
+  const viewportHeight = Math.floor(vv ? vv.height : window.innerHeight);
+  const offsetTop = Math.floor(vv ? (vv.offsetTop || 0) : 0);
+  const isMobile = window.matchMedia('(max-width: 680px)').matches;
+  let maxH, top;
+  if (isMobile) {
+    top = '';
+    maxH = viewportHeight - 16;
+  } else {
+    top = 54 + offsetTop;
+    maxH = viewportHeight - top - 12;
   }
+  p.style.top = top === '' ? '' : Math.max(4, top) + 'px';
+  p.style.maxHeight = Math.max(240, maxH) + 'px';
 }
 function toggleMenu() {
   const p = document.getElementById('menu-popup');
