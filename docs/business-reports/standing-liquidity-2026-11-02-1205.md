@@ -1,0 +1,1 @@
+Standing liquidity 2026-11-02: tradable 26/28; non-tradable CL,GC (no cached series); gaps: none
