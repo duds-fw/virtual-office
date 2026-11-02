@@ -1,0 +1,1 @@
+Standing compliance 2026-11-02 15:54: limits respected; kill switch off.
