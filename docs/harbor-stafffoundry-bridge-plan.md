@@ -1,6 +1,7 @@
 # Harbor → Foundry Bridge Plan
 
-Status: plan only. No implementation changes.
+Status: implemented (M1–M7), verified 2026-11-02. Section 10 records what
+landed and how it is proven.
 
 ## 1. Purpose
 
@@ -157,3 +158,53 @@ Acceptance criteria (Harbor-owned, pending input):
 
 What are the exact acceptance criteria (typed binary checklist) for Harbor to
 accept a Foundry delivery? Until supplied, Foundry M3 cannot start.
+
+**Answered (2026-11-02).** Harbor supplied the checklist:
+`docs/harbor-trading-acceptance-criteria.md` holds the six typed criteria
+`ac_1`–`ac_6` for the shared-office runtime repair. A Harbor request now
+carries its checklist in the proposal payload, so the criteria travel with the
+request instead of being invented on this side.
+
+## 10. Implementation status (2026-11-02)
+
+The plan is implemented on both sides. The two offices own one sender each,
+and the handoff record is one vocabulary in both.
+
+**Foundry (this office).**
+
+- `foundry-outbox.js` — the sender. A project handed to Harbor whose own done
+  gate holds and that has entered `acceptance` is announced as
+  `delivery_ready`, carrying the criterion verdicts, the deliverables (each
+  with its commit ref) and the hours. The gate is the office's own
+  `checkDoneGates`, not a judgement.
+- `foundry-inbox.js` — the receiver. A `project_proposal` becomes a Foundry
+  project with `client: 'harbor'` and a Planning task; a request that is
+  already on the board is **adopted** rather than duplicated, and the
+  checklist is merged, never replaced. `accepted` closes the project,
+  `rework_request` returns it to planning, `rejected` cancels it.
+- `agency.js` — the handoff record (`recordHandoff`, `newHandoff`,
+  `mergeAcceptanceCriteria`), the same state vocabulary Harbor uses, and
+  `POST /api/agency/project/:id/handoff` plus `merge: true` on the
+  acceptance-criteria route.
+
+**Harbor.**
+
+- `harbor-outbox.js` — the sender: `project_proposal` for a request, and the
+  verdict (`uatt_result` then `accepted` / `rework_request` / `rejected`) for
+  a delivery.
+- `harbor-inbox.js` — the receiver: it records the delivery and the verdict
+  the checklist check implies, decided by Harbor's Product Owner, which is
+  not a role that produced the delivery.
+
+**Handoff states** (identical in both offices): `requested → proposed →
+delivered → accepted | rework_requested | rejected`, with `rework_requested →
+proposed | delivered`. A state that is not on those edges is refused.
+
+**Proof.** `node tools/bridge_test.js` exercises the Foundry leg over a
+scratch exchange and a scratch board: the delivery notice, a proposal that
+becomes staffable work, a repeated proposal that joins the open project
+without clearing a verified criterion, and the client's acceptance closing the
+project. Harbor's own `tools/bridge_test.js` exercises the Harbor leg. The
+bridge runs with both services: each unit carries
+`INTEROFFICE_BRIDGE_SECRET`, and `server.js` syncs the bridge every ten
+minutes — inbox first, then outbox.
