@@ -562,8 +562,16 @@ if (keygateForm) {
     submitOwnerKey(input ? input.value : '').catch(() => {});
   });
 }
-// Without a key this tab holds, the console opens locked.
-if (!readOwnerToken()) showKeyPanel();
+/**
+ * The console does not decide whether it is locked — the office does.
+ *
+ * A console session cookie is authority on its own: the office minted it for a
+ * caller that proved the owner credential, and it expires on its own. The key
+ * is only needed to mint one, so a tab that holds a working session is not
+ * locked. The office's own acceptance path (the playwright MCP script) hands
+ * the browser a session and no key, so the lock must follow the office's
+ * answer (apiFetch opens the panel on a 401) rather than local storage.
+ */
 
 /**
  * The engine owns the vocabulary (D9). The console may map semantic state to
