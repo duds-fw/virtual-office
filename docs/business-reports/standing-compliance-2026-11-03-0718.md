@@ -1,0 +1,3 @@
+# Standing compliance patrol — 2026-11-03 07:18
+
+Standing compliance 2026-11-03 07:18: reviewed the book against the snapshot. Four desk orders were accepted and filled (XLE, XOM, GLD, NVDA), each carrying empty risk-approval warnings. Zero orders were refused or risk-blocked, and no invalid strategy was flagged. Realised PnL is 0 IDR against 1200 IDR of fees paid, with 0 trades recorded today. Cash stands at 698800 IDR, gross exposure 600000 IDR against NAV 998800 IDR, and 4 positions remain open. Risk kill-switch is off. No order or refusal worth noting beyond these counts; the book is clean and flat on activity.
