@@ -54,10 +54,14 @@
      It is a column of the office view, not a lid on it: on a wide screen it
      sits beside the scene, on a narrow one it sits under it. A panel that
      floats over the scene hides the office it describes. */
-  .view-office { display:grid; grid-template-columns:minmax(0,1fr) 264px; gap:8px; overflow:hidden; }
-  .view-office .scene-wrap { min-width:0; min-height:0; }
-  .roster-panel { background:var(--panel); border:1px solid var(--border); border-radius:12px;
-    padding:8px 10px; overflow:auto; backdrop-filter:blur(10px); min-height:0; }
+  /* Full-screen office: the canvas owns the floor; other panels float over it. */
+  .view-office { display:block; position:relative; overflow:hidden; }
+  .view-office .scene-wrap { position:absolute; inset:0; min-width:0; min-height:0; }
+  .roster-panel { position:absolute; right:12px; top:12px; width:230px; max-height:46%;
+    background:rgba(7,12,23,.72); border:1px solid rgba(148,163,184,.22); border-radius:12px;
+    padding:8px 10px; overflow:auto; backdrop-filter:blur(10px); z-index:6; display:block; }
+  .roster-panel:empty { display:none; }
+
   .roster-panel h3 { margin:0 0 6px; font-size:10px; text-transform:uppercase;
     letter-spacing:.09em; color:var(--muted); }
   .roster-panel .board-phase { margin-top:6px; }
@@ -285,7 +289,7 @@
      it goes under the scene, in the flow, with its own scroll. */
   @media (max-width:820px) {
     .view-office { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(220px,1fr) auto; }
-    .roster-panel { max-height:38vh; }
+    .roster-panel { max-height:30vh; width:182px; right:8px; top:8px; }
   }
   @media (max-width:680px) {
     header { padding:0 10px; }
