@@ -115,6 +115,39 @@ async function api(method, route, body) {
   check('the request is not sent twice', sentAgain.proposals === 0, JSON.stringify(sentAgain));
   check('still one proposal on the bridge', sent('harbor', 'foundry').length === 1);
 
+  console.log('\nFoundry acknowledges the request');
+
+  // The acknowledgement answers one request, so it names it. The client can
+  // only find the project that carries its request by the id the request
+  // carried.
+  const ack = io.send({
+    from: 'foundry',
+    to: 'harbor',
+    kind: 'proposal_ack',
+    contact: 'kael',
+    replyTo: proposal.id,
+    payload: {
+      protocol: 'io/1',
+      messageId: 'io_ack_1',
+      state: 'triaged',
+      harborProjectId: project.id,
+      foundryProjectId: 'proj_foundry_1',
+      foundryTaskId: 'task_foundry_1',
+      foundryOwner: 'kael',
+      receivedAt: new Date().toISOString(),
+      summary: 'Foundry acknowledged the request.',
+    },
+  });
+  check('the acknowledgement is signed', io.verify(ack) === true);
+
+  const acked = await inbox.once();
+  check('the acknowledgement was received', acked.handled === 1, JSON.stringify(acked));
+
+  const withPartner = agency.listProjects().projects.find((p) => p.id === project.id);
+  check('the request knows the Foundry project that carries it',
+    withPartner.handoff.partnerProjectId === 'proj_foundry_1',
+    JSON.stringify(withPartner.handoff));
+
   console.log('\nHarbor answers the delivery');
 
   // A request without a checklist cannot be accepted later, so it is not sent.
