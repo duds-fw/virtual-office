@@ -153,8 +153,13 @@ Decisions taken:
 Risks and handling notes:
 
 - Development must clear g#kantor-desks, g#kantor-agents and g#kantor-bubbles before redrawing, but not g#kantor-floor.
-- Bubble matching depends on entry.who equaling the agent name; "Orchestrator" or "office" do not bubble.
+- Bubble matching depends on entry.who equaling the agent name. The Lead Orchestrator is on the roster and has its own desk, so a journal line in its name bubbles it like any other agent; a line whose who is not the name of a roster agent (the owner, for example) belongs to nobody and draws no bubble.
 - The SVG scales automatically, but the 46 by 38 unit pitch floor means an exceptionally large roster could crowd. Geometry scaling at 0.65 is the fallback.
 - tools/ui_verify.js and the Playwright MCP script do not share code, so both must receive the new screen and lose the canvas assertion.
 - Site name is shown in an overlay that may be hidden until the first successful live call; readiness waits for kantor status text instead.
 - This document is design only. Acceptance starts after Development completes implementation and records browser evidence.
+
+## 11 Acceptance verification
+
+The client acceptance run for this specification, with the browser evidence
+for every criterion, is recorded in `docs/kantor-acceptance-verification.md`.
