@@ -348,8 +348,8 @@
   <header>
     <div class="brand"><img class="mark" src="assets/duDdev-mark.png?v=4" alt="duDDev"><img class="wordmark" src="assets/duDdev-wordmark.png?v=4" alt="duDDev"></div>
     <nav class="viewnav" id="viewNav" aria-label="Views">
-      <button type="button" class="vnav-btn is-active" data-view="dashboard">Dashboard</button>
-      <button type="button" class="vnav-btn" data-view="office">Office</button>
+      <button type="button" class="vnav-btn" data-view="dashboard">Dashboard</button>
+      <button type="button" class="vnav-btn is-active" data-view="office">Office</button>
     </nav>
     <div class="head-meta">
       <span class="workforce"><span class="workforce-label">Workforce: </span><b id="opencodeStatus" style="color:var(--warn)">booting…</b></span>
@@ -512,7 +512,8 @@ function unauthorizedResponse() {
 /** Ask the server for a console session with the owner credential. */
 async function mintConsoleSession(token) {
   try {
-    await fetch('/', { headers: { 'X-Agency-Token': token }, cache: 'no-store' });
+    const res = await fetch('/', { headers: { 'X-Agency-Token': token }, cache: 'no-store' });
+    if (!res.ok) return false;
     return true;
   } catch (_) {
     return false;
@@ -579,7 +580,12 @@ async function submitOwnerKey(raw) {
   if (btn) btn.disabled = true;
   if (msg) { msg.textContent = 'Opening the office...'; msg.className = 'keygate-msg'; }
   storeOwnerToken(token);
-  await mintConsoleSession(token);
+  const accepted = await mintConsoleSession(token);
+  if (!accepted) {
+    if (btn) btn.disabled = false;
+    showKeyPanel('That key was not accepted by the office.');
+    return;
+  }
   hideKeyPanel();
   if (btn) btn.disabled = false;
   if (!VOCAB.roles.length) {
@@ -591,7 +597,10 @@ async function submitOwnerKey(raw) {
   }
   // The console's own refresh path: the live view and the dashboard.
   syncOpenCodeLive();
-setTimeout(() => { setView('office'); }, 10);
+document.getElementById('view-dashboard')?.classList.add('is-hidden');
+document.getElementById('view-office')?.classList.remove('is-hidden');
+currentView = 'office';
+if (typeof setView === 'function') setView('office');
   refreshCapacity();
 }
 
@@ -660,7 +669,7 @@ const DEPLOY_PHASE = (VOCAB.phaseFlags && VOCAB.phaseFlags.deploy) || null;
 
 const feedLines = [];
 /** Which of the two views is on screen: 'dashboard' (landing) or 'office'. */
-let currentView = 'dashboard';
+let currentView = 'office';
 
 /**
  * Live state: what the office last told us.
