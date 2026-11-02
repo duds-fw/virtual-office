@@ -303,6 +303,36 @@
   @media (pointer: coarse) {
     .hint { display:none; }
   }
+
+  .inspector-card {
+    position:absolute; z-index:8; left:14px; bottom:14px; width:min(360px, calc(100% - 28px));
+    background:radial-gradient(140% 140% at 0% 0%, rgba(30,41,59,.96), rgba(7,12,23,.96));
+    border:1px solid rgba(148,163,184,.28); border-radius:16px; padding:14px 14px 12px;
+    color:#e6edf7; font:13px/1.45 Inter,system-ui,sans-serif; backdrop-filter:blur(10px);
+    box-shadow:0 18px 46px rgba(0,0,0,.45);
+  }
+  .inspector-card[hidden] { display:none; }
+  .inspector-close { float:right; border:1px solid rgba(148,163,184,.35); background:rgba(15,23,42,.7);
+    color:#e6edf7; border-radius:999px; padding:2px 10px; cursor:pointer; font:12px Inter,system-ui,sans-serif; }
+  .inspect-head { display:flex; gap:10px; align-items:center; margin-bottom:10px; }
+  .inspect-avatar { width:40px; height:40px; border-radius:12px; display:grid;
+    place-items:center; font:700 13px Inter,system-ui,sans-serif; color:#fff; flex:0 0 auto;
+    background:#0f172a; border:1px solid rgba(148,163,184,.45); }
+  .inspect-name { font:700 16px Inter,system-ui,sans-serif; letter-spacing:.02em; }
+  .inspect-role { color:#9daec7; font-size:12px; }
+  .inspect-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; padding:10px 0; border-top:1px solid rgba(148,163,184,.16);
+    border-bottom:1px solid rgba(148,163,184,.16); }
+  .inspect-grid span { display:block; color:#8fa3bf; font-size:10px; text-transform:uppercase; letter-spacing:.08em; }
+  .inspect-grid strong { font-size:12px; font-weight:600; }
+  .inspect-activity { margin-top:10px; color:#c7d2e3; font-size:12px; min-height:18px; }
+  .inspect-actions { display:flex; gap:8px; margin-top:10px; }
+  .inspect-actions button { border:1px solid rgba(94,234,212,.35); background:rgba(15,118,110,.35); color:#d1fae5;
+    border-radius:10px; padding:7px 10px; cursor:pointer; font:600 12px Inter,system-ui,sans-serif; }
+  @media (max-width:420px) {
+    .inspector-card { left:8px; right:8px; width:auto; bottom:8px; }
+    .inspect-grid { grid-template-columns:1fr; }
+  }
+
 </style>
 </head>
 <body>
@@ -369,7 +399,29 @@
           <div class="stat">Phase: <b id="phase">Planning</b></div>
           <div class="stat">Throughput: <b id="throughput">0</b>/24h</div>
         </div>
-        <div class="hint">Drag to orbit · Scroll to zoom</div>
+        <div class="hint">Drag to orbit · Scroll to zoom · Click an agent to inspect</div>
+        <div class="inspector-card" id="inspector" hidden aria-live="polite">
+          <button id="inspectorClose" class="inspector-close" type="button">× close</button>
+          <div class="inspect-head">
+            <div class="inspect-avatar" id="inspectorAvatar"></div>
+            <div>
+              <div class="inspect-name" id="inspectorName">—</div>
+              <div class="inspect-role" id="inspectorRole">—</div>
+            </div>
+          </div>
+          <div class="inspect-grid">
+            <div><span>Status</span><strong id="inspectorStatus">—</strong></div>
+            <div><span>Phase</span><strong id="inspectorPhase">—</strong></div>
+            <div><span>Task</span><strong id="inspectorTask">—</strong></div>
+            <div><span>Department</span><strong id="inspectorDept">—</strong></div>
+            <div><span>Latest bubble</span><strong id="inspectorBubble">—</strong></div>
+            <div><span>Role key</span><strong id="inspectorKey">—</strong></div>
+          </div>
+          <div class="inspect-activity" id="inspectorActivity">No recent activity yet</div>
+          <div class="inspect-actions">
+            <button id="inspectorFocus" type="button">focus on agent</button>
+          </div>
+        </div>
       </main>
       <aside class="roster-panel" id="rosterPanel" aria-label="Office roster">
         <h3 id="rosterTitle">Roster</h3>
@@ -1124,6 +1176,8 @@ const agents = AGENTS.map((r) => {
   const room = homeRoomFor(r);
   const desk = DESKS.get(r.id) || null;
   const av = avatar(r.color);
+  av.userData = av.userData || {};
+  av.userData.__agentId = r.id;
   // A fixed place: the office must not reshuffle on every poll.
   const offX = desk ? 0 : (Math.random()-0.5)*1.8;
   const offZ = desk ? 1.3 : (Math.random()-0.5)*1.4;
@@ -1533,6 +1587,107 @@ function renderAgentList() {
 }
 
 setInterval(() => { const cl=document.getElementById('clock'); if(cl) cl.textContent = new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}); }, 1000);
+
+/* ================= Game-style inspection and walk ------------------------- */
+const raycaster = new THREE.Raycaster();
+const pointerNdc = new THREE.Vector2();
+let selectedAgent = null;
+
+function agentById(id) { return agents.find((a) => a.id === id) || null; }
+function shortTask(a) {
+  if (!a) return '';
+  if (a.task) return a.task;
+  const owned = (liveBoard && Array.isArray(liveBoard.tasks))
+    ? liveBoard.tasks.filter((t) => t.ownerId === a.id && OPEN_TASK_STATUSES.includes(t.status))
+    : [];
+  return owned.length ? owned[0].title || owned[0].name : 'No open task';
+}
+function activityForAgent(a) {
+  const own = liveActivity.filter((x) => (x.who || '').toLowerCase().includes(String(a.name || '').toLowerCase()));
+  if (!own.length) return 'No activity in the last half hour';
+  return (own[0].text || own[0].title || own[0].summary || 'Activity recorded').slice(0, 170);
+}
+function bubbleForAgent(a) {
+  return liveActivity.filter((x) => (x.who || '').toLowerCase().includes(String(a.name || '').toLowerCase()))
+    .map((x) => (x.text || x.title || x.summary || '')).join(' · ').slice(0, 520) || '—';
+}
+function fillInspector(a) {
+  selectedAgent = a;
+  document.getElementById('inspector').hidden = false;
+  document.getElementById('inspectorName').textContent = a.name;
+  document.getElementById('inspectorRole').textContent = personSubtitle(a);
+  document.getElementById('inspectorStatus').textContent = a.status;
+  document.getElementById('inspectorPhase').textContent = a.phase || '—';
+  document.getElementById('inspectorTask').textContent = shortTask(a);
+  document.getElementById('inspectorDept').textContent = a.department || '—';
+  document.getElementById('inspectorBubble').textContent = bubbleForAgent(a).slice(0, 420);
+  document.getElementById('inspectorKey').textContent = a.matrixRole;
+  document.getElementById('inspectorActivity').textContent = activityForAgent(a);
+  const avatar = document.getElementById('inspectorAvatar');
+  avatar.textContent = a.init;
+  avatar.style.background = '#' + a.color.toString(16).padStart(6, '0');
+}
+function closeInspector() {
+  selectedAgent = null;
+  document.getElementById('inspector').hidden = true;
+  document.getElementById('inspectorClose').blur();
+}
+document.getElementById('inspectorClose').addEventListener('click', closeInspector);
+document.getElementById('inspectorFocus').addEventListener('click', () => {
+  if (selectedAgent) focusCameraOn(selectedAgent.avatar.position.clone());
+});
+function focusCameraOn(p) {
+  controls.target.copy(p);
+  camera.position.copy(p.clone().addScaledVector(VIEW_DIR, Math.max(framedDistance * 0.48, 12)));
+  camera.lookAt(p);
+  controls.update();
+}
+function ancestorAgent(obj) {
+  let o = obj;
+  while (o) {
+    const id = o.userData && o.userData.__agentId;
+    if (id) return agentById(id);
+    o = o.parent;
+  }
+  return null;
+}
+function inspectClick(ev) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNdc, camera);
+  const hits = raycaster.intersectObjects(agents.map((a) => a.avatar), true);
+  if (!hits.length) return;
+  const a = ancestorAgent(hits[0].object);
+  if (a) fillInspector(a);
+}
+renderer.domElement.addEventListener('click', inspectClick);
+// Touch: tap fires a synthetic click in most browsers; ensure a clear target.
+renderer.domElement.style.touchAction = 'pan-y';
+renderer.domElement.addEventListener('touchend', (ev) => {
+  if (ev.changedTouches && ev.changedTouches.length === 1) {
+    ev.preventDefault();
+    const t = ev.changedTouches[0];
+    inspectClick({ clientX: t.clientX, clientY: t.clientY });
+  }
+}, { passive: false });
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') closeInspector();
+});
+
+// Gentle wandering keeps the office alive while still anchored to home desks.
+setInterval(() => {
+  for (const a of agents) {
+    if (a.status === 'working') { a.tx = a.homeX; a.tz = a.homeZ; continue; }
+    if (Math.random() < 0.38) {
+      a.tx = a.homeX + (Math.random() - 0.5) * 2.6;
+      a.tz = a.homeZ + (Math.random() - 0.5) * 2.6;
+    } else if (Math.random() < 0.5) {
+      a.tx = a.homeX; a.tz = a.homeZ;
+    }
+  }
+}, 2500);
+
 renderAgentList(); logFeed('system','duDDev Virtual Office online — all agents reporting');
 syncOpenCodeLive();
 
@@ -1614,6 +1769,10 @@ function animate() {
       }
       a.avatar.position.y = Math.sin(t*0.002 + (a.bob||0))*0.03;
     }
+  }
+  if (selectedAgent) {
+    const a = agentById(selectedAgent.id);
+    if (a) controls.target.lerp(new THREE.Vector3(a.x, 0, a.z), 0.14);
   }
   controls.update();
   updateNameTags();
