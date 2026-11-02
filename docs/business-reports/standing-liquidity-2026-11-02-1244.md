@@ -1,0 +1,1 @@
+Tradable 26/28; untradable: CL, GC (no cached series); gaps none.
