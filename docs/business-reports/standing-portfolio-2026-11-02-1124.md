@@ -1,0 +1,1 @@
+Portfolio patrol 2026-11-02 11:24: capital 998,800; exposure 600,000 gross/300,000 net; energy concentration is risk; XLE/XOM edge opportunity; action hold and diversify. Filename: standing-portfolio-2026-11-02-1124.md
