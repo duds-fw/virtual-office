@@ -1,0 +1,1 @@
+2026-11-02 12:24 standing compliance: limits respected; kill switch off. Nav 998800, gross 60.1%, lev 0.601, dd 0.12%, 4 positions, 4 trades.
