@@ -1,0 +1,1 @@
+Intel refresh 2026-11-02 16:44: biggest movers 5d XLE +10.0%, XOM +2.2%, GLD -6.4%, NVDA -12.5%; book and NAV 998,800 unchanged since prior batch. Changed since last report: none—positions, strategies, tradability (CL/GC untradable) unchanged.
