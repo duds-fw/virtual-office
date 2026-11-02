@@ -155,3 +155,10 @@ idle takes a few seconds; the console then converges within one poll cycle
 and stays correct. The checks above were taken after convergence, and the
 browser probe waits for the bar to agree with `/api/agency/state` before it
 reads anything.
+
+## Postscript — rollback
+
+After acceptance the owner requested the previous 3D Roblox office view instead.
+Harbor was rolled back to the Roblox view (commit `01a0753`); the 3D view is now
+the accepted live UI under project `proj_e751y0` / task `task_vxqj13`. This
+verification record is retained as the history of the Kantor acceptance pass.
