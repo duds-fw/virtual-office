@@ -28,7 +28,10 @@ File: `foundry-inbox.js`, functions `once()`, `createFoundryProject()`,
      - Fallback project id `fpr_<uuid>` if API fails; task creation is then
        skipped.
    - Reply envelope `proposal_ack` (or `status_update`) with
-     `state, foundryProjectId, foundryTaskId, foundryOwner: 'kael'`.
+     `state, harborProjectId, foundryProjectId, foundryTaskId, foundryOwner:
+     'kael'`. The reply names the request it answers
+     (`harborProjectId`), because the client can only find the project that
+     carries its request by the id the request carried.
    - `io.markProcessed({ envelope, byOffice: 'foundry' })`; append log line.
 3. Harbor-side companion is assumed to be `harbor-inbox.js` per the running
    bridge docs.
@@ -208,3 +211,30 @@ project. Harbor's own `tools/bridge_test.js` exercises the Harbor leg. The
 bridge runs with both services: each unit carries
 `INTEROFFICE_BRIDGE_SECRET`, and `server.js` syncs the bridge every ten
 minutes — inbox first, then outbox.
+
+## 11. Live proof of the whole leg (2026-11-02)
+
+The Harbor Trading request was carried end to end against the running
+services, not against a fixture:
+
+- Harbor project `proj_5ula3p` (client `harbor`, checklist `ac_1`–`ac_6`) sent
+  `project_proposal` `io_bac8c271-6ff2-49a6-b687-6128f21dae2c`; Foundry
+  adopted it as `proj_nk9lmc` with `client: 'harbor'` and a Planning task.
+- All six criteria were verified against live evidence by the QA task
+  `task_2frxjr` (`docs/acceptance-verification-harbor-trading.md`, commit
+  `933bbe8`), and the project moved `planning → delivering → acceptance`.
+- Foundry sent `delivery_ready` `io_c0dd949a-7c35-46a3-a5be-1b983e130cab`
+  with every criterion met and its evidence.
+- Harbor's inbox recorded the delivery, decided `accept` (every criterion met
+  with evidence) and sent `uatt_result` then `accepted`.
+- Foundry's inbox took the acceptance: `proj_nk9lmc` is `done`, handoff
+  `accepted`, `acceptedBy: 'client'`; Harbor's `proj_5ula3p` handoff is
+  `accepted` with `partnerProjectId: 'proj_nk9lmc'`.
+
+**Defect found and fixed during the proof.** The `proposal_ack` reply did not
+name the request it answered, so Harbor's `recordAck` could not find the
+project that asked and `handoff.partnerProjectId` was never written on
+Harbor's side — the two boards were not linked from Harbor's point of view.
+The reply now carries `harborProjectId`; the fix is pinned by
+`tools/bridge_test.js` on both sides (the ack names the request; the client
+records the Foundry project that carries it).

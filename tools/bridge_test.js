@@ -222,6 +222,9 @@ function finishedTask(projectId, title, ref) {
   check('the request was acknowledged', acks.length === 1, sent('foundry', 'harbor').map((m) => m.kind).join(','));
   check('the acknowledgement names the Foundry project',
     acks[0] && acks[0].payload.foundryProjectId === (carried && carried.id));
+  check('the acknowledgement names the Harbor request it answers',
+    acks[0] && acks[0].payload.harborProjectId === 'proj_harbor_2',
+    JSON.stringify(acks[0] && acks[0].payload));
 
   console.log('\nThe same request again joins the open project');
 

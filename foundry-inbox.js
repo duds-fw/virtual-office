@@ -336,6 +336,9 @@ async function once() {
       protocol: 'io/1',
       messageId: m.id,
       state,
+      // The reply answers one request, so it names it: the client can only
+      // find the project it asked for by the id the request carried.
+      harborProjectId: (m.payload && m.payload.harborProjectId) || null,
       foundryProjectId,
       foundryTaskId,
       foundryOwner: 'kael',
