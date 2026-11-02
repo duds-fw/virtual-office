@@ -129,7 +129,17 @@ kantor screen definition:
 
 The existing office screen should be replaced by this definition rather than left expecting a canvas. Measurements canvasSize and sceneCanvas are no longer applicable; any external MCP copy that still asserts a canvas would fail and must be updated alongside this change.
 
-## 9 Design decisions and risks
+## 9 Development amendments (recorded after implementation)
+
+Development changed three details of this specification. The reasons are recorded here so that the document and the code agree.
+
+1. **The room is framed on its content, not on the fixed 1000 by 700 plate.** The floor plate is drawn around the desks that were drawn, and the SVG viewBox follows the plate. A fixed plate left the room as a small cluster in the middle of an empty floor at every screen size, and the names were unreadable on a phone. The viewBox attribute in the markup keeps its initial value; script replaces it on every draw.
+2. **The name plates are their own group.** `g#kantor-names` is painted after `g#kantor-agents`, so a name is never hidden by the person sitting in front of it. The plate carries the name, the agent group keeps a title element with the name and the status.
+3. **The pitch was raised.** basePitchX is 150 and basePitchY is 80, with floors of 120 and 64. The original 70 by 54 pitch was narrower than a desk and its name, so the desks overlapped. The layout algorithm is otherwise unchanged.
+
+The status bar, the activity panel, the bubble rules, the roster and the accessibility contract are unchanged.
+
+## 10 Design decisions and risks
 
 Decisions taken:
 
