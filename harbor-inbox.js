@@ -104,6 +104,9 @@ function recordDelivery(message) {
     decision,
     decidedAt: Date.now(),
     decidedBy: 'po',
+    // A new delivery is a new verdict to send. The previous verdict has
+    // already been sent and is recorded; this one has not.
+    verdictSentAt: null,
     note: unmet.length
       ? `delivery does not meet: ${unmet.join(', ')}`
       : 'every acceptance criterion is met with evidence',
