@@ -1,0 +1,1 @@
+Standing thesis 2026-11-02 17:45: thesis refresh from research queue, promoted sleeves intact, valid spend, weak candidates returned for re-selection; no promotion authority change.
