@@ -75,7 +75,7 @@ const overBudget = {
 const items = briefing.authorityItems(overBudget, metrics, tokens);
 check('budget overrun raises an authority item', items.some((i) => i.kind === 'budget'), JSON.stringify(items.map((i) => i.kind)));
 
-const hotTokens = { ...tokens, byRole: [{ name: 'Orchestrator', matrixRole: 'orchestrator_lead', todayAutopilotTokens: 2000000 }] };
+const hotTokens = { ...tokens, byRole: [{ name: 'Software Engineer', matrixRole: 'software_engineer', todayAutopilotTokens: 2000000 }] };
 const tokenItems = briefing.authorityItems(state, metrics, hotTokens);
 check('exhausted role raises an authority item', tokenItems.some((i) => i.kind === 'token_budget'));
 
