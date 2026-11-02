@@ -2853,19 +2853,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const acceptanceCriteriaMatch = pathname.match(/^\/api\/agency\/project\/([^/]+)\/(acceptance-criteria|acceptance_criteria|criteria|checklist)$/);
-  if (acceptanceCriteriaMatch && req.method === 'POST') {
-    try {
-      const body = await readJsonBody(req);
-      const criteria = body && (body.criteria !== undefined ? body.criteria : (body.acceptanceCriteria !== undefined ? body.acceptanceCriteria : body.checklist));
-      const result = agency.setAcceptanceCriteria(acceptanceCriteriaMatch[1], criteria);
-      res.writeHead(result && result.ok ? 200 : 400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify(result));
-    } catch (e) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
-    }
-  }
+  // POST /api/agency/project/:id/acceptance-criteria is owned by the
+  // `projMatch` block below, which honours `merge: true`. An earlier
+  // standalone handler for the same URL shadowed it: it always replaced the
+  // checklist, so a repeat client proposal silently wiped criteria that had
+  // already been verified. One route, one owner.
 
   if (pathname === '/api/agency/vocabulary' && req.method === 'GET') {
     // The office's own vocabulary: the console may map state to pixels, but
@@ -3672,6 +3664,8 @@ if (require.main === module) {
 module.exports = {
   AUTONOMY,
   STEP_COUNTERS,
+  server,
+  initCredentialStore,
   autonomyBudget,
   hourlyTickCap,
   autonomyTickAllowed,
