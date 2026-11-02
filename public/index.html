@@ -314,6 +314,11 @@
 
   .inspector-card {
     position:absolute; z-index:8; left:14px; bottom:14px; width:min(360px, calc(100% - 28px));
+    /* The card is bounded by the scene it floats over, and what does not fit
+       is read by scrolling inside it. A card taller than the scene cannot be
+       read to the end: its bottom is simply off the screen. */
+    max-height:calc(100% - 28px); overflow:auto; overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
     background:radial-gradient(140% 140% at 0% 0%, rgba(30,41,59,.96), rgba(7,12,23,.96));
     border:1px solid rgba(148,163,184,.28); border-radius:16px; padding:14px 14px 12px;
     color:#e6edf7; font:13px/1.45 Inter,system-ui,sans-serif; backdrop-filter:blur(10px);
@@ -331,13 +336,15 @@
   .inspect-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; padding:10px 0; border-top:1px solid rgba(148,163,184,.16);
     border-bottom:1px solid rgba(148,163,184,.16); }
   .inspect-grid span { display:block; color:#8fa3bf; font-size:10px; text-transform:uppercase; letter-spacing:.08em; }
-  .inspect-grid strong { font-size:12px; font-weight:600; }
+  .inspect-grid strong { font-size:12px; font-weight:600; overflow-wrap:anywhere; word-break:break-word; }
   .inspect-activity { margin-top:10px; color:#c7d2e3; font-size:12px; min-height:18px; }
   .inspect-actions { display:flex; gap:8px; margin-top:10px; }
   .inspect-actions button { border:1px solid rgba(94,234,212,.35); background:rgba(15,118,110,.35); color:#d1fae5;
     border-radius:10px; padding:7px 10px; cursor:pointer; font:600 12px Inter,system-ui,sans-serif; }
+  @media (max-width:680px) {
+    .inspector-card { left:8px; right:8px; width:auto; bottom:8px; max-height:calc(100% - 16px); }
+  }
   @media (max-width:420px) {
-    .inspector-card { left:8px; right:8px; width:auto; bottom:8px; }
     .inspect-grid { grid-template-columns:1fr; }
   }
 
@@ -1652,11 +1659,28 @@ function shortTask(a) {
 function activityForAgent(a) {
   const own = liveActivity.filter((x) => (x.who || '').toLowerCase().includes(String(a.name || '').toLowerCase()));
   if (!own.length) return 'No activity in the last half hour';
-  return (own[0].text || own[0].title || own[0].summary || 'Activity recorded').slice(0, 170);
+  // The journal is oldest-first, so the newest line for this person is the
+  // last one, not the first.
+  const last = own[own.length - 1];
+  return (last.text || last.title || last.summary || 'Activity recorded').slice(0, 170);
 }
 function bubbleForAgent(a) {
-  return liveActivity.filter((x) => (x.who || '').toLowerCase().includes(String(a.name || '').toLowerCase()))
-    .map((x) => (x.text || x.title || x.summary || '')).join(' · ').slice(0, 520) || '—';
+  const name = String(a.name || '').toLowerCase();
+  const texts = liveActivity
+    .filter((x) => (x.who || '').toLowerCase().includes(name))
+    .map((x) => (x.text || x.title || x.summary || '').trim())
+    .filter(Boolean);
+  // The newest lines, and only the ones that say something new. The journal
+  // repeats the same line many times; joining every repeat produces a card
+  // that grows without bound and cannot be read to the end.
+  const seen = new Set();
+  const newest = [];
+  for (let i = texts.length - 1; i >= 0 && newest.length < 3; i--) {
+    if (seen.has(texts[i])) continue;
+    seen.add(texts[i]);
+    newest.push(texts[i]);
+  }
+  return newest.reverse().join(' · ').slice(0, 320) || '—';
 }
 function fillInspector(a) {
   selectedAgent = a;
