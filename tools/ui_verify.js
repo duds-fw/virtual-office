@@ -5,7 +5,8 @@
  * The office's rule is that a change a client can see is not accepted until it
  * has been looked at in a real browser. This host has no desktop environment,
  * no X11 and no virtual display, and none may be installed: Chromium runs
- * headless, which is enough for the console's SVG room.
+ * headless, and WebGL falls back to software rendering, which is enough for the
+ * console's 3D scene.
  *
  *   node tools/ui_verify.js                  # every screen, desktop and phone
  *   node tools/ui_verify.js --view office    # one screen

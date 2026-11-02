@@ -37,7 +37,7 @@
   .head-meta button { flex-shrink:0; }
 
   .scene-wrap { position:relative; background:linear-gradient(180deg,#0b1224,#0a0f1e);
-    border:1px solid var(--border); border-radius:12px; overflow:hidden; min-height:0; min-width:0; }
+    border:1px solid var(--border); border-radius:12px; overflow:hidden; min-height:0; }
   #scene { width:100%; height:100%; display:block; }
   .overlay { position:absolute; top:10px; left:10px; display:flex; gap:8px; z-index:2; flex-wrap:wrap; }
   .stat { background:rgba(15,23,42,0.75); border:1px solid var(--border); border-radius:8px;
@@ -46,17 +46,6 @@
   .hint { position:absolute; bottom:10px; right:10px; font-size:10px; color:var(--muted);
     background:rgba(15,23,42,0.6); border:1px solid var(--border); border-radius:6px;
     padding:4px 8px; z-index:2; }
-
-  /* The Kantor room: an isometric floor drawn as one inline SVG. The drawing
-     scales with the viewBox, so it never needs a resize handler. */
-  #scene { overflow:hidden; }
-  #kantor { display:block; width:100%; height:100%; }
-  #kantor text { font-family:'Inter',system-ui,sans-serif; }
-  #kantorStatusBar { position:absolute; top:auto; bottom:10px; left:10px; display:flex;
-    align-items:center; gap:8px; z-index:2; width:max-content; max-width:calc(100% - 20px); }
-  #kantorStatusBar .stat { font-size:10px; }
-  #kantorActivity { margin-top:10px; padding-top:8px; border-top:1px solid var(--border); }
-  #kantorActivity .feed .line { grid-template-columns:44px minmax(0,1fr); }
 
   /* The roster of the floor plan: who works in which department (a company
      site) or which phase (a phase site). It is the readable twin of the
@@ -68,7 +57,7 @@
   .view-office { display:grid; grid-template-columns:minmax(0,1fr) 264px; gap:8px; overflow:hidden; }
   .view-office .scene-wrap { min-width:0; min-height:0; }
   .roster-panel { background:var(--panel); border:1px solid var(--border); border-radius:12px;
-    padding:8px 10px; overflow:auto; backdrop-filter:blur(10px); min-height:0; min-width:0; }
+    padding:8px 10px; overflow:auto; backdrop-filter:blur(10px); min-height:0; }
   .roster-panel h3 { margin:0 0 6px; font-size:10px; text-transform:uppercase;
     letter-spacing:.09em; color:var(--muted); }
   .roster-panel .board-phase { margin-top:6px; }
@@ -120,9 +109,6 @@
   .task .t-title { font-size:10px; color:var(--text); line-height:1.3; }
   .task .t-meta { display:flex; gap:8px; font-size:10px; color:var(--muted); margin-top:2px; }
   .task .t-blocked { font-size:10px; color:var(--danger); margin-top:3px; }
-  .task .t-evidence { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
-  .task .t-evidence a { font-size:9px; color:var(--accent); text-decoration:none; border:1px solid var(--border); border-radius:6px; padding:1px 6px; }
-  .task .t-evidence a:hover { border-color:var(--accent); }
   .pill { font-size:8px; text-transform:uppercase; letter-spacing:.06em; padding:1px 5px; border-radius:99px;
     border:1px solid var(--border); color:var(--muted); white-space:nowrap; }
   .pill-info { color:#93c5fd; border-color:rgba(147,197,253,.35); }
@@ -376,41 +362,18 @@
     </section>
 
     <section class="view view-office is-hidden" id="view-office" aria-label="Office">
-      <main class="scene-wrap" id="sceneWrap">
-        <div id="scene">
-          <svg id="kantor" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="kantorTitle" xmlns="http://www.w3.org/2000/svg">
-            <title id="kantorTitle">Kantor office</title>
-            <desc id="kantorDesc"></desc>
-            <defs>
-              <linearGradient id="kantorFloorGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#1b2740" />
-                <stop offset="100%" stop-color="#050b18" />
-              </linearGradient>
-            </defs>
-            <g id="kantor-floor"></g>
-            <g id="kantor-desks"></g>
-            <g id="kantor-agents"></g>
-            <g id="kantor-names"></g>
-            <g id="kantor-bubbles"></g>
-          </svg>
-        </div>
-        <div id="kantorStatusBar" class="overlay" aria-label="Office status">
-          <span class="stat" id="kantorOfficeStatus">offline</span>
-          <span class="stat" id="kantorActiveTasks">0</span>
-          <span class="stat" id="kantorActiveSprints">0</span>
-        </div>
+      <main class="scene-wrap">
+        <div id="scene"></div>
         <div class="overlay">
           <div class="stat" id="siteStat" hidden><b id="siteName"></b></div>
           <div class="stat">Phase: <b id="phase">Planning</b></div>
           <div class="stat">Throughput: <b id="throughput">0</b>/24h</div>
         </div>
+        <div class="hint">Drag to orbit · Scroll to zoom</div>
       </main>
       <aside class="roster-panel" id="rosterPanel" aria-label="Office roster">
         <h3 id="rosterTitle">Roster</h3>
         <div id="agentList"></div>
-        <section id="kantorActivity" aria-live="polite">
-          <div id="kantorActivityFeed" class="feed"></div>
-        </section>
       </aside>
     </section>
   </div>
@@ -432,7 +395,17 @@
   </div>
 </div>
 
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
 <script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 /* ---------- owner key: the console session ---------- */
 /*
@@ -565,16 +538,8 @@ if (keygateForm) {
     submitOwnerKey(input ? input.value : '').catch(() => {});
   });
 }
-/**
- * The console does not decide whether it is locked — the office does.
- *
- * A console session cookie is authority on its own: the office minted it for a
- * caller that proved the owner credential, and it expires on its own. The key
- * is only needed to mint one, so a tab that holds a working session is not
- * locked. The office's own acceptance path (the playwright MCP script) hands
- * the browser a session and no key, so the lock must follow the office's
- * answer (apiFetch opens the panel on a 401) rather than local storage.
- */
+// Without a key this tab holds, the console opens locked.
+if (!readOwnerToken()) showKeyPanel();
 
 /**
  * The engine owns the vocabulary (D9). The console may map semantic state to
@@ -649,24 +614,31 @@ let liveClient = null;
 let liveSavings = null;
 
 /* ================================================================
- * The Kantor room: a 2D isometric office drawn from the roster.
+ * The office floor plan.
  *
- * The roster is the one list of people. The room is drawn from it, so
- * an agent is never drawn twice and the scene always agrees with the
- * roster panel beside it. The engine owns the names and the order;
- * this file owns the pixels.
+ * The rooms come from the engine: the departments of a company, or the
+ * phases of a delivery office. Everything below is layout — where a room
+ * sits, how big it is, how many desks it holds, how it is lit. The engine
+ * owns the names and the order; this file owns the pixels.
  * ================================================================ */
+const container = document.getElementById('scene');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070c17);
+scene.fog = new THREE.Fog(0x070c17, 48, 118);
+
+/** A room's footprint, the gap between rooms, the margin around the plate. */
+const ROOM_W = 7.6, ROOM_D = 6.0, ROOM_GAP = 1.9, ROOM_MARGIN = 3.6, WALL_H = 1.7;
 
 /** The engine's roster: every person the console may put on the floor. */
 const ROLES = Array.isArray(VOCAB.roles) ? VOCAB.roles : [];
 const DEPARTMENTS = Array.isArray(VOCAB.departments) ? VOCAB.departments.filter(Boolean) : [];
 
 /**
- * The groups of this office, in the engine's order.
+ * The rooms of this office, in the engine's order.
  *
- * A company is grouped by department: the group is where its people work.
- * A delivery office is grouped by phase. Either way the common area is
- * part of the office rather than a box hanging off its edge.
+ * A company is laid out by department: the room is where its people work.
+ * A delivery office is laid out by phase. Either way the common room is
+ * part of the floor plan rather than a box hanging off its edge.
  */
 const ROOM_SPECS = [];
 if (DEPARTMENTS.length) {
@@ -695,11 +667,393 @@ ROOM_SPECS.push({ key: 'common', label: 'Break Room', kind: 'lounge', people: []
 /** The rooms, keyed by their key; and the one phase-to-room map. */
 const ROOMS = {};
 const PHASE_ROOM = {};
-for (const spec of ROOM_SPECS) ROOMS[spec.key] = spec;
+/** Each person's desk, so the floor can seat everybody who has a room. */
+const DESKS = new Map();
+
+/** A room's accent: a stable hue taken from its name. */
+const ACCENTS = [0x38bdf8,0x22d3ee,0x2dd4bf,0x34d399,0x4ade80,0xa3e635,
+                 0xfacc15,0xfb923c,0xfb7185,0x60a5fa,0x818cf8,0xc084fc];
+function accentFor(key) {
+  let h = 0;
+  const s = String(key || '');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return ACCENTS[h % ACCENTS.length];
+}
+
+/**
+ * A room's size follows the number of people who work in it: three desks
+ * across, and a row of desks for every three people. A room with one desk
+ * is a small room; a room with nine is a big one.
+ */
+function roomSize(n) {
+  const people = Math.max(n, 0);
+  const cols = Math.min(Math.max(people, 1), 3);
+  const rows = Math.max(1, Math.ceil(people / cols));
+  return {
+    cols, rows,
+    w: Math.max(ROOM_W, (cols - 1) * 2.4 + 3.8),
+    d: Math.max(ROOM_D, (rows - 1) * 2.0 + 3.2),
+  };
+}
+
+/**
+ * Lay the rooms out on a plate: rows of rooms, centred, sized to the number
+ * of rooms. The plate is never bigger than the office needs and never
+ * smaller than the office needs, so a nine-room company and a seven-phase
+ * office are both framed properly.
+ */
+function layoutRooms(specs) {
+  // A near-square plate fills the frame better than a wide one: the office
+  // is drawn on a screen, not on a sheet of paper.
+  const perRow = Math.max(1, Math.round(Math.sqrt(specs.length * 0.9)));
+  const cells = specs.map((spec) => ({ spec, ...roomSize(spec.people.length) }));
+  const rows = [];
+  for (let i = 0; i < cells.length; i += perRow) rows.push(cells.slice(i, i + perRow));
+  const rowWidths = rows.map((r) => r.reduce((s, x) => s + x.w, 0) + ROOM_GAP * (r.length - 1));
+  const rowDepths = rows.map((r) => Math.max(...r.map((x) => x.d)));
+  const spanW = Math.max(...rowWidths);
+  const spanD = rowDepths.reduce((a, b) => a + b, 0) + ROOM_GAP * (rows.length - 1);
+  const rooms = [];
+  let z = -spanD / 2;
+  rows.forEach((row, ri) => {
+    const depth = rowDepths[ri];
+    let x = -rowWidths[ri] / 2;
+    for (const cell of row) {
+      rooms.push({
+        ...cell.spec,
+        x: x + cell.w / 2,
+        z: z + depth / 2,
+        w: cell.w, d: depth,
+        deskCols: cell.cols, deskRows: cell.rows,
+        accent: accentFor(cell.spec.key),
+        desks: [],
+      });
+      x += cell.w + ROOM_GAP;
+    }
+    z += depth + ROOM_GAP;
+  });
+  return { rooms, floorW: spanW + 2 * ROOM_MARGIN, floorD: spanD + 2 * ROOM_MARGIN };
+}
+
+/** A desk for every person in the room, in a block centred on the floor. */
+function placeDesks(room) {
+  const n = room.people.length;
+  if (!n) return;
+  const cols = room.deskCols, rows = room.deskRows;
+  const sx = 2.4, sz = 2.0;
+  room.people.forEach((person, i) => {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const inRow = Math.min(cols, n - r * cols);
+    const desk = {
+      x: room.x + (c - (inRow - 1) / 2) * sx,
+      z: room.z + (r - (rows - 1) / 2) * sz,
+      person,
+    };
+    room.desks.push(desk);
+    DESKS.set(person.id, desk);
+  });
+}
+
+const LAYOUT = layoutRooms(ROOM_SPECS);
+for (const room of LAYOUT.rooms) { ROOMS[room.key] = room; placeDesks(room); }
+const FLOOR_W = LAYOUT.floorW, FLOOR_D = LAYOUT.floorD;
+
+// One phase-to-room map, built from the engine's phase order.
 for (const phase of VOCAB.phases) {
   const room = ROOMS['phase:' + phase];
   if (room) PHASE_ROOM[phase] = room;
 }
+
+// The office view starts hidden, so the canvas has no size yet: fall back to a
+// sane one and fit the real size when the view is shown.
+const initW = container.clientWidth || 960;
+const initH = container.clientHeight || 540;
+const camera = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 400);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(initW, initH);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0,0,0);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI/2.15; controls.minDistance = 8; controls.maxDistance = 120;
+
+scene.add(new THREE.HemisphereLight(0x9fc4ff, 0x0a1120, 0.55));
+const sun = new THREE.DirectionalLight(0xfff3e0, 1.15);
+sun.position.set(14,26,12); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+const SHADOW_SPAN = Math.max(FLOOR_W, FLOOR_D) / 2 + 4;
+sun.shadow.camera.left=-SHADOW_SPAN; sun.shadow.camera.right=SHADOW_SPAN;
+sun.shadow.camera.top=SHADOW_SPAN; sun.shadow.camera.bottom=-SHADOW_SPAN;
+sun.shadow.camera.far=100;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x4f7cff, 0.4);
+fill.position.set(-16,10,-14); scene.add(fill);
+
+/** The plate the office stands on: a slab, not a sheet of paper. */
+const slab = new THREE.Mesh(new THREE.BoxGeometry(FLOOR_W + 0.8, 0.6, FLOOR_D + 0.8),
+  new THREE.MeshStandardMaterial({ color: 0x0a1120, roughness: 0.9 }));
+slab.position.y = -0.32; slab.receiveShadow = true; scene.add(slab);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(FLOOR_W, FLOOR_D),
+  new THREE.MeshStandardMaterial({ color: 0x0d1526, roughness: 0.95 }));
+floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+
+/** A rectangular grid on the plate: GridHelper only draws squares. */
+function floorGrid(w, d, step) {
+  const pts = [];
+  for (let x = -w/2; x <= w/2 + 1e-6; x += step) pts.push(x, 0.012, -d/2, x, 0.012, d/2);
+  for (let z = -d/2; z <= d/2 + 1e-6; z += step) pts.push(-w/2, 0.012, z, w/2, 0.012, z);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  scene.add(new THREE.LineSegments(geo,
+    new THREE.LineBasicMaterial({ color: 0x1c2a45, transparent: true, opacity: 0.8 })));
+}
+floorGrid(FLOOR_W, FLOOR_D, 1);
+
+/** The house view: from above the near corner, looking down the floor. */
+const VIEW_DIR = new THREE.Vector3(0, 0.80, 0.60).normalize();
+/** The top of the office: the signs hang above the rooms. */
+const OFFICE_TOP = 5.4;
+/** The distance at which the whole office just fits the frame. */
+let framedDistance = 0;
+
+/**
+ * How far back the camera must stand for the whole office to fit the frame.
+ *
+ * Every corner of the plate is projected into the camera's own axes and the
+ * distance is set so that none of them falls outside the frustum. A formula
+ * that only counted the floor got it wrong: the near corner is magnified by
+ * the perspective and fell off the bottom of the screen.
+ */
+function frameDistance() {
+  const vFov = camera.fov * Math.PI / 180;
+  const tanV = Math.tan(vFov / 2);
+  const tanH = tanV * camera.aspect;
+  const fwd = VIEW_DIR.clone().negate();
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+  const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+  const hw = FLOOR_W / 2, hd = FLOOR_D / 2;
+  let d = 0;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const sy of [0, OFFICE_TOP]) {
+    const p = new THREE.Vector3(sx * hw, sy, sz * hd);
+    const s = p.dot(fwd);
+    d = Math.max(d, Math.abs(p.dot(right)) / tanH - s, Math.abs(p.dot(up)) / tanV - s);
+  }
+  return d * 1.03;
+}
+function frameCamera() {
+  const d = frameDistance();
+  framedDistance = d;
+  camera.position.copy(controls.target).addScaledVector(VIEW_DIR, d);
+  camera.lookAt(controls.target);
+}
+frameCamera();
+
+/**
+ * A sign above a room: its name, and who works there. The plate is a fixed
+ * width, so a long name shrinks to fit rather than running into its
+ * neighbour.
+ */
+function signSprite(title, subtitle, accent, width) {
+  const W = 512, H = 104;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const c = canvas.getContext('2d');
+  const r = 14;
+  c.beginPath();
+  c.moveTo(4 + r, 4);
+  c.arcTo(W - 4, 4, W - 4, H - 4, r);
+  c.arcTo(W - 4, H - 4, 4, H - 4, r);
+  c.arcTo(4, H - 4, 4, 4, r);
+  c.arcTo(4, 4, W - 4, 4, r);
+  c.closePath();
+  c.fillStyle = 'rgba(7,12,23,0.9)'; c.fill();
+  c.lineWidth = 3; c.strokeStyle = accent.toString(16).padStart(6, '0') + '80'; c.stroke();
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  let size = 42;
+  c.font = '600 ' + size + 'px Inter,system-ui,sans-serif';
+  while (c.measureText(title).width > W - 44 && size > 20) {
+    size -= 2;
+    c.font = '600 ' + size + 'px Inter,system-ui,sans-serif';
+  }
+  c.fillStyle = '#e6edf7';
+  c.fillText(title, W / 2, subtitle ? 38 : H / 2);
+  if (subtitle) {
+    c.fillStyle = '#8fa3bf'; c.font = '25px Inter,system-ui,sans-serif';
+    c.fillText(subtitle, W / 2, 76);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  spr.scale.set(width, width * H / W, 1);
+  return spr;
+}
+
+/** A potted plant: cheap, and it makes a room look lived in. */
+function plant(parent, x, z, scale = 1) {
+  const g = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.34, 10),
+    new THREE.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.9 }));
+  pot.position.y = 0.17; pot.castShadow = true; g.add(pot);
+  const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0x1f7a4d, roughness: 0.85 }));
+  leaf.position.y = 0.55; leaf.scale.y = 1.15; leaf.castShadow = true; g.add(leaf);
+  g.position.set(x, 0, z);
+  g.scale.setScalar(scale);
+  parent.add(g);
+}
+
+/** A workstation: desk, screen, chair. */
+function buildDesk(parent, room, desk) {
+  const g = new THREE.Group();
+  const accent = room.accent;
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.9),
+    new THREE.MeshStandardMaterial({ color: 0x3a322c, roughness: 0.8 }));
+  top.position.y = 0.78; top.castShadow = true; top.receiveShadow = true; g.add(top);
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x1b2334, roughness: 0.55, metalness: 0.35 });
+  for (const lx of [-0.78, 0.78]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 0.7), legMat);
+    leg.position.set(lx, 0.39, 0); leg.castShadow = true; g.add(leg);
+  }
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 0.18), legMat);
+  stand.position.set(0, 0.99, -0.28); g.add(stand);
+  const mon = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.62, 0.07),
+    new THREE.MeshStandardMaterial({ color: 0x0b1120, roughness: 0.4 }));
+  mon.position.set(0, 1.36, -0.28); mon.castShadow = true; g.add(mon);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.52),
+    new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.5, roughness: 1 }));
+  scr.position.set(0, 1.36, -0.235); g.add(scr);
+  const chair = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.46, 0.6),
+    new THREE.MeshStandardMaterial({ color: 0x24314a, roughness: 0.9 }));
+  chair.position.set(0, 0.23, 0.75); chair.castShadow = true; g.add(chair);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.5, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0x24314a, roughness: 0.9 }));
+  back.position.set(0, 0.62, 1.0); back.castShadow = true; g.add(back);
+  g.position.set(desk.x - room.x, 0, desk.z - room.z);
+  parent.add(g);
+  return g;
+}
+
+/** The common room: a sofa, a table, a plant — somewhere to sit down. */
+function buildLounge(parent, room) {
+  const accent = room.accent;
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(2.2, 28),
+    new THREE.MeshStandardMaterial({ color: new THREE.Color(accent).lerp(new THREE.Color(0x0b1224), 0.62), roughness: 1 }));
+  rug.rotation.x = -Math.PI/2; rug.position.set(0, 0.03, 0.3); parent.add(rug);
+  const sofaMat = new THREE.MeshStandardMaterial({ color: 0x41597f, roughness: 0.95 });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.5, 1.1), sofaMat);
+  seat.position.set(0, 0.32, 1.5); seat.castShadow = true; seat.receiveShadow = true; parent.add(seat);
+  const backRest = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.9, 0.28), sofaMat);
+  backRest.position.set(0, 0.88, 2.0); backRest.castShadow = true; parent.add(backRest);
+  for (const ax of [-1.78, 1.78]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.44, 1.1), sofaMat);
+    arm.position.set(ax, 0.7, 1.5); arm.castShadow = true; parent.add(arm);
+  }
+  const table = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.1, 20),
+    new THREE.MeshStandardMaterial({ color: 0x6d5a48, roughness: 0.75 }));
+  table.position.set(0, 0.52, -0.4); table.castShadow = true; table.receiveShadow = true; parent.add(table);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.5, 10),
+    new THREE.MeshStandardMaterial({ color: 0x1b2334, metalness: 0.4, roughness: 0.5 }));
+  stem.position.set(0, 0.25, -0.4); parent.add(stem);
+  plant(parent, 2.6, -1.6, 1.2);
+  plant(parent, -2.7, -1.5, 0.9);
+}
+
+/** The support room: racks and a workbench — the room that keeps the rest going. */
+function buildSupport(parent, room) {
+  const rackMat = new THREE.MeshStandardMaterial({ color: 0x1c2436, roughness: 0.6, metalness: 0.4 });
+  for (const rx of [-2.1, -1.2, -0.3]) {
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.1, 1.0), rackMat);
+    rack.position.set(rx, 1.05, -room.d / 2 + 1.0);
+    rack.castShadow = true; rack.receiveShadow = true; parent.add(rack);
+    const led = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x34d399, emissiveIntensity: 1.2 }));
+    led.position.set(rx, 1.72, -room.d / 2 + 1.51); parent.add(led);
+  }
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 0.9),
+    new THREE.MeshStandardMaterial({ color: 0x3a322c, roughness: 0.8 }));
+  bench.position.set(1.4, 0.78, -room.d / 2 + 1.0); bench.castShadow = true; parent.add(bench);
+  for (const bx of [0.3, 2.5]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 0.7), rackMat);
+    leg.position.set(bx, 0.39, -room.d / 2 + 1.0); parent.add(leg);
+  }
+  plant(parent, 2.7, 1.9, 1.1);
+}
+
+/**
+ * One room: its floor, its three walls, its desks and its sign.
+ *
+ * Three walls and no fourth: the wall nearest the camera is cut away so the
+ * room stays readable. A diorama, not a dollhouse.
+ */
+function buildRoom(room) {
+  const g = new THREE.Group();
+  g.position.set(room.x, 0, room.z);
+  const accent = room.accent;
+  const bg = new THREE.Color(0x0b1224);
+
+  const patch = new THREE.Mesh(new THREE.PlaneGeometry(room.w - 0.3, room.d - 0.3),
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color(accent).lerp(bg, 0.86),
+      emissive: new THREE.Color(accent).lerp(bg, 0.95),
+      emissiveIntensity: 0.4, roughness: 0.92, metalness: 0.0,
+    }));
+  patch.rotation.x = -Math.PI/2; patch.position.y = 0.03; patch.receiveShadow = true; g.add(patch);
+
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(accent).lerp(bg, 0.68),
+    transparent: true, opacity: 0.30, roughness: 0.2, metalness: 0.15,
+    side: THREE.DoubleSide,
+  });
+  const lipMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(accent).lerp(bg, 0.2),
+    emissive: accent, emissiveIntensity: 0.22, roughness: 0.4,
+  });
+  const sides = [
+    { w: room.w, x: 0, z: -room.d / 2, ry: 0 },
+    { w: room.d, x: -room.w / 2, z: 0, ry: Math.PI / 2 },
+    { w: room.d, x:  room.w / 2, z: 0, ry: Math.PI / 2 },
+  ];
+  for (const s of sides) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(s.w, WALL_H, 0.1), wallMat);
+    panel.position.set(s.x, WALL_H / 2, s.z);
+    panel.rotation.y = s.ry;
+    panel.receiveShadow = true;
+    g.add(panel);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(s.w, 0.08, 0.16), lipMat);
+    lip.position.set(s.x, WALL_H, s.z);
+    lip.rotation.y = s.ry;
+    g.add(lip);
+  }
+
+  if (room.kind === 'lounge') buildLounge(g, room);
+  else {
+    if (room.kind === 'support') buildSupport(g, room);
+    for (const desk of room.desks) buildDesk(g, room, desk);
+    if (room.kind !== 'support') plant(g, room.w / 2 - 0.6, room.d / 2 - 0.7, 0.85);
+  }
+
+  // A room with nobody in it still has a purpose, and saying "Empty" under
+  // the name reads like a vacancy notice rather than a room.
+  const subtitle = room.kind === 'lounge' ? 'Common area'
+    : room.kind === 'support' && !room.people.length ? 'Server room'
+    : (room.people.length ? (room.people.length === 1 ? '1 person' : room.people.length + ' people') : 'Empty');
+  const sign = signSprite(room.label, subtitle, accent, Math.min(room.w - 1.4, 5.8));
+  // The sign floats over the middle of the room: above the people in it and
+  // below the row of rooms behind.
+  sign.position.set(0, 3.9, 0);
+  g.add(sign);
+
+  scene.add(g);
+  room.group = g;
+}
+
+for (const room of LAYOUT.rooms) buildRoom(room);
 
 /**
  * Where a person belongs. In a company office that is their department: the
@@ -714,6 +1068,30 @@ function homeRoomFor(agent) {
   }
   const homePhase = (agent && agent.phases && agent.phases[0]) || PHASES[0];
   return PHASE_ROOM[homePhase] || ROOMS.support;
+}
+
+function avatar(shirtColor) {
+  const g = new THREE.Group();
+  const skin=0xfcd9b6, pants=0x1e293b, shoes=0x0f172a;
+  const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.22,0.12,0.32), new THREE.MeshStandardMaterial({color:shoes}));
+  shoeL.position.set(-0.16,0.06,0.05); shoeL.castShadow=true; g.add(shoeL);
+  const shoeR = shoeL.clone(); shoeR.position.x=0.16; g.add(shoeR);
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24,0.7,0.26), new THREE.MeshStandardMaterial({color:pants}));
+  legL.position.set(-0.16,0.47,0); legL.castShadow=true; g.add(legL);
+  const legR = legL.clone(); legR.position.x=0.16; g.add(legR);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.72,0.85,0.38), new THREE.MeshStandardMaterial({color:shirtColor, roughness:0.6}));
+  torso.position.set(0,1.25,0); torso.castShadow=true; g.add(torso);
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.75,0.22), new THREE.MeshStandardMaterial({color:shirtColor}));
+  armL.position.set(-0.5,1.22,0); armL.castShadow=true; g.add(armL);
+  const armR = armL.clone(); armR.position.x=0.5; g.add(armR);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.52,0.52,0.5), new THREE.MeshStandardMaterial({color:skin, roughness:0.7}));
+  head.position.set(0,1.95,0); head.castShadow=true; g.add(head);
+  const hair = new THREE.Mesh(new THREE.BoxGeometry(0.56,0.2,0.54), new THREE.MeshStandardMaterial({color:0x334155}));
+  hair.position.set(0,2.22,0); g.add(hair);
+  const headset = new THREE.Mesh(new THREE.BoxGeometry(0.58,0.06,0.56), new THREE.MeshStandardMaterial({color:0x0f172a}));
+  headset.position.set(0,2.05,0); g.add(headset);
+  g.userData = { legL,legR,armL,armR,head,torso, walkPhase:Math.random()*Math.PI*2, bob:Math.random()*Math.PI*2 };
+  return g;
 }
 
 /**
@@ -738,356 +1116,45 @@ const AGENTS = VOCAB.roles.map((r) => ({
   color: roleColor(r.matrixRole), init: roleInitials(r.name),
 }));
 /**
- * Everybody is seated at their own desk. The room is drawn from this list,
- * so a person is drawn exactly once, in the order the engine gave.
+ * Everybody is seated at their own desk in their own room. A person without
+ * a desk (a room with no work in it) stands in the middle of the room.
  */
 const agents = AGENTS.map((r) => {
   const homePhase = r.phases?.[0] || PHASES[0];
-  return { ...r, status:'idle', task:null, phase:homePhase };
+  const room = homeRoomFor(r);
+  const desk = DESKS.get(r.id) || null;
+  const av = avatar(r.color);
+  // A fixed place: the office must not reshuffle on every poll.
+  const offX = desk ? 0 : (Math.random()-0.5)*1.8;
+  const offZ = desk ? 1.3 : (Math.random()-0.5)*1.4;
+  const hx = desk ? desk.x : room.x + offX;
+  const hz = desk ? desk.z + offZ : room.z + offZ;
+  av.position.set(hx, 0, hz);
+  av.rotation.y = Math.PI;
+  scene.add(av);
+  const canvas = document.createElement('canvas'); canvas.width=256; canvas.height=40;
+  const c=canvas.getContext('2d');
+  c.fillStyle='rgba(7,12,23,0.82)'; c.fillRect(0,0,256,40);
+  c.strokeStyle='rgba(148,163,184,0.35)'; c.lineWidth=2; c.strokeRect(1,1,254,38);
+  c.textAlign='center'; c.textBaseline='middle';
+  let size = 19;
+  c.font='600 '+size+'px Inter,system-ui,sans-serif';
+  while (c.measureText(r.name).width > 240 && size > 10) {
+    size -= 1;
+    c.font='600 '+size+'px Inter,system-ui,sans-serif';
+  }
+  c.fillStyle='#dbe4f0'; c.fillText(r.name,128,20);
+  const tex=new THREE.CanvasTexture(canvas);
+  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
+  spr.scale.set(1.9,0.30,1); spr.position.set(0,2.55,0);
+  // A tag is drawn only when the reader is close enough to read it.
+  spr.visible = false;
+  av.add(spr);
+  return { ...r, avatar:av, tag:spr, x:hx, z:hz, tx:hx, tz:hz,
+    homeX:hx, homeZ:hz, offX, offZ, wasWorking:false,
+    status:'idle', task:null, phase:homePhase, speed:0.05+Math.random()*0.02 };
 });
 
-/* ---------- Kantor: the room is drawn, not rendered ---------- */
-
-/** Every node of the room is built in the SVG namespace. */
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-/** The room's drawing constants, in viewBox units. */
-const KANTOR = {
-  W: 1000, H: 700, margin: 48, titleReserved: 40,
-  columnsMin: 3, columnsMax: 8,
-  // The pitch is the step between two desks on the isometric plane: half of it
-  // is the horizontal gap to the neighbour, so it has to clear a desk and its
-  // name label.
-  pitchX: 150, pitchY: 80, minPitchX: 120, minPitchY: 64,
-  floor: { x: 48, y: 48, w: 904, h: 604, rx: 24 },
-};
-
-const kantorSvg = document.getElementById('kantor');
-const kantorFloor = document.getElementById('kantor-floor');
-const kantorDesks = document.getElementById('kantor-desks');
-const kantorAgents = document.getElementById('kantor-agents');
-const kantorNames = document.getElementById('kantor-names');
-const kantorBubbles = document.getElementById('kantor-bubbles');
-
-/** One SVG node with attributes. */
-function svgNode(tag, attrs) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const key in attrs) {
-    if (attrs[key] === null || attrs[key] === undefined) continue;
-    node.setAttribute(key, String(attrs[key]));
-  }
-  return node;
-}
-
-/** A name that fits on the floor: twelve characters, then an ellipsis. */
-function shortName(name) {
-  const s = String(name || '');
-  return s.length > 12 ? s.slice(0, 11) + '…' : s;
-}
-
-/**
- * Where every desk stands.
- *
- * The room is a grid on an isometric plane: a desk's place is its column and
- * row projected onto the plane and centred on the floor. The pitch shrinks
- * with the roster, so a full office still fits, and a small office is not
- * stretched across the plate.
- */
-function kantorPlan(n) {
-  if (!n) return null;
-  const usableW = KANTOR.W - 2 * KANTOR.margin;
-  const usableH = KANTOR.H - 2 * KANTOR.margin - KANTOR.titleReserved;
-  let columns = Math.min(Math.max(Math.ceil(Math.sqrt(n)), KANTOR.columnsMin), KANTOR.columnsMax);
-  let rows = Math.ceil(n / columns);
-  const pitchFor = (cols, rws) => ({
-    x: Math.min(KANTOR.pitchX, usableW / Math.max(cols - 1, 1)),
-    y: Math.min(KANTOR.pitchY, usableH / Math.max(rws - 1, 1)),
-  });
-  let pitch = pitchFor(columns, rows);
-  // More columns means shorter rows: the room gets wider and shallower.
-  while ((pitch.x < KANTOR.minPitchX || pitch.y < KANTOR.minPitchY) && columns < KANTOR.columnsMax) {
-    columns += 1;
-    rows = Math.ceil(n / columns);
-    pitch = pitchFor(columns, rows);
-  }
-  // The last resort: shrink the furniture rather than let it overlap.
-  const scale = Math.max(0.65, Math.min(1,
-    usableW / (columns * KANTOR.pitchX),
-    usableH / (rows * KANTOR.pitchY)));
-  const points = [];
-  for (let i = 0; i < n; i++) {
-    const col = i % columns, row = Math.floor(i / columns);
-    points.push({ col, row, px: (col - row) * pitch.x * 0.5, py: (col + row) * pitch.y * 0.5 });
-  }
-  const xs = points.map((p) => p.px);
-  const ys = points.map((p) => p.py);
-  const minPx = Math.min(...xs), maxPx = Math.max(...xs);
-  const minPy = Math.min(...ys), maxPy = Math.max(...ys);
-  const originX = KANTOR.margin + (usableW - (maxPx - minPx)) / 2 - minPx;
-  const originY = KANTOR.margin + KANTOR.titleReserved + (usableH - (maxPy - minPy)) / 2 - minPy;
-  for (const p of points) { p.x = originX + p.px; p.y = originY + p.py; }
-  return { points, columns, rows, scale };
-}
-
-/** The floor of the office: a rounded plate with the site's name on it. */
-function drawKantorFloor(plate) {
-  if (!kantorFloor) return;
-  kantorFloor.textContent = '';
-  kantorFloor.appendChild(svgNode('rect', {
-    x: plate.x, y: plate.y,
-    width: plate.w, height: plate.h, rx: KANTOR.floor.rx,
-    fill: 'url(#kantorFloorGrad)', stroke: 'rgba(148,163,184,0.30)', 'stroke-width': 1,
-  }));
-  const title = svgNode('text', {
-    x: plate.x + plate.w / 2, y: plate.y + plate.h * 0.075, 'text-anchor': 'middle',
-    'font-size': Math.max(12, plate.h * 0.05), 'font-weight': 700, fill: 'var(--text)',
-  });
-  title.textContent = SITE.name || 'Virtual Office';
-  kantorFloor.appendChild(title);
-}
-
-/** One desk: a shadow on the floor, a top and a front edge. */
-function drawKantorDesk(agent, x, y, scale) {
-  const g = svgNode('g', {
-    class: 'desk-node', 'data-agent-id': agent.id,
-    transform: `translate(${x} ${y}) scale(${scale})`,
-  });
-  g.appendChild(svgNode('ellipse', { cx: 0, cy: 8, rx: 26, ry: 9, fill: '#000000', opacity: 0.18 }));
-  g.appendChild(svgNode('rect', { x: -24, y: -10, width: 48, height: 20, rx: 4, fill: '#1e293b' }));
-  g.appendChild(svgNode('rect', { x: -24, y: 8, width: 48, height: 7, rx: 2, fill: '#0b1224' }));
-  return g;
-}
-
-/** One person: a body, a head, a hair cap and a status dot. */
-function drawKantorAgent(agent, x, y, scale) {
-  const color = '#' + agent.color.toString(16).padStart(6, '0');
-  const g = svgNode('g', {
-    class: 'agent-node', 'data-agent-id': agent.id, 'data-agent-name': agent.name,
-    transform: `translate(${x} ${y}) scale(${scale})`,
-  });
-  const title = svgNode('title', {});
-  title.textContent = `${agent.name} — ${agent.status}`;
-  g.appendChild(title);
-  g.appendChild(svgNode('rect', { x: -12, y: -42, width: 24, height: 32, rx: 6, fill: color }));
-  g.appendChild(svgNode('circle', { cx: 0, cy: -56, r: 9, fill: '#e2c4a8' }));
-  g.appendChild(svgNode('rect', { x: -9, y: -64, width: 18, height: 6, rx: 3, fill: '#334155' }));
-  g.appendChild(svgNode('circle', {
-    cx: 15, cy: -42, r: 4,
-    fill: agent.status === 'working' ? 'var(--ok)' : '#475569',
-  }));
-  return g;
-}
-
-/**
- * A person's name, on a plate in front of their desk.
- *
- * The plates are drawn after the people: a name is never hidden by the
- * person sitting in front of it.
- */
-function drawKantorName(agent, x, y) {
-  const text = shortName(agent.name);
-  const w = text.length * 5.4 + 10;
-  const g = svgNode('g', { class: 'name-node', 'data-agent-id': agent.id });
-  g.appendChild(svgNode('rect', {
-    x: x - w / 2, y: y - 11, width: w, height: 14, rx: 3,
-    fill: 'rgba(8,13,26,0.78)', stroke: 'rgba(148,163,184,0.20)', 'stroke-width': 1,
-  }));
-  const label = svgNode('text', {
-    x, y, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--text)',
-  });
-  label.textContent = text;
-  g.appendChild(label);
-  return g;
-}
-
-/**
- * The newest journal entry that belongs to this person, if it is recent.
- *
- * An entry belongs to a person when it names them. An entry that names the
- * office or the orchestrator belongs to nobody and draws no bubble.
- */
-function kantorActivityFor(agent, cutoff) {
-  let best = null;
-  for (const entry of liveActivity || []) {
-    if (!entry) continue;
-    const at = Number(entry.at || 0);
-    if (!at || at < cutoff) continue;
-    if (entry.who !== agent.name) continue;
-    if (!best || at > Number(best.at || 0)) best = entry;
-  }
-  return best;
-}
-
-/** What a person says, in a bubble above their head. */
-function drawKantorBubble(agent, x, y, entry, plate) {
-  const raw = String(entry.text || '').trim();
-  const text = raw.length > 70 ? raw.slice(0, 69) + '…' : raw;
-  const width = Math.max(56, Math.min(180, text.length * 5.6 + 18));
-  const height = 24;
-  const headTop = y - 65;
-  const bottom = headTop - 18;
-  const top = bottom - height;
-  let left = x - width / 2;
-  // A bubble that would hang over the edge of the floor is moved inwards.
-  left = Math.max(plate.x + 4, Math.min(left, plate.x + plate.w - width - 4));
-  const tailX = Math.max(left + 8, Math.min(x, left + width - 8));
-  const g = svgNode('g', { class: 'speech-bubble', 'data-agent-id': agent.id });
-  g.appendChild(svgNode('polygon', {
-    points: `${tailX - 5},${bottom} ${tailX + 5},${bottom} ${tailX},${headTop}`,
-    fill: 'rgba(15,23,42,0.92)', stroke: 'var(--border)', 'stroke-width': 1,
-  }));
-  g.appendChild(svgNode('rect', {
-    x: left, y: top, width, height, rx: 8,
-    fill: 'rgba(15,23,42,0.92)', stroke: 'var(--border)', 'stroke-width': 1,
-  }));
-  const label = svgNode('text', { x: left + 9, y: top + 16, 'font-size': 10, fill: 'var(--text)' });
-  label.textContent = text;
-  g.appendChild(label);
-  return g;
-}
-
-/**
- * Draw the room.
- *
- * The floor is a plate; the desks, the people and the bubbles are rebuilt
- * from the roster and the journal on every pass, so the room never shows a
- * person the roster does not have. The plate is framed on what was drawn
- * and the viewBox follows it, so the office fills the view at every size.
- */
-function renderKantor() {
-  if (!kantorSvg || !kantorDesks || !kantorAgents || !kantorNames || !kantorBubbles) return;
-  kantorDesks.textContent = '';
-  kantorAgents.textContent = '';
-  kantorNames.textContent = '';
-  kantorBubbles.textContent = '';
-  const desc = document.getElementById('kantorDesc');
-  if (desc) desc.textContent = `${agents.length} agents at desks`;
-  const plan = kantorPlan(agents.length);
-  if (!plan) {
-    const empty = svgNode('text', {
-      x: KANTOR.W / 2, y: KANTOR.H / 2, 'text-anchor': 'middle',
-      'font-size': 14, fill: 'var(--muted)',
-    });
-    empty.textContent = 'No agents online';
-    kantorAgents.appendChild(empty);
-    drawKantorFloor(KANTOR.floor);
-    kantorSvg.setAttribute('viewBox', `0 0 ${KANTOR.W} ${KANTOR.H}`);
-    renderKantorStatus();
-    renderKantorActivity();
-    return;
-  }
-  const placed = agents.map((agent, i) => ({ agent, x: plan.points[i].x, y: plan.points[i].y }));
-  // Nearer rows are painted last: SVG paints in document order.
-  placed.sort((a, b) => a.y - b.y);
-  const cutoff = Date.now() - 30 * 60 * 1000;
-  const said = [];
-  for (const it of placed) {
-    const entry = kantorActivityFor(it.agent, cutoff);
-    if (entry) said.push({ agent: it.agent, x: it.x, y: it.y + 8, entry });
-  }
-  // The extent of the room: the desks, the people above them and the names
-  // below them, plus whatever anybody is saying.
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const it of placed) {
-    minX = Math.min(minX, it.x - 40);
-    maxX = Math.max(maxX, it.x + 40);
-    minY = Math.min(minY, it.y - 80);
-    maxY = Math.max(maxY, it.y + 34);
-  }
-  for (const b of said) minY = Math.min(minY, b.y - 65 - 18 - 24 - 8);
-  const plate = {
-    x: minX - 34, y: minY - 78,
-    w: (maxX - minX) + 68, h: (maxY - minY) + 108,
-  };
-  drawKantorFloor(plate);
-  kantorSvg.setAttribute('viewBox',
-    `${plate.x - 24} ${plate.y - 24} ${plate.w + 48} ${plate.h + 48}`);
-  for (const it of placed) {
-    kantorDesks.appendChild(drawKantorDesk(it.agent, it.x, it.y, plan.scale));
-  }
-  for (const it of placed) {
-    kantorAgents.appendChild(drawKantorAgent(it.agent, it.x, it.y + 8, plan.scale));
-  }
-  for (const it of placed) {
-    kantorNames.appendChild(drawKantorName(it.agent, it.x, it.y + 21));
-  }
-  for (const b of said) {
-    kantorBubbles.appendChild(drawKantorBubble(b.agent, b.x, b.y, b.entry, plate));
-  }
-  renderKantorStatus();
-  renderKantorActivity();
-}
-
-/** How many sprints are running, from the board the engine gave us. */
-function kantorActiveSprints() {
-  const agency = liveBoard || liveAgency;
-  if (agency && Array.isArray(agency.sprints)) {
-    return agency.sprints.filter((s) => s && s.status === 'active').length;
-  }
-  const metrics = (agency && agency.metrics) || {};
-  return metrics.currentSprint ? 1 : 0;
-}
-
-/**
- * The status bar over the room: the office's state, its open work and its
- * running sprints. The same numbers the rest of the console shows — no
- * second calculation.
- */
-function renderKantorStatus() {
-  const header = document.getElementById('opencodeStatus');
-  const mode = header && header.textContent && header.textContent.trim() !== 'booting…'
-    ? header.textContent.trim()
-    : 'offline';
-  const status = document.getElementById('kantorOfficeStatus');
-  if (status) {
-    status.textContent = mode;
-    status.style.color = header && header.style.color ? header.style.color : 'var(--danger)';
-  }
-  const taskEl = document.getElementById('kantorActiveTasks');
-  if (taskEl) {
-    const open = liveBoard ? boardMetrics().open : tasks.filter((t) => !t.done).length;
-    taskEl.textContent = String(open);
-    taskEl.title = 'Active tasks';
-  }
-  const sprintEl = document.getElementById('kantorActiveSprints');
-  if (sprintEl) {
-    sprintEl.textContent = String(kantorActiveSprints());
-    sprintEl.title = 'Active sprints';
-  }
-}
-
-/**
- * The activity panel under the roster: the eight most recent journal lines.
- * The full line stays in the popup feed; this is the short version.
- */
-function renderKantorActivity() {
-  const feed = document.getElementById('kantorActivityFeed');
-  if (!feed) return;
-  feed.textContent = '';
-  const entries = (liveActivity || [])
-    .filter((e) => e && Number(e.at || 0))
-    .sort((a, b) => Number(b.at || 0) - Number(a.at || 0))
-    .slice(0, 8);
-  if (!entries.length) {
-    const line = document.createElement('div');
-    line.className = 'line';
-    line.appendChild(el('span', 'action', 'The office has not recorded any activity yet.'));
-    feed.appendChild(line);
-    return;
-  }
-  for (const entry of entries) {
-    const line = document.createElement('div');
-    line.className = 'line';
-    const at = Number(entry.at || 0);
-    line.appendChild(el('span', 'time', new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
-    const body = document.createElement('div');
-    body.appendChild(el('span', 'agent', entry.who || 'office'));
-    body.appendChild(document.createTextNode(' '));
-    body.appendChild(el('span', 'action', entry.text || ''));
-    line.appendChild(body);
-    feed.appendChild(line);
-  }
-}
 /**
  * Decorative titles for the offline simulation. A title that would name a
  * status or a phase is dropped, so the console never borrows the engine's
@@ -1155,11 +1222,18 @@ function applyLiveBoard(agency) {
       a.status = 'working';
       a.phase = task.phase || a.phase;
       a.task = task.title || null;
+      // A worker works in its own room; the phase says what it is doing
+      // there. In a phase office the room is the phase's room.
+      a.tx = a.homeX; a.tz = a.homeZ;
     } else {
       a.status = 'idle';
       a.task = null;
       a.phase = a.phases?.[0] || PHASES[0];
+      if (first || a.wasWorking) {
+        a.tx = a.homeX; a.tz = a.homeZ;
+      }
     }
+    a.wasWorking = a.status === 'working';
   }
   liveBoard = agency;
   // The board replaces the simulation: the console shows what the office did,
@@ -1185,7 +1259,6 @@ async function syncActivity() {
     if (!res.ok) return;
     const data = await res.json();
     liveActivity = Array.isArray(data.entries) ? data.entries : [];
-    renderKantor();
   } catch (_) { /* the journal is not reachable right now */ }
 }
 
@@ -1268,6 +1341,8 @@ function dispatchTask(t, verb='dispatch') {
   if (!a) return false;
   t.owner = a.id;
   t.currentRole = roleKey;
+  a.tx = a.homeX;
+  a.tz = a.homeZ;
   a.status='working';
   a.task=t.title;
   a.phase=t.phase;
@@ -1288,6 +1363,10 @@ setInterval(() => {
           if (worker) {
             worker.status='idle';
             worker.task=null;
+            // A finished task sends the worker back to their own desk.
+            const b=homeRoomFor(worker);
+            worker.tx=b ? worker.homeX : worker.tx;
+            worker.tz=b ? worker.homeZ : worker.tz;
           }
           const finishedRole = t.currentRole;
           const pending = Array.isArray(t.pendingRoles) ? t.pendingRoles : [];
@@ -1409,9 +1488,6 @@ function personSubtitle(a) {
 function personRow(a) {
   const div = document.createElement('div');
   div.className = 'agent';
-  // The room is drawn from the roster: the id links a roster card to the
-  // desk that belongs to it.
-  div.setAttribute('data-agent-id', a.id);
   const av = document.createElement('div');
   av.className = 'av';
   av.style.background = '#' + a.color.toString(16).padStart(6, '0');
@@ -1454,14 +1530,103 @@ function renderAgentList() {
     el.appendChild(head);
     for (const a of people) el.appendChild(personRow(a));
   }
-  // The room is drawn from the roster: one list of people, one scene.
-  renderKantor();
 }
 
 setInterval(() => { const cl=document.getElementById('clock'); if(cl) cl.textContent = new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}); }, 1000);
 renderAgentList(); logFeed('system','duDDev Virtual Office online — all agents reporting');
 syncOpenCodeLive();
 
+/* ---------- Animation ---------- */
+const clock3 = new THREE.Clock();
+/** The office view is not always on screen; the loop pauses with it. */
+let sceneActive = false;
+let rafId = null;
+/** Size the renderer and camera to the office view (which may have just been shown). */
+let cameraFramed = false;
+function fitScene() {
+  const w = container.clientWidth, h = container.clientHeight;
+  if (!w || !h) return;
+  camera.aspect = w/h; camera.updateProjectionMatrix(); renderer.setSize(w,h);
+  const need = frameDistance();
+  framedDistance = need;
+  if (!cameraFramed) {
+    // The first real frame: put the whole office on screen.
+    cameraFramed = true;
+    camera.position.copy(controls.target).addScaledVector(VIEW_DIR, need);
+    camera.lookAt(controls.target);
+  } else {
+    // The panel beside the scene changes its shape: pull back when the
+    // office no longer fits, but never push in over the reader's zoom.
+    const dir = camera.position.clone().sub(controls.target);
+    if (dir.length() < need) camera.position.copy(controls.target).addScaledVector(dir.normalize(), need);
+  }
+  controls.maxDistance = need * 2.2;
+}
+/**
+ * Name tags appear only when the reader is close enough to read them.
+ * At the wide framing they would be a wall of overlapping labels over the
+ * room signs, and the roster panel already carries every name.
+ */
+function updateNameTags() {
+  const shown = camera.position.distanceTo(controls.target) < framedDistance * 0.72;
+  for (const a of agents) if (a.tag) a.tag.visible = shown;
+}
+function animate() {
+  rafId = requestAnimationFrame(animate);
+  const dt = Math.min(clock3.getDelta(), 0.05);
+  if (!sceneActive) return;
+  const t = performance.now();
+  for (const a of agents) {
+    const dx = a.tx - a.x, dz = a.tz - a.z;
+    const dist = Math.hypot(dx,dz);
+    let moving = false;
+    if (dist > 0.05) {
+      const step = a.speed * dt * 60;
+      const m = Math.min(dist, step);
+      a.x += (dx/dist)*m;
+      a.z += (dz/dist)*m;
+      a.avatar.position.x = a.x;
+      a.avatar.position.z = a.z;
+      a.avatar.rotation.y = Math.atan2(dx, dz);
+      moving = true;
+    }
+    const u = a.avatar.userData;
+    if (moving) {
+      a.walkPhase = (a.walkPhase||0) + dt*10;
+      const s = Math.sin(a.walkPhase);
+      u.legL.rotation.x = s*0.7; u.legR.rotation.x = -s*0.7;
+      u.armL.rotation.x = -s*0.6; u.armR.rotation.x = s*0.6;
+      a.avatar.position.y = 0;
+    } else {
+      u.legL.rotation.x *= 0.85; u.legR.rotation.x *= 0.85;
+      u.armL.rotation.x *= 0.85; u.armR.rotation.x *= 0.85;
+      u.torso.scale.y = 1 + Math.sin(t*0.003 + (a.bob||0))*0.02;
+      u.head.rotation.y = Math.sin(t*0.001 + (a.bob||0))*0.15;
+      // At rest, a person turns back to their own desk.
+      const want = Math.PI;
+      let diff = want - a.avatar.rotation.y;
+      while (diff > Math.PI) diff -= 2*Math.PI;
+      while (diff < -Math.PI) diff += 2*Math.PI;
+      a.avatar.rotation.y += diff * Math.min(1, dt*6);
+      if (a.status === 'working') {
+        u.armL.rotation.x = -0.8 + Math.sin(t*0.012 + (a.bob||0))*0.15;
+        u.armR.rotation.x = -0.8 + Math.sin(t*0.012 + (a.bob||0)+1)*0.15;
+      }
+      a.avatar.position.y = Math.sin(t*0.002 + (a.bob||0))*0.03;
+    }
+  }
+  controls.update();
+  updateNameTags();
+  renderer.render(scene, camera);
+}
+/** Pause/resume the scene loop with the office view. One loop, never two. */
+function setSceneActive(on) {
+  if (sceneActive === on) return;
+  sceneActive = on;
+  if (on) { if (rafId === null) animate(); }
+  else if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+}
+setSceneActive(currentView === 'office');
 
 function toggleMenu() {
   const p = document.getElementById('menu-popup');
@@ -1522,13 +1687,15 @@ window.officeStatus = () => ({
       label: room.label,
       people: agents.filter((a) => homeRoomFor(a) === room).map((a) => a.name),
     })),
-  // The scene: the 2D room drawn from the roster.
+  // The scene: how far the camera is and what the floor plan is showing.
+  // Name tags are only drawn when the reader is close enough to read them.
   scene: {
-    rooms: ROOM_SPECS.length,
+    rooms: LAYOUT.rooms.length,
     people: agents.length,
-    desks: document.querySelectorAll('#kantor .desk-node').length,
-    drawn: document.querySelectorAll('#kantor .agent-node').length,
-    bubbles: document.querySelectorAll('#kantor .speech-bubble').length,
+    cameraDistance: camera.position.distanceTo(controls.target),
+    framedDistance,
+    nameTagsVisible: agents.some((a) => a.tag && a.tag.visible),
+    namesVisible: agents.filter((a) => a.tag && a.tag.visible).length,
   },
 });
 
@@ -1617,22 +1784,6 @@ function renderBoard(agency) {
       meta.appendChild(el('span', null, `${num(t.points)} pts`));
       row.appendChild(meta);
       if (t.blockedReason) row.appendChild(el('div', 't-blocked', t.blockedReason));
-      // The evidence a task carries. The link is the office's own route, so
-      // the browser carries the console session with it.
-      const attachments = Array.isArray(t.attachments) ? t.attachments : [];
-      if (attachments.length) {
-        const evidenceBox = el('div', 't-evidence');
-        for (const a of attachments) {
-          if (!a || !a.name) continue;
-          const link = el('a', null, a.kind === 'screenshot' ? 'screenshot' : a.name);
-          link.href = `/api/agency/task/${encodeURIComponent(t.id)}/attachment/${encodeURIComponent(a.name)}`;
-          link.target = '_blank';
-          link.rel = 'noopener';
-          link.title = a.summary || a.name;
-          evidenceBox.appendChild(link);
-        }
-        row.appendChild(evidenceBox);
-      }
       box.appendChild(row);
     }
   }
@@ -2131,6 +2282,8 @@ document.addEventListener('click', (e) => {
     document.getElementById('menu-popup').classList.remove('active');
   }
 });
+window.addEventListener('resize', fitScene);
+
 /* ---------- View switch: Dashboard / Office ---------- */
 
 /**
@@ -2147,7 +2300,8 @@ function setView(name) {
   for (const b of document.querySelectorAll('#viewNav .vnav-btn')) {
     b.classList.toggle('is-active', b.getAttribute('data-view') === currentView);
   }
-  if (currentView === 'office') renderKantor();
+  if (currentView === 'office') { fitScene(); setSceneActive(true); }
+  else setSceneActive(false);
   if (currentView === 'dashboard') capStart();
 }
 const viewNav = document.getElementById('viewNav');
@@ -2157,9 +2311,6 @@ if (viewNav) {
     if (b) setView(b.getAttribute('data-view'));
   });
 }
-// The console is interactive from here on: the browser checks wait for this
-// before they switch views, because the module loads its vocabulary first.
-window.consoleReady = true;
 
 /* ---------- Monitoring dashboard (GET /api/agency/capacity) ---------- */
 /*
