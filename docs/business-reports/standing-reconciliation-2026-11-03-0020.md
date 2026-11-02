@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-03 00:20: NAV 998,800 reconciles to ledger 698,800 cash; 7/7 checks passed; all 4 positions priced.
