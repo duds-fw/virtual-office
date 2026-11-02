@@ -130,7 +130,7 @@ function getJson(url) {
     classHits.length === 0, classHits.join(', '));
 
   check('the console reads the vocabulary from the engine',
-    /fetch\(['"]\/api\/agency\/vocabulary['"]/.test(ui));
+    /(fetch|apiFetch)\(['"]\/api\/agency\/vocabulary['"]/.test(ui));
   check('the console owns no status-to-style map',
     !/PILL_CLASS|STATUS_CLASS|statusClass/.test(ui));
 

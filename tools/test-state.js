@@ -1,0 +1,226 @@
+'use strict';
+/**
+ * test-state.js — the state directory a harness is allowed to destroy.
+ *
+ * A harness starts by emptying the state directory it will work in, so that
+ * the run begins from nothing. That step is the dangerous one: the directory
+ * it empties is named by an environment variable, and the office's service
+ * sets that variable to the office's own live state.
+ *
+ * It happened twice. The tick runs the harnesses in the service's
+ * environment, so `AGENCY_STATE_DIR` arrived as the live state directory —
+ * the board, the journal, the books and the credential store — and the first
+ * `rmSync` of the run took the office's working memory with it.
+ *
+ * So the harness no longer takes the directory it destroys from the
+ * environment. It asks this file, and this file decides:
+ *
+ *   - a harness may only destroy scratch space, and scratch space is the
+ *     system temporary directory;
+ *   - a harness may never destroy the office's live state, wherever it
+ *     lives — the site profile's state directory, the checkout's own
+ *     `state/`, or the directory the service named in `AGENCY_STATE_DIR`;
+ *   - when the environment names something unsafe, the harness falls back to
+ *     its own scratch directory and says so, rather than failing the run.
+ *
+ * The guard lives here, next to the harnesses, because the harness is what
+ * does the destroying. The service's environment is a fact the harness must
+ * survive, not a promise it may rely on.
+ *
+ * It deliberately does not require `site-paths.js`: that module resolves the
+ * state directory once, at load time, and caches it. A harness that loaded it
+ * before overriding `AGENCY_STATE_DIR` would hand the office's live state
+ * path to every module it then required.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const PROFILE_FILE = path.join(ROOT, 'site.json');
+
+/**
+ * The roots under which scratch state may live.
+ *
+ * `os.tmpdir()` follows `TMPDIR`; the harness defaults are written as
+ * `/tmp/...`, so both are accepted. A harness's own default must never be
+ * refused, and this keeps that true whatever the environment says.
+ */
+function scratchRoots() {
+  const roots = new Set([path.resolve(os.tmpdir()), path.resolve('/tmp')]);
+  return [...roots];
+}
+
+/** True when `dir` is `parent` or lives inside it. */
+function within(dir, parent) {
+  const rel = path.relative(parent, dir);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/** True when `dir` is inside a scratch root (the root itself does not count). */
+function isScratch(dir) {
+  return scratchRoots().some((root) => within(dir, root) && dir !== root);
+}
+
+/**
+ * The office's live state directories. A harness may not destroy any of them.
+ *
+ * The site profile names the directory a deployment keeps its book in, and a
+ * checkout without a profile keeps it in `state/`. The service may also point
+ * a deployment somewhere else entirely: `AGENCY_STATE_DIR` is live precisely
+ * when it is not scratch space, and that is the rule this file applies.
+ *
+ * The environment variable is read here, before any harness has replaced it,
+ * so the directory the service meant is the one that gets protected.
+ */
+function liveStateDirs(env) {
+  const dirs = [path.join(ROOT, 'state')];
+  try {
+    const profile = JSON.parse(fs.readFileSync(PROFILE_FILE, 'utf8'));
+    if (profile && typeof profile.stateDir === 'string' && profile.stateDir) {
+      dirs.push(path.resolve(profile.stateDir));
+    }
+  } catch (e) {
+    // No profile: the checkout's own state/ is the live state.
+  }
+  const named = (env || process.env).AGENCY_STATE_DIR;
+  if (named && !isScratch(path.resolve(named))) {
+    dirs.push(path.resolve(named));
+  }
+  return dirs.map((d) => path.resolve(d));
+}
+
+/** True when `dir` and `live` are the same directory, or one holds the other. */
+function conflicts(dir, live) {
+  return within(dir, live) || within(live, dir);
+}
+
+/**
+ * The directory this site actually keeps its state in.
+ *
+ * The site profile names it, the environment may point it elsewhere, and a
+ * checkout without a profile keeps it in `state/`. This is the order
+ * `site-paths.js` resolves it in, so the answer here is the answer the office
+ * itself gives.
+ */
+function effectiveStateDir(env = process.env) {
+  const named = (env || {}).AGENCY_STATE_DIR;
+  if (named) return path.resolve(named);
+  try {
+    const profile = JSON.parse(fs.readFileSync(PROFILE_FILE, 'utf8'));
+    if (profile && typeof profile.stateDir === 'string' && profile.stateDir) {
+      return path.resolve(profile.stateDir);
+    }
+  } catch (e) {
+    // No profile: the checkout's own state/ is the live state.
+  }
+  return path.join(ROOT, 'state');
+}
+
+/**
+ * The state directory this harness may destroy.
+ *
+ * Throws when the directory is not scratch space, or when it is the office's
+ * live state. `liveDirs` is a parameter so the rule can be exercised against
+ * a stand-in directory instead of the office's real one.
+ */
+function resolveStateDir(requested, liveDirs) {
+  const live = (liveDirs || liveStateDirs()).map((d) => path.resolve(d));
+  const dir = path.resolve(requested);
+  for (const d of live) {
+    if (conflicts(dir, d)) {
+      throw new Error(`${dir} is the office's live state (${d}) — a harness may not destroy it`);
+    }
+  }
+  if (!isScratch(dir)) {
+    throw new Error(
+      `${dir} is not scratch space (${scratchRoots().join(', ')}) — a harness may only destroy scratch state`
+    );
+  }
+  return dir;
+}
+
+/**
+ * Prepare the harness's state directory and point the office's modules at it.
+ *
+ * The requested directory is honoured when it is scratch space; when it is
+ * not, the harness's own default is used and the substitution is reported.
+ * Either way the directory that gets emptied is one a harness may empty.
+ *
+ * Must run before any office module is required: the office's modules
+ * resolve the state directory once, when they load.
+ */
+function prepareState(defaultDir, liveDirs) {
+  const requested = process.env.AGENCY_STATE_DIR || defaultDir;
+  let dir;
+  try {
+    dir = resolveStateDir(requested, liveDirs);
+  } catch (e) {
+    dir = resolveStateDir(defaultDir, liveDirs);
+    console.warn(`[test-state] ${e.message}; using ${dir} instead`);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // The office's modules read this at load time, so the harness and the
+  // modules it exercises read the same book.
+  process.env.AGENCY_STATE_DIR = dir;
+  // The credential store belongs to the state it guards. A harness that
+  // starts an office must not let it write the office's real store.
+  process.env.AGENCY_CREDENTIALS_FILE = path.join(dir, 'credentials.json');
+  // The owner secret belongs to the same store. A harness that starts an
+  // office on a first start writes a new owner secret there; pointing it at
+  // scratch keeps that write out of the office's live secret file.
+  process.env.AGENCY_OWNER_SECRET_FILE = path.join(dir, 'owner.secret');
+  return dir;
+}
+
+/**
+ * A state directory and an environment for a tool that starts its own office.
+ *
+ * `prepareState` is for a harness that runs inside this process. A tool that
+ * *spawns* an office needs the same decision without touching its own
+ * environment: the office it starts must not share the live state directory,
+ * and it must carry its own credentials so it can never rewrite the live
+ * credential store or rotate the live owner secret.
+ *
+ * The live book is copied in, so the office the tool starts shows the same
+ * board the live office shows, and the copy is what that office reads and
+ * writes from then on. The credential store is not copied: the office makes
+ * its own, and its own owner secret is the credential the caller then uses.
+ */
+function isolatedStateEnv(defaultDir, env = process.env) {
+  const live = liveStateDirs(env);
+  const dir = resolveStateDir(defaultDir, live);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const source = effectiveStateDir(env);
+  if (source && fs.existsSync(source)) {
+    for (const name of fs.readdirSync(source)) {
+      // The credential store and the owner secret are deliberately left out:
+      // the office that starts here makes its own, so it can never write the
+      // live ones.
+      if (name === 'credentials.json' || name === 'owner.secret') continue;
+      fs.cpSync(path.join(source, name), path.join(dir, name), { recursive: true, force: true });
+    }
+  }
+  return {
+    dir,
+    env: {
+      ...env,
+      AGENCY_STATE_DIR: dir,
+      AGENCY_CREDENTIALS_FILE: path.join(dir, 'credentials.json'),
+      AGENCY_OWNER_SECRET_FILE: path.join(dir, 'owner.secret'),
+    },
+  };
+}
+
+module.exports = {
+  prepareState,
+  resolveStateDir,
+  liveStateDirs,
+  isScratch,
+  conflicts,
+  effectiveStateDir,
+  isolatedStateEnv,
+};

@@ -14,16 +14,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const ISOLATED_STATE = '/tmp/agency-test';
-const LIVE_STATE = path.resolve(__dirname, '..', 'state');
-const requested = process.env.AGENCY_STATE_DIR || ISOLATED_STATE;
-const resolved = path.resolve(requested);
-const STATE = resolved === LIVE_STATE || resolved.startsWith(LIVE_STATE + path.sep)
-  ? ISOLATED_STATE
-  : requested;
-fs.rmSync(STATE, { recursive: true, force: true });
-fs.mkdirSync(STATE, { recursive: true });
-process.env.AGENCY_STATE_DIR = STATE;
+// The state dir, wired through the same AGENCY_STATE_DIR mechanism agency.js
+// reads at load time. The guard decides: the live office state is never
+// destroyed, whatever the environment says.
+const { prepareState } = require('./test-state');
+const STATE = prepareState('/tmp/agency-test');
 // Short escalation window so the ladder is observable in a test.
 // The production default is 24h per level. Must be set before agency.js loads.
 // The window is 1s, not the smallest workable value: the check reads the board

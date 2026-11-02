@@ -18,10 +18,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const STATE = process.env.AGENCY_STATE_DIR || '/tmp/agency-read-path-test';
-fs.rmSync(STATE, { recursive: true, force: true });
-fs.mkdirSync(STATE, { recursive: true });
-process.env.AGENCY_STATE_DIR = STATE;
+// The state dir, wired through the same AGENCY_STATE_DIR mechanism agency.js
+// reads at load time. The guard decides: the live office state is never
+// destroyed, whatever the environment says.
+const { prepareState } = require('./test-state');
+const STATE = prepareState('/tmp/agency-read-path-test');
 // A 1s escalation window so a level change is observable without waiting a day.
 process.env.AGENCY_ESCALATION_MS = '1000';
 
@@ -44,7 +45,7 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
   {
     // Put something on disk first, so a read has a file to leave alone.
     const t = agency.createTask({ title: 'Read path probe', phase: 'Development', role: 'software_engineer', estimateHours: 1 });
-    agency.setTaskStatus(t.id, 'blocked', 'probe');
+    agency.setTaskStatus(t.id, 'blocked', 'probe', 'orchestrator_lead');
     const before = snapshot();
     check('the office has a state file to read', before !== null);
 

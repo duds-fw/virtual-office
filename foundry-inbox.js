@@ -1,5 +1,27 @@
 #!/usr/bin/env node
 'use strict';
+/**
+ * foundry-inbox.js — what Foundry receives from Harbor.
+ *
+ * The inbox turns a Harbor proposal into work this office can staff, and it
+ * closes the loop when Harbor answers the delivery:
+ *
+ *   project_proposal  a request becomes a Foundry project with `client:
+ *                     'harbor'`, carrying the client's own acceptance
+ *                     checklist, and a Planning task the office can staff.
+ *                     A request that is already on the board is adopted
+ *                     rather than duplicated — a client that sends the same
+ *                     request twice is asking for the same work.
+ *   uatt_result       the client has checked the delivery.
+ *   accepted          the client accepted: the project may close, if the
+ *                     done gate still holds.
+ *   rework_request    the client sent it back: the project returns to
+ *                     planning.
+ *   rejected          the client refused the delivery.
+ *
+ * The delivery notice itself is sent by the outbox, so that every message
+ * Foundry sends goes through one file.
+ */
 
 const fs = require('fs');
 const path = require('path');
@@ -27,23 +49,52 @@ function agencyBase() {
   return `http://${process.env.HOST || '127.0.0.1'}:${port}`;
 }
 
+/** A call to this office's own board API, as the owner. */
+async function agencyCall(method, route, body) {
+  const secretValue = ownerSecret();
+  if (!secretValue) {
+    console.error('[foundry-inbox] no owner secret for Foundry agency');
+    return null;
+  }
+  const res = await fetch(`${agencyBase()}${route}`, {
+    method,
+    headers: {
+      'X-Agency-Token': `owner.${secretValue}`,
+      'Content-Type': 'application/json',
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let json = null;
+  try { json = await res.json(); } catch (_) { json = null; }
+  if (!res.ok || (json && json.ok === false)) {
+    const reason = (json && json.error && json.error.code) || res.status;
+    const message = (json && json.error && json.error.message) || 'agency call failed';
+    throw new Error(`agency ${method} ${route} failed: ${reason} ${message}`);
+  }
+  return json;
+}
+
 async function createFoundryProject(message) {
   const secretValue = ownerSecret();
   if (!secretValue) {
     console.error('[foundry-inbox] no owner secret for Foundry agency; using local fallback id');
     return null;
   }
+  const payload = message.payload || {};
   const body = {
-    name: (message.payload && message.payload.title) || message.kind,
+    name: payload.title || message.kind,
     goal:
-      (message.payload && (message.payload.goal || message.payload.description)) ||
-      (message.payload && message.payload.title) ||
+      (payload.goal || payload.description) ||
+      payload.title ||
       message.kind,
     client: 'harbor',
     budgetHours:
-      typeof (message.payload && message.payload.estimatedHours) === 'number'
-        ? message.payload.estimatedHours
+      typeof payload.estimatedHours === 'number'
+        ? payload.estimatedHours
         : 8,
+    // The request came from Harbor: the handoff record says which Harbor
+    // project asked, so the delivery notice can be addressed back.
+    handoff: { to: 'harbor', partnerProjectId: payload.harborProjectId || null },
   };
   const res = await fetch(`${agencyBase()}/api/agency/project`, {
     method: 'POST',
@@ -60,7 +111,25 @@ async function createFoundryProject(message) {
 }
 
 /**
+ * The Foundry project that already carries this request, if there is one.
+ *
+ * A client that sends the same request again is asking for the same work, so
+ * the second proposal joins the project that is already open instead of
+ * starting a second one.
+ */
+async function findExistingProject(message) {
+  const payload = message.payload || {};
+  const title = (payload.title || '').trim().toLowerCase();
+  if (!title) return null;
+  const list = await agencyCall('GET', '/api/agency/projects');
+  const projects = (list && list.projects) || [];
+  const hit = projects.find((p) => p.client === 'harbor' && String(p.name || '').trim().toLowerCase() === title);
+  return hit ? hit.id : null;
+}
+
+/**
  * Turn an incoming Harbor request into staffable Foundry work.
+ *
  * Foundry's tick only staffs tasks, so a proposal must become a task before
  * the office self-executes.
  */
@@ -90,6 +159,75 @@ async function createFoundryTask(projectId, message) {
     return null;
   }
 }
+
+/**
+ * Put the client's checklist on the Foundry project.
+ *
+ * A new project takes the checklist as given. An existing project keeps what
+ * it has already verified: the merge adds criteria the client has since
+ * added and never clears a verdict that was reached against evidence.
+ */
+async function applyCriteria(projectId, message, merge) {
+  const payload = message.payload || {};
+  const criteria = Array.isArray(payload.acceptanceCriteria) ? payload.acceptanceCriteria : [];
+  if (!criteria.length) return null;
+  const body = merge
+    ? { merge: true, acceptanceCriteria: criteria }
+    : { acceptanceCriteria: criteria };
+  const res = await agencyCall('POST', `/api/agency/project/${projectId}/acceptance-criteria`, body);
+  return res && res.criteria ? res.criteria : null;
+}
+
+/** The Foundry project a verdict message is about. */
+async function findProjectForVerdict(payload) {
+  if (payload && payload.foundryProjectId) return payload.foundryProjectId;
+  const harborProjectId = payload && payload.harborProjectId;
+  if (!harborProjectId) return null;
+  const list = await agencyCall('GET', '/api/agency/projects');
+  const projects = (list && list.projects) || [];
+  const hit = projects.find((p) => p.handoff && p.handoff.partnerProjectId === harborProjectId);
+  return hit ? hit.id : null;
+}
+
+/** Record a step of the handoff on the Foundry project. */
+async function recordHandoff(projectId, patch) {
+  if (!projectId) return null;
+  try {
+    return await agencyCall('POST', `/api/agency/project/${projectId}/handoff`, patch);
+  } catch (e) {
+    console.error('[foundry-inbox] handoff record failed:', e.message);
+    return null;
+  }
+}
+
+/** The handoff state a Foundry project is in right now. */
+async function handoffState(projectId) {
+  try {
+    const list = await agencyCall('GET', '/api/agency/projects');
+    const projects = (list && list.projects) || [];
+    const hit = projects.find((p) => p.id === projectId);
+    return hit && hit.handoff ? hit.handoff.state : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Record the client's verdict on the handoff.
+ *
+ * The client answers a delivery, so the record has been through `delivered`
+ * whether or not the UAT result was seen first. A verdict that arrives on its
+ * own therefore walks `delivered` on the way: the answer to a delivery must
+ * not be refused because the office has not marked the delivery as delivered.
+ */
+async function recordVerdict(projectId, state, patch) {
+  const current = await handoffState(projectId);
+  if (current === 'proposed') {
+    await recordHandoff(projectId, { state: 'delivered' });
+  }
+  return recordHandoff(projectId, { state, ...patch });
+}
+
 const STATE_DIR = process.env.AGENCY_STATE_DIR
   ? path.resolve(process.env.AGENCY_STATE_DIR)
   : '/home/opencode/state';
@@ -113,21 +251,84 @@ async function once() {
     if (seen.has(m.id)) continue;
     seen.add(m.id);
     let foundryProjectId = null;
+    let foundryTaskId = null;
     let state = m.kind === 'project_proposal' ? 'triaged' : 'received';
 
-    let foundryTaskId = null;
     if (m.kind === 'project_proposal') {
+      let adopted = false;
       try {
-        foundryProjectId = await createFoundryProject(m);
-        if (!foundryProjectId) {
+        foundryProjectId = await findExistingProject(m);
+        adopted = Boolean(foundryProjectId);
+      } catch (e) {
+        console.error('[foundry-inbox] project lookup failed:', e.message);
+      }
+      if (!foundryProjectId) {
+        try {
+          foundryProjectId = await createFoundryProject(m);
+        } catch (e) {
+          console.error('[foundry-inbox] project creation failed:', e.message);
           foundryProjectId = `fpr_${crypto.randomUUID()}`;
         }
-      } catch (e) {
-        console.error('[foundry-inbox] project creation failed:', e.message);
-        foundryProjectId = `fpr_${crypto.randomUUID()}`;
       }
       if (foundryProjectId && !String(foundryProjectId).startsWith('fpr_')) {
-        foundryTaskId = await createFoundryTask(foundryProjectId, m);
+        if (adopted) {
+          // The request joins the project that is already open: link it, put
+          // the checklist on it, and do not open a second task for the same
+          // request.
+          await recordHandoff(foundryProjectId, {
+            to: 'harbor',
+            partnerProjectId: (m.payload && m.payload.harborProjectId) || null,
+          });
+          await applyCriteria(foundryProjectId, m, true);
+        } else {
+          await applyCriteria(foundryProjectId, m, false);
+          foundryTaskId = await createFoundryTask(foundryProjectId, m);
+        }
+      }
+    } else if (m.kind === 'accepted' || m.kind === 'rework_request' || m.kind === 'rejected' || m.kind === 'uatt_result') {
+      const projectId = await findProjectForVerdict(m.payload || {});
+      if (projectId) {
+        if (m.kind === 'accepted') {
+          try {
+            await agencyCall('POST', `/api/agency/project/${projectId}/accept`, { accept: true });
+          } catch (e) {
+            console.error('[foundry-inbox] closing on acceptance failed:', e.message);
+          }
+          await recordVerdict(projectId, 'accepted', {
+            decision: 'accept',
+            decidedAt: Date.now(),
+            note: (m.payload && m.payload.note) || null,
+          });
+        } else if (m.kind === 'rework_request') {
+          try {
+            await agencyCall('POST', `/api/agency/project/${projectId}/accept`, { accept: false });
+          } catch (e) {
+            console.error('[foundry-inbox] returning for rework failed:', e.message);
+          }
+          await recordVerdict(projectId, 'rework_requested', {
+            decision: 'rework',
+            decidedAt: Date.now(),
+            note: (m.payload && m.payload.note) || null,
+          });
+        } else if (m.kind === 'rejected') {
+          try {
+            await agencyCall('POST', `/api/agency/project/${projectId}/cancel`, {});
+          } catch (e) {
+            console.error('[foundry-inbox] cancelling on rejection failed:', e.message);
+          }
+          await recordVerdict(projectId, 'rejected', {
+            decision: 'reject',
+            decidedAt: Date.now(),
+            note: (m.payload && m.payload.note) || null,
+          });
+        } else {
+          await recordHandoff(projectId, {
+            state: 'delivered',
+            note: (m.payload && m.payload.note) || null,
+          });
+        }
+        foundryProjectId = projectId;
+        state = m.kind;
       }
     }
 
@@ -165,6 +366,7 @@ async function once() {
     acknowledged += 1;
   }
   console.log(`[foundry-inbox] scanned ${messages.length}, acknowledged ${acknowledged}`);
+  return { scanned: messages.length, acknowledged };
 }
 
 module.exports = { once, STATE_DIR, LOG };

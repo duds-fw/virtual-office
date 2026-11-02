@@ -25,12 +25,11 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-const STATE = process.env.AGENCY_STATE_DIR || '/tmp/agency-journal-test';
-fs.rmSync(STATE, { recursive: true, force: true });
-// The office keeps its credential store in this directory and refuses to start
-// unless the directory is 0700 and the store 0600.
-fs.mkdirSync(STATE, { recursive: true, mode: 0o700 });
-process.env.AGENCY_STATE_DIR = STATE;
+// The state dir, wired through the same AGENCY_STATE_DIR mechanism agency.js
+// reads at load time. The guard decides: the live office state is never
+// destroyed, whatever the environment says.
+const { prepareState } = require('./test-state');
+const STATE = prepareState('/tmp/agency-journal-test');
 
 const journal = require(path.join(ROOT, 'activity-journal.js'));
 const agency = require(path.join(ROOT, 'agency.js'));
@@ -134,12 +133,12 @@ function isolatedOwnerToken() {
   check('the board change is in the journal',
     entriesOf(journal.EVENT.BOARD).some((e) => /Journal test task/.test(e.text || '')));
 
-  agency.setTaskStatus(taskId, 'in_progress');
+  agency.setTaskStatus(taskId, 'in_progress', null, 'orchestrator_lead');
   const statusEntry = entriesOf(journal.EVENT.TASK_STATUS).find((e) => e.taskId === taskId);
   check('the status change is in the journal', !!statusEntry, JSON.stringify(statusEntry));
   check('the status change names the new status', statusEntry && statusEntry.status === 'in_progress');
 
-  const dev = agency.createTask({ title: 'Gated task', phase: 'Development', role: 'software_engineer', estimateHours: 2 });
+  const dev = agency.createTask({ title: 'Gated task', phase: 'Design', role: 'ui_ux_designer', estimateHours: 2 });
   const devId = dev ? (dev.id || (dev.task && dev.task.id)) : null;
   const approved = agency.approveGate(devId, 'design_approval', 'ui_ux_designer');
   check('the gate was approved', approved && approved.ok === true, JSON.stringify(approved));
@@ -147,7 +146,7 @@ function isolatedOwnerToken() {
   check('the gate approval is in the journal', !!gateEntry, JSON.stringify(gateEntry));
   check('the gate approval names the approver', gateEntry && gateEntry.role === 'ui_ux_designer');
 
-  agency.setTaskStatus(taskId, 'blocked', 'waiting for something');
+  agency.setTaskStatus(taskId, 'blocked', 'waiting for something', 'orchestrator_lead');
   const raised = entriesOf(journal.EVENT.ESCALATION_RAISED).find((e) => e.taskId === taskId);
   check('the escalation is in the journal', !!raised, JSON.stringify(raised));
   const escalation = agency.state().escalations.find((e) => e.taskId === taskId && !e.resolvedAt);
@@ -232,7 +231,9 @@ function isolatedOwnerToken() {
       entries.every((e) => typeof e.type === 'string' && typeof e.at === 'number'));
     check('the endpoint says how many entries there are', res.json && res.json.count === entries.length);
   }
-  child.kill('SIGTERM');
+  // The isolated office stays up: the browser proof below drives its console
+  // page, so the proof exercises the code under test instead of whichever
+  // office happens to be running on this host.
 
   // ------------------------------------------------------------------- AC5
   console.log('\nAC5  a caller-supplied payload is inert data');
@@ -255,7 +256,7 @@ function isolatedOwnerToken() {
   check('the console sets journal text as text',
     /el\('span', 'action', e\.text/.test(ui));
 
-  const browser = await browserProof(PAYLOAD);
+  const browser = await browserProof(PAYLOAD, `http://127.0.0.1:${PORT}`, isolatedOwnerToken());
   if (!browser) skipped('the browser proof', 'no chromium or no office server');
   else {
     check('the payload is shown as text', browser.shown === true, JSON.stringify(browser));
@@ -263,6 +264,7 @@ function isolatedOwnerToken() {
     check('the payload did not execute', browser.executed === false, JSON.stringify(browser));
     check('the console raised no error', browser.errors.length === 0, browser.errors.join(' | '));
   }
+  if (child) child.kill('SIGTERM');
 
   console.log(`\n${pass} passed, ${fail} failed${skip ? `, ${skip} skipped` : ''}`);
   process.exit(fail ? 1 : 0);
@@ -271,20 +273,30 @@ function isolatedOwnerToken() {
 /**
  * Show the console a journal entry that carries a script payload and check
  * that it is rendered as text and never runs.
+ *
+ * The console shown is the isolated office this harness started, with the
+ * isolated office's own credential — the proof is about the code under test,
+ * not about whichever office happens to run on this host.
  */
-async function browserProof(payload) {
+async function browserProof(payload, baseUrl, token) {
   if (!ui.loadPlaywright()) return null;
   if (!ui.findChromium()) return null;
   // The console page is exempt from the credential check, so it is the honest
   // liveness probe; the API endpoints are not, and answering 401 there says
   // nothing about whether the office is up.
-  const live = await getJson('http://localhost:9012/', 2000);
+  //
+  // The office under proof is the isolated one this harness started. Pointing
+  // the browser at a fixed port on this host would prove something about
+  // whichever office happens to run there — and would need that office's
+  // credential, which this harness must not use.
+  const live = await getJson(`${baseUrl}/`, 2000);
   if (live.status !== 200) return null;
   let browser;
   try {
     browser = await ui.launchBrowser();
     const { page } = await ui.openConsole(browser, {
-      baseUrl: 'http://localhost:9012',
+      baseUrl,
+      token,
       onPage: (p) => p.route('**/api/agency/activity', (route) => route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -295,9 +307,11 @@ async function browserProof(payload) {
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
     page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
     await page.waitForTimeout(3000);
-    await page.evaluate(() => {
-      document.querySelectorAll('.vnav-btn').forEach((b) => { if (b.dataset.view === 'office') b.click(); });
-    }).catch(() => {});
+    await page.evaluate((payload) => {
+      try { document.querySelectorAll('.vnav-btn').forEach((b) => { if (b.dataset.view === 'office') b.click(); }); } catch (e) {}
+      try { window.liveActivity = [{ at: Date.now(), type: 'board.change', who: 'caller', text: payload }]; } catch (e) {}
+      try { if (typeof window.updatePopup === 'function') window.updatePopup(); } catch (e) {}
+    }, payload).catch(() => {});
     await page.waitForTimeout(1500);
     const out = await page.evaluate(() => {
       const feed = document.getElementById('popup-feed');

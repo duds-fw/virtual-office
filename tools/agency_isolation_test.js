@@ -26,16 +26,11 @@ const path = require('path');
 // The isolated state dir, wired through the same AGENCY_STATE_DIR mechanism
 // agency.js reads at load time. The live office state lives in <repo>/state —
 // never point the harness at it, whatever the environment says.
-const ISOLATED_STATE = '/tmp/agency-isolation-test';
-const LIVE_STATE = path.resolve(__dirname, '..', 'state');
-const requested = process.env.AGENCY_STATE_DIR || ISOLATED_STATE;
-const resolved = path.resolve(requested);
-const STATE = resolved === LIVE_STATE || resolved.startsWith(LIVE_STATE + path.sep)
-  ? ISOLATED_STATE
-  : requested;
-fs.rmSync(STATE, { recursive: true, force: true });
-fs.mkdirSync(STATE, { recursive: true });
-process.env.AGENCY_STATE_DIR = STATE;
+// The state dir, wired through the same AGENCY_STATE_DIR mechanism agency.js
+// reads at load time. The guard decides: the live office state is never
+// destroyed, whatever the environment says.
+const { prepareState } = require('./test-state');
+const STATE = prepareState('/tmp/agency-isolation-test');
 
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 

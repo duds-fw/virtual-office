@@ -17,10 +17,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const STATE = process.env.AGENCY_STATE_DIR || '/tmp/autonomy-test';
-fs.rmSync(STATE, { recursive: true, force: true });
-fs.mkdirSync(STATE, { recursive: true });
-process.env.AGENCY_STATE_DIR = STATE;
+// The state dir, wired through the same AGENCY_STATE_DIR mechanism agency.js
+// reads at load time. The guard decides: the live office state is never
+// destroyed, whatever the environment says.
+const { prepareState } = require('./test-state');
+const STATE = prepareState('/tmp/autonomy-test');
 
 const office = require(path.join(__dirname, '..', 'server.js'));
 

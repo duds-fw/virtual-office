@@ -141,7 +141,7 @@ function ensureDailyTokenWatch({ agency, now = Date.now(), autonomyStopped = fal
     if (!task || !task.id) return { ok: false, action: 'skipped', reason: 'create_failed' };
 
     // The brief is what keeps the task a reading exercise.
-    if (typeof agency.updateTask === 'function') agency.updateTask(task.id, { description: BRIEF });
+    if (typeof agency.updateTask === 'function') agency.updateTask(task.id, { description: BRIEF }, 'it_infrastructure');
 
     // Assignment goes through the office's own rule: a role at its token
     // budget is left with the task on the board rather than assigned.

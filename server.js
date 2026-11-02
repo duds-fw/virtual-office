@@ -1485,12 +1485,16 @@ if (require.main === module) {
   if (process.env.INTEROFFICE_BRIDGE_SECRET) {
     try {
       const foundryBridge = require('./foundry-inbox');
-      setTimeout(() => {
-        foundryBridge.once().catch((e) => console.error('[interoffice] foundry startup sync failed:', e.message));
-      }, 8000);
-      setInterval(() => {
-        foundryBridge.once().catch((e) => console.error('[interoffice] foundry sync failed:', e.message));
-      }, 10 * 60 * 1000).unref?.();
+      const foundryOutbox = require('./foundry-outbox');
+      // The inbox answers what arrives, the outbox sends what is owed. The
+      // outbox runs after the inbox so a delivery that arrived tonight is
+      // answered in the same pass.
+      const syncBridge = () => Promise.resolve()
+        .then(() => foundryBridge.once())
+        .then(() => foundryOutbox.once())
+        .catch((e) => console.error('[interoffice] foundry sync failed:', e.message));
+      setTimeout(syncBridge, 8000);
+      setInterval(syncBridge, 10 * 60 * 1000).unref?.();
     } catch (e) {
       console.error('[interoffice] failed to load foundry bridge:', e.message);
     }
@@ -2956,10 +2960,23 @@ const server = http.createServer(async (req, res) => {
       }
       if (action === 'acceptance-criteria' || action === 'acceptance_criteria' || action === 'criteria' || action === 'checklist') {
         const criteria = body.acceptanceCriteria !== undefined ? body.acceptanceCriteria : (body.criteria !== undefined ? body.criteria : (body.checklist !== undefined ? body.checklist : undefined));
-        const result = agency.setAcceptanceCriteria(pid, criteria);
+        // `merge` adds to the checklist instead of replacing it: a repeat
+        // proposal must not clear a criterion that was already verified.
+        const result = body.merge === true
+          ? agency.mergeAcceptanceCriteria(pid, criteria)
+          : agency.setAcceptanceCriteria(pid, criteria);
         if (result && result.ok === false) return failResult(result, 400);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: true, project: result.project, criteria: result.criteria }));
+      }
+
+      // POST /api/agency/project/:id/handoff — the interoffice record of a
+      // request this office hands to its partner office.
+      if (action === 'handoff') {
+        const result = agency.recordHandoff(pid, body);
+        if (result && result.ok === false) return failResult(result, 400);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, project: result.project, handoff: result.handoff }));
       }
 
       // POST /api/agency/project/:id/plan
@@ -3302,9 +3319,17 @@ if (require.main === module) {
 // starting the office (tools/autonomy_budget_test.js). The auth helpers are
 // exported for the same reason: the trust boundary must be testable without
 // a listening socket.
+//
+// The HTTP server and the credential bootstrap are exported for the same
+// reason. A harness that needs the office's own API — the interoffice bridge
+// drives the board over HTTP — must be able to serve that API without
+// starting a second office process: a second process would hold its own copy
+// of the board, and the two would write over each other.
 module.exports = {
   AUTONOMY,
   STEP_COUNTERS,
+  server,
+  initCredentialStore,
   autonomyBudget,
   hourlyTickCap,
   autonomyTickAllowed,

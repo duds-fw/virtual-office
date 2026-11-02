@@ -1194,7 +1194,8 @@ createGoalPlan('Launch product v1', 'Initial orchestration run for virtual offic
  * role rests in its own room. The browser-side simulation below is only the
  * fallback for a console that cannot reach the office (D9).
  */
-const OPEN_TASK_STATUSES = ['ready', 'in_progress', 'review'];
+const OPEN_TASK_STATUSES = (VOCAB.taskStatusFlags && Array.isArray(VOCAB.taskStatusFlags.open)) ? VOCAB.taskStatusFlags.open.slice() : [];
+const TASK_ACTIVE_STATUS = (VOCAB.taskStatusFlags && VOCAB.taskStatusFlags.active) ? VOCAB.taskStatusFlags.active : null;
 
 function applyLiveBoard(agency) {
   const boardTasks = (agency && Array.isArray(agency.tasks)) ? agency.tasks : [];
@@ -1207,7 +1208,7 @@ function applyLiveBoard(agency) {
   }
   for (const a of agents) {
     const owned = byOwner.get(a.id) || [];
-    const task = owned.find((t) => t.status === 'in_progress') || owned[0] || null;
+    const task = owned.find((t) => t.status === TASK_ACTIVE_STATUS) || owned[0] || null;
     if (task) {
       a.status = 'working';
       a.phase = task.phase || a.phase;
@@ -1406,7 +1407,7 @@ setInterval(syncOpenCodeLive, 7000);
  */
 function boardMetrics() {
   const boardTasks = (liveBoard && Array.isArray(liveBoard.tasks)) ? liveBoard.tasks : [];
-  const open = boardTasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled');
+  const open = boardTasks.filter((t) => !(VOCAB.taskStatusFlags && Array.isArray(VOCAB.taskStatusFlags.done) && VOCAB.taskStatusFlags.done.includes(t.status)) && !(VOCAB.taskStatusFlags && Array.isArray(VOCAB.taskStatusFlags.cancelled) && VOCAB.taskStatusFlags.cancelled.includes(t.status)));
   const dayAgo = Date.now() - 24 * 3600 * 1000;
   const doneLast24h = boardTasks.filter((t) => t.completedAt && t.completedAt >= dayAgo).length;
   const counts = new Map();
