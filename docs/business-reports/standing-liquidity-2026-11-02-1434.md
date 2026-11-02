@@ -1,0 +1,1 @@
+Standing liquidity 2026-11-02 14:34: 26/28 tradable; CL/GC untradable; no gaps.
