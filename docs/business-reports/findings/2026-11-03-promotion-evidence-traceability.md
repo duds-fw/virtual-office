@@ -49,3 +49,25 @@ lane and the promotion gate rely on.
 
 The office must not paper over this by editing the verdict's notes alone: the
 validation has to be re-measured by the role that owns independent validation.
+
+## Resolution — 2026-11-03 02:21 (office clock)
+
+Closed by the broker_dealer_compliance / quality_assurance lane in task_ij8l1b:
+
+- `docs/business-reports/validation-2026-11-03.md` — an independent validation of
+  `XLE-trend-fast10-slow20`, measured from the candidate record
+  (IS Sharpe 1.814, max drawdown 13.94%, IS trades 61, OOS Sharpe 2.257, OOS trades 14);
+  all five criteria met, verdict `pass`. It records that the candidate record has no
+  separate in-sample split, so the in-sample figures are the record's own top-level
+  metrics.
+- `docs/business-reports/exchange/verdicts/XLE-trend-fast10-slow20.json` — rewritten
+  with `evidence` as an office-root-relative path and notes that match the document.
+
+Verified after the desk run: `state/strategies.json` now records
+`validation.evidence = docs/business-reports/validation-2026-11-03.md`, the strategy
+remains `promoted`, and the desk placed no new orders (all four legs "already at
+target").
+
+Still open, in the same lane: the `XOM-trend-fast10-slow30` verdict still cites an
+absolute path, against the office's relative-path convention, and the fill ledger
+still labels `currency: "USD"` against IDR notionals. Both are labelling only.
