@@ -98,3 +98,22 @@ One-shot test:
 ```sh
 INTEROFFICE_BRIDGE_SECRET="$secret" AGENCY_STATE_DIR=/tmp/test node harbor-inbox.js
 ```
+
+## Current state (verified 2026-11-02)
+
+The bridge runs in both directions, with the services. This office sends
+through `foundry-outbox.js` — `delivery_ready`, when a project handed to
+Harbor has entered `acceptance` and its own done gate holds — and receives
+through `foundry-inbox.js`, which turns a Harbor proposal into staffable work
+and closes the project on the client's verdict. Harbor sends through
+`harbor-outbox.js`.
+
+A request is adopted onto the Foundry project that is already open for it
+rather than duplicated, and the checklist is merged rather than replaced, so
+a repeat request never clears a criterion that was already verified.
+
+The handoff record on the project is the same in both offices:
+`requested → proposed → delivered → accepted | rework_requested | rejected`.
+
+`docs/harbor-stafffoundry-bridge-plan.md` §10 records the implementation and
+`node tools/bridge_test.js` proves the Foundry leg.
