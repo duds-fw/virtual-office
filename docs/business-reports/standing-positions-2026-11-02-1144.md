@@ -1,0 +1,1 @@
+Standing positions 2026-11-02 11:44: hold XLE, XOM, GLD(short), NVDA (4 of 150k each). NAV 998,800. Closes: none.

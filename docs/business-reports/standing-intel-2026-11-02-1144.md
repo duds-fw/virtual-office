@@ -1,0 +1,1 @@
+Intel refresh 2026-11-02 11:44: biggest movers 5d: GOOGL -12.6%, NVDA -12.5%, SOL -6.9%, XLE +10.0%, XOM +2.2%. Standing book: XLE, XOM, GLD short, NVDA. Changed since last report: NVDA 20d slip deepened to -12.5% but desk held all 4 promoted strategies at target (no new orders), NAV 998,800 unchanged vs 11:35.

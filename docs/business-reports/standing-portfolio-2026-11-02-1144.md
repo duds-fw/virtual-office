@@ -1,0 +1,1 @@
+Portfolio patrol 2026-11-02 11:44: NAV 998,800, 4x150k gross, energy concentration (~30%) is risk; action hold and validate next candidate.
