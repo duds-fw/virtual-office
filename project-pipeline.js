@@ -400,6 +400,7 @@ function migrateProject(project) {
   if (project.closedAt === undefined) project.closedAt = null;
   if (project.acceptedBy === undefined) project.acceptedBy = null;
   if (project.ratified === undefined) project.ratified = false;
+  if (project.handoff === undefined) project.handoff = null;
 
   return { changed: notes.length > 0, notes };
 }

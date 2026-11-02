@@ -1593,6 +1593,17 @@ function adoptBusinessBoard() {
   const d = agency.load();
   let project = (d.projects || []).find((p) => p.id === wantedId);
 
+  // The site profile names the business project by id, but a board restored
+  // from a backup carries its own ids. Without the name fallback every
+  // restart registered a second "Run the Virtual Stockbroker Company" and
+  // the office worked two trading projects at once.
+  if (!project && site && site.name) {
+    project = (d.projects || []).find((p) => p.name === site.name);
+    if (project) {
+      console.log(`[business] adopted project ${project.id} by name — "${project.name}"`);
+    }
+  }
+
   if (!project) {
     const created = agency.createProject({
       name: site ? site.name : 'Run the trading business',
@@ -1672,12 +1683,16 @@ if (require.main === module) {
   if (process.env.INTEROFFICE_BRIDGE_SECRET) {
     try {
       const harborBridge = require('./harbor-inbox');
-      setTimeout(() => {
-        harborBridge.once().catch((e) => console.error('[interoffice] harbor startup sync failed:', e.message));
-      }, 5000);
-      setInterval(() => {
-        harborBridge.once().catch((e) => console.error('[interoffice] harbor sync failed:', e.message));
-      }, 10 * 60 * 1000).unref?.();
+      const harborOutbox = require('./harbor-outbox');
+      // The inbox answers what arrives, the outbox sends what is owed. The
+      // outbox runs after the inbox so a delivery that arrived tonight is
+      // answered in the same pass.
+      const syncBridge = () => Promise.resolve()
+        .then(() => harborBridge.once())
+        .then(() => harborOutbox.once())
+        .catch((e) => console.error('[interoffice] harbor sync failed:', e.message));
+      setTimeout(syncBridge, 5000);
+      setInterval(syncBridge, 10 * 60 * 1000).unref?.();
     } catch (e) {
       console.error('[interoffice] failed to load harbor bridge:', e.message);
     }
@@ -3171,10 +3186,23 @@ const server = http.createServer(async (req, res) => {
       }
       if (action === 'acceptance-criteria' || action === 'acceptance_criteria' || action === 'criteria' || action === 'checklist') {
         const criteria = body.acceptanceCriteria !== undefined ? body.acceptanceCriteria : (body.criteria !== undefined ? body.criteria : (body.checklist !== undefined ? body.checklist : undefined));
-        const result = agency.setAcceptanceCriteria(pid, criteria);
+        // `merge` adds to the checklist instead of replacing it: a repeat
+        // proposal must not clear a criterion that was already verified.
+        const result = body.merge === true
+          ? agency.mergeAcceptanceCriteria(pid, criteria)
+          : agency.setAcceptanceCriteria(pid, criteria);
         if (result && result.ok === false) return failResult(result, 400);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: true, project: result.project, criteria: result.criteria }));
+      }
+
+      // POST /api/agency/project/:id/handoff — the interoffice record of a
+      // request this office hands to its partner office.
+      if (action === 'handoff') {
+        const result = agency.recordHandoff(pid, body);
+        if (result && result.ok === false) return failResult(result, 400);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, project: result.project, handoff: result.handoff }));
       }
 
       // POST /api/agency/project/:id/plan

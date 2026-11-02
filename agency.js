@@ -819,12 +819,132 @@ function workload() {
 // ------------------------------------------------------------------- projects
 
 /**
+ * The offices this one can hand work to.
+ *
+ * The bridge protocol knows two offices. A handoff names one of them, and a
+ * name that is not on this list is refused rather than carried: a request
+ * that nobody will ever receive is worse than no request.
+ */
+const HANDOFF_OFFICES = ['foundry'];
+
+/**
+ * The states a handoff moves through.
+ *
+ * The same vocabulary serves both directions of the bridge:
+ *
+ *   requested   the request is on the board and has not been sent
+ *   proposed    the request (or the delivery notice) has gone over the bridge
+ *   delivered   the partner's answer has come back
+ *   accepted    the delivery is accepted
+ *   rework_requested  the delivery came back with changes to make
+ *   rejected    the delivery is refused
+ */
+const HANDOFF_STATES = [
+  'requested',
+  'proposed',
+  'delivered',
+  'accepted',
+  'rework_requested',
+  'rejected',
+];
+
+/**
+ * The legal handoff moves.
+ *
+ * `cancelled` is not here: a handoff is not a project, and it ends when the
+ * work is accepted, refused, or sent back for rework.
+ */
+const HANDOFF_TRANSITIONS = {
+  requested: ['proposed'],
+  proposed: ['delivered'],
+  delivered: ['accepted', 'rework_requested', 'rejected'],
+  rework_requested: ['proposed', 'delivered'],
+  accepted: [],
+  rejected: [],
+};
+
+/** A fresh handoff record for a request aimed at `to`. */
+function newHandoff(to, partnerProjectId) {
+  return {
+    to,
+    state: 'requested',
+    partnerProjectId: partnerProjectId || null,
+    proposalMessageId: null,
+    sentAt: null,
+    deliveryMessageId: null,
+    deliveredAt: null,
+    decision: null,
+    decidedAt: null,
+    decidedBy: null,
+    note: null,
+    evidence: null,
+    verdictSentAt: null,
+    createdAt: Date.now(),
+  };
+}
+
+/**
+ * Record a step of an interoffice handoff.
+ *
+ * The handoff lives on the project record because the project *is* the
+ * request: what was sent, what came back and what was decided about it
+ * belong to the same record as the work. A handoff state may only move along
+ * the edges above — a proposal that was never sent cannot be delivered, and
+ * an accepted delivery cannot be reopened by a late message.
+ *
+ * Fields are written last, after the state move has been approved, so a
+ * refused patch leaves the record exactly as it was.
+ */
+function recordHandoff(projectId, patch) {
+  const d = load();
+  const project = d.projects.find((p) => p.id === projectId);
+  if (!project) return { ok: false, reason: 'project_not_registered', errors: [`unknown project ${projectId}`] };
+  const p = patch && typeof patch === 'object' ? patch : {};
+
+  // The first call attaches the handoff: the project is handed to a partner
+  // office and the record says which one. Later calls move it along.
+  if (!project.handoff) {
+    const to = typeof p.to === 'string' ? p.to.trim() : '';
+    if (!HANDOFF_OFFICES.includes(to)) {
+      return { ok: false, reason: 'no_handoff', errors: ['this project is not handed to another office'] };
+    }
+    project.handoff = newHandoff(to, p.partnerProjectId);
+  }
+
+  const next = p.state === undefined || p.state === null ? null : String(p.state);
+  if (next && !HANDOFF_STATES.includes(next)) {
+    return { ok: false, reason: 'unknown_handoff_state', errors: [`unknown handoff state ${next}`] };
+  }
+  if (next && next !== project.handoff.state) {
+    const allowed = HANDOFF_TRANSITIONS[project.handoff.state] || [];
+    if (!allowed.includes(next)) {
+      return {
+        ok: false,
+        reason: 'illegal_handoff_transition',
+        errors: [`${project.handoff.state} -> ${next} is not a legal handoff transition`],
+      };
+    }
+  }
+
+  if (next) project.handoff.state = next;
+  for (const key of ['partnerProjectId', 'proposalMessageId', 'deliveryMessageId', 'decision', 'decidedBy', 'note']) {
+    if (p[key] !== undefined) project.handoff[key] = p[key];
+  }
+  for (const key of ['sentAt', 'deliveredAt', 'decidedAt', 'verdictSentAt']) {
+    if (p[key] !== undefined) project.handoff[key] = p[key] === null ? null : Number(p[key]);
+  }
+  if (p.evidence !== undefined) project.handoff.evidence = p.evidence;
+  save();
+  return { ok: true, project, handoff: project.handoff };
+}
+
+/**
  * Register a project.
  *
  * A project starts at `registered`. The stage machine lives in
  * project-pipeline.js; this function only creates the record.
  */
-function createProject({ name, goal, client, budgetHours, dueAt, phases }) {
+function createProject({ name, goal, client, budgetHours, dueAt, phases, handoff }) {
   const d = load();
   const p = {
     id: 'proj_' + Math.random().toString(36).slice(2, 8),
@@ -848,7 +968,17 @@ function createProject({ name, goal, client, budgetHours, dueAt, phases }) {
     acceptedBy: null,
     ratified: false,
     createdAt: Date.now(),
+    // The interoffice record of a request this office hands to its partner.
+    // Absent on every project the office delivers itself.
+    handoff: null,
   };
+  if (handoff && typeof handoff === 'object') {
+    const to = typeof handoff.to === 'string' ? handoff.to.trim() : '';
+    if (!HANDOFF_OFFICES.includes(to)) {
+      throw new Error(`unknown interoffice partner: ${to || '(none)'}`);
+    }
+    p.handoff = newHandoff(to, handoff.partnerProjectId);
+  }
   d.projects.unshift(p);
   logActivity('Orchestrator', `registered project "${p.name}"`);
   save();
@@ -934,6 +1064,37 @@ function setAcceptanceCriteria(projectId, criteria) {
   project.acceptanceCriteria = normalised;
   save();
   return { ok: true, project, criteria: normalised };
+}
+
+/**
+ * Add to a project's checklist without losing what has been verified.
+ *
+ * `setAcceptanceCriteria` replaces the checklist, which is right when the
+ * client rewrites the terms. It is wrong when a partner sends the same
+ * request again: the criteria that were already verified would silently
+ * return to "not met" and the evidence behind them would be lost.
+ *
+ * So a merge keeps every criterion the project already carries — its verdict
+ * and its evidence with it — and adds only the ones the project does not
+ * have. A criterion that arrives with a different text keeps the text the
+ * project already verified against; the verdict belongs to the claim that was
+ * checked.
+ */
+function mergeAcceptanceCriteria(projectId, criteria) {
+  const d = load();
+  const project = d.projects.find((p) => p.id === projectId);
+  if (!project) return { ok: false, reason: 'project_not_registered', errors: [`unknown project ${projectId}`] };
+  const incoming = (Array.isArray(criteria) ? criteria : []).map(pipeline.normaliseCriterion);
+  const v = pipeline.validateChecklist(incoming);
+  if (!v.ok) return { ok: false, reason: v.reason, errors: v.errors };
+  const current = Array.isArray(project.acceptanceCriteria) ? project.acceptanceCriteria : [];
+  const have = new Set(current.map((c) => c.id));
+  for (const c of incoming) {
+    if (!have.has(c.id)) current.push(c);
+  }
+  project.acceptanceCriteria = current;
+  save();
+  return { ok: true, project, criteria: current };
 }
 
 /**
@@ -1062,6 +1223,9 @@ function listProjects() {
       budgetHours: p.budgetHours,
       dueAt: p.dueAt,
       createdAt: p.createdAt,
+      // The interoffice record, so a partner's answer can be matched to the
+      // project that asked for it.
+      handoff: p.handoff || null,
       ...pipeline.projectProgress(p, tmap),
     })),
   };
@@ -2456,6 +2620,8 @@ module.exports = {
   // --- project pipeline (Phase A) ---
   transitionProject,
   setAcceptanceCriteria,
+  mergeAcceptanceCriteria,
+  recordHandoff,
   verifyCriterion,
   projectDetail,
   listProjects,
