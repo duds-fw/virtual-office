@@ -1,0 +1,1 @@
+Standing thesis 2026-11-03 02:10: strongest candidate now XOM-trend-fast15-slow20 (sharpe 2.28, 20 OOS trades, 13.4% max DD); promoted sleeves intact; a fall below 20 OOS trades would change the call.
