@@ -1,0 +1,1 @@
+Standing intel 2026-11-02 22:00: promoted 4, validated 0, research 1, retired 0; risk, positions and book unchanged, CL/GC still untradable and unheld.
