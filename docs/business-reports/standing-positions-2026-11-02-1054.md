@@ -1,0 +1,1 @@
+Standing positions 2026-11-02 10:54: XLE, XOM, GLD, NVDA each 150,000 IDR — hold all. Closes: none. Filename: standing-positions-2026-11-02-1054.md
