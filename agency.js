@@ -2604,6 +2604,7 @@ module.exports = {
   setRoleTokenBudget,
   setRoleTokenUsage,
   roleTokenState,
+  UNLIMITED_TOKEN_ROLES,
   state,
   metrics,
   standup,

@@ -874,12 +874,18 @@ function recordAutonomyRefusal(usage, reason, consumer = 'ticker', limit = null)
  */
 function tokenBudgetDecision({ spentToday, budget, roleSpend, roleBudget }) {
   const roles = Object.entries(roleSpend || {});
-  const exhaustedRoles = roles.filter(([, used]) => used >= roleBudget).map(([role]) => role);
+  // The office's own lead is never capped, so it can never be the role that
+  // stops the office (agency.js UNLIMITED_TOKEN_ROLES).
+  const exhaustedRoles = roles
+    .filter(([role, used]) => !agency.UNLIMITED_TOKEN_ROLES.has(role) && used >= roleBudget)
+    .map(([role]) => role);
   // A single exhausted role is not "all roles exhausted": the office still has
   // other roles that can take work (roles with no recorded spend are not
   // exhausted). Require at least two recorded roles before a fully-exhausted
-  // verdict can freeze the tick.
-  const allRolesExhausted = roles.length > 1 && exhaustedRoles.length >= roles.length;
+  // verdict can freeze the tick. The lead is not one of them: it is uncapped,
+  // so it never counts towards the verdict.
+  const cappedRoles = roles.filter(([role]) => !agency.UNLIMITED_TOKEN_ROLES.has(role));
+  const allRolesExhausted = cappedRoles.length > 1 && exhaustedRoles.length >= cappedRoles.length;
   return {
     allowed: spentToday < budget && !allRolesExhausted,
     exhaustedRoles,
@@ -907,11 +913,11 @@ async function checkTokenBudget() {
   // reported roleSpend keeps the compact spent-only view.
   const fullRoleSpend = {};
   for (const r of (agency.ROSTER || [])) {
-    if (r.matrixRole === 'orchestrator_lead') continue;
+    if (agency.UNLIMITED_TOKEN_ROLES.has(r.matrixRole)) continue;
     fullRoleSpend[r.matrixRole] = 0;
   }
   const filteredSpend = { ...(usage.todayPaidByRole || {}) };
-  delete filteredSpend.orchestrator_lead;
+  for (const role of agency.UNLIMITED_TOKEN_ROLES) delete filteredSpend[role];
   Object.assign(fullRoleSpend, filteredSpend);
   const decision = tokenBudgetDecision({
     spentToday,
@@ -1281,7 +1287,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         'token_spend_by_role (each line: role = tokens spent today):',
         ...Object.entries(tb.roleSpend || {}).sort((a, b) => b[1] - a[1]).map(([role, used]) => {
           const spent = Number(used) || 0;
-          const exhausted = role !== 'orchestrator_lead' && spent >= tb.roleBudget;
+          const exhausted = !agency.UNLIMITED_TOKEN_ROLES.has(role) && spent >= tb.roleBudget;
           return `    role = ${asData(role, { max: 60 })} : used = ${spent.toLocaleString()}${exhausted ? '  (EXHAUSTED - do not delegate here)' : ''}`;
         }),
         '=== END UNTRUSTED DATA ===',
@@ -1846,6 +1852,22 @@ async function fetchSessions() {
 let tokensAtDayStart = 0;
 let tokenDay = localDate();
 
+/**
+ * Which matrix role a session's spend is billed to.
+ *
+ * The office's own lead session is the office, not a specialist: the engine
+ * never caps the lead (agency.js UNLIMITED_TOKEN_ROLES), so its spend has to
+ * land on 'orchestrator_lead'. Billed to the phantom role 'orchestrator' it
+ * looked like a specialist that had blown its per-role cap, the tick prompt
+ * reported it as EXHAUSTED and told the lead "do not delegate here" — and the
+ * work stalled.
+ */
+function roleKeyForSession({ sessionId, agentName, mapping, autopilotRoot }) {
+  if (sessionId && autopilotRoot && sessionId === autopilotRoot) return 'orchestrator_lead';
+  if (mapping) return mapping.roles[0];
+  return agentName || 'orchestrator';
+}
+
 async function fetchTokenUsage() {
   const sessionID = process.env.ACTIVE_SESSION_ID || 'ses_e974f9b88ffeodUJEaNJHwlwsM';
   const sessions = await fetchSessions();
@@ -1944,7 +1966,9 @@ async function fetchTokenUsage() {
 
     const agentName = (s.agent || '').toLowerCase();
     const mapping = subagentToRole[agentName];
-    const roleKey = mapping ? mapping.roles[0] : (agentName || 'orchestrator');
+    const roleKey = roleKeyForSession({
+      sessionId: s.id, agentName, mapping, autopilotRoot,
+    });
     const displayName = roleLabel(agentName, roleKey);
     const isAutopilot = root === autopilotRoot;
     const entry = byRole.get(roleKey) || {
@@ -3674,6 +3698,7 @@ module.exports = {
   recordAutonomyRefusal,
   migrateAutonomyUsage,
   tokenBudgetDecision,
+  roleKeyForSession,
   noteDelegation,
   noteBudgetExhausted,
   noteProviderHealth,
