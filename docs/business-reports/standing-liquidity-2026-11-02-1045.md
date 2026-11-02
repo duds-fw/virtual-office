@@ -1,0 +1,2 @@
+# Standing liquidity watch — 2026-11-02 10:45
+26/28 instruments tradable; 4 held names tradable; account flat NAV 998,800, drawdown 0.12%. Verdict: CLEAR. Filename: standing-liquidity-2026-11-02-1045.md

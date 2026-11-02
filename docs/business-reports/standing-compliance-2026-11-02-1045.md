@@ -1,0 +1,2 @@
+# Standing compliance patrol — 2026-11-02 10:45
+Four positions 150,000 IDR; gross 60.1%, net 30.1%; within all limits; trades 4/20; kill switch off. Verdict: clear. Filename: standing-compliance-2026-11-02-1045.md
