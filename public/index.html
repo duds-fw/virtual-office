@@ -306,6 +306,10 @@
   }
   @media (pointer: coarse) {
     .hint { display:none; }
+  .ctlbar { position:absolute; top:10px; left:10px; display:flex; gap:8px; z-index:9; }
+  .ctlbtn { border:1px solid rgba(148,163,184,.35); background:rgba(7,12,23,.78); color:#e6edf7;
+    border-radius:10px; padding:6px 10px; cursor:pointer; font:600 11px Inter,system-ui,sans-serif; }
+  .hud-hidden .stat, .hud-hidden .ctlbar, .roster-hidden .roster-panel { display:none !important; }
   }
 
   .inspector-card {
@@ -403,7 +407,11 @@
           <div class="stat">Phase: <b id="phase">Planning</b></div>
           <div class="stat">Throughput: <b id="throughput">0</b>/24h</div>
         </div>
-        <div class="hint">Drag to orbit · Scroll to zoom · Click an agent to inspect</div>
+        <div class="hint">Drag orbit · Scroll zoom · Click agent inspect · H show/hide HUD</div>
+        <div class="ctlbar">
+          <button id="toggleHud" type="button" class="ctlbtn">HUD</button>
+          <button id="toggleRoster" type="button" class="ctlbtn">Roster</button>
+        </div>
         <div class="inspector-card" id="inspector" hidden aria-live="polite">
           <button id="inspectorClose" class="inspector-close" type="button">× close</button>
           <div class="inspect-head">
@@ -1637,6 +1645,9 @@ function closeInspector() {
   document.getElementById('inspectorClose').blur();
 }
 document.getElementById('inspectorClose').addEventListener('click', closeInspector);
+document.body.classList.add('hud-hidden','roster-hidden');
+document.getElementById('toggleHud').addEventListener('click', () => document.body.classList.toggle('hud-hidden'));
+document.getElementById('toggleRoster').addEventListener('click', () => document.body.classList.toggle('roster-hidden'));
 document.getElementById('inspectorFocus').addEventListener('click', () => {
   if (selectedAgent) focusCameraOn(selectedAgent.avatar.position.clone());
 });
