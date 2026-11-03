@@ -154,7 +154,8 @@ perform T1 (the PO triages) or T5/T6 (the PO decides acceptance).
 2. Read the project's current status and identify the intended transition from
    §3.5.2. If the intended transition is not in that table, **refuse it** and
    record `illegal_project_transition` (SOP-3.6).
-3. Check the transition's precondition (T2 — a sprint is open; T3 — every task
+3. Check the transition's precondition (T2 — the project holds no active sprint
+   before it enters planning, and the plan step opens one; T3 — every task
    has an estimate and an eligible role; T4 — every sprint task is `done` and
    carries a `deliverable`; T7 — a reason is recorded).
 4. If the precondition fails, **refuse the transition** and name the unmet

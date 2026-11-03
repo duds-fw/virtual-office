@@ -468,7 +468,7 @@ ineligible role (`role_not_eligible`).
 **SOP-5.3** — Estimates are **hours of work**, not story points. Points are
 derived (`pointsFor()`), never authored.
 
-**SOP-5.7** — A sprint **MAY** be closed explicitly with `closeSprint()`. Closing
+**SOP-5.1a** — A sprint **MAY** be closed explicitly with `closeSprint()`. Closing
 ends the sprint, keeps its tasks, and records the reason (`closedReason`). A
 project that carries an active sprint **MUST NOT** advance out of
 `registered`/`triaged` until that sprint is closed. `[shipped]` — `agency.js`
