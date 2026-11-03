@@ -206,7 +206,9 @@ Additive only — no existing field changes meaning.
 
 ### Invariants
 
-- **P1** — A project in `registered`/`triaged` has no active sprint.
+- **P1** — A project in `registered`/`triaged` has no active sprint. Enforced
+  where a sprint is opened — `createSprint()` refuses — and by the transition
+  guard; `closeSprint()` is the way to end a sprint.
 - **P2** — A project leaves `triaged` only if `acceptanceCriteria.length > 0` and
   every criterion has non-empty falsifiable `text`.
 - **P3** — A task reaches `done` only if `deliverable.summary` is set.
@@ -236,6 +238,7 @@ POST   /api/agency/project/:id/verify        QA marks each criterion met/unmet
 POST   /api/agency/project/:id/accept        PO accepts or requests changes
 POST   /api/agency/project/:id/ratify        owner ratifies a PO acceptance
 POST   /api/agency/project/:id/cancel        cancel
+POST   /api/agency/sprint/:id/close          end a sprint (closes it, keeps its tasks)
 GET    /api/agency/project/:id               project detail incl. delivery + checklist
 GET    /api/agency/projects                  list with per-project status + progress
 GET    /api/agency/timeline                  cross-project delivery timeline (Orchestrator)
@@ -252,7 +255,7 @@ GET    /api/agency/metrics?projectId=        project-scoped metrics
 Error codes added: `project_not_registered`, `no_acceptance_criteria`,
 `criterion_not_falsifiable`, `missing_deliverable`, `illegal_project_transition`,
 `acceptance_not_met`, `criterion_unverified`, `self_acceptance`,
-`acceptor_not_authorised`.
+`acceptor_not_authorised`, `unknown_sprint`, `sprint_not_active`.
 
 ## 6. Isolation between projects
 

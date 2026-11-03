@@ -218,7 +218,7 @@ self-contained: a role reading only this document knows the whole rule set.
 
 | ID | Invariant | Enforced by |
 |---|---|---|
-| **P1** | A project in `registered`/`triaged` has no active sprint. | `createSprint()` |
+| **P1** | A project in `registered`/`triaged` has no active sprint. | `createSprint()` — **shipped**; transition guard — **shipped**; `closeSprint()` — **shipped** |
 | **P2** | A project leaves `triaged` only if `acceptanceCriteria.length > 0` and every criterion has non-empty, falsifiable `text`. | Triage validation |
 | **P3** | A task reaches `done` only if `deliverable.summary` is set. | `setTaskStatus()` `[designed]` |
 | **P4** | A project reaches `done` only if every criterion has `met === true`, at least one `metBy` task, and every referenced task is `done`. | `accept` validation `[designed]` |
@@ -292,7 +292,7 @@ Each transition has one trigger, one initiator, and one precondition. All three
 | # | From → To | Trigger | Initiator | Precondition | Enforced by |
 |---|---|---|---|---|---|
 | T1 | `registered` → `triaged` | The ask is scoped | Product Owner | `acceptanceCriteria.length > 0` and every criterion has falsifiable `text` (P2) | `triage()` |
-| T2 | `triaged` → `planning` | Work is to be planned | Orchestrator | A sprint is opened for the project (P1) | `plan()` |
+| T2 | `triaged` → `planning` | Work is to be planned | Orchestrator | The project holds no active sprint (P1); the plan step opens one | `plan()` |
 | T3 | `planning` → `delivering` | The sprint is live | Orchestrator | Every task has an estimate and an eligible role | `deliver()` |
 | T4 | `delivering` → `acceptance` | Work is complete | Orchestrator | Every sprint task is `done` and carries a `deliverable` (P3) | `deliver()` |
 | T5 | `acceptance` → `delivering` | Changes requested | Product Owner | The specific unmet criteria are recorded | `accept()` |
@@ -455,7 +455,10 @@ Deployment path as available while this gate is closed.
 single-backlog assumption is not.
 
 **SOP-5.1** — A project has **one** active sprint. Opening a sprint closes the
-previous one. `[shipped]` — `agency.js` `createSprint()`.
+previous one. A sprint **MAY** be opened only for a project that is plannable
+(`planning`/`delivering`); `createSprint()` refuses a project in
+`registered`/`triaged` (`illegal_project_transition`, P1). `[shipped]` —
+`agency.js` `createSprint()`.
 
 **SOP-5.2** — Every task **MUST** carry an estimate and an owning role before
 it may leave `backlog`. `[shipped]` — `createTask()` rejects an invalid
@@ -464,6 +467,12 @@ ineligible role (`role_not_eligible`).
 
 **SOP-5.3** — Estimates are **hours of work**, not story points. Points are
 derived (`pointsFor()`), never authored.
+
+**SOP-5.7** — A sprint **MAY** be closed explicitly with `closeSprint()`. Closing
+ends the sprint, keeps its tasks, and records the reason (`closedReason`). A
+project that carries an active sprint **MUST NOT** advance out of
+`registered`/`triaged` until that sprint is closed. `[shipped]` — `agency.js`
+`closeSprint()`.
 
 ### 5.2 Definition of Ready
 
@@ -806,6 +815,7 @@ project's status is through the endpoint that governs its transition.
 | `POST` | `/api/agency/project/:id/accept` | T5, T6 | PO or Client | `acceptance_not_met`, `criterion_unverified`, `self_acceptance`, `acceptor_not_authorised` |
 | `POST` | `/api/agency/project/:id/ratify` | T6 by Client | Client | `acceptor_not_authorised` |
 | `POST` | `/api/agency/project/:id/cancel` | T7 | Product Owner | — |
+| `POST` | `/api/agency/sprint/:id/close` | — (ends a sprint) | Orchestrator / Client | `unknown_sprint`, `sprint_not_active` |
 | `GET` | `/api/agency/project/:id` | — | any | — |
 | `GET` | `/api/agency/projects` | — | any | — |
 | `GET` | `/api/agency/timeline` | — | any | — |
