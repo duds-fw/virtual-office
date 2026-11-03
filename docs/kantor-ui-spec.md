@@ -64,6 +64,10 @@ Z sorting follows the py value so overlapping rows read naturally from top to bo
 
 ## 5 Speech bubble and activity rules
 
+> Superseded by §12 (2026-11-04): the bubbles are no longer drawn in the room.
+> The eligibility rules below still hold — they decide whose name plate is lit
+> up — and the activity panel and the feed are unchanged.
+
 Activity data comes from the existing /api/agency/activity call and the liveActivity array. A bubble may be shown only for agents whose latest activity entry is no older than 30 minutes.
 
 Eligibility and content:
@@ -104,9 +108,9 @@ The SVG has no intrinsic pixel size; it scales inside div#scene, which keeps its
 
 Desktop: the office view continues to use two columns, scene then a 264px roster. The SVG fills its column width and height and its aspect ratio is preserved.
 
-At 820px or below: the roster panel moves under the scene with a maximum height of 38vh. The SVG scales to full scene width; its height follows from aspect ratio. Internal pitch values recalculate only on roster size or viewport width change, debounced, not on every animation frame.
+At 820px or below: the roster panel moves under the scene and takes the rest of the column; the scene wrapper takes the height the room needs plus the height the game HUD covers (§12). The SVG scales to full scene width; its height follows from aspect ratio. Internal pitch values recalculate only on roster size or viewport width change, debounced, not on every animation frame.
 
-At 680px or below: spacing reduces as today; the scene wrapper keeps its 40vh minimum height; the activity popup becomes a full-width bottom sheet with 75vh maximum when opened. The SVG remains aspect-preserving and receives no fixed height. Agent label font size can remain 10px because viewBox scaling preserves relative size.
+At 680px or below: spacing reduces as today; the scene wrapper keeps a 200px minimum height; the activity popup becomes a full-width bottom sheet with 75vh maximum when opened. The SVG remains aspect-preserving and receives no fixed height. Agent label font size can remain 10px because viewBox scaling preserves relative size.
 
 At 420px: token rows narrow as today. No new breakpoint-specific SVG dimension is introduced; the layout algorithm remains responsible for fitting content.
 
@@ -163,3 +167,45 @@ Risks and handling notes:
 
 The client acceptance run for this specification, with the browser evidence
 for every criterion, is recorded in `docs/kantor-acceptance-verification.md`.
+
+## 12 Phone-layout amendment (2026-11-04)
+
+The phone layout of the console was wrong in four ways: the name plates sat on
+the floor lane in front of a desk, which is exactly where the person of the
+next row stands, so every plate landed on somebody's head; the speech bubbles
+were drawn over the people behind them; the third objective chip was scrolled
+out of sight; and the header status was cut off behind an ellipsis. The
+changes below fix those four defects. They change §5 and §7 of this
+specification; everything else stands.
+
+1. **The name plate sits on the desk, not in front of it.** The plate is drawn
+   at `deskY + 1` with height 13 and its text baseline at `deskY + 11`, so it
+   covers the front edge of its own desk and nothing else. The floor lane
+   between two rows of desks is 21 units high and the person of the next row
+   reaches up into it, so a plate there always landed on a head. On the desk
+   there is nothing but the desk.
+2. **The speech bubbles are gone.** In an isometric grid at this pitch there is
+   no free space above a head: the person two rows back reaches down into the
+   band where a bubble has to sit, and the people one row back reach across
+   it. A bubble could therefore only be drawn on top of somebody. The
+   information is not lost — the activity feed under the room shows the same
+   lines in full — and a person who spoke in the last 30 minutes now gets a
+   lit-up plate (accent stroke) so that it is still visible who is talking.
+   The `g#kantor-bubbles` group and `drawKantorBubble()` no longer exist.
+3. **The room is framed to the top.** `preserveAspectRatio` on `#kantor` is
+   `xMidYMin meet`, so the room sits under the status chips and the empty
+   band falls behind the game HUD instead of above the room.
+4. **The scene takes the height the room needs.** At 820px and below the
+   scene wrapper is `height: min(calc(62vw + 140px), 52vh)` and the roster
+   takes the rest of the column, so the roster is not squeezed to 38vh.
+
+The phone rules of the shared shift layer are in `public/shift-layer.css` and
+are shared byte for byte with the Harbor office: at 680px and below the
+objective row shares the width of the phone (`flex: 1 1 0`, `min-width: 0`,
+`overflow: visible`) instead of scrolling a chip out of sight, and the header
+status wraps onto two lines (`white-space: normal`) instead of being cut off.
+The overlay chips are opaque (`rgba(15,23,42,0.93)`) so that the room behind
+them cannot bleed through.
+
+The measure for the plates is `kantorNameCount` (`#kantor .name-node`), which
+replaces `kantorBubbleCount`.
