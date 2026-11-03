@@ -371,6 +371,14 @@ Planning → Analysis → Design → Development → Review → Deployment → O
 work. A foundational task created in Development because its only eligible
 role is Development-only is correct, not anomalous.
 
+**SOP-4.2a** — A task in a **gated** phase still reaches that phase through the
+phase before it. `agency.js` `approveGate()` signs the gate of the *next*
+phase, so the design gate for Development is signed while the task sits in
+Design. A task booked straight into Development can therefore never be
+accepted — `checkStatusTransition()` returns `gate_pending` — and is booked in
+Planning and walked forward instead. `[shipped]` — Source: `agency.js` symbols
+`approveGate()`, `PHASES`.
+
 ### 4.2 Task status vocabulary
 
 `[shipped]` — Source: `agency.js` symbol `STATUSES`.

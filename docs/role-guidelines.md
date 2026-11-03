@@ -805,7 +805,9 @@ eligibility, not the logical order (SOP-4.2).
 #### 5. Standard operating procedure
 1. **Trigger:** a Development task is assigned.
 2. Read the task and its design. Confirm the deliverable is unambiguous; if
-   not, raise it at L1 **before** writing code.
+   not, raise it at L1 **before** writing code. A task in Development arrived
+   there through the phase before it, where the design gate was signed — a
+   task booked straight into Development can never be accepted (SOP-4.2a).
 3. Trace the behaviour and its invariants before editing (SOP-6.3).
 4. Implement following E-1 … E-4 and the existing house pattern.
 5. Run the smallest sufficient proof: the changed module's tests plus the
