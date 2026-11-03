@@ -119,6 +119,51 @@ const SCREENS = {
   kantor: KANTOR_SCREEN,
   office: KANTOR_SCREEN,
 
+  // The game layer over the office: the same shift game Harbor plays, with
+  // this office's board behind it.
+  shift: {
+    label: 'Harbor Shift',
+    enter: [{ kind: 'view', view: 'office' }, { kind: 'deck' }],
+    // The objectives are measured from the board, so they only appear once
+    // the office has answered.
+    ready: [
+      { selector: '#shiftObjectives', kind: 'children' },
+      { selector: '#deck-objectives', kind: 'children' },
+      { selector: '#deck-shift', kind: 'children' },
+    ],
+    settle: 900,
+    measures: [
+      { id: 'barVisible', kind: 'visible', selector: '#shiftBar' },
+      { id: 'levelText', kind: 'textValue', selector: '#shiftLevel' },
+      { id: 'xpText', kind: 'textValue', selector: '#shiftXpText' },
+      { id: 'scoreText', kind: 'textValue', selector: '#shiftScore' },
+      { id: 'focusPips', kind: 'count', selector: '#shiftFocus i' },
+      { id: 'clockText', kind: 'textValue', selector: '#shiftClock' },
+      { id: 'objChips', kind: 'count', selector: '#shiftObjectives .obj-chip' },
+      { id: 'deckActive', kind: 'hasClass', selector: '#deck-popup', class: 'active' },
+      { id: 'deckObjKids', kind: 'children', selector: '#deck-objectives' },
+      { id: 'shiftKids', kind: 'children', selector: '#deck-shift' },
+      { id: 'shiftButton', kind: 'count', selector: '#deck-shift-btn' },
+      { id: 'pulseKids', kind: 'children', selector: '#deck-pulse' },
+      { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
+    ],
+    checks: [
+      { label: 'the shift HUD is on screen', measure: 'barVisible', op: 'truthy' },
+      { label: 'the HUD shows a level', measure: 'levelText', op: 'truthy' },
+      { label: 'the HUD shows xp progress', measure: 'xpText', op: 'truthy' },
+      { label: 'the HUD shows a score', measure: 'scoreText', op: 'truthy' },
+      { label: 'the HUD shows focus', measure: 'focusPips', op: 'gte', value: 1 },
+      { label: 'the HUD shows the shift clock', measure: 'clockText', op: 'truthy' },
+      { label: 'the objectives are on the HUD', measure: 'objChips', op: 'gte', value: 3 },
+      { label: 'the deck is open', measure: 'deckActive', op: 'truthy' },
+      { label: 'the deck lists the objectives', measure: 'deckObjKids', op: 'gte', value: 3 },
+      { label: 'the deck shows the shift in play', measure: 'shiftKids', op: 'gte', value: 1 },
+      { label: 'the shift can be ended or restarted', measure: 'shiftButton', op: 'gte', value: 1 },
+      { label: 'the deck shows the board pulse', measure: 'pulseKids', op: 'gte', value: 1 },
+      { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
+    ],
+  },
+
   menu: {
     label: 'Menu',
     enter: [{ kind: 'view', view: 'dashboard' }, { kind: 'menu' }],
@@ -246,6 +291,8 @@ async function enter(step) {
     if (btn) btn.click();
   } else if (step.kind === 'menu') {
     if (typeof window.toggleMenu === 'function') window.toggleMenu();
+  } else if (step.kind === 'deck') {
+    if (typeof window.shiftToggleDeck === 'function') window.shiftToggleDeck(true);
   }
 }
 
@@ -263,4 +310,14 @@ function judge(check, probe) {
   }
 }
 
-module.exports = { SCREENS, readyOk, collect, enter, judge, scrollTo };
+/**
+ * Whether the console has published its hooks.
+ *
+ * The shift layer is installed by its own module: a screen that measures the
+ * deck before the layer is there measures a deck that does not exist yet.
+ */
+function appReady() {
+  return typeof window.shiftSnapshot === 'function';
+}
+
+module.exports = { SCREENS, appReady, readyOk, collect, enter, judge, scrollTo };

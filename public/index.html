@@ -6,6 +6,7 @@
 <title>duDDev Virtual Office</title>
 <link rel="icon" type="image/png" href="assets/duDdev-icon.png?v=4" />
 <link rel="apple-touch-icon" href="assets/duDdev-touch.png?v=4" />
+<link rel="stylesheet" href="shift-layer.css" />
 <style>
   :root {
     --bg:#0a0f1e; --panel:rgba(15,23,42,0.78); --accent:#38bdf8;
@@ -324,8 +325,8 @@
   <header>
     <div class="brand"><img class="mark" src="assets/duDdev-mark.png?v=4" alt="duDDev"><img class="wordmark" src="assets/duDdev-wordmark.png?v=4" alt="duDDev"></div>
     <nav class="viewnav" id="viewNav" aria-label="Views">
-      <button type="button" class="vnav-btn is-active" data-view="dashboard">Dashboard</button>
-      <button type="button" class="vnav-btn" data-view="office">Office</button>
+      <button type="button" class="vnav-btn" data-view="dashboard">Dashboard</button>
+      <button type="button" class="vnav-btn is-active" data-view="office">Office</button>
     </nav>
     <div class="head-meta">
       <span class="workforce"><span class="workforce-label">Workforce: </span><b id="opencodeStatus" style="color:var(--warn)">booting…</b></span>
@@ -334,7 +335,7 @@
   </header>
 
   <div class="views">
-    <section class="view" id="view-dashboard" aria-label="Dashboard">
+    <section class="view is-hidden" id="view-dashboard" aria-label="Dashboard">
       <div class="dash">
         <header class="dash-head">
           <span class="dash-eyebrow">Capacity monitor</span>
@@ -375,7 +376,7 @@
       </div>
     </section>
 
-    <section class="view view-office is-hidden" id="view-office" aria-label="Office">
+    <section class="view view-office" id="view-office" aria-label="Office">
       <main class="scene-wrap" id="sceneWrap">
         <div id="scene">
           <svg id="kantor" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="kantorTitle" xmlns="http://www.w3.org/2000/svg">
@@ -433,6 +434,7 @@
 </div>
 
 <script type="module">
+import { installShiftLayer } from "./shift-layer.js";
 
 /* ---------- owner key: the console session ---------- */
 /*
@@ -625,7 +627,7 @@ const DEPLOY_PHASE = (VOCAB.phaseFlags && VOCAB.phaseFlags.deploy) || null;
 
 const feedLines = [];
 /** Which of the two views is on screen: 'dashboard' (landing) or 'office'. */
-let currentView = 'dashboard';
+let currentView = 'office';
 
 /**
  * Live state: what the office last told us.
@@ -639,6 +641,8 @@ let liveRun = null;
 let liveAgency = null;
 /** The last board the office gave us. Null means: no board, no truth. */
 let liveBoard = null;
+/* The Harbor Shift layer, installed at the foot of this module. */
+let shiftApi = null;
 let liveTokens = null;
 let liveClient = null;
 let liveSavings = null;
@@ -1162,6 +1166,7 @@ function applyLiveBoard(agency) {
     if (feed) feed.innerHTML = '';
   }
   renderAgentList();
+  if (shiftApi) shiftApi.onBoard();
 }
 
 /**
@@ -1177,6 +1182,7 @@ async function syncActivity() {
     const data = await res.json();
     liveActivity = Array.isArray(data.entries) ? data.entries : [];
     renderKantor();
+    if (shiftApi) shiftApi.onActivity();
   } catch (_) { /* the journal is not reachable right now */ }
 }
 
@@ -2514,6 +2520,27 @@ document.addEventListener('visibilitychange', () => {
 });
 refreshCapacity();
 capStart();
+
+/* ---------- the Harbor Shift layer, installed on this office ---------- */
+shiftApi = installShiftLayer({
+  getBoard: () => liveBoard,
+  setBoard: (b) => { liveBoard = b; },
+  getActivity: () => liveActivity,
+  apiFetch: (path, opts) => apiFetch(path, opts),
+  refresh: () => syncOpenCodeLive(),
+  mount: document.querySelector('.scene-wrap'),
+  // The Kantor room draws its people as SVG, so a person's place on screen
+  // is the place of their node in the drawing.
+  locate: (agentId, layer) => {
+    const node = document.querySelector('.agent-node[data-agent-id="' + agentId + '"]');
+    if (!node) return null;
+    const rect = node.getBoundingClientRect();
+    const host = layer.getBoundingClientRect();
+    if (!rect.width) return null;
+    return { x: rect.left + rect.width / 2 - host.left, y: rect.top - host.top };
+  },
+  storeKey: 'foundry.shift.v1'
+});
 </script>
 
 <div id="menu-popup" class="popup">
