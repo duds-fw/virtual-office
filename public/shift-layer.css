@@ -95,5 +95,9 @@
   @media (max-width:680px) {
     .popup.deck { left:8px; right:8px; width:auto; }
     .shift-bar { padding:6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }
-    .obj-chip { min-width:132px; }
+    /* Every objective stays on the page: the row shares the width of the
+       phone instead of scrolling a chip out of sight. */
+    .shift-objs { overflow:visible; }
+    .obj-chip { flex:1 1 0; min-width:0; max-width:none; padding:5px 7px; }
+    .obj-chip .oc-head { font-size:9px; gap:6px; }
   }
