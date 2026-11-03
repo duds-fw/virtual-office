@@ -43,6 +43,51 @@ function getState(token) {
   });
 }
 
+/** Call the office with the owner's authority. */
+function callOffice(method, path, token, body) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(BASE + path);
+    const payload = body === undefined ? null : JSON.stringify(body);
+    const req = http.request({
+      hostname: u.hostname, port: u.port, path: u.pathname, method,
+      headers: {
+        'X-Agency-Token': token,
+        'Content-Type': 'application/json',
+        'Content-Length': payload ? Buffer.byteLength(payload) : 0,
+      },
+    }, (res) => {
+      let out = '';
+      res.on('data', (d) => { out += d; });
+      res.on('end', () => { try { resolve(JSON.parse(out || '{}')); } catch (e) { resolve({ ok: res.statusCode < 400 }); } });
+    });
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+/**
+ * Take the proof's own work off the office's board.
+ *
+ * When the office offers no command, the proof commissions one so that the
+ * engine's acceptance can be shown. That task is not the office's work: it
+ * is cancelled again through the engine's own route, so the board is left as
+ * the check found it.
+ */
+async function clearProofTasks(token) {
+  const state = await getState(token);
+  // Only work the office has not touched: a proof task the office already
+  // delivered is part of its record, and cancelling it would rewrite that.
+  const junk = (state.tasks || []).filter((t) => /^Harbor shift check \d+$/.test(t.title || '') &&
+    ['backlog', 'ready', 'blocked'].includes(t.status));
+  const cancelled = [];
+  for (const t of junk) {
+    const res = await callOffice('DELETE', '/api/agency/task/' + encodeURIComponent(t.id), token);
+    if (res && res.ok) cancelled.push(t.title);
+  }
+  return { found: junk.length, cancelled };
+}
+
 (async () => {
   const token = ui.ownerToken();
   const browser = await ui.launchBrowser();
@@ -184,6 +229,7 @@ function getState(token) {
     expect('xp arrives from the engine journal', xp > (after ? after.xp : timed.xp),
       'xp ' + (after ? after.xp : timed.xp) + '->' + xp + ' in ' + Math.round((WAIT_MS - (deadline - Date.now())) / 1000) + 's');
 
+    out.proofTasks = await clearProofTasks(token);
     out.consoleErrors = consoleErrors.filter((e) => !/409 \(Conflict\)/.test(e));
     out.ok = out.steps.every((s) => s[1]) && out.consoleErrors.length === 0;
   } finally {
