@@ -1,0 +1,99 @@
+  /* ---- Harbor Shift: the game layer over the real office ----
+     The HUD lives at the foot of the scene, the way a game HUD does.
+     It is the player's own state (xp, level, focus) measured against the
+     board the engine published; the office state is never written here. */
+  .shift-bar { position:absolute; left:0; right:0; bottom:0; z-index:5;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    background:linear-gradient(180deg, rgba(7,12,23,0) 0%, rgba(7,12,23,.80) 40%, rgba(7,12,23,.95) 100%);
+    display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+  .shift-bar > * { pointer-events:auto; }
+  .shift-top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .shift-lvl { display:flex; flex-direction:column; line-height:1.15; }
+  .shift-lvl b { font:700 13px Inter,system-ui,sans-serif; color:#fbbf24; }
+  .shift-lvl span { font-size:9px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  .shift-xp { position:relative; flex:1 1 110px; min-width:90px; height:16px; border-radius:999px;
+    background:rgba(15,23,42,.85); border:1px solid rgba(148,163,184,.28); overflow:hidden; }
+  .shift-xp-fill { position:absolute; top:0; left:0; bottom:0; width:0%;
+    background:linear-gradient(90deg,#0ea5e9,#22d3ee); transition:width .4s ease; }
+  .shift-xp span { position:absolute; inset:0; display:grid; place-items:center;
+    font:600 9px Inter,system-ui,sans-serif; color:#e2e8f0; }
+  .shift-metric { font-size:10px; color:var(--muted); white-space:nowrap; }
+  .shift-metric b { color:var(--text); font:700 12px Inter,system-ui,sans-serif; }
+  .shift-clock { font:700 11px ui-monospace,SFMono-Regular,Menlo,monospace; color:#38bdf8; white-space:nowrap; }
+  .shift-clock.late { color:#f87171; }
+  .shift-focus { display:flex; gap:3px; align-items:center; }
+  .shift-focus .sf-label { font-size:9px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin-right:2px; }
+  .shift-focus i { width:7px; height:7px; border-radius:50%; background:rgba(148,163,184,.3); display:block; }
+  .shift-focus i.on { background:#fbbf24; box-shadow:0 0 6px rgba(251,191,36,.7); }
+  .shift-streak { font:700 10px Inter,system-ui,sans-serif; color:#fb923c; white-space:nowrap; }
+  .shift-deck-btn { margin-left:auto; border:1px solid rgba(94,234,212,.4); background:rgba(15,118,110,.35); color:#d1fae5;
+    border-radius:999px; padding:5px 12px; cursor:pointer; font:600 11px Inter,system-ui,sans-serif; }
+  .shift-objs { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; }
+  .shift-objs::-webkit-scrollbar { display:none; }
+  .obj-chip { flex:0 0 auto; min-width:148px; max-width:230px; background:rgba(15,23,42,.82);
+    border:1px solid rgba(148,163,184,.24); border-radius:10px; padding:5px 8px; }
+  .obj-chip .oc-head { display:flex; justify-content:space-between; gap:8px; font:600 10px Inter,system-ui,sans-serif; color:var(--text); }
+  .obj-chip .oc-head span { overflow-wrap:anywhere; }
+  .obj-chip .oc-bar { height:4px; border-radius:99px; background:rgba(148,163,184,.22); margin-top:4px; overflow:hidden; }
+  .obj-chip .oc-fill { height:100%; width:0%; background:linear-gradient(90deg,#34d399,#22d3ee); transition:width .4s ease; }
+  .obj-chip.done { border-color:rgba(52,211,153,.6); }
+  .obj-chip.done .oc-fill { background:#34d399; }
+
+  .shift-toasts { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:9;
+    display:flex; flex-direction:column; gap:6px; align-items:center; pointer-events:none; width:min(420px, calc(100% - 24px)); }
+  .shift-toast { background:rgba(7,12,23,.93); border:1px solid rgba(94,234,212,.35); color:#e6edf7;
+    border-radius:999px; padding:6px 14px; font:600 11px Inter,system-ui,sans-serif; box-shadow:0 10px 24px rgba(0,0,0,.45);
+    animation:shiftToast 3.4s ease forwards; max-width:100%; text-align:center; overflow-wrap:anywhere; }
+  .shift-toast.bad { border-color:rgba(248,113,113,.5); color:#fecaca; }
+  .shift-toast.level { border-color:rgba(251,191,36,.6); color:#fde68a; }
+  @keyframes shiftToast { 0%{opacity:0; transform:translateY(-8px)} 10%{opacity:1; transform:none} 85%{opacity:1; transform:none} 100%{opacity:0; transform:translateY(-6px)} }
+
+  .shift-floats { position:absolute; inset:0; pointer-events:none; z-index:8; overflow:hidden; }
+  .xp-float { position:absolute; transform:translate(-50%,-50%); font:800 15px Inter,system-ui,sans-serif;
+    color:#fde68a; text-shadow:0 2px 10px rgba(0,0,0,.85); animation:xpFloat 1.7s ease-out forwards; white-space:nowrap; }
+  @keyframes xpFloat { 0%{opacity:0; transform:translate(-50%,-50%) scale(.6)} 15%{opacity:1; transform:translate(-50%,-60%) scale(1.1)} 100%{opacity:0; transform:translate(-50%,-160%) scale(1)} }
+  .xp-spark { position:absolute; width:6px; height:6px; border-radius:2px; background:#fbbf24;
+    box-shadow:0 0 10px rgba(251,191,36,.9); animation:xpSpark 1.8s ease-out forwards; }
+  @keyframes xpSpark { 0%{opacity:1; transform:translate(0,0) scale(1)} 100%{opacity:0; transform:translate(var(--dx,0), var(--dy,-100px)) scale(.3)} }
+
+  /* The deck: the player's desk inside the office. */
+  .popup.deck { right:auto; left:12px; width:min(380px, calc(100vw - 24px)); }
+  .popup.deck h3 { margin-top:10px; }
+  .deck-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .deck-head h3 { margin:0; border:none; padding:0; }
+  .deck-close { border:1px solid rgba(148,163,184,.35); background:rgba(15,23,42,.7); color:#e6edf7;
+    border-radius:999px; padding:2px 10px; cursor:pointer; font:12px Inter,system-ui,sans-serif; }
+  .deck-status { font-size:10px; color:var(--muted); margin:8px 0 4px; overflow-wrap:anywhere; }
+  .deck-obj { background:rgba(15,23,42,.6); border:1px solid var(--border); border-radius:10px; padding:8px; margin-bottom:8px; }
+  .deck-obj.done { border-color:rgba(52,211,153,.55); }
+  .deck-obj .do-title { font:600 11px Inter,system-ui,sans-serif; color:var(--text); overflow-wrap:anywhere; }
+  .deck-obj .do-sub { font-size:10px; color:var(--muted); margin-top:2px; overflow-wrap:anywhere; }
+  .deck-obj .do-bar { height:6px; border-radius:99px; background:rgba(148,163,184,.2); margin-top:6px; overflow:hidden; }
+  .deck-obj .do-fill { height:100%; background:linear-gradient(90deg,#34d399,#22d3ee); }
+  .cmd { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:9px;
+    background:rgba(15,23,42,.55); border:1px solid var(--border); margin-bottom:6px; }
+  .cmd .cmd-text { font-size:11px; color:var(--text); overflow-wrap:anywhere; min-width:0; }
+  .cmd .cmd-text small { display:block; color:var(--muted); font-size:9px; overflow-wrap:anywhere; }
+  .cmd .cmd-side { display:flex; gap:6px; align-items:center; flex-shrink:0; }
+  .cmd button { border:1px solid rgba(94,234,212,.4); background:rgba(15,118,110,.35); color:#d1fae5;
+    border-radius:999px; padding:4px 10px; cursor:pointer; font:600 10px Inter,system-ui,sans-serif; white-space:nowrap; }
+  .cmd button:disabled { opacity:.45; cursor:not-allowed; }
+  .cmd select { background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:8px;
+    padding:4px 6px; font:11px Inter,system-ui,sans-serif; max-width:150px; }
+  .deck-commission { display:block; }
+  .deck-commission input, .deck-commission select { width:100%; background:#0b1220; color:var(--text);
+    border:1px solid var(--border); border-radius:8px; padding:7px 8px; font:11px Inter,system-ui,sans-serif; }
+  .deck-commission .row { display:flex; gap:6px; margin-top:6px; }
+  .deck-commission .row select { flex:1; }
+  .deck-commission button { margin-top:8px; width:100%; border:1px solid rgba(94,234,212,.4); background:rgba(15,118,110,.35);
+    color:#d1fae5; border-radius:9px; padding:7px 10px; cursor:pointer; font:600 11px Inter,system-ui,sans-serif; }
+  .deck-log { font-family:'JetBrains Mono',ui-monospace,monospace; font-size:9.5px; line-height:1.5; color:var(--muted); }
+  .deck-log div { padding:2px 0; border-bottom:1px dashed rgba(148,163,184,.12); overflow-wrap:anywhere; }
+  #deck-pulse { background:rgba(15,23,42,.55); border:1px solid var(--border); border-radius:10px; padding:6px 8px; }
+  .pulse-row { display:flex; justify-content:space-between; gap:8px; font-size:10px; color:var(--muted); padding:2px 0; }
+  .pulse-row b { color:var(--text); font-weight:600; overflow-wrap:anywhere; text-align:right; }
+  @media (max-width:680px) {
+    .popup.deck { left:8px; right:8px; width:auto; }
+    .shift-bar { padding:6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }
+    .obj-chip { min-width:132px; }
+  }
