@@ -2192,6 +2192,7 @@ window.shiftSnapshot = () => ({
   focus: shift.focus,
   maxFocus: shiftMaxFocus(),
   deckOpen,
+  log: shift.log.slice(0, 12).map((e) => e.text),
   objectives: shiftActiveObjectives().map((o) => ({
     id: o.id, label: o.label, mode: o.mode, value: o.value, target: o.target || 0
   }))
