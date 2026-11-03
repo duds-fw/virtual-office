@@ -1,6 +1,6 @@
 # Standing Intel — 2026-11-03 19:21
 
-Verdict: Cross-market screen is healthy but promotion funnel is narrow — 19/40
+Verdict: Cross-market screen is healthy but promotion funnel is narrow — 19/41
 candidates pass, concentrated in energy equity/ETF trend (plus GLD momentum and
 one NVDA mean-reversion); CL/GC futures remain untradeable.
 
