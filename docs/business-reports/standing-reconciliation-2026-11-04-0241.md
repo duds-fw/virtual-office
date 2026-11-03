@@ -1,0 +1,3 @@
+Standing Reconciliation — 2026-11-04
+
+Cash/position mismatch check on the business snapshot dated 2026-11-04. Reported cash 693,162.61 IDR plus long market value (XLE 143,970.72 + XOM 143,832.73 + NVDA 148,010.94 = 435,814.39 IDR) minus the short GLD liability 147,336.06 IDR reconstructs NAV as 981,640.94 IDR against the reported 981,640.95 IDR, a one-sen rounding difference only. Sum of absolute position values 583,150.45 IDR matches gross exposure, and the signed sum 288,478.33 IDR matches net exposure 288,478.34 IDR. Four open positions are recorded against four entries. Gross/NAV 0.59406 matches reported leverage. Fills, fees and realized PnL reconcile starting capital 1,000,000 IDR to reported cash. No cash/position mismatch detected.
