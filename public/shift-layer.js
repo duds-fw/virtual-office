@@ -718,7 +718,9 @@ function shiftRenderObjectives() {
 /** The bar's own height decides how much room the inspector keeps. */
 function shiftSyncBarHeight() {
   const bar = document.getElementById('shiftBar');
-  const wrap = bar && bar.parentElement;
+  // The height is published on the scene the HUD hangs in, so anything else
+  // in that scene (the inspector card) can sit above the bar.
+  const wrap = opts.mount || (bar && bar.parentElement);
   if (!bar || !wrap) return;
   wrap.style.setProperty('--shift-h', bar.offsetHeight + 'px');
 }
