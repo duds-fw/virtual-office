@@ -1698,6 +1698,16 @@ function fillInspector(a) {
   avatar.textContent = a.init;
   avatar.style.background = '#' + a.color.toString(16).padStart(6, '0');
 }
+/* A hook for the verification sweep: open the inspector of one agent without
+   having to hit a desk in the 3D scene with a pointer. */
+window.inspectAgent = function (id) {
+  const a = agentById(id) || agents[0];
+  if (a) fillInspector(a);
+  return a ? a.id : '';
+};
+window.inspectorAgentIds = function () {
+  return agents.map((a) => a.id);
+};
 function closeInspector() {
   selectedAgent = null;
   document.getElementById('inspector').hidden = true;
