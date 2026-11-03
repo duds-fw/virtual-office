@@ -1,0 +1,3 @@
+# Standing Reconciliation — 2026-11-04 01:11
+
+No cash or position mismatch. Account cash IDR 693162.6125437109 plus net exposure IDR 288478.33917987737 equals NAV IDR 981640.9517235882; gross IDR 583150.4507442715 equals the sum of the four position values (XLE 143970.72041572302 + XOM 143832.73444013073 + NVDA 148010.94010622072 + GLD 147336.0557821971); realized PnL −2374.0230807603334 and fees paid 1799.420157725915 reconcile to the drawdown versus capital 1000000. Open positions 4 matches the positions array; leverage 0.5940567676199351 equals gross/NAV. No action required.
