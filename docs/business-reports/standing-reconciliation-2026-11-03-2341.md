@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-03 23:41: CLEAR — NAV 981,640.95 = cash 693,162.61 + net 288,478.34; gross 583,150.45 across 4 positions; 6/6 filled orders; fees 1,799.42; realized P&L -2,374.02; no cash/position mismatch; remaining follow-up is fill currency label USD on IDR notionals.
