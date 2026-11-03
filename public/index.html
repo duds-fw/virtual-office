@@ -299,8 +299,12 @@
      the office out of shape, and it must not float over the scene either:
      it goes under the scene, in the flow, with its own scroll. */
   @media (max-width:820px) {
-    .view-office { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(220px,1fr) auto; }
-    .roster-panel { max-height:38vh; }
+    /* On a phone the room is wider than it is tall, so the scene takes the
+       height the room needs plus the height the game HUD covers, and the
+       roster takes the rest. */
+    .view-office { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+    .view-office .scene-wrap { height:min(calc(62vw + 140px), 52vh); min-height:200px; }
+    .roster-panel { max-height:none; }
   }
   @media (max-width:680px) {
     header { padding:0 10px; }
@@ -379,7 +383,7 @@
     <section class="view view-office" id="view-office" aria-label="Office">
       <main class="scene-wrap" id="sceneWrap">
         <div id="scene">
-          <svg id="kantor" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="kantorTitle" xmlns="http://www.w3.org/2000/svg">
+          <svg id="kantor" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMin meet" role="img" aria-labelledby="kantorTitle" xmlns="http://www.w3.org/2000/svg">
             <title id="kantorTitle">Kantor office</title>
             <desc id="kantorDesc"></desc>
             <defs>
@@ -392,7 +396,6 @@
             <g id="kantor-desks"></g>
             <g id="kantor-agents"></g>
             <g id="kantor-names"></g>
-            <g id="kantor-bubbles"></g>
           </svg>
         </div>
         <div id="kantorStatusBar" class="overlay" aria-label="Office status">
@@ -766,7 +769,6 @@ const kantorFloor = document.getElementById('kantor-floor');
 const kantorDesks = document.getElementById('kantor-desks');
 const kantorAgents = document.getElementById('kantor-agents');
 const kantorNames = document.getElementById('kantor-names');
-const kantorBubbles = document.getElementById('kantor-bubbles');
 
 /** One SVG node with attributes. */
 function svgNode(tag, attrs) {
@@ -878,21 +880,26 @@ function drawKantorAgent(agent, x, y, scale) {
 }
 
 /**
- * A person's name, on a plate in front of their desk.
+ * A person's name, on a plate on their own desk.
  *
- * The plates are drawn after the people: a name is never hidden by the
- * person sitting in front of it.
+ * The plate is on the desk, not on the floor in front of it: the floor lane
+ * is where the person of the next row stands, and a plate there lands on
+ * their head. On the desk there is nothing but the desk. A person who spoke
+ * in the last half hour is lit up; what they said is in the feed under the
+ * room, where the whole line fits.
  */
-function drawKantorName(agent, x, y) {
+function drawKantorName(agent, x, y, speaking) {
   const text = shortName(agent.name);
   const w = text.length * 5.4 + 10;
   const g = svgNode('g', { class: 'name-node', 'data-agent-id': agent.id });
   g.appendChild(svgNode('rect', {
-    x: x - w / 2, y: y - 11, width: w, height: 14, rx: 3,
-    fill: 'rgba(8,13,26,0.78)', stroke: 'rgba(148,163,184,0.20)', 'stroke-width': 1,
+    x: x - w / 2, y: y + 1, width: w, height: 13, rx: 3,
+    fill: 'rgba(8,13,26,0.82)',
+    stroke: speaking ? 'rgba(94,234,212,0.75)' : 'rgba(148,163,184,0.20)',
+    'stroke-width': 1,
   }));
   const label = svgNode('text', {
-    x, y, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--text)',
+    x, y: y + 11, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--text)',
   });
   label.textContent = text;
   g.appendChild(label);
@@ -903,7 +910,7 @@ function drawKantorName(agent, x, y) {
  * The newest journal entry that belongs to this person, if it is recent.
  *
  * An entry belongs to a person when it names them. An entry that names the
- * office or the orchestrator belongs to nobody and draws no bubble.
+ * office or the orchestrator belongs to nobody and lights up nobody.
  */
 function kantorActivityFor(agent, cutoff) {
   let best = null;
@@ -917,34 +924,6 @@ function kantorActivityFor(agent, cutoff) {
   return best;
 }
 
-/** What a person says, in a bubble above their head. */
-function drawKantorBubble(agent, x, y, entry, plate) {
-  const raw = String(entry.text || '').trim();
-  const text = raw.length > 70 ? raw.slice(0, 69) + '…' : raw;
-  const width = Math.max(56, Math.min(180, text.length * 5.6 + 18));
-  const height = 24;
-  const headTop = y - 65;
-  const bottom = headTop - 18;
-  const top = bottom - height;
-  let left = x - width / 2;
-  // A bubble that would hang over the edge of the floor is moved inwards.
-  left = Math.max(plate.x + 4, Math.min(left, plate.x + plate.w - width - 4));
-  const tailX = Math.max(left + 8, Math.min(x, left + width - 8));
-  const g = svgNode('g', { class: 'speech-bubble', 'data-agent-id': agent.id });
-  g.appendChild(svgNode('polygon', {
-    points: `${tailX - 5},${bottom} ${tailX + 5},${bottom} ${tailX},${headTop}`,
-    fill: 'rgba(15,23,42,0.92)', stroke: 'var(--border)', 'stroke-width': 1,
-  }));
-  g.appendChild(svgNode('rect', {
-    x: left, y: top, width, height, rx: 8,
-    fill: 'rgba(15,23,42,0.92)', stroke: 'var(--border)', 'stroke-width': 1,
-  }));
-  const label = svgNode('text', { x: left + 9, y: top + 16, 'font-size': 10, fill: 'var(--text)' });
-  label.textContent = text;
-  g.appendChild(label);
-  return g;
-}
-
 /**
  * Draw the room.
  *
@@ -954,11 +933,10 @@ function drawKantorBubble(agent, x, y, entry, plate) {
  * and the viewBox follows it, so the office fills the view at every size.
  */
 function renderKantor() {
-  if (!kantorSvg || !kantorDesks || !kantorAgents || !kantorNames || !kantorBubbles) return;
+  if (!kantorSvg || !kantorDesks || !kantorAgents || !kantorNames) return;
   kantorDesks.textContent = '';
   kantorAgents.textContent = '';
   kantorNames.textContent = '';
-  kantorBubbles.textContent = '';
   const desc = document.getElementById('kantorDesc');
   if (desc) desc.textContent = `${agents.length} agents at desks`;
   const plan = kantorPlan(agents.length);
@@ -979,24 +957,22 @@ function renderKantor() {
   // Nearer rows are painted last: SVG paints in document order.
   placed.sort((a, b) => a.y - b.y);
   const cutoff = Date.now() - 30 * 60 * 1000;
-  const said = [];
+  const speaking = new Set();
   for (const it of placed) {
-    const entry = kantorActivityFor(it.agent, cutoff);
-    if (entry) said.push({ agent: it.agent, x: it.x, y: it.y + 8, entry });
+    if (kantorActivityFor(it.agent, cutoff)) speaking.add(it.agent.id);
   }
-  // The extent of the room: the desks, the people above them and the names
-  // below them, plus whatever anybody is saying.
+  // The extent of the room: the desks, the people above them and the name
+  // plates on the desks.
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const it of placed) {
     minX = Math.min(minX, it.x - 40);
     maxX = Math.max(maxX, it.x + 40);
-    minY = Math.min(minY, it.y - 80);
-    maxY = Math.max(maxY, it.y + 34);
+    minY = Math.min(minY, it.y - 62);
+    maxY = Math.max(maxY, it.y + 20);
   }
-  for (const b of said) minY = Math.min(minY, b.y - 65 - 18 - 24 - 8);
   const plate = {
-    x: minX - 34, y: minY - 78,
-    w: (maxX - minX) + 68, h: (maxY - minY) + 108,
+    x: minX - 34, y: minY - 44,
+    w: (maxX - minX) + 68, h: (maxY - minY) + 76,
   };
   drawKantorFloor(plate);
   kantorSvg.setAttribute('viewBox',
@@ -1008,10 +984,7 @@ function renderKantor() {
     kantorAgents.appendChild(drawKantorAgent(it.agent, it.x, it.y + 8, plan.scale));
   }
   for (const it of placed) {
-    kantorNames.appendChild(drawKantorName(it.agent, it.x, it.y + 21));
-  }
-  for (const b of said) {
-    kantorBubbles.appendChild(drawKantorBubble(b.agent, b.x, b.y, b.entry, plate));
+    kantorNames.appendChild(drawKantorName(it.agent, it.x, it.y, speaking.has(it.agent.id)));
   }
   renderKantorStatus();
   renderKantorActivity();
@@ -1525,7 +1498,7 @@ window.officeStatus = () => ({
     people: agents.length,
     desks: document.querySelectorAll('#kantor .desk-node').length,
     drawn: document.querySelectorAll('#kantor .agent-node').length,
-    bubbles: document.querySelectorAll('#kantor .speech-bubble').length,
+    named: document.querySelectorAll('#kantor .name-node').length,
   },
 });
 
