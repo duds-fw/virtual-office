@@ -90,6 +90,29 @@ function getState(token) {
     expect('a command costs one focus', after.focus <= before.focus + 1,
       'focus ' + before.focus + '->' + after.focus);
 
+    // E: the round closes and the next one is drawn from the board.
+    const round = await page.evaluate(async () => {
+      const before = window.shiftSnapshot();
+      window.shiftToggleDeck(true);
+      await new Promise((r) => setTimeout(r, 300));
+      const btn = document.querySelector('#deck-shift-btn');
+      if (!btn) return { skipped: true };
+      btn.click();
+      await new Promise((r) => setTimeout(r, 400));
+      const graded = window.shiftSnapshot();
+      const nextBtn = document.querySelector('#deck-shift-btn');
+      if (nextBtn) nextBtn.click();
+      await new Promise((r) => setTimeout(r, 400));
+      const next = window.shiftSnapshot();
+      return { skipped: false, before, graded, next };
+    });
+    const graded = (round.graded && round.graded.log || []).find((t) => /^Shift graded — /.test(t));
+    expect('a shift can be ended and graded', !round.skipped && !!graded, graded || 'no grade in the shift log');
+    expect('the next shift is drawn from the board', !round.skipped &&
+      (round.next.objectives || []).length >= 3 &&
+      (round.next.log || []).some((t) => /^Shift started — /.test(t)),
+      (round.next.log || []).filter((t) => /^Shift started — /.test(t))[0] || 'no new shift');
+
     // D: xp from the engine's journal, on the office's own delivery cadence.
     const deadline = Date.now() + WAIT_MS;
     let xp = after.xp;

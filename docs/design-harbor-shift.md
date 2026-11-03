@@ -123,8 +123,9 @@ scrollable on a phone.
 - `tools/ui_shift_check.js` checks the layer against the **running** office in
   a real browser: objectives measured from the board; a refused command refused
   with the engine's reason; an accepted command applied by the engine and paid
-  out; a command costing its focus; xp arriving from the journal on the
-  office's own cadence.
+  out; a command costing its focus; a shift ended and graded; the next shift
+  drawn from the board; xp arriving from the journal on the office's own
+  cadence.
 
   ```
   node tools/ui_shift_check.js                    # waits up to 20 min for the journal
