@@ -110,9 +110,13 @@ which cannot work here.
 The console needs the owner's credential. The permanent secret never leaves
 the disk and never enters a transcript:
 
-- the sweep reads it from `~/.config/virtual-office/owner.secret` and passes it
-  to the console in `sessionStorage`, exactly as a person does when pasting the
-  key into the console;
+- the sweep reads it from `~/.config/virtual-office/owner.secret` — or from
+  `AGENCY_OWNER_SECRET_FILE` when the shell sets it — and passes it to the
+  console in `sessionStorage`, exactly as a person does when pasting the key
+  into the console. Before it opens a browser the sweep checks that credential
+  against the running office and stops with one line when the office does not
+  accept it; the live office reads `~/.config/virtual-office/owner.secret`,
+  because it is started without `AGENCY_OWNER_SECRET_FILE`;
 - the MCP script carries a **console session** — a short-lived bearer
   credential for the console alone, minted by the office — not the owner
   secret. A session that has gone stale shows up as the key gate and as a
@@ -163,6 +167,7 @@ A check reads a measurement and compares it: `truthy`, `falsy`, `eq`, `neq`,
 | `no Chromium found` | no browser binary | same command |
 | `missing libraries: …` | the browser's shared libraries are absent | same command (`--with-deps`) |
 | the key gate shows in a screenshot | the credential did not arrive | check `~/.config/virtual-office/owner.secret`; re-run the sweep to mint a new session |
+| the sweep stops with `wrong credential: …` before it opens a browser | the shell carries an `AGENCY_OWNER_SECRET_FILE` the running office does not read | unset it — the live office reads `~/.config/virtual-office/owner.secret` — and run the sweep again |
 | the 3D scene is empty | three.js was not fetched | the CDN must be reachable; the canvas is appended by three.js, so the office screen waits for it |
 | a check fails only sometimes | a `ready` condition names static content | see "Defining a screen" |
 | the MCP server opens no browser | it was started headed | keep `--headless` in the MCP configuration |

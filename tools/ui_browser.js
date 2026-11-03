@@ -218,6 +218,50 @@ function mintConsoleSession(baseUrl, options = {}) {
 }
 
 // ------------------------------------------------------------------ session
+
+/**
+ * The credential file the live office reads.
+ *
+ * The office is started from deploy/virtual-office.service without
+ * AGENCY_OWNER_SECRET_FILE, so it reads this path whatever the shell of
+ * whoever runs a tool carries.
+ */
+const OFFICE_OWNER_SECRET_FILE = path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
+
+/**
+ * The credential file the owner credential is read from.
+ *
+ * AGENCY_OWNER_SECRET_FILE in the environment moves it. That moves every
+ * tool run from that shell and not the office already running, which is how
+ * a tool ends up holding a credential the office does not accept.
+ */
+function ownerSecretFile() {
+  return process.env.AGENCY_OWNER_SECRET_FILE
+    ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
+    : OFFICE_OWNER_SECRET_FILE;
+}
+
+/**
+ * Ask the office whether it accepts the credential on hand.
+ *
+ * The office answers a board call with a bad credential 401 invalid_token
+ * and with the right one 200. That answer is the only trustworthy check: a
+ * file on disk can look right and still not be the credential the running
+ * office holds.
+ */
+function checkOwnerCredential(baseUrl, options = {}) {
+  const token = options.token !== undefined ? options.token : ownerToken();
+  const url = `${String(baseUrl).replace(/\/+$/, '')}/api/agency/state`;
+  return new Promise((resolve) => {
+    const req = http.get(url, { headers: { 'X-Agency-Token': token } }, (res) => {
+      res.resume();
+      resolve({ status: res.statusCode, accepted: res.statusCode === 200 });
+    });
+    req.on('error', () => resolve({ status: 0, accepted: false }));
+    req.setTimeout(5000, () => { req.destroy(); resolve({ status: 0, accepted: false }); });
+  });
+}
+
 /**
  * The owner's plaintext credential, or '' when it is not available.
  *
@@ -226,9 +270,7 @@ function mintConsoleSession(baseUrl, options = {}) {
  * (public/index.html, normalizeOwnerToken).
  */
 function ownerToken() {
-  const file = process.env.AGENCY_OWNER_SECRET_FILE
-    ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
-    : path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
+  const file = ownerSecretFile();
   let secret = '';
   try {
     secret = fs.readFileSync(file, 'utf8').trim();
@@ -417,12 +459,15 @@ module.exports = {
   CHROMIUM_ARGS,
   DEFAULT_VIEWPORT,
   MOBILE_VIEWPORT,
+  OFFICE_OWNER_SECRET_FILE,
   browsersRoot,
+  checkOwnerCredential,
   environment,
   findChromium,
   loadPlaywright,
   mcpScript,
   mintConsoleSession,
+  ownerSecretFile,
   ownerToken,
   launchBrowser,
   openConsole,

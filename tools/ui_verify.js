@@ -175,6 +175,32 @@ async function captureScreen(page, name, pass, out) {
   return shots;
 }
 
+/**
+ * The one line that says the sweep is about to use the wrong credential.
+ *
+ * A credential the office rejects fails every screen for a reason that has
+ * nothing to do with the console, and the report reads like a regression
+ * that is not one. The line names the file on hand, the file the live
+ * office reads and the variable that moves the office's own reading,
+ * because the difference between the two is invisible from the failures.
+ */
+function wrongCredentialMessage(baseUrl, status) {
+  const used = ui.ownerSecretFile();
+  const live = '~/.config/virtual-office/owner.secret';
+  const subject = fs.existsSync(used)
+    ? `the credential in ${used}`
+    : `the missing credential file ${used}`;
+  if (process.env.AGENCY_OWNER_SECRET_FILE) {
+    return `wrong credential: the office at ${baseUrl} does not accept ${subject} (${status}) — the live office reads ${live}, and AGENCY_OWNER_SECRET_FILE=${used} in this environment overrides that path; unset it or point it at ${live} and run again`;
+  }
+  return `wrong credential: the office at ${baseUrl} does not accept ${subject} (${status}) — the live office reads ${live}; restore the credential the running office holds and run again`;
+}
+
+/** The office did not answer the credential check at all. */
+function noAnswerMessage(baseUrl) {
+  return `the office at ${baseUrl} did not answer the credential check — start the office and run again`;
+}
+
 (async () => {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) { process.stdout.write(USAGE); return; }
@@ -214,6 +240,21 @@ async function captureScreen(page, name, pass, out) {
 
   const office = await ensureOffice(opts.baseUrl, opts.start);
   if (office.started) process.stdout.write('started the office for this run\n');
+
+  // The credential is checked before the browser starts. A credential the
+  // office rejects fails every screen for a reason that has nothing to do
+  // with the console, and the sweep would report a regression that is not
+  // one.
+  const credential = await ui.checkOwnerCredential(opts.baseUrl);
+  if (!credential.accepted) {
+    await office.stop();
+    process.stderr.write(
+      (credential.status
+        ? wrongCredentialMessage(opts.baseUrl, credential.status)
+        : noAnswerMessage(opts.baseUrl)) + '\n'
+    );
+    process.exit(2);
+  }
 
   // The MCP server evaluates code in a sandbox with no filesystem access, so
   // the credential for its browser is written to a file it is handed by path.
