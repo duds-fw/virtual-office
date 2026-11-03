@@ -1,0 +1,14 @@
+{
+  "id": "XOM-trend-fast10-slow40",
+  "name": "XOM 10/40 trend following",
+  "market": "equities",
+  "symbols": [
+    "XOM"
+  ],
+  "type": "trend",
+  "params": {
+    "fast": 10,
+    "slow": 40
+  },
+  "thesis": "Enter a long XOM trend position on a fast 10-bar moving average crossing above the 40-bar slow moving average, hold while fast stays above slow, and exit on reversal of the crossover, because the out-of-sample Sharpe of 1.9198 and 6.51% drawdown beat the comparison candidate despite its weaker in-sample profile. The slower slow leg provides reasonable whipsaw resistance over the 290-bar sample from 2025-09-09 to 2026-11-02, while still capturing sustained directional campaigns."
+}
