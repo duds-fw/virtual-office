@@ -1467,7 +1467,7 @@ const SHIFT_LOG_MAX = 40;
 
 const shift = {
   xp: 0, score: 0, focus: 3, deliveries: 0, streak: 0, lastDeliveryAt: 0,
-  awards: {}, armed: {}, actIdx: null, actAt: 0, log: [], startedAt: Date.now(),
+  actIdx: null, actAt: 0, log: [], startedAt: Date.now(),
   round: null
 };
 
@@ -1484,8 +1484,6 @@ function shiftLoad() {
     shift.deliveries = Number(saved.deliveries) || 0;
     shift.streak = Number(saved.streak) || 0;
     shift.lastDeliveryAt = Number(saved.lastDeliveryAt) || 0;
-    shift.awards = (saved.awards && typeof saved.awards === 'object') ? saved.awards : {};
-    shift.armed = (saved.armed && typeof saved.armed === 'object') ? saved.armed : {};
     shift.log = Array.isArray(saved.log) ? saved.log.slice(0, SHIFT_LOG_MAX) : [];
     shift.actIdx = Number.isFinite(saved.actIdx) ? saved.actIdx : null;
     shift.actAt = Number(saved.actAt) || 0;
@@ -1896,7 +1894,8 @@ function shiftRenderDeck() {
   const status = document.getElementById('deck-status');
   if (status) {
     status.textContent = 'LV ' + shiftLevel() + ' · ' + shiftRank() + ' · ' + shift.xp + ' XP · score ' +
-      shift.score + ' · focus ' + shift.focus + '/' + shiftMaxFocus() + ' · streak x' + shiftMult();
+      shift.score + ' · focus ' + shift.focus + '/' + shiftMaxFocus() + ' · streak x' + shiftMult() +
+      ' · ' + shift.deliveries + ' deliveries seen';
   }
   const objs = document.getElementById('deck-objectives');
   if (objs) {
@@ -2130,7 +2129,7 @@ function shiftFitDeck() {
 function shiftReset() {
   try { localStorage.removeItem(SHIFT_STORE); } catch (_) { /* storage refused */ }
   shift.xp = 0; shift.score = 0; shift.focus = 3; shift.deliveries = 0; shift.streak = 0;
-  shift.lastDeliveryAt = 0; shift.awards = {}; shift.armed = {}; shift.log = []; shift.actIdx = null;
+  shift.lastDeliveryAt = 0; shift.log = []; shift.actIdx = null;
   shift.round = null;
   shiftStartShift();
   shiftSave();
@@ -2240,6 +2239,7 @@ function applyLiveBoard(agency) {
   }
   renderAgentList();
   shiftCheckRound();
+  shiftRender();
 }
 
 /**
