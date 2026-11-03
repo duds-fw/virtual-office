@@ -1470,7 +1470,7 @@ const SHIFT_LOG_MAX = 40;
  * A shift takes three consecutive entries of this cycle, starting where the
  * last shift stopped, so consecutive shifts never ask for the same work.
  */
-const SHIFT_CYCLE = ['delivery', 'dispatch', 'commission', 'floor', 'inprogress', 'accept', 'review', 'escalation'];
+const SHIFT_CYCLE = ['delivery', 'dispatch', 'commission', 'floor', 'sprint', 'accept', 'review', 'escalation'];
 /** Deliveries inside this window are one burst, not many deliveries. */
 const SHIFT_BURST_MS = 90000;
 /** A longer silence from the office cools the streak back to zero. */
@@ -1555,6 +1555,14 @@ function shiftBoardFacts() {
   facts.done = tasks.filter((t) => t.status === 'done').length;
   facts.reviewTasks = tasks.filter((t) => t.status === 'review');
   facts.review = facts.reviewTasks.length;
+  // Only work that is waiting for a verdict with no gate in the way can be
+  // cleared by the player; the rest is the office's business.
+  facts.clearableReview = facts.reviewTasks.filter((t) => {
+    const gate = (b.gates || {})[t.phase] || null;
+    const gateOk = !gate || !!(t.gates && t.gates[gate.id] === 'approved');
+    const dv = t.deliverable || {};
+    return gateOk && !!(dv && typeof dv.summary === 'string' && dv.summary.trim());
+  }).length;
   facts.escalationList = (Array.isArray(b.escalations) ? b.escalations : []).filter((e) => !e.resolvedAt);
   facts.escalations = facts.escalationList.length;
   // An escalation can only be closed when its task is blocked — that is what
@@ -1567,6 +1575,9 @@ function shiftBoardFacts() {
   facts.idle = facts.people.filter((a) => !a.activeTaskId).length;
   facts.inProgress = tasks.filter((t) => t.status === 'in_progress').length;
   facts.dispatchable = tasks.filter((t) => t.status === 'ready' || t.status === 'backlog');
+  // Work with nobody on it: the floor can only be staffed when there is
+  // unowned work to staff it with.
+  facts.unowned = facts.dispatchable.filter((t) => !t.ownerId).length;
   facts.sprint = (b.metrics && b.metrics.currentSprint) || null;
   facts.sprintDone = facts.sprint ? (facts.sprint.doneTasks || 0) : 0;
   return facts;
@@ -1604,14 +1615,17 @@ function shiftTemplates() {
   const tier = shiftTier();
   const out = [];
   const clearable = f.reviewTasks.filter((t) => shiftAcceptBlockers(t).length === 0);
-  // Every review item must be reachable, or "clear the lane" never ends.
-  if (f.review > 0 && clearable.length === f.review) {
+  // The lane the player can actually clear: work that is waiting for a
+  // verdict and has no gate in the way.
+  if (f.clearableReview > 0) {
     out.push({
-      id: 'review', mode: 'down', measure: 'review', label: 'Clear the review lane', xp: 40,
-      target: f.review, value0: f.review, detail: f.review + ' work waiting on the client'
+      id: 'review', mode: 'down', measure: 'clearableReview', label: 'Clear the review lane', xp: 40,
+      target: f.clearableReview, value0: f.clearableReview, detail: f.clearableReview + ' work waiting on the client'
     });
   }
-  if (f.escalations > 0) {
+  // An escalation can only be closed when its task is blocked, so the
+  // objective is only offered when every open escalation can actually close.
+  if (f.escalations > 0 && f.resolvableEscalations === f.escalations) {
     out.push({
       id: 'escalation', mode: 'down', measure: 'escalations', label: 'Close every escalation', xp: 50,
       target: f.escalations, value0: f.escalations, detail: f.escalations + ' escalation(s) open'
@@ -1624,18 +1638,20 @@ function shiftTemplates() {
     target: dTarget, xp: 25 * dTarget, value0: f.done,
     detail: f.done + ' tasks already on the board'
   });
+  // Staffing is only an objective when there is unstaffed work to staff:
+  // otherwise it asks for a number the office cannot move.
   const fTarget = Math.min(5, 2 + tier);
-  if (f.idle > 0) {
+  if (f.idle > 0 && f.unowned > 0) {
     out.push({
       id: 'floor', mode: 'up', measure: 'working', label: 'Put ' + fTarget + ' more people to work',
       target: fTarget, xp: 30, value0: f.working,
-      detail: f.working + ' of ' + f.roster + ' at work'
+      detail: f.working + ' of ' + f.roster + ' at work · ' + f.unowned + ' waiting for a desk'
     });
   }
-  if (f.inProgress > 0) {
+  if (f.sprint) {
     out.push({
-      id: 'inprogress', mode: 'up', measure: 'inProgress', label: 'Keep the work in flight', target: 1, xp: 25,
-      value0: f.inProgress, detail: f.inProgress + ' task(s) in progress right now'
+      id: 'sprint', mode: 'up', measure: 'sprintDone', label: 'Close a task in the sprint', target: 1, xp: 35,
+      value0: f.sprintDone, detail: f.sprint.name + ' · ' + f.sprintDone + '/' + (f.sprint.totalTasks || 0) + ' done'
     });
   }
   if (clearable.length > 0) {
@@ -1713,9 +1729,12 @@ function shiftActiveObjectives() {
       current = Math.max(0, value - (d.value0 || 0));
       done = done || current >= max;
     } else if (d.mode === 'down') {
+      // A down objective is cleared when the board reaches zero on it. The
+      // baseline is kept for the display, not for the arithmetic: new work
+      // arriving mid-shift must not turn a cleared lane back into a loss.
       value = f[d.measure] != null ? f[d.measure] : 0;
       current = Math.max(0, (d.value0 || 0) - value);
-      done = done || current >= max;
+      done = done || value <= 0;
     } else if (d.mode === 'action') {
       value = round.counters[d.kind] || 0;
       current = Math.min(max, value);
@@ -1757,19 +1776,28 @@ function shiftEndShift() {
   const objs = shiftActiveObjectives();
   const done = objs.filter((o) => o.done).length;
   const total = round.defs.length;
-  const bonus = done >= 3 ? 60 : (done === 2 ? 30 : (done === 1 ? 10 : 0));
-  const focus = done >= 3 ? 2 : (done === 2 ? 1 : 0);
-  const grade = done >= 3 ? 'Flawless shift' : (done === 2 ? 'Solid shift' : (done === 1 ? 'Partial shift' : 'Nothing landed'));
+  // The grade is relative to the shift that was drawn: a shift of two
+  // objectives is not a failed shift for landing both of them.
+  let base = 0;
+  let focus = 0;
+  let grade = 'Nothing landed';
+  if (total > 0 && done >= total) { base = 60; focus = 2; grade = 'Flawless shift'; }
+  else if (done >= total - 1 && done > 0) { base = 30; focus = 1; grade = 'Solid shift'; }
+  else if (done > 0) { base = 10; focus = 0; grade = 'Partial shift'; }
+  else { base = 0; focus = -1; grade = 'Nothing landed'; }
+  // A harder tier pays more for the same work.
+  const bonus = Math.round(base * (1 + shiftTier() * 0.5));
   round.result = { done, total, grade, xp: bonus, focus, at: Date.now() };
   shift.xp += bonus;
   shift.score += bonus;
-  shift.focus = Math.min(shiftMaxFocus(), shift.focus + focus);
+  // Focus is the stake: a shift that lands nothing costs a point.
+  shift.focus = Math.max(0, Math.min(shiftMaxFocus(), shift.focus + focus));
   // The career is the record of what the player has actually done.
   const c = shift.career;
   c.shifts += 1;
-  if (done >= 3) c.flawless += 1;
-  else if (done === 2) c.solid += 1;
-  else if (done === 1) c.partial += 1;
+  if (done >= total && total > 0) c.flawless += 1;
+  else if (done > 0 && done >= total - 1) c.solid += 1;
+  else if (done > 0) c.partial += 1;
   else c.missed += 1;
   if (!c.best || done > c.best.done) c.best = { done, total, grade, at: Date.now() };
   shiftLog('Shift graded — ' + grade + ' (' + done + '/' + total + ')' + (bonus ? ' · +' + bonus + ' XP' : ''));
