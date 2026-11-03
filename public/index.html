@@ -16,7 +16,11 @@
   html,body { height:100%; background:var(--bg); color:var(--text);
     font-family:'Inter',system-ui,sans-serif; overflow:hidden; }
   .app { display:grid; grid-template-rows:52px 1fr; grid-template-columns:minmax(0,1fr);
-    height:100vh; gap:8px; padding:8px; min-width:0; }
+    /* dvh is the viewport the reader can actually see right now. 100vh on a
+       phone is the tall viewport (browser chrome hidden), so the app would be
+       taller than the screen and everything at the bottom would be cut off
+       behind the browser's own bars. */
+    height:100vh; height:100dvh; gap:8px; padding:8px; min-width:0; }
   header { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0;
     background:var(--panel); border:1px solid var(--border); border-radius:12px;
     padding:0 16px; backdrop-filter:blur(10px); }
