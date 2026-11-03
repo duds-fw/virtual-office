@@ -67,6 +67,10 @@ const DECK_MARKUP = `  <div class="deck-head">
 
 export function installShiftLayer(host) {
   const opts = host || {};
+  /** Escape text coming from the office before it goes into innerHTML. */
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
   const getBoard = () => (opts.getBoard ? opts.getBoard() : null);
   const setBoard = (b) => { if (opts.setBoard) opts.setBoard(b); };
   const getActivity = () => (opts.getActivity ? opts.getActivity() : []);
@@ -118,6 +122,18 @@ const shift = {
   round: null, roundIndex: 0,
   career: { shifts: 0, flawless: 0, solid: 0, partial: 0, missed: 0, best: null }
 };
+
+
+  /* ---- the markup the layer owns ---- */
+  const mount = opts.mount || document.body;
+  const bar = document.createElement('div');
+  bar.innerHTML = HUD_MARKUP;
+  mount.appendChild(bar);
+  const deck = document.createElement('div');
+  deck.id = 'deck-popup';
+  deck.className = 'popup deck';
+  deck.innerHTML = DECK_MARKUP;
+  document.body.appendChild(deck);
 
 /* ---------- the profile: this browser, this player ---------- */
 function shiftLoad() {
