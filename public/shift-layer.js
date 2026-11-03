@@ -1172,5 +1172,18 @@ const shiftProbe = (board, draws, expire) => {
   window.shiftToggleDeck = shiftToggleDeck;
   window.shiftCommand = shiftCommand;
   window.shiftProbe = shiftProbe;
-  return { snapshot: shiftSnapshot, probe: shiftProbe, toggleDeck: shiftToggleDeck, command: shiftCommand };
+  return {
+    snapshot: shiftSnapshot,
+    probe: shiftProbe,
+    toggleDeck: shiftToggleDeck,
+    command: shiftCommand,
+    /** The board changed: start a shift if none is running, check it, draw it. */
+    onBoard: () => {
+      if (!shift.round || !shift.round.based) shiftStartShift();
+      shiftCheckRound();
+      shiftRender();
+    },
+    /** The journal moved: pay out what the office actually did. */
+    onActivity: () => { shiftObserveActivity(); }
+  };
 }

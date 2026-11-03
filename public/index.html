@@ -700,6 +700,8 @@ let liveRun = null;
 let liveAgency = null;
 /** The last board the office gave us. Null means: no board, no truth. */
 let liveBoard = null;
+/* The Harbor Shift layer, installed at the foot of this module. */
+let shiftApi = null;
 let liveTokens = null;
 let liveClient = null;
 let liveSavings = null;
@@ -1373,8 +1375,7 @@ function applyLiveBoard(agency) {
     if (feed) feed.innerHTML = '';
   }
   renderAgentList();
-  shiftCheckRound();
-  shiftRender();
+  if (shiftApi) shiftApi.onBoard();
 }
 
 /**
@@ -1389,7 +1390,7 @@ async function syncActivity() {
     if (!res.ok) return;
     const data = await res.json();
     liveActivity = Array.isArray(data.entries) ? data.entries : [];
-    shiftObserveActivity();
+    if (shiftApi) shiftApi.onActivity();
   } catch (_) { /* the journal is not reachable right now */ }
 }
 
@@ -3000,7 +3001,7 @@ refreshCapacity();
 capStart();
 
 /* ---------- the Harbor Shift layer, installed on this office ---------- */
-installShiftLayer({
+shiftApi = installShiftLayer({
   getBoard: () => liveBoard,
   setBoard: (b) => { liveBoard = b; },
   getActivity: () => liveActivity,
