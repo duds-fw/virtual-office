@@ -75,7 +75,9 @@ function getState(token) {
         // does not exist. The refusal is the engine's own.
         await window.shiftCommand('dispatch', { taskId, ownerId: 'no_such_desk' });
       } else {
-        return { skipped: true };
+        // An office with no open work at all: ask the engine to accept a
+        // task that does not exist. The refusal is still the engine's own.
+        await window.shiftCommand('accept', 'task_does_not_exist');
       }
       await new Promise((r) => setTimeout(r, 600));
       const toast = document.querySelector('.shift-toast.bad');
