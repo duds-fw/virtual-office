@@ -2366,6 +2366,37 @@ window.shiftSnapshot = () => ({
 });
 window.shiftToggleDeck = shiftToggleDeck;
 window.shiftCommand = shiftCommand;
+/**
+ * Ask the console what a given board would allow.
+ *
+ * The objective gate is proved in a real browser: the check hands the console
+ * a board and reads back the pool of objectives it would draw from, and the
+ * objectives of the next shifts. The board is put back afterwards and the
+ * shift in play is left as it was.
+ */
+window.shiftProbe = (board, draws) => {
+  const savedBoard = liveBoard;
+  const savedRound = shift.round;
+  const savedIndex = shift.roundIndex;
+  // No board given: the question is asked of the live one.
+  if (board !== undefined) liveBoard = board || null;
+  let templates = [];
+  let rounds = [];
+  try {
+    templates = shiftTemplates().map((t) => t.id);
+    for (let i = 0; i < (draws || 0); i++) {
+      shiftStartShift();
+      rounds.push((shift.round && shift.round.defs ? shift.round.defs : []).map((d) => d.id));
+    }
+  } finally {
+    liveBoard = savedBoard;
+    shift.round = savedRound;
+    shift.roundIndex = savedIndex;
+    shiftSave();
+    shiftRender();
+  }
+  return { templates, rounds };
+};
 
 function applyLiveBoard(agency) {
   const boardTasks = (agency && Array.isArray(agency.tasks)) ? agency.tasks : [];
