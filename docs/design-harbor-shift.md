@@ -1,7 +1,7 @@
 # Design Spec — Harbor Shift (the office as a game)
 
-**Status:** implemented in `public/index.html` · **Owner:** the console, not the
-office engine · **State:** the player's own, in the browser only.
+**Status:** implemented in `public/shift-layer.js` · **Owner:** the console, not
+the office engine · **State:** the player's own, in the browser only.
 
 ## 1. What this is
 
@@ -14,13 +14,22 @@ engine, and everything the player does goes through the engine's own
 endpoints. The console never writes the office's state.
 
 ```
-public/index.html
+public/shift-layer.js    the game: objectives, the draw, the grade, the clock, the commands
+public/shift-layer.css   the HUD, the deck and the toasts
+public/index.html        the console that installs the layer on its own board
   HUD bar        .shift-bar   — level, xp, score, focus, the clock, the shift's objectives
   deck           #deck-popup  — the shift, its clock, the objectives, the commands, the log
   toasts         .shift-toast — what just happened
   scene floats   .xp-float    — the xp that just landed, over the person who earned it
   profile        localStorage — the player's xp, level, focus, streak, career record, round
 ```
+
+The layer is one file for every office. A console installs it with an
+adapter — where the board comes from, where the journal comes from, how to
+call the office, where the HUD hangs and where a person stands on screen —
+and the game is the same game everywhere, measured against each office's own
+board. Foundry's console plays it today (`/home/opencode/virtual-office`,
+port 9012, profile `foundry.shift.v1`).
 
 ## 2. The two sources of truth
 
@@ -226,6 +235,17 @@ scrollable on a phone.
   ```
   node tools/ui_shift_gate_check.js
   ```
+
+- The same three checks run against **another office** by pointing them at
+  it. `AGENCY_UI_URL` is the console's address:
+
+  ```
+  AGENCY_UI_URL=http://127.0.0.1:9012 node tools/ui_shift_gate_check.js
+  AGENCY_UI_URL=http://127.0.0.1:9012 node tools/ui_shift_check.js
+  ```
+
+  Foundry's console carries the same layer and the same checks, so a change to
+  the layer is proved on both offices, not on one.
 
 ### 7.1 The proof seam
 
