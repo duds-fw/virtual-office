@@ -309,6 +309,12 @@
   @media (max-width:680px) {
     header { padding:0 10px; }
     .workforce-label { display:none; }
+    /* The status is a sentence, not a label: on a phone it wraps onto two
+       lines instead of hiding its end behind an ellipsis. */
+    .head-meta { gap:8px; }
+    .head-meta .workforce, .head-meta .workforce b {
+      white-space:normal; overflow:visible; text-overflow:clip; line-height:1.15;
+    }
     .vnav-btn { font-size:10px; padding:4px 9px; }
     header .brand .wordmark { display:none; }
     .scene-wrap { min-height:40vh; }
