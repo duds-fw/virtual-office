@@ -110,8 +110,8 @@ function getState(token) {
     expect('a shift can be ended and graded', !round.skipped && !!graded, graded || 'no grade in the shift log');
     expect('the next shift is drawn from the board', !round.skipped &&
       (round.next.objectives || []).length >= 3 &&
-      (round.next.log || []).some((t) => /^Shift started — /.test(t)),
-      (round.next.log || []).filter((t) => /^Shift started — /.test(t))[0] || 'no new shift');
+      (round.next.log || []).some((t) => /^Shift \d+ started — /.test(t)),
+      (round.next.log || []).filter((t) => /^Shift \d+ started — /.test(t))[0] || 'no new shift');
 
     // D: xp from the engine's journal, on the office's own delivery cadence.
     const deadline = Date.now() + WAIT_MS;
