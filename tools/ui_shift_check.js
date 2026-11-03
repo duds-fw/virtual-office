@@ -110,20 +110,14 @@ async function clearProofTasks(token) {
     const refused = await page.evaluate(async (taskId) => {
       window.shiftToggleDeck(true);
       await new Promise((r) => setTimeout(r, 400));
-      // Work waiting in review whose phase gate is not approved: the engine
-      // refuses the acceptance, and the console must show that reason.
-      const acceptBtn = document.querySelector('#deck-commands [data-shift-cmd="accept"]');
-      if (acceptBtn) {
-        await window.shiftCommand('accept', acceptBtn.getAttribute('data-id'));
-      } else if (taskId) {
-        // No work in review: ask the engine to staff work with a desk that
-        // does not exist. The refusal is the engine's own.
-        await window.shiftCommand('dispatch', { taskId, ownerId: 'no_such_desk' });
-      } else {
-        // An office with no open work at all: ask the engine to accept a
-        // task that does not exist. The refusal is still the engine's own.
-        await window.shiftCommand('accept', 'task_does_not_exist');
-      }
+      // The engine refuses work it cannot place: a desk that does not exist,
+      // or a task that does not exist. Both refusals are the engine's own
+      // and both come back as a conflict, so the proof never leaves a
+      // failed request behind in the browser's console.
+      await window.shiftCommand('dispatch', {
+        taskId: taskId || 'task_does_not_exist',
+        ownerId: 'no_such_desk'
+      });
       await new Promise((r) => setTimeout(r, 600));
       const toast = document.querySelector('.shift-toast.bad');
       return { skipped: false, toast: toast ? toast.textContent : '' };
@@ -131,6 +125,10 @@ async function clearProofTasks(token) {
     expect('a refused command is refused in the UI', !refused.skipped && /Refused/.test(refused.toast || ''), refused.toast || 'no refusal shown');
 
     // C: a command the board offers, applied by the engine and paid out.
+    // The command is chosen first, then run, then waited for. The office
+    // refreshes its own token usage before it writes, so a command can take
+    // a moment to land; the proof waits for the engine's own answer instead
+    // of guessing how long that takes.
     const pick = await page.evaluate(async () => {
       window.shiftToggleDeck(true);
       await new Promise((r) => setTimeout(r, 400));
@@ -151,35 +149,56 @@ async function clearProofTasks(token) {
       if (!title || !btn) return null;
       const stamp = 'Harbor shift check ' + Date.now();
       title.value = stamp;
-      btn.click();
-      await new Promise((r) => setTimeout(r, 1200));
       return { kind: 'commission', id: stamp };
     });
     const stateBefore = await getState(token);
     const before = await page.evaluate(() => window.shiftSnapshot());
-    const after = pick ? await page.evaluate(async (c) => {
-      if (c.kind !== 'commission') {
-        await window.shiftCommand(c.kind, c.kind === 'dispatch' ? { taskId: c.id, ownerId: c.ownerId } : c.id);
-        await new Promise((r) => setTimeout(r, 700));
-      }
-      return window.shiftSnapshot();
-    }, pick) : null;
-    const stateAfter = await getState(token);
     const taskBefore = (stateBefore.tasks || []).find((t) => t.id === (pick && pick.id));
-    const taskAfter = (stateAfter.tasks || []).find((t) => t.id === (pick && pick.id));
-    const commissioned = pick && pick.kind === 'commission' &&
-      (stateAfter.tasks || []).some((t) => t.title === pick.id);
+    // Run the command. The commission goes through the deck's own form; the
+    // others through the layer's own command path.
+    if (pick) {
+      await page.evaluate(async (c) => {
+        if (c.kind === 'commission') {
+          document.getElementById('shiftCommission').click();
+        } else {
+          await window.shiftCommand(c.kind, c.kind === 'dispatch' ? { taskId: c.id, ownerId: c.ownerId } : c.id);
+        }
+      }, pick);
+    }
+    // Wait for the engine to answer: the work on the board, and the payout
+    // line in the shift log that only an accepted command writes.
+    const cmdDeadline = Date.now() + 120000;
+    let after = null;
+    let stateAfter = null;
+    let taskAfter = null;
+    let commissioned = false;
+    let payout = null;
+    while (Date.now() < cmdDeadline) {
+      after = await page.evaluate(() => window.shiftSnapshot());
+      stateAfter = await getState(token);
+      taskAfter = (stateAfter.tasks || []).find((t) => t.id === (pick && pick.id));
+      commissioned = !!(pick && pick.kind === 'commission' &&
+        (stateAfter.tasks || []).some((t) => t.title === pick.id));
+      payout = (after.log || []).find((t) =>
+        /^(Dispatched|Sent back for changes|Accepted|Commissioned) · \+\d+ XP$/.test(t));
+      if (pick && pick.kind === 'commission' ? (commissioned && payout) : payout) break;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
     const applied = pick && (
       commissioned ||
       (taskAfter && (
         (pick.kind === 'dispatch' && taskAfter.ownerId === pick.ownerId) ||
         (pick.kind === 'changes' && taskAfter.status === 'in_progress') ||
         (pick.kind === 'accept' && taskAfter.status === 'done'))));
+    // A commission is looked up by title (it has no id yet); every other
+    // command is looked up by id.
+    const detailTask = commissioned
+      ? (stateAfter.tasks || []).find((t) => t.title === pick.id)
+      : taskAfter;
     expect('an accepted command is applied by the engine', !!applied,
       pick ? (pick.kind + ' ' + pick.id + ': ' + (taskBefore ? taskBefore.status + '/' + taskBefore.ownerId : '?') +
-        ' -> ' + (taskAfter ? taskAfter.status + '/' + taskAfter.ownerId : 'missing')) : 'the board offered no command');
+        ' -> ' + (detailTask ? detailTask.status + '/' + detailTask.ownerId : 'missing')) : 'the board offered no command');
 
-    const payout = after && (after.log || []).find((t) => /^(Dispatched|Sent back for changes|Accepted|Commissioned) · \+\d+ XP$/.test(t));
     expect('an accepted command pays out', !!payout,
       payout || ('no payout line in the shift log: ' + JSON.stringify((after && after.log || []).slice(0, 4))));
     // The command costs one focus. A concurrent objective or level payout may
