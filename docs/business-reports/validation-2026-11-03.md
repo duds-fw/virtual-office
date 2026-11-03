@@ -1,29 +1,18 @@
-# Independent Validation — XLE-trend-fast10-slow20 (2026-11-03)
+# Independent validation — XOM-trend-fast15-slow20 — 2026-11-03
 
-Candidate: XLE-trend-fast10-slow20 — symbol XLE, market etfs, provider nasdaq, quote currency USD, type trend, rule fast=10 / slow=20 (fast/slow SMA crossover).
-Validated by: quality_assurance (Broker-Dealer Compliance). Promotion is simulation-only: paper capital, no live broker, no real money.
+Candidate: XOM-trend-fast15-slow20..Rule in the office thesis is a trend-following crossover on XOM using a 15-period fast and 20-period slow trend leg. Measured on 290 daily bars from 2025-09-08 through 2026-10-30.
 
-## Measured criteria
-Thresholds are the office's five promotion criteria. The candidate record carries no separate `inSample` sub-record, so the in-sample figures below are the record's own top-level `metrics` fields — the same fields the office's `checks` object scores; no independent IS split is present to quote.
+Candidate evidence checked: in-sample Sharpe 2.284, Sortino 2.842, total return 68.7%, maximum drawdown 13.4%, 64 trades, hit rate 79.7%, profit factor 65.9, turnover 23.8%. Out of sample: Sharpe 2.450, total return 16.6%, maximum drawdown 5.8%, 20 trades. Measured fields match the thesis evidence line for the same id.
 
-1. In-sample Sharpe >= 1.0 — **true**: measured 1.8142787127347912 (record `metrics.sharpe`).
-2. Max drawdown <= 25% — **true**: measured 0.13941966597794136 = 13.94% (record `metrics.maxDrawdown`).
-3. In-sample trades >= 30 — **true**: measured 61 (record `metrics.trades`).
-4. Out-of-sample Sharpe >= 0.5 — **true**: measured 2.2572577440528554 (record `metrics.outOfSample.sharpe`).
-5. Out-of-sample trades >= 10 — **true**: measured 14 (record `metrics.outOfSample.trades`).
+Criterion checks against the office promotion gate:
+- Minimum Sharpe 1.0: pass at 2.284.
+- Maximum drawdown 0.25: pass at 0.1345.
+- Minimum trades 30: pass at 64.
+- Minimum out-of-sample trades 10: pass at 20.
+- Required out-of-sample Sharpe 0.5: pass at 2.450.
 
-All five criteria are met; the record's own `checks` object is true on all five and `passes` is true.
+Verdict: pass. This is necessary, not sufficient; the office re-measures the same rule at promotion and refuses anything that does not clear the criteria.
 
-## Evidence reviewed
-- `state/business-candidates.json`, record id `XLE-trend-fast10-slow20` (the only source of the numbers above).
-- Coverage in that record: 290 bars, 2025-09-08 to 2026-10-30.
-- Record `checks`: sharpe true, outOfSampleSharpe true, trades true, outOfSampleTrades true, drawdown true; `passes: true`.
-- Supersedes the earlier verdict evidence link (`validation-2026-10-29.md`, a validation of XOM-trend-fast10-slow30) and its quoted figures (OOS Sharpe 1.305, max drawdown 13.94%), which matched neither that document nor this strategy's recorded metrics.
+Main risk: the rule is measured over 20 out-of-sample trades, so the out-of-sample Sharpe remains imprecise. Energy cyclicality, whipsaw around the narrow 15/20 windows, and a high profit factor driven by few outsized moves could invalidate the rule outside the measured period.
 
-## Main risks
-- Concentration: a single-instrument rule on one ETF (XLE); the office position limit is the only diversification control.
-- Sample depth: only 14 out-of-sample trades, so the OOS Sharpe of 2.2573 is estimated on a thin hold-out and may not persist.
-- No separate in-sample split is present in the candidate record, so in-sample and full-sample figures cannot be distinguished from this evidence alone.
-
-## Verdict
-pass
+Source: business-candidates.json, business-snapshot.json, thesis-2026-11-03.md.
