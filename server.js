@@ -2881,6 +2881,30 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  const sprintCloseMatch = pathname.match(/^\/api\/agency\/sprint\/([^/]+)\/close$/);
+  if (sprintCloseMatch && req.method === 'POST') {
+    try {
+      const sid = decodeURIComponent(sprintCloseMatch[1]);
+      const body = await readJsonBody(req);
+      const actingRole = req.agencyCaller && req.agencyCaller.matrixRole;
+      if (actingRole !== 'orchestrator_lead' && actingRole !== 'client') {
+        return sendError(res, 403, 'role_not_authorised', 'only the orchestrator or the client may close a sprint');
+      }
+      const result = agency.closeSprint(sid, { reason: body.reason });
+      if (!result || result.ok === false) {
+        const code = (result && result.reason) || 'unknown_sprint';
+        const message = (result && result.errors && result.errors[0]) || code;
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, error: { code, message }, reason: result && result.reason }));
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: true, sprint: result.sprint }));
+    } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
+    }
+  }
+
   if (pathname === '/api/agency/project' && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);

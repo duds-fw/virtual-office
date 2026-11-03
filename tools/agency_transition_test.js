@@ -131,17 +131,79 @@ function doneTask(projectId, title, role, phase) {
 
 console.log('--- P1: a project in registered/triaged has no active sprint ---');
 {
+  // The invariant is enforced where it can be broken: a sprint may not be
+  // opened for a project that is not yet plannable.
   const p = rec(agency.createProject({ name: 'P1 sprint guard' }));
   must(p && p.id, 'the project must be created');
-  const sprint = rec(agency.createSprint({ projectId: p.id, name: 'P1 sprint' }));
-  const active = agency.state().sprints.find((s) => s.id === sprint.id);
+  const refused = agency.createSprint({ projectId: p.id, name: 'P1 sprint' });
+  check('P1 a sprint may not be opened for a registered project',
+    refused.ok === false && refused.reason === 'illegal_project_transition',
+    JSON.stringify(refused.errors));
+  check('P1 the refused sprint was not stored',
+    !agency.state().sprints.some((s) => s.projectId === p.id),
+    JSON.stringify(agency.state().sprints.map((s) => s.projectId)));
+
+  // The transition guard still refuses a project that carries an active
+  // sprint. The public API can no longer build that state, so the legacy
+  // shape is written directly into the state file.
+  const d = agency.load();
+  d.sprints.push({
+    id: 'sprint_legacy_p1',
+    projectId: p.id,
+    name: 'Legacy sprint',
+    status: 'active',
+    startDate: Date.now(),
+    endDate: Date.now() + 86400000,
+    createdAt: Date.now(),
+  });
+  agency.save();
+  const legacy = agency.state().sprints.find((s) => s.id === 'sprint_legacy_p1');
+  check('P1 the legacy active sprint is in place',
+    !!legacy && legacy.status === 'active', JSON.stringify(legacy));
+
   const blocked = agency.transitionProject(p.id, 'triaged', { actingRole: ORCH });
   check('P1 a registered project with an active sprint cannot advance',
-    !!active && active.status === 'active' && blocked.ok === false && blocked.reason === 'illegal_project_transition',
-    `sprint=${active && active.status} :: ${JSON.stringify(blocked.errors)}`);
+    blocked.ok === false && blocked.reason === 'illegal_project_transition',
+    JSON.stringify(blocked.errors));
   check('P1 the refused move leaves the project in registered',
     agency.projectDetail(p.id).project.status === 'registered',
     agency.projectDetail(p.id).project.status);
+
+  // Closing the sprint is the way out of that state.
+  const closed = agency.closeSprint('sprint_legacy_p1', { reason: 'P1 regression' });
+  check('P1 the legacy sprint can be closed',
+    closed.ok === true && closed.sprint.status === 'completed'
+      && closed.sprint.closedReason === 'P1 regression', JSON.stringify(closed.errors));
+  const advanced = agency.transitionProject(p.id, 'triaged', { actingRole: ORCH });
+  check('P1 the project advances once its sprint is closed',
+    advanced.ok === true && advanced.project.status === 'triaged', JSON.stringify(advanced.errors));
+}
+
+console.log('--- P1: closing a sprint ends it and is not repeatable ---');
+{
+  const unknown = agency.closeSprint('sprint_does_not_exist', { reason: 'no such sprint' });
+  check('P1 closing an unknown sprint is refused',
+    unknown.ok === false && unknown.reason === 'unknown_sprint', JSON.stringify(unknown.errors));
+
+  // A sprint may only be opened once the project is plannable.
+  const p = rec(agency.createProject({ name: 'P1 closable sprint' }));
+  must(p && p.id, 'the project must be created');
+  const triaged = agency.transitionProject(p.id, 'triaged', { actingRole: ORCH });
+  must(triaged.ok === true, `registered -> triaged must be allowed: ${JSON.stringify(triaged.errors)}`);
+  const set = agency.setAcceptanceCriteria(p.id, [{ id: 'c1', text: CRIT_A }]);
+  must(set.ok === true, `a falsifiable checklist must be accepted: ${JSON.stringify(set.errors)}`);
+  const planning = agency.transitionProject(p.id, 'planning', { actingRole: ORCH });
+  must(planning.ok === true, `triaged -> planning must be allowed: ${JSON.stringify(planning.errors)}`);
+  const sprint = rec(agency.createSprint({ projectId: p.id, name: 'Closable sprint' }));
+  must(sprint && sprint.id, 'the sprint must be created');
+
+  const closed = agency.closeSprint(sprint.id, { reason: 'work delivered' });
+  check('P1 a sprint of a plannable project can be closed',
+    closed.ok === true && closed.sprint.status === 'completed', JSON.stringify(closed.errors));
+
+  const again = agency.closeSprint(sprint.id, { reason: 'work delivered' });
+  check('P1 a sprint cannot be closed twice',
+    again.ok === false && again.reason === 'sprint_not_active', JSON.stringify(again.errors));
 }
 
 console.log('--- P2: a project leaves triaged only with a falsifiable checklist ---');
@@ -388,7 +450,8 @@ console.log('--- P4: a project reaches done only with every criterion met ---');
 console.log('--- P5: a task lives in a sprint of its own project ---');
 {
   const p5a = rec(agency.createProject({ name: 'P5 project A' }));
-  const p5b = rec(agency.createProject({ name: 'P5 project B' }));
+  // P1: a sprint may only be opened for a project that is already plannable.
+  const p5b = toDelivering('P5 project B');
   const sprint = rec(agency.createSprint({ projectId: p5b.id, name: 'P5 sprint B' }));
   const cross = agency.createTask({
     title: 'P5 cross-project task',

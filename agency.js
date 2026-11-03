@@ -1122,6 +1122,10 @@ function createSprint({ projectId, name, goal, days }) {
   if (!pid || !d.projects.some((x) => x.id === pid)) {
     return { ok: false, reason: 'unknown_project', errors: [`unknown project ${pid}`] };
   }
+  const project = d.projects.find((x) => x.id === pid);
+  if (project && (project.status === 'registered' || project.status === 'triaged')) {
+    return { ok: false, reason: 'illegal_project_transition', errors: [`P1: a project in ${project.status} may not have an active sprint — plan the project first`] };
+  }
   const now = Date.now();
   // Opening a sprint closes the previous one — a project has one active sprint.
   for (const s of d.sprints) {
@@ -1144,6 +1148,29 @@ function createSprint({ projectId, name, goal, days }) {
   logActivity('Orchestrator', `planned ${s.name}`);
   save();
   return s;
+}
+
+/**
+ * Close a sprint explicitly.
+ *
+ * A sprint used to be closable only by opening the next one, which left no
+ * way out of a sprint that had been opened for a project that was not yet
+ * plannable (P1). Closing is that way out: it ends the sprint, keeps the
+ * sprint's tasks, and records why the sprint ended.
+ */
+function closeSprint(sprintId, opts = {}) {
+  const d = load();
+  const s = d.sprints.find((x) => x.id === sprintId);
+  if (!s) return { ok: false, reason: 'unknown_sprint', errors: [`unknown sprint ${sprintId}`] };
+  if (s.status !== 'active') return { ok: false, reason: 'sprint_not_active', errors: [`sprint ${sprintId} is ${s.status}, not active`] };
+  const now = Date.now();
+  s.status = 'completed';
+  s.completedAt = now;
+  const reason = typeof opts.reason === 'string' && opts.reason.trim() ? opts.reason.trim() : null;
+  s.closedReason = reason;
+  logActivity('Orchestrator', `closed sprint "${s.name}"${reason ? ` — ${reason}` : ''}`);
+  save();
+  return { ok: true, sprint: s };
 }
 
 // ---------------------------------------------------------------------- tasks
@@ -2499,6 +2526,7 @@ module.exports = {
   workload,
   createProject,
   createSprint,
+  closeSprint,
   createTask,
   assignTask,
   dispatchBacklog,
