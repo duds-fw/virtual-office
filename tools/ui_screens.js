@@ -118,6 +118,48 @@ const SCREENS = {
     ],
   },
 
+  shift: {
+    label: 'Harbor Shift',
+    enter: [{ kind: 'view', view: 'office' }, { kind: 'deck' }],
+    // The objectives are measured from the board, so they only appear once
+    // the office has answered.
+    ready: [
+      { selector: '#shiftObjectives', kind: 'children' },
+      { selector: '#deck-objectives', kind: 'children' },
+    ],
+    settle: 900,
+    measures: [
+      { id: 'barVisible', kind: 'visible', selector: '#shiftBar' },
+      { id: 'barFitsBottom', kind: 'fitsBottom', selector: '#shiftBar' },
+      { id: 'levelText', kind: 'textValue', selector: '#shiftLevel' },
+      { id: 'xpText', kind: 'textValue', selector: '#shiftXpText' },
+      { id: 'scoreText', kind: 'textValue', selector: '#shiftScore' },
+      { id: 'focusPips', kind: 'count', selector: '#shiftFocus i' },
+      { id: 'objChips', kind: 'count', selector: '#shiftObjectives .obj-chip' },
+      { id: 'deckActive', kind: 'hasClass', selector: '#deck-popup', class: 'active' },
+      { id: 'deckFitsTop', kind: 'fitsTop', selector: '#deck-popup' },
+      { id: 'deckFitsBottom', kind: 'fitsBottom', selector: '#deck-popup' },
+      { id: 'deckOverflowY', kind: 'style', selector: '#deck-popup', prop: 'overflowY' },
+      { id: 'deckObjKids', kind: 'children', selector: '#deck-objectives' },
+      { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
+    ],
+    checks: [
+      { label: 'the shift HUD is on screen', measure: 'barVisible', op: 'truthy' },
+      { label: 'the shift HUD fits the scene', measure: 'barFitsBottom', op: 'truthy' },
+      { label: 'the HUD shows a level', measure: 'levelText', op: 'truthy' },
+      { label: 'the HUD shows xp progress', measure: 'xpText', op: 'truthy' },
+      { label: 'the HUD shows a score', measure: 'scoreText', op: 'truthy' },
+      { label: 'the HUD shows focus', measure: 'focusPips', op: 'gte', value: 1 },
+      { label: 'the objectives are on the HUD', measure: 'objChips', op: 'gte', value: 3 },
+      { label: 'the deck is open', measure: 'deckActive', op: 'truthy' },
+      { label: 'the deck is on screen', measure: 'deckFitsTop', op: 'truthy' },
+      { label: 'the deck fits the screen', measure: 'deckFitsBottom', op: 'truthy' },
+      { label: 'the deck scrolls its own content', measure: 'deckOverflowY', op: 'in', value: ['auto', 'scroll'] },
+      { label: 'the deck lists the objectives', measure: 'deckObjKids', op: 'gte', value: 3 },
+      { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
+    ],
+  },
+
   menu: {
     label: 'Menu',
     enter: [{ kind: 'view', view: 'dashboard' }, { kind: 'menu' }],
@@ -237,6 +279,8 @@ function enter(step) {
     if (typeof window.toggleMenu === 'function') window.toggleMenu();
   } else if (step.kind === 'inspector') {
     if (typeof window.inspectAgent === 'function') window.inspectAgent();
+  } else if (step.kind === 'deck') {
+    if (typeof window.shiftToggleDeck === 'function') window.shiftToggleDeck(true);
   }
 }
 

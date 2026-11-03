@@ -318,11 +318,12 @@
   }
 
   .inspector-card {
-    position:absolute; z-index:8; left:14px; bottom:14px; width:min(360px, calc(100% - 28px));
+    position:absolute; z-index:8; left:14px; bottom:calc(var(--shift-h, 76px) + 10px); width:min(360px, calc(100% - 28px));
     /* The card is bounded by the scene it floats over, and what does not fit
        is read by scrolling inside it. A card taller than the scene cannot be
-       read to the end: its bottom is simply off the screen. */
-    max-height:calc(100% - 28px); overflow:auto; overscroll-behavior:contain;
+       read to the end: its bottom is simply off the screen. The shift bar at
+       the foot of the scene takes its own room first. */
+    max-height:calc(100% - var(--shift-h, 76px) - 24px); overflow:auto; overscroll-behavior:contain;
     -webkit-overflow-scrolling:touch;
     background:radial-gradient(140% 140% at 0% 0%, rgba(30,41,59,.96), rgba(7,12,23,.96));
     border:1px solid rgba(148,163,184,.28); border-radius:16px; padding:14px 14px 12px;
@@ -347,12 +348,107 @@
   .inspect-actions button { border:1px solid rgba(94,234,212,.35); background:rgba(15,118,110,.35); color:#d1fae5;
     border-radius:10px; padding:7px 10px; cursor:pointer; font:600 12px Inter,system-ui,sans-serif; }
   @media (max-width:680px) {
-    .inspector-card { left:8px; right:8px; width:auto; bottom:8px; max-height:calc(100% - 16px); }
+    .inspector-card { left:8px; right:8px; width:auto; bottom:calc(var(--shift-h, 76px) + 6px); max-height:calc(100% - var(--shift-h, 76px) - 16px); }
   }
   @media (max-width:420px) {
     .inspect-grid { grid-template-columns:1fr; }
   }
 
+
+  /* ---- Harbor Shift: the game layer over the real office ----
+     The HUD lives at the foot of the scene, the way a game HUD does.
+     It is the player's own state (xp, level, focus) measured against the
+     board the engine published; the office state is never written here. */
+  .shift-bar { position:absolute; left:0; right:0; bottom:0; z-index:5;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    background:linear-gradient(180deg, rgba(7,12,23,0) 0%, rgba(7,12,23,.80) 40%, rgba(7,12,23,.95) 100%);
+    display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+  .shift-bar > * { pointer-events:auto; }
+  .shift-top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .shift-lvl { display:flex; flex-direction:column; line-height:1.15; }
+  .shift-lvl b { font:700 13px Inter,system-ui,sans-serif; color:#fbbf24; }
+  .shift-lvl span { font-size:9px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  .shift-xp { position:relative; flex:1 1 110px; min-width:90px; height:16px; border-radius:999px;
+    background:rgba(15,23,42,.85); border:1px solid rgba(148,163,184,.28); overflow:hidden; }
+  .shift-xp-fill { position:absolute; top:0; left:0; bottom:0; width:0%;
+    background:linear-gradient(90deg,#0ea5e9,#22d3ee); transition:width .4s ease; }
+  .shift-xp span { position:absolute; inset:0; display:grid; place-items:center;
+    font:600 9px Inter,system-ui,sans-serif; color:#e2e8f0; }
+  .shift-metric { font-size:10px; color:var(--muted); white-space:nowrap; }
+  .shift-metric b { color:var(--text); font:700 12px Inter,system-ui,sans-serif; }
+  .shift-focus { display:flex; gap:3px; align-items:center; }
+  .shift-focus .sf-label { font-size:9px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin-right:2px; }
+  .shift-focus i { width:7px; height:7px; border-radius:50%; background:rgba(148,163,184,.3); display:block; }
+  .shift-focus i.on { background:#fbbf24; box-shadow:0 0 6px rgba(251,191,36,.7); }
+  .shift-streak { font:700 10px Inter,system-ui,sans-serif; color:#fb923c; white-space:nowrap; }
+  .shift-deck-btn { margin-left:auto; border:1px solid rgba(94,234,212,.4); background:rgba(15,118,110,.35); color:#d1fae5;
+    border-radius:999px; padding:5px 12px; cursor:pointer; font:600 11px Inter,system-ui,sans-serif; }
+  .shift-objs { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; }
+  .shift-objs::-webkit-scrollbar { display:none; }
+  .obj-chip { flex:0 0 auto; min-width:148px; max-width:230px; background:rgba(15,23,42,.82);
+    border:1px solid rgba(148,163,184,.24); border-radius:10px; padding:5px 8px; }
+  .obj-chip .oc-head { display:flex; justify-content:space-between; gap:8px; font:600 10px Inter,system-ui,sans-serif; color:var(--text); }
+  .obj-chip .oc-head span { overflow-wrap:anywhere; }
+  .obj-chip .oc-bar { height:4px; border-radius:99px; background:rgba(148,163,184,.22); margin-top:4px; overflow:hidden; }
+  .obj-chip .oc-fill { height:100%; width:0%; background:linear-gradient(90deg,#34d399,#22d3ee); transition:width .4s ease; }
+  .obj-chip.done { border-color:rgba(52,211,153,.6); }
+  .obj-chip.done .oc-fill { background:#34d399; }
+
+  .shift-toasts { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:9;
+    display:flex; flex-direction:column; gap:6px; align-items:center; pointer-events:none; width:min(420px, calc(100% - 24px)); }
+  .shift-toast { background:rgba(7,12,23,.93); border:1px solid rgba(94,234,212,.35); color:#e6edf7;
+    border-radius:999px; padding:6px 14px; font:600 11px Inter,system-ui,sans-serif; box-shadow:0 10px 24px rgba(0,0,0,.45);
+    animation:shiftToast 3.4s ease forwards; max-width:100%; text-align:center; overflow-wrap:anywhere; }
+  .shift-toast.bad { border-color:rgba(248,113,113,.5); color:#fecaca; }
+  .shift-toast.level { border-color:rgba(251,191,36,.6); color:#fde68a; }
+  @keyframes shiftToast { 0%{opacity:0; transform:translateY(-8px)} 10%{opacity:1; transform:none} 85%{opacity:1; transform:none} 100%{opacity:0; transform:translateY(-6px)} }
+
+  .shift-floats { position:absolute; inset:0; pointer-events:none; z-index:8; overflow:hidden; }
+  .xp-float { position:absolute; transform:translate(-50%,-50%); font:800 15px Inter,system-ui,sans-serif;
+    color:#fde68a; text-shadow:0 2px 10px rgba(0,0,0,.85); animation:xpFloat 1.7s ease-out forwards; white-space:nowrap; }
+  @keyframes xpFloat { 0%{opacity:0; transform:translate(-50%,-50%) scale(.6)} 15%{opacity:1; transform:translate(-50%,-60%) scale(1.1)} 100%{opacity:0; transform:translate(-50%,-160%) scale(1)} }
+  .xp-spark { position:absolute; width:6px; height:6px; border-radius:2px; background:#fbbf24;
+    box-shadow:0 0 10px rgba(251,191,36,.9); animation:xpSpark 1.8s ease-out forwards; }
+  @keyframes xpSpark { 0%{opacity:1; transform:translate(0,0) scale(1)} 100%{opacity:0; transform:translate(var(--dx,0), var(--dy,-100px)) scale(.3)} }
+
+  /* The deck: the player's desk inside the office. */
+  .popup.deck { right:auto; left:12px; width:min(380px, calc(100vw - 24px)); }
+  .popup.deck h3 { margin-top:10px; }
+  .deck-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .deck-head h3 { margin:0; border:none; padding:0; }
+  .deck-close { border:1px solid rgba(148,163,184,.35); background:rgba(15,23,42,.7); color:#e6edf7;
+    border-radius:999px; padding:2px 10px; cursor:pointer; font:12px Inter,system-ui,sans-serif; }
+  .deck-status { font-size:10px; color:var(--muted); margin:8px 0 4px; overflow-wrap:anywhere; }
+  .deck-obj { background:rgba(15,23,42,.6); border:1px solid var(--border); border-radius:10px; padding:8px; margin-bottom:8px; }
+  .deck-obj.done { border-color:rgba(52,211,153,.55); }
+  .deck-obj .do-title { font:600 11px Inter,system-ui,sans-serif; color:var(--text); overflow-wrap:anywhere; }
+  .deck-obj .do-sub { font-size:10px; color:var(--muted); margin-top:2px; overflow-wrap:anywhere; }
+  .deck-obj .do-bar { height:6px; border-radius:99px; background:rgba(148,163,184,.2); margin-top:6px; overflow:hidden; }
+  .deck-obj .do-fill { height:100%; background:linear-gradient(90deg,#34d399,#22d3ee); }
+  .cmd { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:9px;
+    background:rgba(15,23,42,.55); border:1px solid var(--border); margin-bottom:6px; }
+  .cmd .cmd-text { font-size:11px; color:var(--text); overflow-wrap:anywhere; min-width:0; }
+  .cmd .cmd-text small { display:block; color:var(--muted); font-size:9px; overflow-wrap:anywhere; }
+  .cmd .cmd-side { display:flex; gap:6px; align-items:center; flex-shrink:0; }
+  .cmd button { border:1px solid rgba(94,234,212,.4); background:rgba(15,118,110,.35); color:#d1fae5;
+    border-radius:999px; padding:4px 10px; cursor:pointer; font:600 10px Inter,system-ui,sans-serif; white-space:nowrap; }
+  .cmd button:disabled { opacity:.45; cursor:not-allowed; }
+  .cmd select { background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:8px;
+    padding:4px 6px; font:11px Inter,system-ui,sans-serif; max-width:150px; }
+  .deck-commission { display:block; }
+  .deck-commission input, .deck-commission select { width:100%; background:#0b1220; color:var(--text);
+    border:1px solid var(--border); border-radius:8px; padding:7px 8px; font:11px Inter,system-ui,sans-serif; }
+  .deck-commission .row { display:flex; gap:6px; margin-top:6px; }
+  .deck-commission .row select { flex:1; }
+  .deck-commission button { margin-top:8px; width:100%; border:1px solid rgba(94,234,212,.4); background:rgba(15,118,110,.35);
+    color:#d1fae5; border-radius:9px; padding:7px 10px; cursor:pointer; font:600 11px Inter,system-ui,sans-serif; }
+  .deck-log { font-family:'JetBrains Mono',ui-monospace,monospace; font-size:9.5px; line-height:1.5; color:var(--muted); }
+  .deck-log div { padding:2px 0; border-bottom:1px dashed rgba(148,163,184,.12); overflow-wrap:anywhere; }
+  @media (max-width:680px) {
+    .popup.deck { left:8px; right:8px; width:auto; }
+    .shift-bar { padding:6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }
+    .obj-chip { min-width:132px; }
+  }
 </style>
 </head>
 <body>
@@ -423,6 +519,19 @@
         <div class="ctlbar">
           <button id="toggleHud" type="button" class="ctlbtn">HUD</button>
           <button id="toggleRoster" type="button" class="ctlbtn">Roster</button>
+        </div>
+        <div class="shift-toasts" id="shiftToasts" aria-live="polite"></div>
+        <div class="shift-floats" id="shiftFloats" aria-hidden="true"></div>
+        <div class="shift-bar" id="shiftBar">
+          <div class="shift-top">
+            <div class="shift-lvl"><b id="shiftLevel">LV 1</b><span id="shiftRank">Intern</span></div>
+            <div class="shift-xp"><div class="shift-xp-fill" id="shiftXpFill"></div><span id="shiftXpText">0 / 60 XP</span></div>
+            <div class="shift-metric">Score <b id="shiftScore">0</b></div>
+            <div class="shift-metric shift-focus" id="shiftFocus"></div>
+            <span class="shift-streak" id="shiftStreak" hidden></span>
+            <button type="button" class="shift-deck-btn" id="shiftDeckBtn">Deck</button>
+          </div>
+          <div class="shift-objs" id="shiftObjectives"></div>
         </div>
         <div class="inspector-card" id="inspector" hidden aria-live="polite">
           <button id="inspectorClose" class="inspector-close" type="button">× close</button>
@@ -1328,6 +1437,621 @@ createGoalPlan('Launch product v1', 'Initial orchestration run for virtual offic
  * fallback for a console that cannot reach the office (D9).
  */
 
+/* ================================================================
+   Harbor Shift — the game layer over the real office.
+   ---------------------------------------------------------------
+   The board is the truth. Objectives are measured from it, the
+   player only ever performs real owner actions the engine already
+   exposes, and the shift profile (xp, level, focus) is the player's
+   own — it lives in this browser, never in the office state.
+   ================================================================ */
+const SHIFT_STORE = 'harbor.shift.v1';
+const SHIFT_XP_PER_LEVEL = 60;
+const SHIFT_RANKS = ['Intern', 'Analyst', 'Senior Analyst', 'Lead', 'Senior Lead', 'Director', 'Head of Desk', 'Managing Partner'];
+const SHIFT_EVENT_XP = {
+  'task.status:done': 25,
+  'task.status:review': 6,
+  'gate.approved': 40,
+  'escalation.resolved': 50,
+  'delegation.closed': 10,
+  'provider.recovered': 8
+};
+const SHIFT_LOG_MAX = 40;
+
+const shift = {
+  xp: 0, score: 0, focus: 3, deliveries: 0, streak: 0, lastDeliveryAt: 0,
+  awards: {}, armed: {}, actIdx: null, actAt: 0, log: [], startedAt: Date.now()
+};
+
+/* ---------- the profile: this browser, this player ---------- */
+function shiftLoad() {
+  try {
+    const raw = localStorage.getItem(SHIFT_STORE);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return;
+    shift.xp = Number(saved.xp) || 0;
+    shift.score = Number(saved.score) || 0;
+    shift.focus = Number.isFinite(saved.focus) ? saved.focus : 3;
+    shift.deliveries = Number(saved.deliveries) || 0;
+    shift.streak = Number(saved.streak) || 0;
+    shift.lastDeliveryAt = Number(saved.lastDeliveryAt) || 0;
+    shift.awards = (saved.awards && typeof saved.awards === 'object') ? saved.awards : {};
+    shift.armed = (saved.armed && typeof saved.armed === 'object') ? saved.armed : {};
+    shift.log = Array.isArray(saved.log) ? saved.log.slice(0, SHIFT_LOG_MAX) : [];
+    shift.actIdx = Number.isFinite(saved.actIdx) ? saved.actIdx : null;
+    shift.actAt = Number(saved.actAt) || 0;
+    shift.startedAt = Number(saved.startedAt) || Date.now();
+  } catch (_) { /* the browser refused the profile */ }
+}
+function shiftSave() {
+  try { localStorage.setItem(SHIFT_STORE, JSON.stringify(shift)); } catch (_) { /* storage refused */ }
+}
+function shiftLog(text) {
+  shift.log.unshift({ at: Date.now(), text: String(text || '') });
+  if (shift.log.length > SHIFT_LOG_MAX) shift.log.length = SHIFT_LOG_MAX;
+}
+function shiftLevel() { return 1 + Math.floor(shift.xp / SHIFT_XP_PER_LEVEL); }
+function shiftRank() { return SHIFT_RANKS[Math.min(SHIFT_RANKS.length - 1, shiftLevel() - 1)]; }
+function shiftMaxFocus() { return 3 + Math.floor(shiftLevel() / 2); }
+function shiftMult() { return Math.min(3, 1 + Math.floor(Math.max(0, shift.streak - 1) / 3)); }
+
+/* ---------- objectives: every number comes off the board ---------- */
+function shiftObjectives() {
+  const b = liveBoard;
+  if (!b) return [];
+  const tasks = Array.isArray(b.tasks) ? b.tasks : [];
+  const roster = Array.isArray(b.roster) ? b.roster : [];
+  const done = tasks.filter((t) => t.status === 'done').length;
+  const review = tasks.filter((t) => t.status === 'review').length;
+  const openEsc = (Array.isArray(b.escalations) ? b.escalations : []).filter((e) => !e.resolvedAt).length;
+  const working = roster.filter((a) => a.activeTaskId).length;
+  const cs = (b.metrics && b.metrics.currentSprint) || null;
+  const out = [];
+  out.push({
+    id: 'delivery', mode: 'up', label: 'Deliveries banked', value: done, target: 10, xp: 25,
+    detail: done + ' tasks done on the board · +25 XP for every 10'
+  });
+  if (cs) {
+    out.push({
+      id: 'sprint:' + cs.id, mode: 'up', label: 'Sprint · ' + cs.name,
+      value: cs.doneTasks || 0, target: Math.max(1, cs.totalTasks || 1), xp: 60,
+      detail: (cs.doneTasks || 0) + '/' + (cs.totalTasks || 0) + ' tasks landed · +60 XP when the sprint closes'
+    });
+  }
+  out.push({
+    id: 'review', mode: 'down', label: 'Review lane clear', value: review, xp: 40,
+    detail: review + ' waiting on the client · +40 XP when the lane is empty'
+  });
+  out.push({
+    id: 'escalation', mode: 'down', label: 'Escalation triage', value: openEsc, xp: 50,
+    detail: openEsc + ' open · +50 XP when every escalation is closed'
+  });
+  out.push({
+    id: 'floor', mode: 'up', label: 'Floor busy', value: working,
+    target: Math.max(1, Math.ceil(roster.length / 2)), xp: 30,
+    detail: working + ' of ' + roster.length + ' at work · +30 XP per half floor'
+  });
+  return out;
+}
+
+/** How far an objective stands, in the units it is measured in. */
+function shiftObjectiveView(o) {
+  if (o.mode === 'up') {
+    const base = Number(shift.awards[o.id] || 0);
+    const max = Math.max(1, o.target);
+    const current = Math.max(0, Math.min(max, o.value - base));
+    return { current, max, done: current >= max };
+  }
+  const clear = o.value <= 0;
+  return { current: clear ? 1 : 0, max: 1, done: clear };
+}
+
+/**
+ * Pay out every objective the board just completed.
+ *
+ * The first sight of an objective is the baseline: what is already on the
+ * board is not a payout, it is the starting line.
+ */
+function shiftOnBoard() {
+  if (!liveBoard) return;
+  let changed = false;
+  for (const o of shiftObjectives()) {
+    if (shift.awards[o.id] === undefined) {
+      shift.awards[o.id] = o.mode === 'up' ? o.value : 0;
+      if (o.mode === 'down') shift.armed[o.id] = o.value > 0;
+      changed = true;
+      continue;
+    }
+    if (o.mode === 'up') {
+      const base = Number(shift.awards[o.id] || 0);
+      const target = Math.max(1, o.target);
+      const n = Math.floor((o.value - base) / target);
+      if (n > 0) {
+        shift.awards[o.id] = base + n * target;
+        shiftReward(n * o.xp, o.label + ' complete', null, true);
+      }
+    } else if (o.value > 0) {
+      if (!shift.armed[o.id]) { shift.armed[o.id] = true; changed = true; }
+    } else if (shift.armed[o.id]) {
+      shift.armed[o.id] = false;
+      shiftReward(o.xp, o.label + ' complete', null, true);
+    }
+  }
+  if (changed) shiftSave();
+  shiftRender();
+}
+
+/**
+ * Read the engine's journal and pay for what really happened.
+ *
+ * The journal is the office's own record; the shift only pays out for the
+ * events that are in it. Nothing is invented here.
+ */
+function shiftObserveActivity() {
+  const entries = liveActivity;
+  if (!Array.isArray(entries) || !entries.length) return;
+  if (shift.actIdx === null) {
+    shift.actIdx = entries.length;
+    shift.actAt = entries[entries.length - 1].at || 0;
+    shiftSave();
+    return;
+  }
+  const start = shift.actIdx;
+  if (start > entries.length || (start > 0 && entries[start - 1] && entries[start - 1].at !== shift.actAt)) {
+    // The journal was rotated or truncated: re-baseline rather than replay it.
+    shift.actIdx = entries.length;
+    shift.actAt = entries[entries.length - 1].at || 0;
+    shiftSave();
+    return;
+  }
+  for (let i = start; i < entries.length; i++) {
+    const e = entries[i];
+    shift.actIdx = i + 1;
+    shift.actAt = e.at || shift.actAt;
+    const key = e.type + (e.status ? ':' + e.status : '');
+    const xp = SHIFT_EVENT_XP[key];
+    if (!xp) continue;
+    if (key === 'task.status:done') {
+      shift.deliveries += 1;
+      const now = Date.now();
+      shift.streak = (now - shift.lastDeliveryAt <= 60000) ? shift.streak + 1 : 1;
+      shift.lastDeliveryAt = now;
+    }
+    shiftReward(xp, e.text || key, shiftAgentForEvent(e), false);
+  }
+  shiftSave();
+}
+
+/** The person the engine credits an event to. */
+function shiftAgentForEvent(e) {
+  if (!e || !e.taskId || !liveBoard) return null;
+  const t = (liveBoard.tasks || []).find((x) => x.id === e.taskId);
+  return t && t.ownerId ? t.ownerId : null;
+}
+
+/* ---------- rewards ---------- */
+function shiftReward(xp, label, agentId, grantFocus) {
+  const mult = shiftMult();
+  const gained = Math.max(1, Math.round(xp * mult));
+  const before = shiftLevel();
+  shift.xp += gained;
+  shift.score += gained;
+  if (grantFocus) shift.focus = Math.min(shiftMaxFocus(), shift.focus + 1);
+  shiftLog(label + ' · +' + gained + ' XP');
+  if (agentId) shiftFloat(agentId, '+' + gained + ' XP');
+  shiftToast(label + ' · +' + gained + ' XP');
+  const after = shiftLevel();
+  if (after > before) {
+    shift.focus = Math.min(shiftMaxFocus(), shift.focus + 1);
+    shiftToast('Level ' + after + ' — ' + shiftRank() + ' · +1 focus', false, 'level');
+    shiftBurst();
+  }
+  shiftSave();
+  shiftRender();
+}
+
+/* ---------- feedback in the scene ---------- */
+function shiftFloat(agentId, text) {
+  const layer = document.getElementById('shiftFloats');
+  const a = agentById(agentId);
+  if (!layer || !a || !a.avatar) return;
+  const rect = container.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const v = new THREE.Vector3(a.avatar.position.x, a.avatar.position.y + 2.3, a.avatar.position.z).project(camera);
+  const el = document.createElement('div');
+  el.className = 'xp-float';
+  el.textContent = text;
+  el.style.left = ((v.x * 0.5 + 0.5) * rect.width) + 'px';
+  el.style.top = ((-v.y * 0.5 + 0.5) * rect.height) + 'px';
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 1700);
+}
+
+function shiftBurst() {
+  const layer = document.getElementById('shiftFloats');
+  if (!layer) return;
+  const rect = container.getBoundingClientRect();
+  if (!rect.width) return;
+  for (let i = 0; i < 20; i++) {
+    const s = document.createElement('div');
+    s.className = 'xp-spark';
+    s.style.left = (rect.width * (0.3 + Math.random() * 0.4)) + 'px';
+    s.style.top = (rect.height * (0.3 + Math.random() * 0.25)) + 'px';
+    s.style.setProperty('--dx', ((Math.random() - 0.5) * 260) + 'px');
+    s.style.setProperty('--dy', (-70 - Math.random() * 170) + 'px');
+    s.style.animationDelay = (Math.random() * 0.35) + 's';
+    layer.appendChild(s);
+    setTimeout(() => s.remove(), 2200);
+  }
+}
+
+function shiftToast(text, bad, kind) {
+  const box = document.getElementById('shiftToasts');
+  if (!box) return;
+  const el = document.createElement('div');
+  el.className = 'shift-toast' + (bad ? ' bad' : (kind === 'level' ? ' level' : ''));
+  el.textContent = text;
+  box.appendChild(el);
+  while (box.children.length > 4) box.removeChild(box.children[0]);
+  setTimeout(() => el.remove(), 3400);
+}
+
+/* ---------- the HUD ---------- */
+function shiftRender() {
+  const lvl = document.getElementById('shiftLevel');
+  if (lvl) lvl.textContent = 'LV ' + shiftLevel();
+  const rank = document.getElementById('shiftRank');
+  if (rank) rank.textContent = shiftRank();
+  const into = shift.xp % SHIFT_XP_PER_LEVEL;
+  const fill = document.getElementById('shiftXpFill');
+  if (fill) fill.style.width = Math.round((into / SHIFT_XP_PER_LEVEL) * 100) + '%';
+  const xpText = document.getElementById('shiftXpText');
+  if (xpText) xpText.textContent = into + ' / ' + SHIFT_XP_PER_LEVEL + ' XP';
+  const score = document.getElementById('shiftScore');
+  if (score) score.textContent = String(shift.score);
+  const focus = document.getElementById('shiftFocus');
+  if (focus) {
+    let html = '<span class="sf-label">Focus</span>';
+    for (let i = 0; i < shiftMaxFocus(); i++) html += '<i class="' + (i < shift.focus ? 'on' : '') + '"></i>';
+    focus.innerHTML = html;
+  }
+  const streak = document.getElementById('shiftStreak');
+  if (streak) {
+    if (shift.streak > 1) {
+      streak.hidden = false;
+      streak.textContent = 'STREAK x' + shiftMult() + ' (' + shift.streak + ')';
+    } else {
+      streak.hidden = true;
+    }
+  }
+  shiftRenderObjectives();
+  shiftSyncBarHeight();
+  if (deckOpen) shiftRenderDeck();
+}
+
+function shiftRenderObjectives() {
+  const box = document.getElementById('shiftObjectives');
+  if (!box) return;
+  let html = '';
+  for (const o of shiftObjectives()) {
+    const v = shiftObjectiveView(o);
+    const pct = Math.round((v.current / v.max) * 100);
+    const right = o.mode === 'up' ? v.current + '/' + v.max : (o.value > 0 ? o.value + ' waiting' : 'clear');
+    html += '<div class="obj-chip' + (v.done ? ' done' : '') + '">' +
+      '<div class="oc-head"><span>' + esc(o.label) + '</span><span>' + esc(right) + '</span></div>' +
+      '<div class="oc-bar"><div class="oc-fill" style="width:' + pct + '%"></div></div></div>';
+  }
+  box.innerHTML = html;
+}
+
+/** The bar's own height decides how much room the inspector keeps. */
+function shiftSyncBarHeight() {
+  const bar = document.getElementById('shiftBar');
+  const wrap = bar && bar.parentElement;
+  if (!bar || !wrap) return;
+  wrap.style.setProperty('--shift-h', bar.offsetHeight + 'px');
+}
+
+/* ---------- the deck: objectives, commands, log ---------- */
+let deckOpen = false;
+
+function shiftEligibleAgents(task) {
+  const roster = (liveBoard && liveBoard.roster) || [];
+  return roster.filter((a) => (
+    a.matrixRole === task.role &&
+    !a.manager &&
+    !!a.subagent &&
+    Array.isArray(a.phases) && a.phases.includes(task.phase) &&
+    (a.freeHours || 0) >= (task.estimateHours || 0)
+  )).sort((a, b) => (b.freeHours || 0) - (a.freeHours || 0));
+}
+
+/** The real owner actions the board is offering right now. */
+function shiftDeckCommandList() {
+  const b = liveBoard;
+  const out = [];
+  if (!b) return out;
+  const tasks = Array.isArray(b.tasks) ? b.tasks : [];
+  for (const t of tasks.filter((x) => x.status === 'review').slice(0, 5)) {
+    const gate = (b.gates || {})[t.phase] || null;
+    const gateOk = !gate || !!(t.gates && t.gates[gate.id] === 'approved');
+    const dv = t.deliverable || {};
+    const hasDeliverable = !!(dv && typeof dv.summary === 'string' && dv.summary.trim());
+    const blockers = [];
+    if (!hasDeliverable) blockers.push('no deliverable yet');
+    if (!gateOk) blockers.push((gate.label || 'phase gate') + ' pending');
+    out.push({
+      kind: 'accept', id: t.id, title: t.title, xp: 15,
+      sub: blockers.length ? blockers.join(' · ') : 'ready for your verdict',
+      ok: blockers.length === 0
+    });
+  }
+  for (const e of (Array.isArray(b.escalations) ? b.escalations : []).filter((x) => !x.resolvedAt).slice(0, 5)) {
+    out.push({
+      kind: 'escalation', id: e.id, title: e.taskTitle, xp: 15,
+      sub: 'level ' + e.level + ' · ' + (e.reason || 'blocked work'), ok: true
+    });
+  }
+  for (const t of tasks.filter((x) => x.status === 'ready' || x.status === 'backlog').slice(0, 8)) {
+    const eligible = shiftEligibleAgents(t);
+    if (!eligible.length) continue;
+    out.push({
+      kind: 'dispatch', id: t.id, title: t.title, xp: 10,
+      sub: t.role + ' · ' + eligible.length + ' eligible · ' + (t.estimateHours || 0) + 'h',
+      ok: true, options: eligible
+    });
+  }
+  return out;
+}
+
+function shiftRenderDeck() {
+  const status = document.getElementById('deck-status');
+  if (status) {
+    status.textContent = 'LV ' + shiftLevel() + ' · ' + shiftRank() + ' · ' + shift.xp + ' XP · score ' +
+      shift.score + ' · focus ' + shift.focus + '/' + shiftMaxFocus() + ' · streak x' + shiftMult();
+  }
+  const objs = document.getElementById('deck-objectives');
+  if (objs) {
+    let html = '';
+    for (const o of shiftObjectives()) {
+      const v = shiftObjectiveView(o);
+      const pct = Math.round((v.current / v.max) * 100);
+      const right = o.mode === 'up' ? v.current + '/' + v.max : (o.value > 0 ? o.value + ' waiting' : 'clear');
+      html += '<div class="deck-obj' + (v.done ? ' done' : '') + '">' +
+        '<div class="do-title">' + esc(o.label) + (v.done ? ' · done' : '') + '</div>' +
+        '<div class="do-sub">' + esc(o.detail) + '</div>' +
+        '<div class="do-bar"><div class="do-fill" style="width:' + pct + '%"></div></div>' +
+        '<div class="do-sub" style="margin-top:4px">reward +' + o.xp + ' XP</div></div>';
+    }
+    objs.innerHTML = html || '<div class="do-sub">The board has not answered yet.</div>';
+  }
+  const cmds = document.getElementById('deck-commands');
+  if (cmds) {
+    const list = shiftDeckCommandList();
+    let html = '';
+    for (const c of list) {
+      if (c.kind === 'dispatch') {
+        const opts = c.options.map((a) => '<option value="' + esc(a.id) + '">' + esc(a.name) + ' (' + (a.freeHours || 0) + 'h)</option>').join('');
+        html += '<div class="cmd"><div class="cmd-text">' + esc(c.title) + '<small>' + esc(c.sub) + '</small></div>' +
+          '<div class="cmd-side"><select data-shift-dispatch="' + esc(c.id) + '">' + opts + '</select>' +
+          '<button type="button" data-shift-cmd="dispatch" data-id="' + esc(c.id) + '">Send</button></div></div>';
+      } else {
+        html += '<div class="cmd"><div class="cmd-text">' + esc(c.title) + '<small>' + esc(c.sub) + '</small></div>' +
+          '<button type="button" data-shift-cmd="' + c.kind + '" data-id="' + esc(c.id) + '"' + (c.ok ? '' : ' disabled') + '>+' + c.xp + ' XP</button></div>';
+      }
+    }
+    cmds.innerHTML = html || '<div class="do-sub">Nothing is waiting on you. The office is working.</div>';
+  }
+  shiftRenderCommission();
+  const log = document.getElementById('deck-log');
+  if (log) {
+    log.innerHTML = shift.log.map((e) => '<div>' + esc(new Date(e.at).toLocaleTimeString()) + ' · ' + esc(e.text) + '</div>').join('')
+      || '<div>No shift events yet.</div>';
+  }
+}
+
+/** The commission form: a real task, on the real board. */
+function shiftRenderCommission() {
+  const phaseSel = document.getElementById('shiftPhase');
+  const roleSel = document.getElementById('shiftRole');
+  const b = liveBoard;
+  if (!phaseSel || !roleSel) return;
+  const phases = (b && Array.isArray(b.phases)) ? b.phases : [];
+  const roster = (b && Array.isArray(b.roster)) ? b.roster : [];
+  const roles = [];
+  for (const a of roster) {
+    if (!a.manager && a.matrixRole && !roles.includes(a.matrixRole)) roles.push(a.matrixRole);
+  }
+  const keep = (sel, values) => {
+    const cur = sel.value;
+    sel.innerHTML = values.map((v) => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
+    if (cur && values.includes(cur)) sel.value = cur;
+  };
+  keep(phaseSel, phases);
+  keep(roleSel, roles);
+}
+
+/* ---------- commands: real owner actions, real rules ---------- */
+async function shiftCommand(kind, arg) {
+  if (shift.focus < 1) {
+    shiftToast('No focus left — earn it by letting work land', true);
+    return;
+  }
+  let path = '';
+  let body = null;
+  let label = '';
+  let xp = 10;
+  if (kind === 'accept') {
+    path = '/api/agency/task/' + encodeURIComponent(arg) + '/status';
+    body = { status: 'done' };
+    label = 'Accepted';
+    xp = 15;
+  } else if (kind === 'escalation') {
+    path = '/api/agency/escalation/' + encodeURIComponent(arg) + '/resolve';
+    body = { reason: 'closed by the owner from the shift deck' };
+    label = 'Escalation closed';
+    xp = 15;
+  } else if (kind === 'dispatch') {
+    path = '/api/agency/assign';
+    body = { taskId: arg.taskId, ownerId: arg.ownerId };
+    label = 'Dispatched';
+    xp = 10;
+  } else if (kind === 'commission') {
+    path = '/api/agency/task';
+    body = arg;
+    label = 'Commissioned';
+    xp = 10;
+  } else {
+    return;
+  }
+  let res = null;
+  let data = {};
+  try {
+    res = await apiFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    data = await res.json().catch(() => ({}));
+  } catch (err) {
+    shiftToast('Command failed: ' + (err && err.message ? err.message : 'network error'), true);
+    return;
+  }
+  const reason = (data.error && (data.error.message || data.error.code)) ||
+    (Array.isArray(data.errors) && data.errors[0]) || data.reason || data.message || ('HTTP ' + res.status);
+  const refused = !res.ok || data.ok === false || (kind === 'commission' && !data.task);
+  if (refused) {
+    shiftToast('Refused: ' + reason, true);
+    shiftLog('refused — ' + reason);
+    shiftSave();
+    shiftRender();
+    return;
+  }
+  shift.focus = Math.max(0, shift.focus - 1);
+  shiftReward(xp, label, null, false);
+  shiftLog(label + ' · ' + (body.title || arg || ''));
+  shiftSave();
+  syncOpenCodeLive();
+}
+
+/** Commission new work for the office to pick up. */
+async function shiftCommission() {
+  const titleEl = document.getElementById('shiftTitle');
+  const phaseEl = document.getElementById('shiftPhase');
+  const roleEl = document.getElementById('shiftRole');
+  const title = (titleEl && titleEl.value || '').trim();
+  if (!title) { shiftToast('Name the work before commissioning it', true); return; }
+  const phase = phaseEl && phaseEl.value;
+  const role = roleEl && roleEl.value;
+  const cs = (liveBoard && liveBoard.metrics && liveBoard.metrics.currentSprint) || null;
+  const sprint = cs && (liveBoard.sprints || []).find((s) => s.id === cs.id);
+  const body = { title, phase, role, estimateHours: 1 };
+  if (sprint && sprint.projectId) body.projectId = sprint.projectId;
+  if (titleEl) titleEl.value = '';
+  await shiftCommand('commission', body);
+}
+
+/* ---------- the deck window ---------- */
+function shiftToggleDeck(force) {
+  const p = document.getElementById('deck-popup');
+  if (!p) return;
+  const next = force === undefined ? !p.classList.contains('active') : !!force;
+  deckOpen = next;
+  p.classList.toggle('active', next);
+  if (next) {
+    shiftRenderDeck();
+    shiftFitDeck();
+    requestAnimationFrame(shiftFitDeck);
+  } else {
+    p.style.maxHeight = '';
+    p.style.top = '';
+  }
+}
+
+function shiftFitDeck() {
+  const p = document.getElementById('deck-popup');
+  if (!p || !p.classList.contains('active')) return;
+  const vv = window.visualViewport;
+  const viewportHeight = Math.floor(vv ? vv.height : window.innerHeight);
+  const offsetTop = Math.floor(vv ? (vv.offsetTop || 0) : 0);
+  const isMobile = window.matchMedia('(max-width: 680px)').matches;
+  let maxH;
+  let top;
+  if (isMobile) {
+    // On a phone the deck takes the whole screen it is given, and every
+    // part of it is read by scrolling inside it.
+    top = 8 + offsetTop;
+    maxH = viewportHeight - top - 8;
+  } else {
+    top = 54 + offsetTop;
+    maxH = viewportHeight - top - 12;
+  }
+  p.style.top = Math.max(4, top) + 'px';
+  p.style.maxHeight = Math.max(240, maxH) + 'px';
+}
+
+function shiftReset() {
+  try { localStorage.removeItem(SHIFT_STORE); } catch (_) { /* storage refused */ }
+  shift.xp = 0; shift.score = 0; shift.focus = 3; shift.deliveries = 0; shift.streak = 0;
+  shift.lastDeliveryAt = 0; shift.awards = {}; shift.armed = {}; shift.log = []; shift.actIdx = null;
+  shiftSave();
+  shiftToast('Shift profile reset');
+  shiftRender();
+}
+
+/* ---------- wiring: the deck, the commands, the profile ---------- */
+(function wireShift() {
+  const btn = document.getElementById('shiftDeckBtn');
+  if (btn) btn.addEventListener('click', (e) => { e.stopPropagation(); shiftToggleDeck(); });
+  const close = document.getElementById('deckClose');
+  if (close) close.addEventListener('click', () => shiftToggleDeck(false));
+  const commission = document.getElementById('shiftCommission');
+  if (commission) commission.addEventListener('click', () => shiftCommission());
+  const reset = document.getElementById('deckReset');
+  if (reset) reset.addEventListener('click', () => shiftReset());
+  const cmds = document.getElementById('deck-commands');
+  if (cmds) {
+    cmds.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-shift-cmd]');
+      if (!b) return;
+      const kind = b.getAttribute('data-shift-cmd');
+      const id = b.getAttribute('data-id');
+      if (kind === 'dispatch') {
+        const sel = cmds.querySelector('[data-shift-dispatch="' + id + '"]');
+        shiftCommand('dispatch', { taskId: id, ownerId: sel ? sel.value : '' });
+      } else {
+        shiftCommand(kind, id);
+      }
+    });
+  }
+  document.addEventListener('click', (e) => {
+    if (deckOpen && !e.target.closest('#deck-popup') && !e.target.closest('#shiftDeckBtn')) {
+      shiftToggleDeck(false);
+    }
+  });
+  window.addEventListener('resize', () => { shiftSyncBarHeight(); shiftFitDeck(); }, { passive: true });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', shiftFitDeck);
+  shiftLoad();
+  shiftRender();
+})();
+
+/** What the shift looks like right now — read by the console's own tests. */
+window.shiftSnapshot = () => ({
+  xp: shift.xp,
+  level: shiftLevel(),
+  rank: shiftRank(),
+  score: shift.score,
+  focus: shift.focus,
+  maxFocus: shiftMaxFocus(),
+  deckOpen,
+  objectives: shiftObjectives().map((o) => ({
+    id: o.id, label: o.label, mode: o.mode, value: o.value, target: o.target || 0
+  }))
+});
+window.shiftToggleDeck = shiftToggleDeck;
+window.shiftCommand = shiftCommand;
+
 function applyLiveBoard(agency) {
   const boardTasks = (agency && Array.isArray(agency.tasks)) ? agency.tasks : [];
   const first = !liveBoard;
@@ -1367,6 +2091,7 @@ function applyLiveBoard(agency) {
     if (feed) feed.innerHTML = '';
   }
   renderAgentList();
+  shiftOnBoard();
 }
 
 /**
@@ -1381,6 +2106,7 @@ async function syncActivity() {
     if (!res.ok) return;
     const data = await res.json();
     liveActivity = Array.isArray(data.entries) ? data.entries : [];
+    shiftObserveActivity();
   } catch (_) { /* the journal is not reachable right now */ }
 }
 
@@ -3014,6 +3740,33 @@ capStart();
   <div id="popup-client" style="margin-bottom:8px;"></div>
   <h3>Activity Feed</h3>
   <div class="feed" id="popup-feed"></div>
+</div>
+
+<div id="deck-popup" class="popup deck">
+  <div class="deck-head">
+    <h3>Harbor Shift</h3>
+    <button type="button" class="deck-close" id="deckClose">× close</button>
+  </div>
+  <div class="deck-status" id="deck-status"></div>
+  <h3>Objectives</h3>
+  <div id="deck-objectives"></div>
+  <h3>Commands <span style="font-size:10px;color:var(--muted);">1 focus each</span></h3>
+  <div id="deck-commands"></div>
+  <h3>Commission work</h3>
+  <div class="deck-commission">
+    <input id="shiftTitle" placeholder="What should the office work on?" />
+    <div class="row">
+      <select id="shiftPhase"></select>
+      <select id="shiftRole"></select>
+    </div>
+    <button type="button" id="shiftCommission">Commission it · 1 focus</button>
+    <div style="margin-top:6px;font-size:10px;color:var(--muted);">Commissioned work lands on the real board, inside the running project.</div>
+  </div>
+  <h3>Shift log</h3>
+  <div class="deck-log" id="deck-log"></div>
+  <div style="margin-top:10px;">
+    <button type="button" id="deckReset" style="border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.7);color:var(--muted);border-radius:8px;padding:5px 10px;cursor:pointer;font:11px Inter,system-ui,sans-serif;">reset shift profile</button>
+  </div>
 </div>
 
 </body>
