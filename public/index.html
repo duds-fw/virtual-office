@@ -293,7 +293,8 @@
      it goes under the scene, in the flow, with its own scroll. */
   @media (max-width:820px) {
     .view-office { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(220px,1fr) auto; }
-    .roster-panel { max-height:30vh; width:182px; right:8px; top:8px; }
+    .view-office .scene-wrap { position:relative; inset:auto; min-height:220px; }
+    .roster-panel { position:relative; right:auto; top:auto; width:auto; max-height:30vh; }
   }
   @media (max-width:680px) {
     header { padding:0 10px; }
