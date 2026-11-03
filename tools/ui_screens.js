@@ -92,6 +92,32 @@ const SCREENS = {
     ],
   },
 
+  inspector: {
+    label: 'Inspector',
+    enter: [{ kind: 'inspector' }],
+    // The inspector card is filled by fillInspector() from the live board.
+    ready: [
+      { selector: '#inspectorName', kind: 'text' },
+    ],
+    settle: 600,
+    measures: [
+      { id: 'cardVisible', kind: 'visible', selector: '#inspector' },
+      { id: 'cardFitsTop', kind: 'fitsTop', selector: '#inspector' },
+      { id: 'cardFitsBottom', kind: 'fitsBottom', selector: '#inspector' },
+      { id: 'cardFitsRight', kind: 'fitsRight', selector: '#inspector' },
+      { id: 'cardOverflowY', kind: 'style', selector: '#inspector', prop: 'overflowY' },
+      { id: 'bubbleLen', kind: 'text', selector: '#inspectorBubble' },
+    ],
+    checks: [
+      { label: 'the inspector is open', measure: 'cardVisible', op: 'truthy' },
+      { label: 'the inspector top is on screen', measure: 'cardFitsTop', op: 'truthy' },
+      { label: 'the inspector bottom is on screen', measure: 'cardFitsBottom', op: 'truthy' },
+      { label: 'the inspector right edge is on screen', measure: 'cardFitsRight', op: 'truthy' },
+      { label: 'the inspector card scrolls its own content', measure: 'cardOverflowY', op: 'in', value: ['auto', 'scroll'] },
+      { label: 'the bubble text is bounded', measure: 'bubbleLen', op: 'lte', value: 420 },
+    ],
+  },
+
   menu: {
     label: 'Menu',
     enter: [{ kind: 'view', view: 'dashboard' }, { kind: 'menu' }],
@@ -178,6 +204,10 @@ function collect(measures) {
       case 'count': out[m.id] = document.querySelectorAll(m.selector).length; break;
       case 'attr': out[m.id] = el ? (el.getAttribute(m.attr) || '') : ''; break;
       case 'size': out[m.id] = el ? `${el.width}x${el.height}` : ''; break;
+      case 'fitsTop': out[m.id] = el ? el.getBoundingClientRect().top >= -1 : false; break;
+      case 'fitsBottom': out[m.id] = el ? el.getBoundingClientRect().bottom <= window.innerHeight + 1 : false; break;
+      case 'fitsRight': out[m.id] = el ? el.getBoundingClientRect().right <= window.innerWidth + 1 : false; break;
+      case 'style': out[m.id] = el ? window.getComputedStyle(el)[m.prop] : ''; break;
       case 'hasClass': out[m.id] = !!el && el.classList.contains(m.class); break;
       default: out[m.id] = null;
     }
@@ -205,6 +235,8 @@ function enter(step) {
     if (btn) btn.click();
   } else if (step.kind === 'menu') {
     if (typeof window.toggleMenu === 'function') window.toggleMenu();
+  } else if (step.kind === 'inspector') {
+    if (typeof window.inspectAgent === 'function') window.inspectAgent();
   }
 }
 
@@ -218,6 +250,7 @@ function judge(check, probe) {
     case 'eq': return v === check.value;
     case 'neq': return v !== check.value;
     case 'in': return Array.isArray(check.value) && check.value.includes(v);
+    case 'lte': return Number(v) <= Number(check.value);
     default: return false;
   }
 }
