@@ -28,58 +28,6 @@
  * checks: what must hold of those measurements. ops are truthy, falsy, eq,
  * neq, gte and in.
  */
-/**
- * The office view: the Kantor room.
- *
- * The room is drawn as one inline SVG from the roster, so the checks look
- * for the drawn people and for the absence of the old 3D canvas.
- */
-const KANTOR_SCREEN = {
-  label: 'Kantor',
-  enter: [{ kind: 'view', view: 'office' }],
-  // The roster is filled from the engine's vocabulary, and the room is drawn
-  // from that roster: both arrive after the module has run.
-  ready: [
-    { selector: '#agentList', kind: 'children' },
-    { selector: '#kantor', kind: 'children' },
-    { selector: '#kantorOfficeStatus', kind: 'text' },
-  ],
-  settle: 800,
-  measures: [
-    { id: 'viewVisible', kind: 'visible', selector: '#view-office' },
-    { id: 'navView', kind: 'attr', selector: '#viewNav .vnav-btn.is-active', attr: 'data-view' },
-    { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
-    { id: 'kantorPresent', kind: 'count', selector: '#scene svg#kantor' },
-    { id: 'kantorNodeCount', kind: 'count', selector: '#kantor .agent-node' },
-    { id: 'kantorNameCount', kind: 'count', selector: '#kantor .name-node' },
-    { id: 'canvasCount', kind: 'count', selector: '#scene canvas' },
-    { id: 'rosterVisible', kind: 'visible', selector: '#rosterPanel' },
-    { id: 'rosterKids', kind: 'children', selector: '#agentList' },
-    { id: 'rosterCards', kind: 'count', selector: '#agentList .agent[data-agent-id]' },
-    { id: 'siteNameLen', kind: 'text', selector: '#siteName' },
-    { id: 'officeStatusLen', kind: 'text', selector: '#kantorOfficeStatus' },
-    { id: 'activeTasksLen', kind: 'text', selector: '#kantorActiveTasks' },
-    { id: 'activeSprintsLen', kind: 'text', selector: '#kantorActiveSprints' },
-    { id: 'activityKids', kind: 'children', selector: '#kantorActivityFeed' },
-  ],
-  checks: [
-    { label: 'the office view is shown', measure: 'viewVisible', op: 'truthy' },
-    { label: 'the office view is active', measure: 'navView', op: 'eq', value: 'office' },
-    { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
-    { label: 'the Kantor room is drawn', measure: 'kantorPresent', op: 'gte', value: 1 },
-    { label: 'the agents are drawn', measure: 'kantorNodeCount', op: 'gte', value: 1 },
-    { label: 'no 3D canvas remains', measure: 'canvasCount', op: 'eq', value: 0 },
-    { label: 'the roster is shown', measure: 'rosterVisible', op: 'truthy' },
-    { label: 'the roster is populated', measure: 'rosterKids', op: 'gte', value: 1 },
-    { label: 'the roster cards carry agent ids', measure: 'rosterCards', op: 'gte', value: 1 },
-    { label: 'the site is named', measure: 'siteNameLen', op: 'gte', value: 1 },
-    { label: 'the office status is populated', measure: 'officeStatusLen', op: 'gte', value: 1 },
-    { label: 'the active task count is populated', measure: 'activeTasksLen', op: 'gte', value: 1 },
-    { label: 'the active sprint count is populated', measure: 'activeSprintsLen', op: 'gte', value: 1 },
-    { label: 'the activity panel has content', measure: 'activityKids', op: 'gte', value: 1 },
-  ],
-};
-
 const SCREENS = {
   dashboard: {
     label: 'Dashboard',
@@ -105,6 +53,8 @@ const SCREENS = {
     checks: [
       { label: 'the dashboard is shown', measure: 'viewVisible', op: 'truthy' },
       { label: 'the dashboard is the active view', measure: 'navView', op: 'eq', value: 'dashboard' },
+      { label: 'the capacity panels are filled from the board', measure: 'capHealthKids', op: 'gte', value: 1 },
+      { label: 'the host panel has content', measure: 'capHostKids', op: 'gte', value: 1 },
       { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
       { label: 'the office health panel has content', measure: 'capHealthKids', op: 'gte', value: 1 },
       { label: 'the office health panel has text', measure: 'capHealthLen', op: 'gte', value: 1 },
@@ -114,13 +64,62 @@ const SCREENS = {
     ],
   },
 
-  // The office view. `office` is the alias of `kantor`: the old name still
-  // works, so every existing --view office invocation stays valid.
-  kantor: KANTOR_SCREEN,
-  office: KANTOR_SCREEN,
+  office: {
+    label: 'Office',
+    enter: [{ kind: 'view', view: 'office' }],
+    // The scene's canvas is appended by three.js once the module has loaded,
+    // so the scene is ready when it has a child.
+    ready: [
+      { selector: '#agentList', kind: 'children' },
+      { selector: '#scene', kind: 'children' },
+    ],
+    settle: 1500,
+    measures: [
+      { id: 'viewVisible', kind: 'visible', selector: '#view-office' },
+      { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
+      { id: 'sceneCanvas', kind: 'count', selector: '#scene canvas' },
+      { id: 'canvasSize', kind: 'size', selector: '#scene canvas' },
+      { id: 'rosterVisible', kind: 'visible', selector: '#rosterPanel' },
+      { id: 'rosterKids', kind: 'children', selector: '#agentList' },
+      { id: 'siteNameLen', kind: 'text', selector: '#siteName' },
+    ],
+    checks: [
+      { label: 'the office view is shown', measure: 'viewVisible', op: 'truthy' },
+      { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
+      { label: 'the 3D scene has a canvas', measure: 'sceneCanvas', op: 'gte', value: 1 },
+      { label: 'the canvas has a real size', measure: 'canvasSize', op: 'neq', value: '0x0' },
+      { label: 'the roster is shown', measure: 'rosterVisible', op: 'truthy' },
+      { label: 'the roster is populated', measure: 'rosterKids', op: 'gte', value: 1 },
+      { label: 'the site is named', measure: 'siteNameLen', op: 'gte', value: 1 },
+    ],
+  },
 
-  // The game layer over the office: the same shift game Harbor plays, with
-  // this office's board behind it.
+  inspector: {
+    label: 'Inspector',
+    enter: [{ kind: 'inspector' }],
+    // The inspector card is filled by fillInspector() from the live board.
+    ready: [
+      { selector: '#inspectorName', kind: 'text' },
+    ],
+    settle: 600,
+    measures: [
+      { id: 'cardVisible', kind: 'visible', selector: '#inspector' },
+      { id: 'cardFitsTop', kind: 'fitsTop', selector: '#inspector' },
+      { id: 'cardFitsBottom', kind: 'fitsBottom', selector: '#inspector' },
+      { id: 'cardFitsRight', kind: 'fitsRight', selector: '#inspector' },
+      { id: 'cardOverflowY', kind: 'style', selector: '#inspector', prop: 'overflowY' },
+      { id: 'bubbleLen', kind: 'text', selector: '#inspectorBubble' },
+    ],
+    checks: [
+      { label: 'the inspector is open', measure: 'cardVisible', op: 'truthy' },
+      { label: 'the inspector top is on screen', measure: 'cardFitsTop', op: 'truthy' },
+      { label: 'the inspector bottom is on screen', measure: 'cardFitsBottom', op: 'truthy' },
+      { label: 'the inspector right edge is on screen', measure: 'cardFitsRight', op: 'truthy' },
+      { label: 'the inspector card scrolls its own content', measure: 'cardOverflowY', op: 'in', value: ['auto', 'scroll'] },
+      { label: 'the bubble text is bounded', measure: 'bubbleLen', op: 'lte', value: 420 },
+    ],
+  },
+
   shift: {
     label: 'Harbor Shift',
     enter: [{ kind: 'view', view: 'office' }, { kind: 'deck' }],
@@ -134,13 +133,16 @@ const SCREENS = {
     settle: 900,
     measures: [
       { id: 'barVisible', kind: 'visible', selector: '#shiftBar' },
+      { id: 'barFitsBottom', kind: 'fitsBottom', selector: '#shiftBar' },
       { id: 'levelText', kind: 'textValue', selector: '#shiftLevel' },
       { id: 'xpText', kind: 'textValue', selector: '#shiftXpText' },
       { id: 'scoreText', kind: 'textValue', selector: '#shiftScore' },
       { id: 'focusPips', kind: 'count', selector: '#shiftFocus i' },
-      { id: 'clockText', kind: 'textValue', selector: '#shiftClock' },
       { id: 'objChips', kind: 'count', selector: '#shiftObjectives .obj-chip' },
       { id: 'deckActive', kind: 'hasClass', selector: '#deck-popup', class: 'active' },
+      { id: 'deckFitsTop', kind: 'fitsTop', selector: '#deck-popup' },
+      { id: 'deckFitsBottom', kind: 'fitsBottom', selector: '#deck-popup' },
+      { id: 'deckOverflowY', kind: 'style', selector: '#deck-popup', prop: 'overflowY' },
       { id: 'deckObjKids', kind: 'children', selector: '#deck-objectives' },
       { id: 'shiftKids', kind: 'children', selector: '#deck-shift' },
       { id: 'shiftButton', kind: 'count', selector: '#deck-shift-btn' },
@@ -149,13 +151,16 @@ const SCREENS = {
     ],
     checks: [
       { label: 'the shift HUD is on screen', measure: 'barVisible', op: 'truthy' },
+      { label: 'the shift HUD fits the scene', measure: 'barFitsBottom', op: 'truthy' },
       { label: 'the HUD shows a level', measure: 'levelText', op: 'truthy' },
       { label: 'the HUD shows xp progress', measure: 'xpText', op: 'truthy' },
       { label: 'the HUD shows a score', measure: 'scoreText', op: 'truthy' },
       { label: 'the HUD shows focus', measure: 'focusPips', op: 'gte', value: 1 },
-      { label: 'the HUD shows the shift clock', measure: 'clockText', op: 'truthy' },
       { label: 'the objectives are on the HUD', measure: 'objChips', op: 'gte', value: 3 },
       { label: 'the deck is open', measure: 'deckActive', op: 'truthy' },
+      { label: 'the deck is on screen', measure: 'deckFitsTop', op: 'truthy' },
+      { label: 'the deck fits the screen', measure: 'deckFitsBottom', op: 'truthy' },
+      { label: 'the deck scrolls its own content', measure: 'deckOverflowY', op: 'in', value: ['auto', 'scroll'] },
       { label: 'the deck lists the objectives', measure: 'deckObjKids', op: 'gte', value: 3 },
       { label: 'the deck shows the shift in play', measure: 'shiftKids', op: 'gte', value: 1 },
       { label: 'the shift can be ended or restarted', measure: 'shiftButton', op: 'gte', value: 1 },
@@ -250,6 +255,10 @@ function collect(measures) {
       case 'count': out[m.id] = document.querySelectorAll(m.selector).length; break;
       case 'attr': out[m.id] = el ? (el.getAttribute(m.attr) || '') : ''; break;
       case 'size': out[m.id] = el ? `${el.width}x${el.height}` : ''; break;
+      case 'fitsTop': out[m.id] = el ? el.getBoundingClientRect().top >= -1 : false; break;
+      case 'fitsBottom': out[m.id] = el ? el.getBoundingClientRect().bottom <= window.innerHeight + 1 : false; break;
+      case 'fitsRight': out[m.id] = el ? el.getBoundingClientRect().right <= window.innerWidth + 1 : false; break;
+      case 'style': out[m.id] = el ? window.getComputedStyle(el)[m.prop] : ''; break;
       case 'hasClass': out[m.id] = !!el && el.classList.contains(m.class); break;
       default: out[m.id] = null;
     }
@@ -271,26 +280,27 @@ function scrollTo(cap) {
 }
 
 /**
- * Put the console into the state a screen is read in.
+ * Is the console up?
  *
- * The console's module is deferred and loads its vocabulary before it wires
- * the views up, so a click can arrive before the console is ready to react to
- * it. Waiting for the console's ready flag keeps that race out of the check.
+ * The console's script is a module: it finishes loading after the page is on
+ * screen, and it publishes its hooks only when it has. A step that calls one
+ * of those hooks too early finds nothing, and the screen is then read in the
+ * wrong state — the deck would be measured closed because nobody opened it
+ * yet. So the sweep waits for the console before it puts it into a state.
  */
-async function enter(step) {
+function appReady() {
+  return typeof window.shiftSnapshot === 'function';
+}
+
+/** Put the console into the state a screen is read in. */
+function enter(step) {
   if (step.kind === 'view') {
-    await new Promise((resolve) => {
-      const started = Date.now();
-      const check = () => {
-        if (window.consoleReady || Date.now() - started > 10000) resolve();
-        else setTimeout(check, 50);
-      };
-      check();
-    });
     const btn = document.querySelector(`#viewNav .vnav-btn[data-view="${step.view}"]`);
     if (btn) btn.click();
   } else if (step.kind === 'menu') {
     if (typeof window.toggleMenu === 'function') window.toggleMenu();
+  } else if (step.kind === 'inspector') {
+    if (typeof window.inspectAgent === 'function') window.inspectAgent();
   } else if (step.kind === 'deck') {
     if (typeof window.shiftToggleDeck === 'function') window.shiftToggleDeck(true);
   }
@@ -306,18 +316,9 @@ function judge(check, probe) {
     case 'eq': return v === check.value;
     case 'neq': return v !== check.value;
     case 'in': return Array.isArray(check.value) && check.value.includes(v);
+    case 'lte': return Number(v) <= Number(check.value);
     default: return false;
   }
-}
-
-/**
- * Whether the console has published its hooks.
- *
- * The shift layer is installed by its own module: a screen that measures the
- * deck before the layer is there measures a deck that does not exist yet.
- */
-function appReady() {
-  return typeof window.shiftSnapshot === 'function';
 }
 
 module.exports = { SCREENS, appReady, readyOk, collect, enter, judge, scrollTo };
