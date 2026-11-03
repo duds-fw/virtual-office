@@ -120,10 +120,22 @@ scrollable on a phone.
   the deck opens and fits and scrolls, the objectives and the shift are in it,
   and the board pulse is filled from the board. `node tools/ui_verify.js`
   runs it on desktop and on a phone.
-- Against the running office, the layer was checked in a real browser for:
-  objectives measured from the board; a refused command refused with the
-  engine's reason; an accepted command applied by the engine and paid out;
-  xp arriving from the journal on the office's own cadence.
+- `tools/ui_shift_check.js` checks the layer against the **running** office in
+  a real browser: objectives measured from the board; a refused command refused
+  with the engine's reason; an accepted command applied by the engine and paid
+  out; a command costing its focus; xp arriving from the journal on the
+  office's own cadence.
+
+  ```
+  node tools/ui_shift_check.js                    # waits up to 20 min for the journal
+  SHIFT_WAIT_MS=60000 node tools/ui_shift_check.js # shorter wait
+  ```
+
+  The payout is proven by the shift log — the line `Dispatched · +N XP` is
+  written only by the reward path of an accepted command. The xp and focus
+  counters are not used for that proof: while a command runs, the office may
+  complete an objective or a delivery and pay out in the same window, so a
+  delta of those counters is not the command's own result.
 
 ## 8. Limits
 
