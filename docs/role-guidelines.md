@@ -411,7 +411,7 @@ the work will be judged by.
 
 ### R-03 · Head of Portfolio Strategy — `product_owner_product_manager`
 
-**Roster:** capacity 24 h/sprint · Research, Thesis, Promotion, Review, Planning, Analysis · subagent `plan`.
+**Roster:** capacity 24 h/sprint · Research, Thesis, Promotion, Review, Planning, Analysis · subagent `documenter`.
 **Department:** Portfolio Management · **Title:** Portfolio Management
 
 #### 1. Purpose
@@ -659,7 +659,7 @@ FINRA Rule 2210 supervisory control; SEC Regulation S-P safeguards practice.
 
 ### R-05 · Quantitative Research — `data_analyst`
 
-**Roster:** capacity 24 h/sprint · Research, Validation, Planning, Analysis · subagent `general`.
+**Roster:** capacity 24 h/sprint · Research, Validation, Planning, Analysis · subagent `debugger`.
 **Department:** Investment Research · **Title:** Quantitative Analyst
 
 #### 1. Purpose
@@ -2390,7 +2390,7 @@ verifies. It also **MUST NOT** sit in the desk it reviews.
 
 ### R-21 · Finance & Operations — `finance_operations`
 
-**Roster:** capacity 24 h/sprint · Monitoring, Operations · subagent `debugger`.
+**Roster:** capacity 24 h/sprint · Monitoring, Operations · subagent `performance`.
 **Department:** Finance & Operations · **Title:** Settlement & Reconciliation
 
 #### 1. Purpose
