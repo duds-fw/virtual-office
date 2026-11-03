@@ -357,6 +357,7 @@ async (page) => {
   const enter = ${screens.enter.toString()};
   const judge = ${screens.judge.toString()};
   const readyOk = ${screens.readyOk.toString()};
+  const appReady = ${screens.appReady.toString()};
   const scrollTo = ${screens.scrollTo.toString()};
 
   const out = { base: BASE, screens: {} };
@@ -374,6 +375,7 @@ async (page) => {
 
     for (const [name, screen] of Object.entries(SCREENS)) {
       const before = errors.length;
+      await page.waitForFunction(appReady, {}, { timeout: 20000 }).catch(() => {});
       for (const step of screen.enter) {
         await page.evaluate(enter, step).catch(() => {});
       }

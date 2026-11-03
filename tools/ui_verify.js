@@ -152,6 +152,9 @@ const USAGE = `ui_verify.js — verify the office console in a real browser (hea
 /** Read one screen in the page and judge it. */
 async function readScreen(page, name) {
   const screen = screens.SCREENS[name];
+  // The console publishes its hooks when its module has loaded. A screen is
+  // only put into its state once the console can answer for it.
+  await page.waitForFunction(screens.appReady, {}, { timeout: 20000 }).catch(() => {});
   for (const step of screen.enter) {
     await page.evaluate(screens.enter, step).catch(() => {});
   }

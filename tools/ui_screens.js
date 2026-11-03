@@ -277,6 +277,19 @@ function scrollTo(cap) {
   else if (cap.scroll === 'start') el.scrollTop = 0;
 }
 
+/**
+ * Is the console up?
+ *
+ * The console's script is a module: it finishes loading after the page is on
+ * screen, and it publishes its hooks only when it has. A step that calls one
+ * of those hooks too early finds nothing, and the screen is then read in the
+ * wrong state — the deck would be measured closed because nobody opened it
+ * yet. So the sweep waits for the console before it puts it into a state.
+ */
+function appReady() {
+  return typeof window.shiftSnapshot === 'function';
+}
+
 /** Put the console into the state a screen is read in. */
 function enter(step) {
   if (step.kind === 'view') {
@@ -306,4 +319,4 @@ function judge(check, probe) {
   }
 }
 
-module.exports = { SCREENS, readyOk, collect, enter, judge, scrollTo };
+module.exports = { SCREENS, appReady, readyOk, collect, enter, judge, scrollTo };
