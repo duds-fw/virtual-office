@@ -24,8 +24,8 @@ checkout, and the layer's own behaviour is the same in both.
 | the office's API | `apiFetch()`, which mints the console session from the owner key |
 | a fresh board | `syncOpenCodeLive()` |
 | somewhere to hang the HUD | the office view's `.scene-wrap` |
-| where a person is on screen | the person's SVG node in the Kantor room (`.agent-node[data-agent-id]`) |
-| the player's profile | `localStorage` under `foundry.shift.v1` |
+| where a person is on screen | the person's avatar in the 3D scene, projected by `locate()` |
+| the player's profile | `localStorage` under `harbor.shift.v1` |
 
 The office view is the console's first screen, so the game is where the
 office is; the dashboard is one click away.
