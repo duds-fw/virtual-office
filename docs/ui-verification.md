@@ -13,6 +13,8 @@ Two paths read the same screen definitions:
 | path | what it is | when to use it |
 | --- | --- | --- |
 | `node tools/ui_verify.js` | a repeatable sweep over every screen, desktop and phone | while developing, and as a regression check |
+| `node tools/ui_shift_check.js` | the Harbor Shift layer against the running office | when the shift layer changes |
+| `node tools/ui_shift_gate_check.js` | the shift layer's objective gate, live and on supplied boards | when the objective rules change |
 | the **playwright** MCP server | the acceptance evidence | when a task's acceptance needs a browser check |
 
 ## The pieces
