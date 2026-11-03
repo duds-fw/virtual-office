@@ -1,0 +1,3 @@
+# Standing thesis refresh — 2026-11-04 04:01
+
+Strongest surviving candidate: XOM-trend-fast10-slow40 (XOM equities, trend fast 10 / slow 40, 290 bars, 2025-09-09 to 2026-11-02) passes every gate. In-sample: Sharpe 1.7756902928834215, max drawdown 0.17231247125993573, 36 trades, 50.0% total return. Out-of-sample: Sharpe 1.9197933918131085 on 11 trades with 12.44% total return and 6.51% drawdown. XOM-trend-fast15-slow20 shows higher in-sample Sharpe 2.04595208122924 but only 1.389166219520088 out-of-sample, so fast10-slow40 remains strongest on hold-out evidence. The call changes if the standard gates fail (Sharpe below 1, max drawdown above 0.25, fewer than 30 trades, or OOS Sharpe below 0.5 / OOS trades below 10) or if the edge collapses on fresh bars.
