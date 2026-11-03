@@ -6,15 +6,21 @@
  *   B  a command the engine refuses is refused in the UI, with its reason
  *   C  a command the engine accepts is applied and pays out
  *   D  xp also arrives from the engine's journal, on the office's own cadence
+ *   E  the round closes and the next one is drawn
+ *   F  the shift has a clock, and the clock closes the shift
  *
- * C dispatches a task to the agent that already owns it, so the board does
- * not change: the command is real, the work is not disturbed.
+ * C uses a command the board actually offers: the deck's own command list
+ * says what the owner can do right now — put work on another desk, send work
+ * back for another pass, or accept it — and the check uses the first of
+ * those that is on offer. The command is real and the engine's answer is
+ * read back from the board.
  *
  * The payout is proven by the shift's own log — the line "Dispatched · +N XP"
- * is written only by the reward path of an accepted command. The xp and focus
- * counters are not used for that proof: while the command runs, the office may
- * complete an objective or a delivery and pay out at the same moment, so a
- * delta of those counters is not the command's own result.
+ * (or "Sent back for changes · +N XP", or "Accepted · +N XP") is written only
+ * by the reward path of an accepted command. The xp and focus counters are not
+ * used for that proof: while the command runs, the office may complete an
+ * objective or a delivery and pay out at the same moment, so a delta of those
+ * counters is not the command's own result.
  *
  *   node tools/ui_shift_check.js                 # waits up to 20 min for the journal
  *   SHIFT_WAIT_MS=60000 node tools/ui_shift_check.js
@@ -39,10 +45,6 @@ function getState(token) {
 
 (async () => {
   const token = ui.ownerToken();
-  const board = await getState(token);
-  const ready = (board.tasks || []).filter((t) => t.status === 'ready' && t.ownerId);
-  const target = ready[0];
-
   const browser = await ui.launchBrowser();
   const { page, consoleErrors } = await ui.openConsole(browser, {
     baseUrl: BASE,
@@ -60,39 +62,69 @@ function getState(token) {
     // B: the engine refuses, and the console says so with the engine's reason.
     const refused = await page.evaluate(async () => {
       window.shiftToggleDeck(true);
-      await new Promise((r) => setTimeout(r, 300));
-      const btn = document.querySelector('#deck-commands [data-shift-cmd="accept"]');
-      if (!btn) return { skipped: true };
-      await window.shiftCommand('accept', btn.getAttribute('data-id'));
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 400));
+      // Work waiting in review whose phase gate is not approved: the engine
+      // refuses the acceptance, and the console must show that reason.
+      const acceptBtn = document.querySelector('#deck-commands [data-shift-cmd="accept"]');
+      if (acceptBtn) {
+        await window.shiftCommand('accept', acceptBtn.getAttribute('data-id'));
+      } else {
+        // No work in review: ask the engine to staff work with an agent that
+        // does not exist. The refusal is the engine's own.
+        const open = document.querySelector('#deck-commands [data-shift-cmd="dispatch"]');
+        if (!open) return { skipped: true };
+        await window.shiftCommand('dispatch', { taskId: open.getAttribute('data-id'), ownerId: 'no_such_desk' });
+      }
+      await new Promise((r) => setTimeout(r, 600));
       const toast = document.querySelector('.shift-toast.bad');
       return { skipped: false, toast: toast ? toast.textContent : '' };
     });
-    expect('a refused command is refused in the UI', !refused.skipped && /Refused/.test(refused.toast || ''), refused.toast || '');
+    expect('a refused command is refused in the UI', !refused.skipped && /Refused/.test(refused.toast || ''), refused.toast || 'no refusal shown');
 
-    // C: the engine accepts a command, the board keeps it, the shift pays out.
+    // C: a command the board offers, applied by the engine and paid out.
+    const pick = await page.evaluate(async () => {
+      window.shiftToggleDeck(true);
+      await new Promise((r) => setTimeout(r, 400));
+      const dispatchBtn = document.querySelector('#deck-commands [data-shift-cmd="dispatch"]');
+      if (dispatchBtn) {
+        const id = dispatchBtn.getAttribute('data-id');
+        const sel = document.querySelector('#deck-commands [data-shift-dispatch="' + id + '"]');
+        return { kind: 'dispatch', id, ownerId: sel ? sel.value : '' };
+      }
+      const changesBtn = document.querySelector('#deck-commands [data-shift-cmd="changes"]:not([disabled])');
+      if (changesBtn) return { kind: 'changes', id: changesBtn.getAttribute('data-id') };
+      const acceptBtn = document.querySelector('#deck-commands [data-shift-cmd="accept"]:not([disabled])');
+      if (acceptBtn) return { kind: 'accept', id: acceptBtn.getAttribute('data-id') };
+      return null;
+    });
+    const stateBefore = await getState(token);
     const before = await page.evaluate(() => window.shiftSnapshot());
-    const after = await page.evaluate(async (t) => {
-      await window.shiftCommand('dispatch', { taskId: t.id, ownerId: t.ownerId });
-      await new Promise((r) => setTimeout(r, 500));
+    const after = pick ? await page.evaluate(async (c) => {
+      await window.shiftCommand(c.kind, c.kind === 'dispatch' ? { taskId: c.id, ownerId: c.ownerId } : c.id);
+      await new Promise((r) => setTimeout(r, 700));
       return window.shiftSnapshot();
-    }, { id: target.id, ownerId: target.ownerId });
+    }, pick) : null;
     const stateAfter = await getState(token);
-    const taskAfter = (stateAfter.tasks || []).find((t) => t.id === target.id);
-    expect('an accepted command is applied by the engine', taskAfter && taskAfter.ownerId === target.ownerId,
-      taskAfter ? taskAfter.status + ' owner ' + taskAfter.ownerId : 'task missing');
+    const taskBefore = (stateBefore.tasks || []).find((t) => t.id === (pick && pick.id));
+    const taskAfter = (stateAfter.tasks || []).find((t) => t.id === (pick && pick.id));
+    const applied = pick && taskAfter && (
+      (pick.kind === 'dispatch' && taskAfter.ownerId === pick.ownerId) ||
+      (pick.kind === 'changes' && taskAfter.status === 'in_progress') ||
+      (pick.kind === 'accept' && taskAfter.status === 'done'));
+    expect('an accepted command is applied by the engine', !!applied,
+      pick ? (pick.kind + ' ' + pick.id + ': ' + (taskBefore ? taskBefore.status + '/' + taskBefore.ownerId : '?') +
+        ' -> ' + (taskAfter ? taskAfter.status + '/' + taskAfter.ownerId : 'missing')) : 'the board offered no command');
 
-    const payout = (after.log || []).find((t) => /^Dispatched · \+\d+ XP$/.test(t));
+    const payout = after && (after.log || []).find((t) => /^(Dispatched|Sent back for changes|Accepted|Commissioned) · \+\d+ XP$/.test(t));
     expect('an accepted command pays out', !!payout,
-      payout || ('no payout line in the shift log: ' + JSON.stringify((after.log || []).slice(0, 4))));
+      payout || ('no payout line in the shift log: ' + JSON.stringify((after && after.log || []).slice(0, 4))));
     // The command costs one focus. A concurrent objective or level payout may
     // hand one back in the same window, so the bound is what is asserted.
-    expect('a command costs one focus', after.focus <= before.focus + 1,
-      'focus ' + before.focus + '->' + after.focus);
+    expect('a command costs one focus', !!after && after.focus <= before.focus + 1,
+      'focus ' + before.focus + '->' + (after ? after.focus : '?'));
 
     // E: the round closes and the next one is drawn from the board.
     const round = await page.evaluate(async () => {
-      const before = window.shiftSnapshot();
       window.shiftToggleDeck(true);
       await new Promise((r) => setTimeout(r, 300));
       const btn = document.querySelector('#deck-shift-btn');
@@ -113,15 +145,25 @@ function getState(token) {
       (round.next.log || []).some((t) => /^Shift \d+ started — /.test(t)),
       (round.next.log || []).filter((t) => /^Shift \d+ started — /.test(t))[0] || 'no new shift');
 
-    // D: xp from the engine's journal, on the office's own delivery cadence.
+    // F: the clock runs, and it closes the shift that is left open.
+    const clock = await page.evaluate(() => window.shiftSnapshot());
+    expect('the shift in play has a clock', /^\d+:\d\d$/.test(clock.clock || '') && clock.clockLeftMs > 0,
+      'clock ' + clock.clock + ' (' + clock.clockLeftMs + 'ms left)');
+    await page.evaluate(() => window.shiftProbe(undefined, 0, true));
+    await page.waitForTimeout(2500);
+    const timed = await page.evaluate(() => window.shiftSnapshot());
+    const timedLine = (timed.log || []).find((t) => /the clock ran out/.test(t));
+    expect('the clock closes the shift', !!timedLine, timedLine || ('no timeout line in the log: ' + JSON.stringify((timed.log || []).slice(0, 4))));
+
+    // D: xp from the engine's journal, on the office's own cadence.
     const deadline = Date.now() + WAIT_MS;
-    let xp = after.xp;
-    while (Date.now() < deadline && xp <= after.xp) {
+    let xp = after ? after.xp : timed.xp;
+    while (Date.now() < deadline && xp <= (after ? after.xp : timed.xp)) {
       await page.waitForTimeout(10000);
       xp = await page.evaluate(() => window.shiftSnapshot().xp);
     }
-    expect('xp arrives from the engine journal', xp > after.xp,
-      'xp ' + after.xp + '->' + xp + ' in ' + Math.round((WAIT_MS - (deadline - Date.now())) / 1000) + 's');
+    expect('xp arrives from the engine journal', xp > (after ? after.xp : timed.xp),
+      'xp ' + (after ? after.xp : timed.xp) + '->' + xp + ' in ' + Math.round((WAIT_MS - (deadline - Date.now())) / 1000) + 's');
 
     out.consoleErrors = consoleErrors.filter((e) => !/409 \(Conflict\)/.test(e));
     out.ok = out.steps.every((s) => s[1]) && out.consoleErrors.length === 0;

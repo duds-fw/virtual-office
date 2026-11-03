@@ -2496,7 +2496,7 @@ window.shiftCommand = shiftCommand;
  * objectives of the next shifts. The board is put back afterwards and the
  * shift in play is left as it was.
  */
-window.shiftProbe = (board, draws) => {
+window.shiftProbe = (board, draws, expire) => {
   const savedBoard = liveBoard;
   const savedRound = shift.round;
   const savedIndex = shift.roundIndex;
@@ -2517,6 +2517,9 @@ window.shiftProbe = (board, draws) => {
     shiftSave();
     shiftRender();
   }
+  // The clock is proved by letting one run out: the deadline of the shift in
+  // play is put in the past and the console's own tick closes it.
+  if (expire && shift.round && !shift.round.result) shift.round.deadlineAt = Date.now() - 1000;
   return { templates, rounds };
 };
 
