@@ -957,9 +957,45 @@ function frameDistance() {
 function frameCamera() {
   const d = frameDistance();
   framedDistance = d;
-  camera.position.copy(controls.target).addScaledVector(viewDirFor(camera.aspect), d);
-  camera.lookAt(controls.target);
+  placeCamera(new THREE.Vector3(0, 0, 0), viewDirFor(camera.aspect), d);
 }
+
+/**
+ * The office is framed against the HUD, not against the canvas.
+ *
+ * The shift bar lies over the foot of the scene, so the room that would be
+ * drawn there is behind it. The camera's view is offset by half the bar's
+ * height instead of being moved: an offset shifts the picture inside the
+ * canvas, while moving the camera would tilt it and take the office with
+ * it. Half the bar is enough, because the bar is opaque at its foot and
+ * transparent at its top.
+ */
+let hudLiftPx = 0;
+
+/** Put the camera on a target. */
+function placeCamera(target, dir, dist) {
+  camera.position.copy(target).addScaledVector(dir, dist);
+  controls.target.copy(target);
+  camera.lookAt(target);
+}
+
+/**
+ * Offset the camera's view so the office stands clear of the HUD.
+ *
+ * The offset is in screen pixels and does not change the scale of the
+ * picture: the office is the same size, it is simply drawn higher up.
+ */
+function applyHudOffset() {
+  const w = container.clientWidth, h = container.clientHeight;
+  if (!w || !h) return;
+  const bar = document.getElementById('shiftBar');
+  const barH = bar ? bar.getBoundingClientRect().height : 0;
+  const offset = Math.round(barH / 2);
+  hudLiftPx = offset;
+  if (offset > 0) camera.setViewOffset(w, h, 0, offset, w, h);
+  else camera.clearViewOffset();
+}
+
 frameCamera();
 
 /**
@@ -1852,14 +1888,16 @@ function fitScene() {
     // roster moved under the scene): put the whole office on screen again.
     cameraFramed = true;
     framedMode = mode;
-    camera.position.copy(controls.target).addScaledVector(viewDirFor(camera.aspect), need);
-    camera.lookAt(controls.target);
+    placeCamera(controls.target.clone(), viewDirFor(camera.aspect), need);
   } else {
     // The panel beside the scene changes its shape: pull back when the
     // office no longer fits, but never push in over the reader's zoom.
     const dir = camera.position.clone().sub(controls.target);
     if (dir.length() < need) camera.position.copy(controls.target).addScaledVector(dir.normalize(), need);
   }
+  // The HUD may have grown or shrunk since the last frame; the office has to
+  // stay clear of it either way.
+  applyHudOffset();
   controls.maxDistance = need * 2.2;
 }
 /**
@@ -2024,6 +2062,7 @@ window.officeStatus = () => ({
     rooms: LAYOUT.rooms.length,
     people: agents.length,
     cameraDistance: camera.position.distanceTo(controls.target),
+    hudLiftPx: hudLiftPx,
     framedDistance,
     nameTagsVisible: agents.some((a) => a.tag && a.tag.visible),
     namesVisible: agents.filter((a) => a.tag && a.tag.visible).length,
@@ -3024,6 +3063,16 @@ shiftApi = installShiftLayer({
   },
   storeKey: 'harbor.shift.v1'
 });
+
+/*
+ * The HUD is now in the scene, so the office is framed against it: the rooms
+ * are lifted clear of the bar that lies over the foot of the scene.
+ */
+fitScene();
+if (typeof ResizeObserver === 'function') {
+  const bar = document.getElementById('shiftBar');
+  if (bar) new ResizeObserver(() => fitScene()).observe(bar);
+}
 
 </script>
 
