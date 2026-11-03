@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-03 17:11 — CLEAR. Cash 693,162.61 IDR and 4 positions reconcile to the 6 filled orders; realized PnL -2,374.02 IDR matches the GLD close-vs-reopen round trip; no mismatches.
