@@ -149,9 +149,9 @@ symbol `ROSTER`.
 |---|---|---|---|---|---|
 | `orch` | Orchestrator | `orchestrator_lead` | — | 40 | All 7 |
 | `hermes` | Hermes (Dispatcher) | `hermes_dispatcher` | `hermes` | 20 | All 7 |
-| `po` | Product Owner | `product_owner_product_manager` | `plan` | 24 | Planning, Analysis |
+| `po` | Product Owner | `product_owner_product_manager` | `documenter` | 24 | Planning, Analysis |
 | `be` | Business Enablement | `business_enablement` | `researcher` | 16 | Planning, Analysis, Operations |
-| `da` | Data Analyst | `data_analyst` | `general` | 24 | Analysis, Planning |
+| `da` | Data Analyst | `data_analyst` | `debugger` | 24 | Analysis, Planning |
 | `ux` | UI/UX Designer | `ui_ux_designer` | `frontend` | 32 | Design |
 | `se` | Software Engineer | `software_engineer` | `build` | 40 | Development |
 | `de` | Database Engineer | `database_engineer` | `database-engineer` | 32 | Design, Development |

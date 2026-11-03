@@ -194,9 +194,9 @@ function roleTokenState(matrixRole) {
 const CAPABILITIES = {
   orch:   { matrixRole: 'orchestrator_lead',             name: 'Orchestrator',   title: 'Lead Orchestrator',    subagent: null,              capacityHours: 40, phases: PHASES, manager: true },
   hermes: { matrixRole: 'hermes_dispatcher',              name: 'Hermes',         title: 'Dispatcher',           subagent: 'hermes',          capacityHours: 20, phases: PHASES, manager: true },
-  po:     { matrixRole: 'product_owner_product_manager', name: 'Product Owner',  title: 'Product Mgmt',         subagent: 'plan',            capacityHours: 24, phases: ['Planning', 'Analysis'] },
+  po:     { matrixRole: 'product_owner_product_manager', name: 'Product Owner',  title: 'Product Mgmt',         subagent: 'documenter',      capacityHours: 24, phases: ['Planning', 'Analysis'] },
   be:     { matrixRole: 'business_enablement',            name: 'Biz Enablement', title: 'Business Enablement',  subagent: 'researcher',      capacityHours: 16, phases: ['Planning', 'Analysis', 'Operations'] },
-  da:     { matrixRole: 'data_analyst',                   name: 'Data Analyst',   title: 'Data Analyst',         subagent: 'general',         capacityHours: 24, phases: ['Analysis', 'Planning'] },
+  da:     { matrixRole: 'data_analyst',                   name: 'Data Analyst',   title: 'Data Analyst',         subagent: 'debugger',        capacityHours: 24, phases: ['Analysis', 'Planning'] },
   ux:     { matrixRole: 'ui_ux_designer',                 name: 'UI/UX',          title: 'UI/UX Designer',       subagent: 'frontend',        capacityHours: 32, phases: ['Design'] },
   se:     { matrixRole: 'software_engineer',             name: 'Software Eng',   title: 'Software Engineer',    subagent: 'build',           capacityHours: 40, phases: ['Development'] },
   de:     { matrixRole: 'database_engineer',             name: 'Database Eng',   title: 'Database Engineer',    subagent: 'database-engineer', capacityHours: 32, phases: ['Design', 'Development'] },
@@ -217,7 +217,7 @@ const CAPABILITIES = {
   mm:     { matrixRole: 'market_maker',                   name: 'Market Maker',   title: 'Market Making',        subagent: 'researcher',      capacityHours: 24, phases: ['Analysis', 'Operations'] },
   rm:     { matrixRole: 'risk_manager',                   name: 'Risk Manager',   title: 'Market Risk & Limits', subagent: 'researcher',      capacityHours: 24, phases: ['Analysis', 'Review', 'Operations'] },
   bdc:    { matrixRole: 'broker_dealer_compliance',      name: 'Broker-Dealer Compliance', title: 'Regulatory Compliance', subagent: 'tester',    capacityHours: 24, phases: ['Review', 'Operations'] },
-  fin:    { matrixRole: 'finance_operations',             name: 'Finance & Operations', title: 'Settlement & Reconciliation', subagent: 'debugger',  capacityHours: 24, phases: ['Analysis', 'Operations'] },
+  fin:    { matrixRole: 'finance_operations',             name: 'Finance & Operations', title: 'Settlement & Reconciliation', subagent: 'performance', capacityHours: 24, phases: ['Analysis', 'Operations'] },
 };
 
 /**

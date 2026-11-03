@@ -309,7 +309,7 @@ Hermes **MUST NOT** both dispatch a task and sign off its result.
 
 ### R-03 · Product Owner — `product_owner_product_manager`
 
-**Roster:** capacity 24 h/sprint · Planning, Analysis · subagent `plan`.
+**Roster:** capacity 24 h/sprint · Planning, Analysis · subagent `documenter`.
 
 #### 1. Purpose
 Turn a client's ask into a scoped project with an honest acceptance bar — and
@@ -575,7 +575,7 @@ communicated (SOP-3.2).
 
 ### R-05 · Data Analyst — `data_analyst`
 
-**Roster:** capacity 24 h/sprint · Analysis, Planning · subagent `general`.
+**Roster:** capacity 24 h/sprint · Analysis, Planning · subagent `debugger`.
 
 #### 1. Purpose
 Establish what is actually true — the measurements the office decides on, and
