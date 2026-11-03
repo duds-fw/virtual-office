@@ -155,7 +155,7 @@ the stages each works in, and `agency.js` `buildRoster()` turns that into
 | `hermes` | Executive Dispatcher | `hermes_dispatcher` | `hermes` | 20 | All 14 phases |
 | `po` | Head of Portfolio Strategy | `product_owner_product_manager` | `plan` | 24 | Research, Thesis, Promotion, Review, Planning, Analysis |
 | `be` | Investment Research Lead | `business_enablement` | `researcher` | 16 | Research, Thesis, Planning, Analysis, Operations |
-| `da` | Quantitative Research | `data_analyst` | `scout` | 24 | Research, Validation, Planning, Analysis |
+| `da` | Quantitative Research | `data_analyst` | `general` | 24 | Research, Validation, Planning, Analysis |
 | `ux` | Research Visualization | `ui_ux_designer` | `frontend` | 32 | Design |
 | `se` | Trading Execution Engineering | `software_engineer` | `build` | 40 | Development |
 | `de` | Market Data Engineering | `database_engineer` | `database-engineer` | 32 | Design, Development |
@@ -171,7 +171,7 @@ the stages each works in, and `agency.js` `buildRoster()` turns that into
 | `mm` | Market Maker | `market_maker` | `researcher` | 24 | Execution, Monitoring |
 | `rm` | Market Risk & Limits | `risk_manager` | `researcher` | 24 | Risk Approval, Monitoring, Review |
 | `bdc` | Broker-Dealer Compliance | `broker_dealer_compliance` | `tester` | 24 | Promotion, Monitoring, Review |
-| `fin` | Finance & Operations | `finance_operations` | `scout` | 24 | Monitoring, Operations |
+| `fin` | Finance & Operations | `finance_operations` | `debugger` | 24 | Monitoring, Operations |
 
 ### 3.2 Department model
 

@@ -659,7 +659,7 @@ FINRA Rule 2210 supervisory control; SEC Regulation S-P safeguards practice.
 
 ### R-05 · Quantitative Research — `data_analyst`
 
-**Roster:** capacity 24 h/sprint · Research, Validation, Planning, Analysis · subagent `scout`.
+**Roster:** capacity 24 h/sprint · Research, Validation, Planning, Analysis · subagent `general`.
 **Department:** Investment Research · **Title:** Quantitative Analyst
 
 #### 1. Purpose
@@ -2390,7 +2390,7 @@ verifies. It also **MUST NOT** sit in the desk it reviews.
 
 ### R-21 · Finance & Operations — `finance_operations`
 
-**Roster:** capacity 24 h/sprint · Monitoring, Operations · subagent `scout`.
+**Roster:** capacity 24 h/sprint · Monitoring, Operations · subagent `debugger`.
 **Department:** Finance & Operations · **Title:** Settlement & Reconciliation
 
 #### 1. Purpose

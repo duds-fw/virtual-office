@@ -103,7 +103,7 @@ patterns are limited to:
 | hermes | Dispatcher | 20h | all 7 phases | hermes |
 | po | Product Mgmt / Product Owner | 24h | Planning, Analysis | plan |
 | be | Business Enablement | 16h | Planning, Analysis, Operations | researcher |
-| da | Data Analyst | 24h | Analysis, Planning | scout |
+| da | Data Analyst | 24h | Analysis, Planning | general |
 | ux | UI/UX Designer | 32h | Design | frontend |
 | se | Software Engineer | 40h | Development | build |
 | de | Database Engineer | 32h | Design, Development | database-engineer |
