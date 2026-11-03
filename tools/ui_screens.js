@@ -51,7 +51,7 @@ const KANTOR_SCREEN = {
     { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
     { id: 'kantorPresent', kind: 'count', selector: '#scene svg#kantor' },
     { id: 'kantorNodeCount', kind: 'count', selector: '#kantor .agent-node' },
-    { id: 'kantorBubbleCount', kind: 'count', selector: '#kantor .speech-bubble' },
+    { id: 'kantorNameCount', kind: 'count', selector: '#kantor .name-node' },
     { id: 'canvasCount', kind: 'count', selector: '#scene canvas' },
     { id: 'rosterVisible', kind: 'visible', selector: '#rosterPanel' },
     { id: 'rosterKids', kind: 'children', selector: '#agentList' },
