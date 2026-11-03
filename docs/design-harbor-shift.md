@@ -43,10 +43,11 @@ A shift is three objectives drawn from the board:
 
 | objective | measured as | ends when |
 | --- | --- | --- |
-| Clear the review lane | tasks in `review` | the lane is empty |
+| Clear the review lane | work waiting for a verdict, gate-free | the lane is empty |
 | Close every escalation | open escalations | none are open |
 | Land a delivery | tasks in `done` | one more task lands |
-| Put two more people to work | roster members with an active task | two more are working |
+| Close a task in the sprint | the sprint's `doneTasks` | one more closes |
+| Put more people to work | roster members with an active task | that many more are working |
 | Give the client verdict | the player's own accepts | one work is accepted |
 | Dispatch work to an idle desk | the player's own dispatches | one task is dispatched |
 | Commission new work | the player's own commissions | one task is commissioned |
@@ -56,15 +57,50 @@ a shift drawn before the office reported would measure nothing. The
 baselines (`value0`) are the board's numbers at that moment, so progress is
 always "since this shift started".
 
-The player ends the shift with **End shift**. The grade is the objectives
-completed:
+### 3.1 The reachability rule
 
-| objectives | grade | bonus | focus |
+**An objective is only offered when the board makes it reachable.** A shift
+full of impossible work is not a game, it is a punishment. The gate:
+
+| objective | offered only when |
+| --- | --- |
+| review, accept | there is work in `review` with a deliverable and no phase gate in the way |
+| escalation | there is an open escalation **and every** open escalation's task is `blocked` (the engine's own rule for closing one) |
+| dispatch | there is a task in `ready` or `backlog` |
+| floor | there is idle capacity **and** unowned work to staff it with |
+| sprint | there is a current sprint |
+| delivery, commission | always — the board can always move |
+
+The gate is proved in a real browser, on the live board and on boards the
+check supplies itself: `tools/ui_shift_gate_check.js`.
+
+### 3.2 The draw
+
+The reachable pool is ordered by the cycle
+
+```
+delivery → dispatch → commission → floor → sprint → accept → review → escalation
+```
+
+and taken from `roundIndex % pool.length`, so consecutive shifts ask for
+different work and the cycle turns round after round. The objectives that
+fall outside the cycle (a template that is not in the list) are appended.
+
+### 3.3 Grading
+
+The player ends the shift with **End shift**. The grade is relative to the
+shift that was drawn — a shift of two objectives is not a failed shift for
+landing both of them.
+
+| objectives landed | grade | base bonus | focus |
 | --- | --- | --- | --- |
-| 3/3 | Flawless shift | +60 xp | +2 |
-| 2/3 | Solid shift | +30 xp | +1 |
-| 1/3 | Partial shift | +10 xp | — |
-| 0/3 | Nothing landed | — | — |
+| all of them | Flawless shift | 60 | +2 |
+| all but one | Solid shift | 30 | +1 |
+| some | Partial shift | 10 | — |
+| none | Nothing landed | 0 | **−1** |
+
+Focus is the stake: a shift that lands nothing costs a point, and focus is
+what the commands cost.
 
 ## 4. Progression
 
@@ -74,9 +110,20 @@ completed:
 - **level** — one level per 60 xp; the rank is the level's title.
 - **focus** — the currency commands cost. It starts at 3, grows by one every
   second level, and is earned back by completing an objective, leveling up, or
-  grading a shift well.
-- **streak** — deliveries within 60 s of each other raise the multiplier, up
-  to ×3.
+  grading a shift well. A shift that lands nothing takes one away.
+- **streak** — the office lands its work in **bursts**, not one delivery at a
+  time. The streak counts bursts: deliveries within 90 s of each other are one
+  burst, and a burst that arrives while the office keeps shipping adds one. A
+  silence of 45 minutes cools the streak back to zero. The multiplier is
+  `min(3, 1 + floor(streak / 2))`: ×2 after two bursts, ×3 after four.
+- **tier** — the difficulty ramp:
+  `min(5, floor(career.shifts / 2) + floor((level - 1) / 3))`, named *Warm-up*,
+  *Push*, *Sprint*, *Pressure*, *Overdrive*, *Night shift*. The tier raises the
+  targets and multiplies the grade bonus (`base × (1 + tier × 0.5)`); it never
+  raises the base reward, so the player is never paid more for the same work.
+- **career** — the record of what the player has actually done: shifts worked,
+  flawless, solid, partial and missed shifts, and the best shift. It is shown
+  in the deck's *Career* panel.
 
 All of it lives in `localStorage` under `harbor.shift.v1`. It is the player's
 profile, not the office's state: the office's `state/` is never written by the
@@ -104,7 +151,8 @@ failure. The console never works around a rule.
   as chips with progress bars. The chips scroll sideways on a phone.
 - **Deck** (`#deck-popup`) — the player's desk: the shift and its grade, the
   objectives, the commands, the commission form, the board pulse (read-only
-  board numbers) and the shift log.
+  board numbers), the career record and the shift log. The tier is shown with
+  the shift and in the deck's status line.
 - **Toasts** — what just happened, including refusals and level-ups.
 - **Scene floats** — `+25 XP` over the person the journal credited, and a
   burst on a level-up.
@@ -137,6 +185,17 @@ scrollable on a phone.
   counters are not used for that proof: while a command runs, the office may
   complete an objective or a delivery and pay out in the same window, so a
   delta of those counters is not the command's own result.
+
+- `tools/ui_shift_gate_check.js` proves the **reachability rule** in a real
+  browser: the live board offers the work it can move and withholds what it
+  cannot support; a board with gate-free work in review, an escalation over a
+  blocked task and unowned work to staff offers `accept`, `review`,
+  `escalation` and `floor`; a board without those conditions withholds them;
+  and consecutive shifts draw different objectives.
+
+  ```
+  node tools/ui_shift_gate_check.js
+  ```
 
 ## 8. Limits
 
