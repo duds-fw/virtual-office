@@ -126,6 +126,7 @@ const SCREENS = {
     ready: [
       { selector: '#shiftObjectives', kind: 'children' },
       { selector: '#deck-objectives', kind: 'children' },
+      { selector: '#deck-shift', kind: 'children' },
     ],
     settle: 900,
     measures: [
@@ -141,6 +142,9 @@ const SCREENS = {
       { id: 'deckFitsBottom', kind: 'fitsBottom', selector: '#deck-popup' },
       { id: 'deckOverflowY', kind: 'style', selector: '#deck-popup', prop: 'overflowY' },
       { id: 'deckObjKids', kind: 'children', selector: '#deck-objectives' },
+      { id: 'shiftKids', kind: 'children', selector: '#deck-shift' },
+      { id: 'shiftButton', kind: 'count', selector: '#deck-shift-btn' },
+      { id: 'pulseKids', kind: 'children', selector: '#deck-pulse' },
       { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
     ],
     checks: [
@@ -156,6 +160,9 @@ const SCREENS = {
       { label: 'the deck fits the screen', measure: 'deckFitsBottom', op: 'truthy' },
       { label: 'the deck scrolls its own content', measure: 'deckOverflowY', op: 'in', value: ['auto', 'scroll'] },
       { label: 'the deck lists the objectives', measure: 'deckObjKids', op: 'gte', value: 3 },
+      { label: 'the deck shows the shift in play', measure: 'shiftKids', op: 'gte', value: 1 },
+      { label: 'the shift can be ended or restarted', measure: 'shiftButton', op: 'gte', value: 1 },
+      { label: 'the deck shows the board pulse', measure: 'pulseKids', op: 'gte', value: 1 },
       { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
     ],
   },

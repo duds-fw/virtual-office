@@ -444,6 +444,9 @@
     color:#d1fae5; border-radius:9px; padding:7px 10px; cursor:pointer; font:600 11px Inter,system-ui,sans-serif; }
   .deck-log { font-family:'JetBrains Mono',ui-monospace,monospace; font-size:9.5px; line-height:1.5; color:var(--muted); }
   .deck-log div { padding:2px 0; border-bottom:1px dashed rgba(148,163,184,.12); overflow-wrap:anywhere; }
+  #deck-pulse { background:rgba(15,23,42,.55); border:1px solid var(--border); border-radius:10px; padding:6px 8px; }
+  .pulse-row { display:flex; justify-content:space-between; gap:8px; font-size:10px; color:var(--muted); padding:2px 0; }
+  .pulse-row b { color:var(--text); font-weight:600; overflow-wrap:anywhere; text-align:right; }
   @media (max-width:680px) {
     .popup.deck { left:8px; right:8px; width:auto; }
     .shift-bar { padding:6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }
@@ -1440,13 +1443,17 @@ createGoalPlan('Launch product v1', 'Initial orchestration run for virtual offic
 /* ================================================================
    Harbor Shift — the game layer over the real office.
    ---------------------------------------------------------------
-   The board is the truth. Objectives are measured from it, the
+   The board is the truth. Every objective is measured from it, the
    player only ever performs real owner actions the engine already
    exposes, and the shift profile (xp, level, focus) is the player's
    own — it lives in this browser, never in the office state.
+
+   A shift is a set of objectives drawn from the board, worked by the
+   player and the office together, and graded when it ends.
    ================================================================ */
 const SHIFT_STORE = 'harbor.shift.v1';
 const SHIFT_XP_PER_LEVEL = 60;
+const SHIFT_ROUND_SIZE = 3;
 const SHIFT_RANKS = ['Intern', 'Analyst', 'Senior Analyst', 'Lead', 'Senior Lead', 'Director', 'Head of Desk', 'Managing Partner'];
 const SHIFT_EVENT_XP = {
   'task.status:done': 25,
@@ -1460,7 +1467,8 @@ const SHIFT_LOG_MAX = 40;
 
 const shift = {
   xp: 0, score: 0, focus: 3, deliveries: 0, streak: 0, lastDeliveryAt: 0,
-  awards: {}, armed: {}, actIdx: null, actAt: 0, log: [], startedAt: Date.now()
+  awards: {}, armed: {}, actIdx: null, actAt: 0, log: [], startedAt: Date.now(),
+  round: null
 };
 
 /* ---------- the profile: this browser, this player ---------- */
@@ -1482,6 +1490,7 @@ function shiftLoad() {
     shift.actIdx = Number.isFinite(saved.actIdx) ? saved.actIdx : null;
     shift.actAt = Number(saved.actAt) || 0;
     shift.startedAt = Number(saved.startedAt) || Date.now();
+    shift.round = (saved.round && typeof saved.round === 'object') ? saved.round : null;
   } catch (_) { /* the browser refused the profile */ }
 }
 function shiftSave() {
@@ -1496,89 +1505,168 @@ function shiftRank() { return SHIFT_RANKS[Math.min(SHIFT_RANKS.length - 1, shift
 function shiftMaxFocus() { return 3 + Math.floor(shiftLevel() / 2); }
 function shiftMult() { return Math.min(3, 1 + Math.floor(Math.max(0, shift.streak - 1) / 3)); }
 
-/* ---------- objectives: every number comes off the board ---------- */
-function shiftObjectives() {
+/* ---------- the board, as the game sees it ---------- */
+function shiftBoardFacts() {
   const b = liveBoard;
-  if (!b) return [];
+  const facts = { done: 0, review: 0, escalations: 0, working: 0, roster: 0, sprint: null, tasks: [], people: [] };
+  if (!b) return facts;
   const tasks = Array.isArray(b.tasks) ? b.tasks : [];
-  const roster = Array.isArray(b.roster) ? b.roster : [];
-  const done = tasks.filter((t) => t.status === 'done').length;
-  const review = tasks.filter((t) => t.status === 'review').length;
-  const openEsc = (Array.isArray(b.escalations) ? b.escalations : []).filter((e) => !e.resolvedAt).length;
-  const working = roster.filter((a) => a.activeTaskId).length;
-  const cs = (b.metrics && b.metrics.currentSprint) || null;
+  facts.tasks = tasks;
+  facts.people = Array.isArray(b.roster) ? b.roster : [];
+  facts.roster = facts.people.length;
+  facts.done = tasks.filter((t) => t.status === 'done').length;
+  facts.review = tasks.filter((t) => t.status === 'review').length;
+  facts.escalations = (Array.isArray(b.escalations) ? b.escalations : []).filter((e) => !e.resolvedAt).length;
+  facts.working = facts.people.filter((a) => a.activeTaskId).length;
+  facts.sprint = (b.metrics && b.metrics.currentSprint) || null;
+  return facts;
+}
+
+/**
+ * The objectives a shift can be drawn from.
+ *
+ * Each one names a thing the engine can actually be asked for, and each
+ * one is measured on the board — never on the console's own opinion.
+ */
+function shiftTemplates() {
+  const f = shiftBoardFacts();
   const out = [];
-  out.push({
-    id: 'delivery', mode: 'up', label: 'Deliveries banked', value: done, target: 10, xp: 25,
-    detail: done + ' tasks done on the board · +25 XP for every 10'
-  });
-  if (cs) {
+  if (f.review > 0) {
     out.push({
-      id: 'sprint:' + cs.id, mode: 'up', label: 'Sprint · ' + cs.name,
-      value: cs.doneTasks || 0, target: Math.max(1, cs.totalTasks || 1), xp: 60,
-      detail: (cs.doneTasks || 0) + '/' + (cs.totalTasks || 0) + ' tasks landed · +60 XP when the sprint closes'
+      id: 'review', mode: 'down', label: 'Clear the review lane', xp: 40, value0: f.review,
+      detail: f.review + ' work waiting on the client'
+    });
+  }
+  if (f.escalations > 0) {
+    out.push({
+      id: 'escalation', mode: 'down', label: 'Close every escalation', xp: 50, value0: f.escalations,
+      detail: f.escalations + ' escalation(s) open'
     });
   }
   out.push({
-    id: 'review', mode: 'down', label: 'Review lane clear', value: review, xp: 40,
-    detail: review + ' waiting on the client · +40 XP when the lane is empty'
+    id: 'delivery', mode: 'up', label: 'Land a delivery', target: 1, xp: 25, value0: f.done,
+    detail: f.done + ' tasks already on the board'
   });
   out.push({
-    id: 'escalation', mode: 'down', label: 'Escalation triage', value: openEsc, xp: 50,
-    detail: openEsc + ' open · +50 XP when every escalation is closed'
+    id: 'floor', mode: 'up', label: 'Put two more people to work', target: 2, xp: 30, value0: f.working,
+    detail: f.working + ' of ' + f.roster + ' at work'
   });
   out.push({
-    id: 'floor', mode: 'up', label: 'Floor busy', value: working,
-    target: Math.max(1, Math.ceil(roster.length / 2)), xp: 30,
-    detail: working + ' of ' + roster.length + ' at work · +30 XP per half floor'
+    id: 'accept', mode: 'action', kind: 'accept', label: 'Give the client verdict', target: 1, xp: 40,
+    detail: 'accept the work waiting in review'
+  });
+  out.push({
+    id: 'dispatch', mode: 'action', kind: 'dispatch', label: 'Dispatch work to an idle desk', target: 1, xp: 20,
+    detail: 'put open work on an eligible desk'
+  });
+  out.push({
+    id: 'commission', mode: 'action', kind: 'commission', label: 'Commission new work', target: 1, xp: 20,
+    detail: 'put a new task on the board'
   });
   return out;
 }
 
-/** How far an objective stands, in the units it is measured in. */
-function shiftObjectiveView(o) {
-  if (o.mode === 'up') {
-    const base = Number(shift.awards[o.id] || 0);
-    const max = Math.max(1, o.target);
-    const current = Math.max(0, Math.min(max, o.value - base));
-    return { current, max, done: current >= max };
+/** Draw a shift: the objectives it must be worked against. */
+function shiftStartShift() {
+  // The board must be there to measure from: a shift drawn before the
+  // office has answered would measure nothing.
+  if (!liveBoard) return;
+  const templates = shiftTemplates();
+  const picked = [];
+  const dirty = templates.find((t) => t.mode === 'down');
+  if (dirty) picked.push(dirty);
+  for (const id of ['delivery', 'floor', 'dispatch', 'commission', 'accept']) {
+    if (picked.length >= SHIFT_ROUND_SIZE) break;
+    const t = templates.find((x) => x.id === id);
+    if (t && !picked.includes(t)) picked.push(t);
   }
-  const clear = o.value <= 0;
-  return { current: clear ? 1 : 0, max: 1, done: clear };
+  shift.round = {
+    startedAt: Date.now(),
+    based: true,
+    defs: picked.slice(0, SHIFT_ROUND_SIZE),
+    counters: { accept: 0, dispatch: 0, commission: 0, escalation: 0 },
+    done: {},
+    result: null
+  };
+  shiftLog('Shift started — ' + picked.slice(0, SHIFT_ROUND_SIZE).map((t) => t.label).join(', '));
+  shiftSave();
+  shiftRender();
 }
 
-/**
- * Pay out every objective the board just completed.
- *
- * The first sight of an objective is the baseline: what is already on the
- * board is not a payout, it is the starting line.
- */
-function shiftOnBoard() {
-  if (!liveBoard) return;
-  let changed = false;
-  for (const o of shiftObjectives()) {
-    if (shift.awards[o.id] === undefined) {
-      shift.awards[o.id] = o.mode === 'up' ? o.value : 0;
-      if (o.mode === 'down') shift.armed[o.id] = o.value > 0;
-      changed = true;
-      continue;
-    }
-    if (o.mode === 'up') {
-      const base = Number(shift.awards[o.id] || 0);
-      const target = Math.max(1, o.target);
-      const n = Math.floor((o.value - base) / target);
-      if (n > 0) {
-        shift.awards[o.id] = base + n * target;
-        shiftReward(n * o.xp, o.label + ' complete', null, true);
-      }
-    } else if (o.value > 0) {
-      if (!shift.armed[o.id]) { shift.armed[o.id] = true; changed = true; }
-    } else if (shift.armed[o.id]) {
-      shift.armed[o.id] = false;
-      shiftReward(o.xp, o.label + ' complete', null, true);
-    }
+/** The objectives of the shift in play, and how far each one stands. */
+function shiftActiveObjectives() {
+  const f = shiftBoardFacts();
+  const round = shift.round;
+  if (!round) {
+    return shiftTemplates().map((t) => ({
+      id: t.id, mode: t.mode, label: t.label, xp: t.xp, detail: t.detail,
+      value: t.value0 || 0, current: 0, max: t.target || 1, done: false
+    }));
   }
-  if (changed) shiftSave();
+  return round.defs.map((d) => {
+    let value = d.value0 || 0;
+    let current = 0;
+    const max = d.target || 1;
+    let done = !!round.done[d.id];
+    if (d.mode === 'up') {
+      value = d.id === 'delivery' ? f.done : (d.id === 'floor' ? f.working : d.value0);
+      current = Math.max(0, value - (d.value0 || 0));
+      done = done || current >= max;
+    } else if (d.mode === 'down') {
+      value = d.id === 'review' ? f.review : f.escalations;
+      current = value <= 0 ? 1 : 0;
+      done = done || value <= 0;
+    } else if (d.mode === 'action') {
+      value = round.counters[d.kind] || 0;
+      current = Math.min(max, value);
+      done = done || current >= max;
+    }
+    return { id: d.id, mode: d.mode, label: d.label, xp: d.xp, detail: d.detail, value, current, max, done };
+  });
+}
+
+/** Pay out every objective the shift has just completed. */
+function shiftCheckRound() {
+  const round = shift.round;
+  if (!round) {
+    // The board has just arrived: a shift can be drawn from it now.
+    shiftStartShift();
+    return;
+  }
+  if (round.result) return;
+  let changed = false;
+  for (const o of shiftActiveObjectives()) {
+    if (!o.done || round.done[o.id]) continue;
+    round.done[o.id] = true;
+    changed = true;
+    shiftReward(o.xp, o.label + ' complete', null, true);
+  }
+  if (changed) {
+    shiftLog('Shift objectives complete — ' + Object.keys(round.done).length + '/' + round.defs.length);
+    if (Object.keys(round.done).length >= round.defs.length) {
+      shiftToast('Shift complete — end the shift to bank the grade');
+    }
+    shiftSave();
+  }
+}
+
+/** Close the shift, grade it, and pay the grade. */
+function shiftEndShift() {
+  const round = shift.round;
+  if (!round) return;
+  const objs = shiftActiveObjectives();
+  const done = objs.filter((o) => o.done).length;
+  const total = round.defs.length;
+  const bonus = done >= 3 ? 60 : (done === 2 ? 30 : (done === 1 ? 10 : 0));
+  const focus = done >= 3 ? 2 : (done === 2 ? 1 : 0);
+  const grade = done >= 3 ? 'Flawless shift' : (done === 2 ? 'Solid shift' : (done === 1 ? 'Partial shift' : 'Nothing landed'));
+  round.result = { done, total, grade, xp: bonus, focus, at: Date.now() };
+  shift.xp += bonus;
+  shift.score += bonus;
+  shift.focus = Math.min(shiftMaxFocus(), shift.focus + focus);
+  shiftLog('Shift graded — ' + grade + ' (' + done + '/' + total + ')' + (bonus ? ' · +' + bonus + ' XP' : ''));
+  shiftToast('Shift graded — ' + grade + ' · +' + bonus + ' XP', false, 'level');
+  shiftSave();
   shiftRender();
 }
 
@@ -1734,11 +1822,10 @@ function shiftRenderObjectives() {
   const box = document.getElementById('shiftObjectives');
   if (!box) return;
   let html = '';
-  for (const o of shiftObjectives()) {
-    const v = shiftObjectiveView(o);
-    const pct = Math.round((v.current / v.max) * 100);
-    const right = o.mode === 'up' ? v.current + '/' + v.max : (o.value > 0 ? o.value + ' waiting' : 'clear');
-    html += '<div class="obj-chip' + (v.done ? ' done' : '') + '">' +
+  for (const o of shiftActiveObjectives()) {
+    const pct = Math.round((o.current / o.max) * 100);
+    const right = o.mode === 'up' ? o.current + '/' + o.max : (o.mode === 'action' ? o.current + '/' + o.max : (o.value > 0 ? o.value + ' waiting' : 'clear'));
+    html += '<div class="obj-chip' + (o.done ? ' done' : '') + '">' +
       '<div class="oc-head"><span>' + esc(o.label) + '</span><span>' + esc(right) + '</span></div>' +
       '<div class="oc-bar"><div class="oc-fill" style="width:' + pct + '%"></div></div></div>';
   }
@@ -1753,7 +1840,7 @@ function shiftSyncBarHeight() {
   wrap.style.setProperty('--shift-h', bar.offsetHeight + 'px');
 }
 
-/* ---------- the deck: objectives, commands, log ---------- */
+/* ---------- the deck: the shift, the commands, the log ---------- */
 let deckOpen = false;
 
 function shiftEligibleAgents(task) {
@@ -1814,15 +1901,14 @@ function shiftRenderDeck() {
   const objs = document.getElementById('deck-objectives');
   if (objs) {
     let html = '';
-    for (const o of shiftObjectives()) {
-      const v = shiftObjectiveView(o);
-      const pct = Math.round((v.current / v.max) * 100);
-      const right = o.mode === 'up' ? v.current + '/' + v.max : (o.value > 0 ? o.value + ' waiting' : 'clear');
-      html += '<div class="deck-obj' + (v.done ? ' done' : '') + '">' +
-        '<div class="do-title">' + esc(o.label) + (v.done ? ' · done' : '') + '</div>' +
+    for (const o of shiftActiveObjectives()) {
+      const pct = Math.round((o.current / o.max) * 100);
+      const right = o.mode === 'up' ? o.current + '/' + o.max : (o.mode === 'action' ? o.current + '/' + o.max : (o.value > 0 ? o.value + ' waiting' : 'clear'));
+      html += '<div class="deck-obj' + (o.done ? ' done' : '') + '">' +
+        '<div class="do-title">' + esc(o.label) + (o.done ? ' · done' : '') + '</div>' +
         '<div class="do-sub">' + esc(o.detail) + '</div>' +
         '<div class="do-bar"><div class="do-fill" style="width:' + pct + '%"></div></div>' +
-        '<div class="do-sub" style="margin-top:4px">reward +' + o.xp + ' XP</div></div>';
+        '<div class="do-sub" style="margin-top:4px">' + esc(right) + ' · reward +' + o.xp + ' XP</div></div>';
     }
     objs.innerHTML = html || '<div class="do-sub">The board has not answered yet.</div>';
   }
@@ -1843,12 +1929,59 @@ function shiftRenderDeck() {
     }
     cmds.innerHTML = html || '<div class="do-sub">Nothing is waiting on you. The office is working.</div>';
   }
+  shiftRenderShift();
   shiftRenderCommission();
+  shiftRenderPulse();
   const log = document.getElementById('deck-log');
   if (log) {
     log.innerHTML = shift.log.map((e) => '<div>' + esc(new Date(e.at).toLocaleTimeString()) + ' · ' + esc(e.text) + '</div>').join('')
       || '<div>No shift events yet.</div>';
   }
+}
+
+/** The shift's own state: what it is, and what it was worth. */
+function shiftRenderShift() {
+  const box = document.getElementById('deck-shift');
+  if (!box) return;
+  const round = shift.round;
+  if (!round) {
+    box.innerHTML = '<div class="do-sub">No shift is running.</div>';
+    return;
+  }
+  const done = Object.keys(round.done || {}).length;
+  const total = round.defs.length;
+  const result = round.result;
+  let html = '';
+  if (result) {
+    html += '<div class="deck-obj done"><div class="do-title">' + esc(result.grade) + '</div>' +
+      '<div class="do-sub">' + result.done + '/' + result.total + ' objectives · +' + result.xp + ' XP' +
+      (result.focus ? ' · +' + result.focus + ' focus' : '') + '</div></div>';
+  } else {
+    html += '<div class="deck-obj"><div class="do-title">Shift in play</div>' +
+      '<div class="do-sub">' + done + '/' + total + ' objectives done</div>' +
+      '<div class="do-bar"><div class="do-fill" style="width:' + (total ? Math.round((done / total) * 100) : 0) + '%"></div></div></div>';
+  }
+  html += '<div class="cmd"><div class="cmd-text">' +
+    (result ? 'Start the next shift' : 'End and grade this shift') +
+    '<small>' + (result ? 'a fresh set of objectives, drawn from the board' : 'bank the grade and move on') + '</small></div>' +
+    '<button type="button" id="deck-shift-btn">' + (result ? 'Next shift' : 'End shift') + '</button></div>';
+  box.innerHTML = html;
+}
+
+/** The board, read only: what the office is actually doing. */
+function shiftRenderPulse() {
+  const box = document.getElementById('deck-pulse');
+  if (!box) return;
+  const f = shiftBoardFacts();
+  const s = f.sprint;
+  const rows = [
+    ['Deliveries', f.done + ' done'],
+    ['Review lane', f.review + ' waiting'],
+    ['Escalations', f.escalations + ' open'],
+    ['Floor', f.working + ' of ' + f.roster + ' at work']
+  ];
+  if (s) rows.push(['Sprint', s.name + ' · ' + (s.doneTasks || 0) + '/' + (s.totalTasks || 0)]);
+  box.innerHTML = rows.map((r) => '<div class="pulse-row"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>').join('');
 }
 
 /** The commission form: a real task, on the real board. */
@@ -1929,9 +2062,12 @@ async function shiftCommand(kind, arg) {
     return;
   }
   shift.focus = Math.max(0, shift.focus - 1);
+  if (shift.round && shift.round.counters) shift.round.counters[kind] = (shift.round.counters[kind] || 0) + 1;
   shiftReward(xp, label, null, false);
   shiftLog(label + ' · ' + (body.title || arg || ''));
   shiftSave();
+  shiftCheckRound();
+  shiftRender();
   syncOpenCodeLive();
 }
 
@@ -1995,6 +2131,8 @@ function shiftReset() {
   try { localStorage.removeItem(SHIFT_STORE); } catch (_) { /* storage refused */ }
   shift.xp = 0; shift.score = 0; shift.focus = 3; shift.deliveries = 0; shift.streak = 0;
   shift.lastDeliveryAt = 0; shift.awards = {}; shift.armed = {}; shift.log = []; shift.actIdx = null;
+  shift.round = null;
+  shiftStartShift();
   shiftSave();
   shiftToast('Shift profile reset');
   shiftRender();
@@ -2010,6 +2148,14 @@ function shiftReset() {
   if (commission) commission.addEventListener('click', () => shiftCommission());
   const reset = document.getElementById('deckReset');
   if (reset) reset.addEventListener('click', () => shiftReset());
+  const shiftBox = document.getElementById('deck-shift');
+  if (shiftBox) {
+    shiftBox.addEventListener('click', (e) => {
+      if (!e.target.closest('#deck-shift-btn')) return;
+      if (shift.round && shift.round.result) shiftStartShift();
+      else shiftEndShift();
+    });
+  }
   const cmds = document.getElementById('deck-commands');
   if (cmds) {
     cmds.addEventListener('click', (e) => {
@@ -2033,6 +2179,8 @@ function shiftReset() {
   window.addEventListener('resize', () => { shiftSyncBarHeight(); shiftFitDeck(); }, { passive: true });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', shiftFitDeck);
   shiftLoad();
+  // A shift drawn without the board measures nothing, so it is drawn again.
+  if (!shift.round || !shift.round.based) shiftStartShift();
   shiftRender();
 })();
 
@@ -2045,7 +2193,7 @@ window.shiftSnapshot = () => ({
   focus: shift.focus,
   maxFocus: shiftMaxFocus(),
   deckOpen,
-  objectives: shiftObjectives().map((o) => ({
+  objectives: shiftActiveObjectives().map((o) => ({
     id: o.id, label: o.label, mode: o.mode, value: o.value, target: o.target || 0
   }))
 });
@@ -2091,7 +2239,7 @@ function applyLiveBoard(agency) {
     if (feed) feed.innerHTML = '';
   }
   renderAgentList();
-  shiftOnBoard();
+  shiftCheckRound();
 }
 
 /**
@@ -3748,6 +3896,8 @@ capStart();
     <button type="button" class="deck-close" id="deckClose">× close</button>
   </div>
   <div class="deck-status" id="deck-status"></div>
+  <h3>Shift</h3>
+  <div id="deck-shift"></div>
   <h3>Objectives</h3>
   <div id="deck-objectives"></div>
   <h3>Commands <span style="font-size:10px;color:var(--muted);">1 focus each</span></h3>
@@ -3762,6 +3912,8 @@ capStart();
     <button type="button" id="shiftCommission">Commission it · 1 focus</button>
     <div style="margin-top:6px;font-size:10px;color:var(--muted);">Commissioned work lands on the real board, inside the running project.</div>
   </div>
+  <h3>Board pulse</h3>
+  <div id="deck-pulse"></div>
   <h3>Shift log</h3>
   <div class="deck-log" id="deck-log"></div>
   <div style="margin-top:10px;">
