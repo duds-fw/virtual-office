@@ -1,0 +1,1 @@
+Strongest candidate now is XOM-trend-fast15-slow20 (Sharpe 2.25, OOS Sharpe 2.45, return 0.67, drawdown 0.13). The call would change if out-of-sample Sharpe were ranked first, since XOM-trend-fast10-slow40 records 2.47 OOS Sharpe versus 2.45.
