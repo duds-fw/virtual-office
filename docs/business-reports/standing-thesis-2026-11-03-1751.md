@@ -1,0 +1,3 @@
+# Standing Thesis — 2026-11-03 (17:51)
+
+The strongest candidate now is XOM-trend-fast15-slow20 (params fast=15/slow=20), the only passing candidate with in-sample Sharpe 2.05, Sortino 2.49, 61 trades, 60.6% total return and max drawdown 13.4%, which also clears every gate including OOS (Sharpe 1.39, 17 trades, 5.8% drawdown); the fact that would change the call is its extreme profit factor (34.7) paired with OOS Sharpe (1.39) well below its in-sample figure, since if that OOS edge erodes under 0.5 or OOS trades fall under 10, the next call becomes XOM-trend-fast10-slow40 (Sharpe 1.78, OOS Sharpe 1.92, 36 trades).
