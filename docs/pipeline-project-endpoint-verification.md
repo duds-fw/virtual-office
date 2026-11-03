@@ -34,7 +34,7 @@ Criterion `ac1`: "GET /api/agency/project/:id returns project detail"
 
 ### Verdict
 
-Met, with the above evidence.
+Met, by `task_q83j91` (this verification capture), with the above evidence.
 
 ## Project `proj_u2cghd` ("Owner Board UI")
 
@@ -58,4 +58,4 @@ Criterion `ac1`: "GET /api/agency/project/:id returns the project record with it
 
 ### Verdict
 
-Met, with the above evidence.
+Met, by `task_l3tzay` (this verification capture), with the above evidence.
