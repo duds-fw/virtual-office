@@ -845,8 +845,13 @@ function drawKantorFloor(plate) {
     width: plate.w, height: plate.h, rx: KANTOR.floor.rx,
     fill: 'url(#kantorFloorGrad)', stroke: 'rgba(148,163,184,0.30)', 'stroke-width': 1,
   }));
+  // On a narrow screen the status chips sit over the top of the room, so
+  // the name of the site goes to the free corner instead of under them.
+  const narrow = window.innerWidth < 820;
   const title = svgNode('text', {
-    x: plate.x + plate.w / 2, y: plate.y + plate.h * 0.075, 'text-anchor': 'middle',
+    x: narrow ? plate.x + plate.w - 18 : plate.x + plate.w / 2,
+    y: plate.y + plate.h * 0.075,
+    'text-anchor': narrow ? 'end' : 'middle',
     'font-size': Math.max(12, plate.h * 0.05), 'font-weight': 700, fill: 'var(--text)',
   });
   title.textContent = SITE.name || 'Virtual Office';
