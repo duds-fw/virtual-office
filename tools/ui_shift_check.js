@@ -136,7 +136,7 @@ function getState(token) {
       if (nextBtn) nextBtn.click();
       await new Promise((r) => setTimeout(r, 400));
       const next = window.shiftSnapshot();
-      return { skipped: false, before, graded, next };
+      return { skipped: false, graded, next };
     });
     const graded = (round.graded && round.graded.log || []).find((t) => /^Shift graded — /.test(t));
     expect('a shift can be ended and graded', !round.skipped && !!graded, graded || 'no grade in the shift log');
