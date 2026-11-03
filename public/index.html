@@ -903,6 +903,11 @@ floorGrid(FLOOR_W, FLOOR_D, 1);
 
 /** The house view: from above the near corner, looking down the floor. */
 const VIEW_DIR = new THREE.Vector3(0, 0.80, 0.60).normalize();
+/* A portrait phone shows a wide floor through a narrow, tall frustum: from
+   the desktop angle the office ends up a small strip in the middle of a tall
+   empty frame. Looking more from above turns the floor's footprint into the
+   tall shape the screen actually has, so the office fills the frame. */
+const VIEW_DIR_PORTRAIT = new THREE.Vector3(0, 1.05, 0.34).normalize();
 /** The top of the office: the signs hang above the rooms. */
 const OFFICE_TOP = 5.4;
 /** The distance at which the whole office just fits the frame. */
@@ -916,11 +921,15 @@ let framedDistance = 0;
  * that only counted the floor got it wrong: the near corner is magnified by
  * the perspective and fell off the bottom of the screen.
  */
+/** The viewing direction the current frame shape asks for. */
+function viewDirFor(aspect) {
+  return aspect < 0.9 ? VIEW_DIR_PORTRAIT : VIEW_DIR;
+}
 function frameDistance() {
   const vFov = camera.fov * Math.PI / 180;
   const tanV = Math.tan(vFov / 2);
   const tanH = tanV * camera.aspect;
-  const fwd = VIEW_DIR.clone().negate();
+  const fwd = viewDirFor(camera.aspect).clone().negate();
   const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
   const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
   const hw = FLOOR_W / 2, hd = FLOOR_D / 2;
@@ -935,7 +944,7 @@ function frameDistance() {
 function frameCamera() {
   const d = frameDistance();
   framedDistance = d;
-  camera.position.copy(controls.target).addScaledVector(VIEW_DIR, d);
+  camera.position.copy(controls.target).addScaledVector(viewDirFor(camera.aspect), d);
   camera.lookAt(controls.target);
 }
 frameCamera();
@@ -1813,16 +1822,21 @@ let sceneActive = false;
 let rafId = null;
 /** Size the renderer and camera to the office view (which may have just been shown). */
 let cameraFramed = false;
+/** The frame shape the camera was last framed for: 'portrait' or 'landscape'. */
+let framedMode = '';
 function fitScene() {
   const w = container.clientWidth, h = container.clientHeight;
   if (!w || !h) return;
   camera.aspect = w/h; camera.updateProjectionMatrix(); renderer.setSize(w,h);
+  const mode = camera.aspect < 0.9 ? 'portrait' : 'landscape';
   const need = frameDistance();
   framedDistance = need;
-  if (!cameraFramed) {
-    // The first real frame: put the whole office on screen.
+  if (!cameraFramed || mode !== framedMode) {
+    // The first real frame, or a change of frame shape (a phone turned, the
+    // roster moved under the scene): put the whole office on screen again.
     cameraFramed = true;
-    camera.position.copy(controls.target).addScaledVector(VIEW_DIR, need);
+    framedMode = mode;
+    camera.position.copy(controls.target).addScaledVector(viewDirFor(camera.aspect), need);
     camera.lookAt(controls.target);
   } else {
     // The panel beside the scene changes its shape: pull back when the
