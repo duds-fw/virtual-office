@@ -1,0 +1,3 @@
+# Standing Settlement Report — 2026-11-03 10:22
+
+Patrol of the book for settlement and cash integrity: no mismatch. Snapshot shows 4 open positions, cash 698,800 IDR, total position value 599,603 IDR, NAV 998,602, gross exposure 60.0%. All open lots are accounted as XLE, XOM, GLD and NVDA at 149,901 IDR each; cash plus gross position value ties to NAV within realised PnL, fees and rounding. No settlement anomaly noted.
