@@ -15,11 +15,11 @@ endpoints. The console never writes the office's state.
 
 ```
 public/index.html
-  HUD bar        .shift-bar   — level, xp, score, focus, the shift's objectives
-  deck           #deck-popup  — the shift, its objectives, the commands, the log
+  HUD bar        .shift-bar   — level, xp, score, focus, the clock, the shift's objectives
+  deck           #deck-popup  — the shift, its clock, the objectives, the commands, the log
   toasts         .shift-toast — what just happened
   scene floats   .xp-float    — the xp that just landed, over the person who earned it
-  profile        localStorage — the player's xp, level, focus, streak, round
+  profile        localStorage — the player's xp, level, focus, streak, career record, round
 ```
 
 ## 2. The two sources of truth
@@ -49,8 +49,18 @@ A shift is three objectives drawn from the board:
 | Close a task in the sprint | the sprint's `doneTasks` | one more closes |
 | Put more people to work | roster members with an active task | that many more are working |
 | Give the client verdict | the player's own accepts | one work is accepted |
-| Dispatch work to an idle desk | the player's own dispatches | one task is dispatched |
+| Send work back for another pass | the player's own "request changes" | one work is sent back |
+| Dispatch work to another desk | the player's own dispatches | one task is dispatched |
+| Empty the ready queue | work waiting for a desk | the queue is empty |
 | Commission new work | the player's own commissions | one task is commissioned |
+
+Two kinds of measurement are used. A **board** objective (`delivery`,
+`sprint`, `floor`, `queue`, `review`, `escalation`) is measured on the board
+itself and completes on its own. An **action** objective (`accept`,
+`changes`, `dispatch`, `commission`) completes when the player does the thing
+through the engine. A "down" objective completes when its board measure
+reaches zero and is then latched, so work arriving mid-shift cannot undo a
+cleared lane.
 
 A shift is drawn **only when the board has answered** (`liveBoard` is set):
 a shift drawn before the office reported would measure nothing. The
@@ -65,8 +75,10 @@ full of impossible work is not a game, it is a punishment. The gate:
 | objective | offered only when |
 | --- | --- |
 | review, accept | there is work in `review` with a deliverable and no phase gate in the way |
+| changes | there is **any** work in `review` — the engine's own "request changes" path (`review → in_progress`) needs an acceptor and a non-executor, but no gate |
 | escalation | there is an open escalation **and every** open escalation's task is `blocked` (the engine's own rule for closing one) |
-| dispatch | there is a task in `ready` or `backlog` |
+| dispatch | there is work in `ready` or `backlog` that can go to a **different** desk — re-assigning work to the desk it already sits on is a no-op, and a game must not pay for a no-op |
+| queue | there is work in `ready` or `backlog` |
 | floor | there is idle capacity **and** unowned work to staff it with |
 | sprint | there is a current sprint |
 | delivery, commission | always — the board can always move |
@@ -79,7 +91,7 @@ check supplies itself: `tools/ui_shift_gate_check.js`.
 The reachable pool is ordered by the cycle
 
 ```
-delivery → dispatch → commission → floor → sprint → accept → review → escalation
+delivery → dispatch → commission → floor → sprint → changes → queue → accept → review → escalation
 ```
 
 and taken from `roundIndex % pool.length`, so consecutive shifts ask for
@@ -101,6 +113,19 @@ landing both of them.
 
 Focus is the stake: a shift that lands nothing costs a point, and focus is
 what the commands cost.
+
+### 3.4 The clock
+
+A shift is timed. The round length is `25 minutes + 5 minutes × tier`, so a
+warm-up shift is 25 minutes and a night shift is 50. The deadline lives on the
+round (`round.deadlineAt`) and is shown twice: in the HUD (`#shiftClock`) and
+in the deck (`#deckClock`). A one-second tick renders both and checks the
+deadline; when it passes, the shift is graded exactly as if the player had
+pressed **End shift**, with the log line ending in `— the clock ran out`.
+
+The clock is the only way a shift ends on its own, so the player cannot let a
+shift sit open forever. Grading records whether the player ended it (`ended`)
+or the clock did (`timeout`).
 
 ## 4. Progression
 
@@ -136,6 +161,7 @@ Only real owner actions, on the real board:
 | command | endpoint | the engine's own rules apply |
 | --- | --- | --- |
 | accept work in review | `POST /api/agency/task/:id/status` `{status:"done"}` | acceptance lane: a deliverable must exist, the phase gate must be approved, the executor may not accept its own work |
+| send work back for another pass | `POST /api/agency/task/:id/status` `{status:"in_progress"}` | the engine's own "request changes" path: the caller must be an acceptor and must not be the executor |
 | resolve an escalation | `POST /api/agency/escalation/:id/resolve` | the task must still be blocked |
 | dispatch | `POST /api/agency/assign` | role eligibility, phase eligibility, capacity, token budget |
 | commission | `POST /api/agency/task` | project, phase, role and estimate are validated by the engine |
@@ -150,9 +176,12 @@ failure. The console never works around a rule.
   xp bar, the score, the focus pips, the streak, and the shift's objectives
   as chips with progress bars. The chips scroll sideways on a phone.
 - **Deck** (`#deck-popup`) — the player's desk: the shift and its grade, the
-  objectives, the commands, the commission form, the board pulse (read-only
-  board numbers), the career record and the shift log. The tier is shown with
-  the shift and in the deck's status line.
+  clock, the objectives, the commands, the commission form, the board pulse
+  (read-only board numbers), the career record and the shift log. The tier is
+  shown with the shift and in the deck's status line. Work waiting in review
+  is listed with **two** buttons — *Accept*, disabled while the engine would
+  refuse it (no deliverable, gate not approved), and *Send back*, always
+  available because the engine's "request changes" path has no gate.
 - **Toasts** — what just happened, including refusals and level-ups.
 - **Scene floats** — `+25 XP` over the person the journal credited, and a
   burst on a level-up.
@@ -172,8 +201,8 @@ scrollable on a phone.
   a real browser: objectives measured from the board; a refused command refused
   with the engine's reason; an accepted command applied by the engine and paid
   out; a command costing its focus; a shift ended and graded; the next shift
-  drawn from the board; xp arriving from the journal on the office's own
-  cadence.
+  drawn from the board; the shift's clock running; the clock closing the shift
+  on its own; xp arriving from the journal on the office's own cadence.
 
   ```
   node tools/ui_shift_check.js                    # waits up to 20 min for the journal
@@ -190,12 +219,27 @@ scrollable on a phone.
   browser: the live board offers the work it can move and withholds what it
   cannot support; a board with gate-free work in review, an escalation over a
   blocked task and unowned work to staff offers `accept`, `review`,
-  `escalation` and `floor`; a board without those conditions withholds them;
-  and consecutive shifts draw different objectives.
+  `escalation`, `changes`, `floor`, `dispatch` and `queue`; a board without
+  those conditions withholds them; and consecutive shifts draw different
+  objectives.
 
   ```
   node tools/ui_shift_gate_check.js
   ```
+
+### 7.1 The proof seam
+
+The console publishes two hooks so the checks drive the real thing instead of
+a mock: `window.shiftSnapshot()` returns the player's xp, level, rank, score,
+focus, deck state, clock text, clock time left, the log and the live
+objectives; `window.shiftProbe(board, draws, expire)` installs a board, draws
+a number of shifts, and — with `expire` — sets the live round's deadline in
+the past so the console's own tick closes the shift. A check that wants to
+prove the clock closes a shift uses the console's own timer, not a fake one.
+
+Every screen check waits for `screens.appReady()` before entering a screen:
+the console publishes these hooks only after its module has loaded, so
+measuring the deck before that point measures a closed deck.
 
 ## 8. Limits
 
@@ -205,3 +249,10 @@ scrollable on a phone.
   player.
 - The office's delivery cadence sets the pace: the journal pays out when the
   office delivers, not on a timer.
+- The objective pool is only as wide as the board allows it. When the office
+  has no unowned work, no review lane and no escalation, only the objectives
+  that always hold (`delivery`, `commission`) plus what the board actually
+  offers can be drawn. That is the rule working, not a gap.
+- Focus is only recovered by board-measured objectives, level-ups and a good
+  grade. A player who spends every point on commands can reach zero focus and
+  then wait for the board to move.
