@@ -234,3 +234,25 @@ Harbor office already had.
 
 §2–§12 are kept as the record of the 2D room. They are not a description of
 the live console.
+
+## 14 Framing the office against the HUD (2026-11-04)
+
+The shared console draws the office on a floor plate that is larger than the
+rooms on it, so that the office has a ground to stand on. Two changes came
+out of looking at it on a phone:
+
+1. **The frame is set on the rooms, not on the plate.** The margin around the
+   rooms was in the picture, and the office was smaller than it had to be.
+   The camera now fits the rooms themselves; the plate's margin simply runs
+   off the edge.
+2. **The office stands clear of the HUD.** The shift bar lies over the foot
+   of the scene, so the room that would be drawn there was behind it. The
+   camera's view is offset by half the bar's height — an offset shifts the
+   picture inside the canvas, while moving the camera would tilt it and take
+   the office with it. Half the bar is enough, because the bar is opaque at
+   its foot and transparent at its top. The offset is reapplied whenever the
+   bar changes size, so the office stays clear of the objectives when they
+   wrap on a phone.
+
+`window.officeStatus().scene.hudLiftPx` reports the offset in pixels, which
+is what a browser check asserts on.

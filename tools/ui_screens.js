@@ -72,6 +72,9 @@ const SCREENS = {
     ready: [
       { selector: '#agentList', kind: 'children' },
       { selector: '#scene', kind: 'children' },
+      // The HUD has to be in the scene before the office can be framed
+      // against it.
+      { selector: '#shiftBar', kind: 'children' },
     ],
     settle: 1500,
     measures: [
@@ -82,6 +85,7 @@ const SCREENS = {
       { id: 'rosterVisible', kind: 'visible', selector: '#rosterPanel' },
       { id: 'rosterKids', kind: 'children', selector: '#agentList' },
       { id: 'siteNameLen', kind: 'text', selector: '#siteName' },
+      { id: 'hudLiftPx', kind: 'js', expr: 'window.officeStatus().scene.hudLiftPx' },
     ],
     checks: [
       { label: 'the office view is shown', measure: 'viewVisible', op: 'truthy' },
@@ -91,6 +95,7 @@ const SCREENS = {
       { label: 'the roster is shown', measure: 'rosterVisible', op: 'truthy' },
       { label: 'the roster is populated', measure: 'rosterKids', op: 'gte', value: 1 },
       { label: 'the site is named', measure: 'siteNameLen', op: 'gte', value: 1 },
+      { label: 'the office stands clear of the HUD', measure: 'hudLiftPx', op: 'gte', value: 1 },
     ],
   },
 
@@ -260,6 +265,15 @@ function collect(measures) {
       case 'fitsRight': out[m.id] = el ? el.getBoundingClientRect().right <= window.innerWidth + 1 : false; break;
       case 'style': out[m.id] = el ? window.getComputedStyle(el)[m.prop] : ''; break;
       case 'hasClass': out[m.id] = !!el && el.classList.contains(m.class); break;
+      case 'js': {
+        // A value the console publishes about itself, read in the page.
+        try {
+          out[m.id] = (0, eval)(m.expr);
+        } catch (e) {
+          out[m.id] = null;
+        }
+        break;
+      }
       default: out[m.id] = null;
     }
   }
