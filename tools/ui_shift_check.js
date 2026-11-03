@@ -60,7 +60,9 @@ function getState(token) {
       snap.objectives.map((o) => o.id + '=' + o.value).join(' '));
 
     // B: the engine refuses, and the console says so with the engine's reason.
-    const refused = await page.evaluate(async () => {
+    const stateNow = await getState(token);
+    const openTask = (stateNow.tasks || []).find((t) => t.status === 'ready' || t.status === 'backlog');
+    const refused = await page.evaluate(async (taskId) => {
       window.shiftToggleDeck(true);
       await new Promise((r) => setTimeout(r, 400));
       // Work waiting in review whose phase gate is not approved: the engine
@@ -68,17 +70,17 @@ function getState(token) {
       const acceptBtn = document.querySelector('#deck-commands [data-shift-cmd="accept"]');
       if (acceptBtn) {
         await window.shiftCommand('accept', acceptBtn.getAttribute('data-id'));
-      } else {
-        // No work in review: ask the engine to staff work with an agent that
+      } else if (taskId) {
+        // No work in review: ask the engine to staff work with a desk that
         // does not exist. The refusal is the engine's own.
-        const open = document.querySelector('#deck-commands [data-shift-cmd="dispatch"]');
-        if (!open) return { skipped: true };
-        await window.shiftCommand('dispatch', { taskId: open.getAttribute('data-id'), ownerId: 'no_such_desk' });
+        await window.shiftCommand('dispatch', { taskId, ownerId: 'no_such_desk' });
+      } else {
+        return { skipped: true };
       }
       await new Promise((r) => setTimeout(r, 600));
       const toast = document.querySelector('.shift-toast.bad');
       return { skipped: false, toast: toast ? toast.textContent : '' };
-    });
+    }, openTask ? openTask.id : null);
     expect('a refused command is refused in the UI', !refused.skipped && /Refused/.test(refused.toast || ''), refused.toast || 'no refusal shown');
 
     // C: a command the board offers, applied by the engine and paid out.
@@ -95,22 +97,37 @@ function getState(token) {
       if (changesBtn) return { kind: 'changes', id: changesBtn.getAttribute('data-id') };
       const acceptBtn = document.querySelector('#deck-commands [data-shift-cmd="accept"]:not([disabled])');
       if (acceptBtn) return { kind: 'accept', id: acceptBtn.getAttribute('data-id') };
-      return null;
+      // Nothing else is on offer: commission new work, which the owner may
+      // always do.
+      const title = document.getElementById('shiftTitle');
+      const btn = document.getElementById('shiftCommission');
+      if (!title || !btn) return null;
+      const stamp = 'Harbor shift check ' + Date.now();
+      title.value = stamp;
+      btn.click();
+      await new Promise((r) => setTimeout(r, 1200));
+      return { kind: 'commission', id: stamp };
     });
     const stateBefore = await getState(token);
     const before = await page.evaluate(() => window.shiftSnapshot());
     const after = pick ? await page.evaluate(async (c) => {
-      await window.shiftCommand(c.kind, c.kind === 'dispatch' ? { taskId: c.id, ownerId: c.ownerId } : c.id);
-      await new Promise((r) => setTimeout(r, 700));
+      if (c.kind !== 'commission') {
+        await window.shiftCommand(c.kind, c.kind === 'dispatch' ? { taskId: c.id, ownerId: c.ownerId } : c.id);
+        await new Promise((r) => setTimeout(r, 700));
+      }
       return window.shiftSnapshot();
     }, pick) : null;
     const stateAfter = await getState(token);
     const taskBefore = (stateBefore.tasks || []).find((t) => t.id === (pick && pick.id));
     const taskAfter = (stateAfter.tasks || []).find((t) => t.id === (pick && pick.id));
-    const applied = pick && taskAfter && (
-      (pick.kind === 'dispatch' && taskAfter.ownerId === pick.ownerId) ||
-      (pick.kind === 'changes' && taskAfter.status === 'in_progress') ||
-      (pick.kind === 'accept' && taskAfter.status === 'done'));
+    const commissioned = pick && pick.kind === 'commission' &&
+      (stateAfter.tasks || []).some((t) => t.title === pick.id);
+    const applied = pick && (
+      commissioned ||
+      (taskAfter && (
+        (pick.kind === 'dispatch' && taskAfter.ownerId === pick.ownerId) ||
+        (pick.kind === 'changes' && taskAfter.status === 'in_progress') ||
+        (pick.kind === 'accept' && taskAfter.status === 'done'))));
     expect('an accepted command is applied by the engine', !!applied,
       pick ? (pick.kind + ' ' + pick.id + ': ' + (taskBefore ? taskBefore.status + '/' + taskBefore.ownerId : '?') +
         ' -> ' + (taskAfter ? taskAfter.status + '/' + taskAfter.ownerId : 'missing')) : 'the board offered no command');
