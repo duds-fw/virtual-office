@@ -1,0 +1,2 @@
+# Standing Settlement Report — 2026-11-03 11:32
+Patrol of the book for settlement and cash integrity: no mismatch. The snapshot contains four open positions at 149,901 IDR each comprising 599,603 IDR, cash 698,800 IDR, NAV 998,602, and gross exposure 60.0%. Cash and positions account under the recorded gross and NAV values; no settlement discrepancy is indicated.
