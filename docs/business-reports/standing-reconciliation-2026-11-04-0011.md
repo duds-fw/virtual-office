@@ -1,0 +1,3 @@
+# Standing Reconciliation — 2026-11-04 00:11
+
+No cash/position/settlement mismatch found: account.nav (981640.95) = account.cash (693162.61) + account.net (288478.34); account.gross (583150.45) equals the sum of the four position valueIdr fields; account.openPositions (4) matches the positions array; realizedPnl (-2374.02) and feesPaid (1799.42) are consistent with the GLD round trip (buy notional 152374.02, sell 147336.06); tradesToday (2) matches today's two filled GLD orders.
