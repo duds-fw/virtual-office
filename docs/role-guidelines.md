@@ -575,7 +575,7 @@ communicated (SOP-3.2).
 
 ### R-05 · Data Analyst — `data_analyst`
 
-**Roster:** capacity 24 h/sprint · Analysis, Planning · subagent `scout`.
+**Roster:** capacity 24 h/sprint · Analysis, Planning · subagent `general`.
 
 #### 1. Purpose
 Establish what is actually true — the measurements the office decides on, and

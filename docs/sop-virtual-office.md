@@ -150,12 +150,12 @@ symbol `ROSTER`.
 | `orch` | Orchestrator | `orchestrator_lead` | — | 40 | All 7 |
 | `hermes` | Hermes (Dispatcher) | `hermes_dispatcher` | `hermes` | 20 | All 7 |
 | `po` | Product Owner | `product_owner_product_manager` | `plan` | 24 | Planning, Analysis |
-| `be` | Business Enablement | `business_enablement` | `general` | 16 | Planning, Analysis, Operations |
-| `da` | Data Analyst | `data_analyst` | `explore` | 24 | Analysis, Planning |
-| `ux` | UI/UX Designer | `ui_ux_designer` | `documenter` | 32 | Design |
+| `be` | Business Enablement | `business_enablement` | `researcher` | 16 | Planning, Analysis, Operations |
+| `da` | Data Analyst | `data_analyst` | `general` | 24 | Analysis, Planning |
+| `ux` | UI/UX Designer | `ui_ux_designer` | `frontend` | 32 | Design |
 | `se` | Software Engineer | `software_engineer` | `build` | 40 | Development |
-| `de` | Database Engineer | `database_engineer` | `general` | 32 | Design, Development |
-| `aie` | AI Engineer | `ai_engineer` | `general` | 32 | Design, Development |
+| `de` | Database Engineer | `database_engineer` | `database-engineer` | 32 | Design, Development |
+| `aie` | AI Engineer | `ai_engineer` | `researcher` | 32 | Design, Development |
 | `qa` | Quality Assurance | `quality_assurance` | `tester` | 32 | Review |
 | `ns` | Network & Security | `network_and_security` | `security-auditor` | 24 | Review, Operations |
 | `soc` | Security Operations | `security_operations_soc` | `security-auditor` | 20 | Review, Operations |
@@ -163,7 +163,7 @@ symbol `ROSTER`.
 | `ce` | Cloud Engineer | `cloud_engineer` | `devops` | 24 | Deployment, Operations |
 | `iti` | IT Infrastructure | `it_infrastructure` | `devops` | 24 | Deployment, Operations |
 | `dba` | Database Administrator | `database_administrator` | `devops` | 20 | Deployment, Operations |
-| `sd` | Service Desk | `it_support_service_desk` | `general` | 24 | Operations |
+| `sd` | Service Desk | `it_support_service_desk` | `researcher` | 24 | Operations |
 
 ### 3.2 Department model
 
