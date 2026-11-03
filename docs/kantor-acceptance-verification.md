@@ -1,5 +1,13 @@
 # Acceptance verification — Kantor (proj_37zoat)
 
+> **Historical record (2026-11-04).** The 2D isometric Kantor room that this
+> document verifies is no longer in the console. The office went back to the
+> shared 3D office console — the same `public/index.html` the Harbor office
+> serves — so both offices show the same office view. The checks below are
+> kept as the record of that project; the live console is verified by
+> `tools/ui_verify.js`, `tools/ui_shift_check.js` and
+> `tools/ui_shift_gate_check.js`.
+
 Verifier: the client acceptance run for Foundry project `proj_37zoat`
 ("Kantor: replace the 3D office view with the 2D isometric room"), task
 `task_7g48wk`. Subject: the eight acceptance criteria of `docs/kantor-brief.md`.

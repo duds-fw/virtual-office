@@ -209,3 +209,28 @@ them cannot bleed through.
 
 The measure for the plates is `kantorNameCount` (`#kantor .name-node`), which
 replaces `kantorBubbleCount`.
+
+## 13 Withdrawal of the 2D room (2026-11-04)
+
+The 2D isometric room described in §2–§12 is not in the console any more. The
+owner asked for the Foundry console to look like the Harbor office, and it now
+does: `public/index.html` is the shared 3D office console, byte for byte the
+same file the Harbor office serves. Both offices therefore draw the same
+office view — rooms, desks, people, the inspector card and the HUD/Roster
+toggles — and the engine's vocabulary decides what the rooms are called: a
+company is laid out by department, a delivery office by phase.
+
+The console is data-driven, so nothing of the office's own is lost in the
+change. Foundry's seventeen roles are seated in the phase rooms the engine
+names (Planning, Analysis, Design, Development, Review, Deployment,
+Operations) with Support and Break Room on the plate, its roster is grouped
+by phase, and the shift game runs on the same board as before.
+
+The phone work of §12 is kept where it belongs: the shared shift layer
+(`public/shift-layer.css`, byte-identical in both offices) still gives the
+objective chips the full width of the phone and still wraps the header
+status; the console's own rules in `public/index.html` are the ones the
+Harbor office already had.
+
+§2–§12 are kept as the record of the 2D room. They are not a description of
+the live console.
