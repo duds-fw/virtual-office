@@ -1,0 +1,1 @@
+Reconciliation CLEAR. NAV 983,021.91 = cash 687,768.32 + net 295,253.59; position values sum to gross 587,994.47; 4 positions; 7 filled orders with matching fills.
