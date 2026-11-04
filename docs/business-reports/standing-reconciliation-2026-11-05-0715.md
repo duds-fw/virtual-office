@@ -1,0 +1,1 @@
+Reconciliation 2026-11-05: NAV 983,021.91, cash 687,768.32, gross 587,994.47 and net 295,253.59 tie to 4 open positions; no mismatch found.

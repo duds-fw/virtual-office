@@ -1,0 +1,2 @@
+# Standing Liquidity Report — 2026-11-05 07:15
+No spread/liquidity change meriting notice: 26/28 tradable, all 4 held (XLE,XOM,NVDA,GLD) tradable, gaps []; CL/GC untradeable-unheld; BTC/ETH perp-spot -3.97/-3.89 bp unchanged; kill switch off. NAV 983,022 IDR, cash 687,768 (70.0%), gross 59.8%, DD 1.70%. CLEAR
