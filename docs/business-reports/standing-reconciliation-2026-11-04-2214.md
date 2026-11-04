@@ -1,0 +1,1 @@
+Reconciled: NAV IDR 983,021.91 = cash 687,768.32 + net 295,253.59 (4 positions, gross 587,994.47); 7 orders/7 fills match; drawdown 1.698% of 1,000,000. OK.
