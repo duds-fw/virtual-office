@@ -1,0 +1,5 @@
+Standing liquidity patrol — 2026-11-04 (snapshot generated 2026-11-04).
+Tradable 26/28 instruments; CL and GC (alphavantage) non-tradable (no cached series). Top-level gaps: none.
+Freshness: equities/ETFs/indices/FX to 2026-11-02 (ageDays 2); crypto incl. perps to 2026-11-03 (ageDays 1). Missing sessions 10 for equities/ETFs/indices, 6 FX, 0 crypto; longest hole 2 (FX), else 1; longest flat run <=1.
+Visible volatility (20d): GOOGL -19.5%, META -18.2%, NVDA -15.4%, XLK -13.3%; XOM +9.6%, GLD -4.7%. Largest single-session maxMove 24.4% SOLUSDT, 21.9% ETHUSDT, 14.0% BTCUSDT. Largest cash 1d moves: XOM -4.05%, XLE -3.96%, MSFT -2.83%. No instrument breached maxMoveLimit (30% cash, 5% FX, 50% crypto).
+Status: GREEN — data fresh within 2 days, no gaps flagged, tradability unchanged; only CL/GC unrated.
