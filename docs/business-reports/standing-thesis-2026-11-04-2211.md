@@ -1,0 +1,1 @@
+Standing thesis 2026-11-04 22:11: strongest candidate is XOM-trend-fast15-slow20 (Sharpe 1.99, +58.5% return, 13.4% max DD, 79 trades, 17 OOS trades at OOS Sharpe 1.18), all gates pass, but its 33.7x profit factor depends on one large winner and XOM-trend-fast15-slow40 shows higher OOS Sharpe 1.63; call flips if that gain does not repeat out-of-sample.
