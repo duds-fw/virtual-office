@@ -1,0 +1,1 @@
+Strongest candidate: XOM trend fast15/slow20 (Sharpe 1.99, +58.5%, maxDD 13.4%, 79 trades) clears all gates, but its OOS Sharpe (1.18) lags fast15/slow40's 1.63 and a 33x profit factor rides on one large winner; if that gain does not repeat out-of-sample, the call flips to XOM trend fast15/slow40.
