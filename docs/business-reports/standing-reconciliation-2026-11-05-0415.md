@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-05 04:15: cash 687,768 + net positions 295,254 = NAV 983,022; gross 587,994; no mismatch, leverage 0.60, 4 positions open.
