@@ -1,0 +1,2 @@
+# Standing compliance — 2026-11-04 21:31
+Standing compliance patrol: no refused orders and no compliance exceptions noted. The order book contains 7 filled desk orders, each with risk approval attached; the current book has 4 open positions within risk limits and live trading remains off.
