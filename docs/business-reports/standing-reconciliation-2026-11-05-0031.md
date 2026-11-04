@@ -1,0 +1,1 @@
+NAV 983021.91 IDR = cash 687768.32 + net 295253.59; gross 587994.47 across 4 positions; 7 orders/7 fills; kill switch off; trades today 1. Reconciled.
