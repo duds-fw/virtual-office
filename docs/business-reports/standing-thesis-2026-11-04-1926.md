@@ -1,0 +1,3 @@
+# Standing Thesis — 2026-11-04 19:26
+
+Strongest candidate now: **XOM-trend-fast15-slow20** (XOM equities, trend fast=15/slow=20) — Sharpe 1.99, Sortino 2.44, +58.5% total return, 13.4% max drawdown, 79 trades, 81% hit rate, profit factor 33.7; all five gates pass including OOS Sharpe 1.18 on 17 OOS trades. Fact that would change the call: if a fresh out-of-sample sample pushed its OOS Sharpe below the 0.5 gate (in-sample 1.99 vs OOS 1.18 is the widest in/OOS gap among passing candidates) — promotion would then fall to XOM-trend-fast15-slow40, whose OOS Sharpe 1.63 is the most consistent of the passing set (Sharpe 1.68, 45 trades, 14.6% max drawdown); its 50,391 profit factor also flags a single dominant win worth rechecking.
