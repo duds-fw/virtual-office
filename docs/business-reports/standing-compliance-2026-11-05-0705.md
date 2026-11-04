@@ -1,0 +1,1 @@
+Compliance clear as of 2026-11-05: kill switch inactive, drawdown 1.7% against 25% limit, leverage 0.60 of 2.0, 4 open positions, all 7 orders filled with empty risk warnings; no refusals or pending promotions, 0 trades today.
