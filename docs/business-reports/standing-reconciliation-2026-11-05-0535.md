@@ -1,0 +1,1 @@
+Cash + net exposure reconciles to NAV: 687,768.32 + 295,253.59 = 983,021.91 IDR. Clear.
