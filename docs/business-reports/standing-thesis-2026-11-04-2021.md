@@ -1,0 +1,3 @@
+# Standing thesis — 2026-11-04 20:21
+
+Strongest candidate: XOM-trend-fast15-slow20 (XOM trend, fast 15 / slow 20) — full-period Sharpe 1.99, +58.5% return, 13.4% max drawdown, 79 trades; out-of-sample Sharpe 1.18 on 17 trades. The fact that would change the call: if fresh out-of-sample Sharpe falls below 0.5 (or OOS trades drop below 10 / max drawdown exceeds 25%), demote to XOM-trend-fast15-slow40 (OOS Sharpe 1.63).
