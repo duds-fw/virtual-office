@@ -1,0 +1,3 @@
+# Standing Thesis — 2026-11-04
+
+Strongest candidate is **XOM-trend-fast15-slow20** (trend, fast=15/slow=20): in-sample Sharpe 1.99, total return 58.5%, max drawdown 13.4% on 79 trades, 81% hit rate, passing all gates with 17 out-of-sample trades and OOS Sharpe 1.18. The call would change if the out-of-sample window deteriorates further — the OOS Sharpe (1.18) already sits far below the in-sample 1.99, and the profit factor of 33.7 suggests the edge may rest on a few large gains rather than a repeatable signal.
