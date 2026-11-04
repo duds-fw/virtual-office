@@ -1,0 +1,5 @@
+Standing liquidity patrol — 2026-11-04 08:11.
+
+No change since the 08:01 patrol (identical generatedAt 1793751068250/273): 26/28 instruments tradable; CL and GC (alphavantage) remain untradeable with 0 bars ("no cached series"); top-level gaps empty. Freshness: equities/ETFs/indices/FX last 2026-11-02 (ageDays 2; 10 missing sessions for equities/ETFs/indices, 6 FX; holes of 1 except FX 2); crypto spot and perps last 2026-11-03 (ageDays 1; 0 missing). Longest flat run <=1 across all instruments. Visible 20d moves: GOOGL -19.5%, META -18.2%, NVDA -15.4%, XLK -13.3%, QQQ -9.9%, XOM +9.6%, GLD -4.7%; largest 1d moves XOM -4.05%, XLE -3.96%, MSFT -2.83%. No instrument breached maxMoveLimit (30% cash, 5% FX, 50% crypto); max single session SOLUSDT 24.4%. Perp-spot basis essentially unchanged: BTC -2.11 bp, ETH -4.33 bp. Account: NAV 981,640.95 IDR, cash 693,162.61 (70.6%), gross 583,150.45 (59.4% of NAV), net 288,478.34, leverage 0.59, drawdown 1.84%; 4 open positions (XLE, XOM, NVDA long; GLD short), kill switch off, 0 trades today. No spread/liquidity change merits notice.
+
+Status: GREEN — no new liquidity or spread change since 08:01; standing clear.
