@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-05 07:45: capital 1,000,000 IDR; NAV 983,021.91; cash 687,768.32; 4 open positions; drawdown 1.70%; realised PnL -2,374.02; fees 1,810.19; 6 promoted strategies, no pending promotions.
