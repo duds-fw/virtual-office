@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-05. NAV 983,021.91 IDR, 4 open positions, drawdown 1.70%. Six strategies evaluated, all skipped (already at target). No new promotions. Realized PnL -2,374 IDR. No action required.
