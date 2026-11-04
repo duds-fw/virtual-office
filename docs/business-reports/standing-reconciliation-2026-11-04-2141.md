@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-04: NAV 983021.91 = cash 687768.32 + net 295253.59 (4 positions). Reconciles. realizedPnl -2374.02, fees 1810.19, drawdown 1.70%.
