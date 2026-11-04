@@ -1,0 +1,1 @@
+Standing compliance check 2026-11-05 06:05: kill switch off; NAV IDR 983,022; leverage 0.60x vs 2.0x limit; gross 59.8% of NAV; drawdown 1.7% vs 25%; 4 open positions vs 6; 0 trades today vs 20; realized PnL -2,374; fees 1,810. All risk limits compliant. No promotions pending.
