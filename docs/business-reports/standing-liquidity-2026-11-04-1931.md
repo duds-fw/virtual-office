@@ -1,0 +1,3 @@
+# Standing Liquidity — 2026-11-04 19:31
+
+Standing liquidity 2026-11-04 19:31: no spread or liquidity change merits notice; 26/28 instruments tradable (CL and GC untradeable with no cached series, unheld), all four held names (XLE, XOM, NVDA, GLD) tradable, gaps empty, perp-spot basis BTC +2.97 bp / ETH +3.01 bp, NAV 983,022 IDR, cash 687,768 (70.0%), gross 587,994 (59.8%), leverage 0.60, drawdown 1.70%, trades 1/20, kill switch off. CLEAR
