@@ -1,0 +1,1 @@
+Standing recon 2026-11-05: NAV 983,021.91 IDR, 4 positions, 1 trade today, realized -2,374.02 IDR, fees 1,810.19, drawdown 1.70%.
