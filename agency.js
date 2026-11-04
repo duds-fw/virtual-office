@@ -325,6 +325,12 @@ validateRoster(ROSTER, SITE);
 
 const OPEN_STATUSES = ['ready', 'in_progress', 'review'];
 
+/** The status a task holds while it is being worked on. */
+const WORKING_STATUS = 'in_progress';
+
+/** The statuses that end a task's life: it will not be worked on again. */
+const CLOSED_STATUSES = ['done', 'cancelled'];
+
 /**
  * The complete status vocabulary (F-13). A task may only ever hold one of
  * these; anything else is refused at the boundary instead of being stored.
@@ -2479,12 +2485,14 @@ function vocabulary() {
     // deployments; it does not name the phase itself.
     phaseFlags: { deploy: gatePhases.find((p) => GATES[p].id === 'security_signoff') || null },
     // Task lifecycle groups. The console asks the engine which statuses are
-    // open, done or cancelled, so it never writes a status name of its own.
-    taskStatusFlags: {
-      open: ['ready', 'in_progress', 'review'],
-      active: 'in_progress',
-      done: ['done'],
-      cancelled: ['cancelled'],
+    // open, being worked on and finished, so it never writes a status name of
+    // its own. The key is the shared console's contract (`taskStatusGroups`):
+    // a console that asks for a key the engine never publishes reads an empty
+    // open list and then no role is ever at work on the floor.
+    taskStatusGroups: {
+      open: OPEN_STATUSES.slice(),
+      working: WORKING_STATUS,
+      closed: CLOSED_STATUSES.slice(),
     },
     // The company's departments, in the order the engine lists them. A site
     // without departments is a phase-room office; a site with them is a
