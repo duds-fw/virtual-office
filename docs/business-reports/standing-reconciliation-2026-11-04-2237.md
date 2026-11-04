@@ -1,0 +1,1 @@
+Reconciled 2026-11-04: NAV 983021.91 = cash 687768.32 + net 295253.59; gross 587994.47 = XLE+XOM+NVDA+GLD exactly; 4 fills match open positions; 1 XOM add-on fill captured.
