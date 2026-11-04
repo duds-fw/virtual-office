@@ -1,0 +1,1 @@
+Standing compliance 2026-11-05 05:15: kill switch off; drawdown 1.70%, leverage 0.60, gross 0.60; 4 positions; strategy decisions all skipped; no promotions.

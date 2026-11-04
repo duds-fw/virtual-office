@@ -1,0 +1,1 @@
+Reconciled: NAV 983,021.91 = cash 687,768.32 + net 295,253.59; gross 587,994.47 = sum of 4 position abs values. No mismatch.
