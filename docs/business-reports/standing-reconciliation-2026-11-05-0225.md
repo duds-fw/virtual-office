@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-05 02:25: CLEAR. NAV 983,021.91 IDR = cash 687,768.32 + net positions 295,253.59; gross 587,994.47 across 4 positions; drawdown 1.70%. No mismatch.
