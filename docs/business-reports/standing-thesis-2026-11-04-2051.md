@@ -1,0 +1,3 @@
+# Standing thesis — 2026-11-04 20:51
+
+Strongest passing candidate: **XOM-trend-fast15-slow40** (XOM equities trend, fast=15/slow=40): in-sample Sharpe 1.68 (Sortino 2.05), 45 trades, 82.2% hit rate, 14.6% max drawdown, OOS Sharpe 1.63 on 14 trades with 6.5% drawdown — least OOS decay among high-Sharpe passers. The single fact that would change this call: if its 50,391 profit factor is driven by one outsized win rather than a broad edge, tail/overfit risk rises and XOM-trend-fast15-slow20 or GLD-momentum-lookback30-threshold0 take the thesis.
