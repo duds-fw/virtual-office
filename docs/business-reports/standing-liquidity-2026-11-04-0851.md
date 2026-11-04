@@ -1,0 +1,6 @@
+# Standing Liquidity Report — 2026-11-04 08:51
+
+Date 2026-11-04 | Positions 4
+Spread/liquidity: clear. Data refreshed (market generatedAt 1793753468294, snapshot 1793753468327) versus 08:41 patrol; no spread or liquidity change. Coverage: 26/28 instruments tradable, all four held names tradable; CL and GC (alphavantage) remain untradeable with 0 bars ("no cached series"); top-level gaps empty. Freshness: equities/ETFs/indices/FX last 2026-11-02 (ageDays 2; 10 missing sessions for eq/ETF/index, 6 FX; holes of 1 except FX 2); crypto spot and perps last 2026-11-03 (ageDays 1; 0 missing). Longest flat run <=1 across all instruments. 20d moves: GOOGL -19.5%, META -18.2%, NVDA -15.4%, XLK -13.3%, QQQ -9.9%, XOM +9.6%, GLD -4.7%; largest single session SOLUSDT 24.4%; no maxMoveLimit breach. Perp-spot basis unchanged: BTC -2.11 bp, ETH -4.33 bp. Account: NAV 981,640.95 IDR, cash 693,162.61 (70.6%), gross 583,150.45 (59.4% of NAV), net 288,478.34, leverage 0.59, drawdown 1.84%; 4 open positions (XLE, XOM, NVDA long; GLD short), kill switch off, 0 trades today. No held-name impairment.
+
+Status: GREEN — standing clear; no liquidity or spread notice.
