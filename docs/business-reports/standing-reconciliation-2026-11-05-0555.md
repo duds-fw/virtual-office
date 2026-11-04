@@ -1,0 +1,2 @@
+# Standing reconciliation — 2026-11-05 05:55
+Cash IDR 687,768 + 4 open positions (XLE, XOM, NVDA long; GLD short), gross IDR 587,994, net IDR 295,254, NAV IDR 983,022; reconciles. Drawdown -1.70%. No anomaly.
