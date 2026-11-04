@@ -1,0 +1,1 @@
+Cash 687,768 IDR; NAV 983,022; 4 open positions gross 587,994, net 295,254. Realized PnL -2,374; drawdown 1.7%; leverage 0.60x. Reconciliation clear.
