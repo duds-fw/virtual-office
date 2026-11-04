@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-04: NAV 983021.91, cash 687768.32, net 295253.59, gross 587994.47, open positions 4, realized PnL -2374.02, fees 1810.19. Reconciled (cash+net=NAV, gross/net match positions, leverage 0.598). No mismatch.
