@@ -1,0 +1,1 @@
+No meaningful spread/liquidity change since 05:55: 26/28 tradable (CL, GC untradeable/unheld), gaps empty, perp basis -2.19/-3.57 bp, held XLE/XOM/NVDA/GLD all tradable, kill switch off.

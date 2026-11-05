@@ -1,0 +1,1 @@
+Standing compliance patrol 2026-11-06 06:25: kill switch off; 4 positions, leverage 0.60, drawdown 4.15%, all under limits; all 10 recorded orders filled with cleared risk gates and no warnings. No refusals. Clean.
