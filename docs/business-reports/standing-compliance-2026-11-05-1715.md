@@ -1,0 +1,1 @@
+Standing compliance patrol 2026-11-05 17:15: NAV 958,528 IDR, leverage 0.60, drawdown 4.15%, 4 open positions, 3 trades today. All orders filled, risk warnings empty, limits respected. Kill switch off. Refusal: none. CLEAR.

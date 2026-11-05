@@ -1,0 +1,1 @@
+Standing liquidity 2026-11-05 17:15: no spread/liquidity change. 26/28 tradable; CL (31% missing), GC (no series) unheld. Held XLE/XOM/NVDA/GLD tradable. Gaps empty. Perp basis -3.67 bp BTC, -4.57 bp ETH; book spreads unobservable. NAV 958,529 IDR, cash 70%, DD 4.15%; kill switch off.
