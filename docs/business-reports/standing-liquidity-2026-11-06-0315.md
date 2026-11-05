@@ -1,0 +1,1 @@
+Tradeable 26 / non-tradeable 2 (CL, GC). No held quotes (all orders filled); 4 open positions. Data ~2d stale (last bars to 2026-11-04/05, ageDays 1-3). Action: run market-making on tradable book only; exclude CL/GC until feed refresh and cache backfill; monitor.
