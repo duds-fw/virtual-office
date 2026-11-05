@@ -1,0 +1,1 @@
+Orders 9 (all filled); no refusals. Leverage 0.60, drawdown 4.15%, kill switch off. 4 positions (XLE, XOM, NVDA, GLD). 3 trades today. Paper-only cleared on promoted strategies; no live-trading flag.
