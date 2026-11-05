@@ -1,0 +1,1 @@
+Standing market-making patrol 2026-11-06: tradable book 27 instruments including held XLE/XOM/NVDA/GLD; non-tradable CL, GC. Desk holds no open quotes. Data: equities/etfs/fx 1d stale; crypto fresh; CL 2d; gaps none logged; CL missing 45 sessions, GC no series. Action: none now; backfill CL/GC before enabling.

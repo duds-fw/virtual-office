@@ -1,0 +1,1 @@
+Limits: leverage 0.60/2, drawdown 4.1%/25%, gross 60%/100%, positions 4/6, trades 3/20 — all within. Integrity: gross matches sum of positions, NAV=cash+net. No compliance breaches. Action: continue; CL & GC excluded (poor data) pending refresh.
