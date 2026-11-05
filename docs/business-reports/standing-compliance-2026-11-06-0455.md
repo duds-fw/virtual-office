@@ -1,0 +1,1 @@
+Compliance patrol 2026-11-06 04:55. Limits/positions OK: 4 positions ≤6; leverage 0.60≤2; gross 60%≤100%; drawdown 4.15%≤25%; max-position 15%≤20%. Integrity OK: fills/orders reconcile; no warnings. No breach. Action: none.

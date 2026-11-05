@@ -1,0 +1,1 @@
+Market-making patrol 2026-11-06 04:55: tradeable 26/28 (CL, GC non-tradeable: CL 31% sessions missing; GC no cached series). No held quotes (all orders filled). Data 1-3d stale (last 2026-11-04/05). Action: refresh or delist CL/GC; desk at targets, no rebalancing.

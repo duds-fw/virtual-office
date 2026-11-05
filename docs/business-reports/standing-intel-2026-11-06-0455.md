@@ -1,0 +1,3 @@
+# Standing Intel — 2026-11-06 04:55
+
+Biggest one-day movers: ETHUSDT -7.1%, MSFT +6.7%, AMZN +6.1%, SOL -5.9%, BTC -5.3%, AAPL +5.3%. Open positions: long XLE 143.9k (-14.1k uPnL), XOM 140.6k (-14.8k), NVDA 146.5k (-3.5k), short GLD 143.9k flat. Account: NAV 958,529 IDR, cash 671,401, gross 574,869, realised -6,732, drawdown 4.1%, leverage 0.60. One change: all six strategy decisions skipped as already at target, so no orders or fills. CL and GC futures stay untradable.
