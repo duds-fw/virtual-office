@@ -1,0 +1,1 @@
+Reconciliation 2026-11-05 23:15 — no cash or position mismatch. NAV 958,528.82 = cash 671,400.57 + net position value 287,128.25; 4 open positions (XLE, XOM, NVDA long; GLD short) match fills; gross 574,868.99 and leverage 0.600 verified.
