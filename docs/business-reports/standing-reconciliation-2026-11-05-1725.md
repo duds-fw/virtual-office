@@ -1,0 +1,1 @@
+Standing settlement patrol 2026-11-05: cash 671,400.57 IDR and 4 positions reconcile to NAV 958,528.82 IDR. Long/short gross 574,868.99 IDR, net 287,128.25 IDR, leverage 0.60. Realized PnL -6,731.66, fees 2,417.19, unrealised -32,322.33 carry capital 1,000,000 to NAV. No cash or position mismatch.
