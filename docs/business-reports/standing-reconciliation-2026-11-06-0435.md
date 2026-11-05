@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-06 04:35: cash 671,400.57 + net 287,128.25 = NAV 958,528.82; 4 positions reconcile to gross 574,868.99; 10 orders/fills match; no mismatch. Verdict: CLEAR.
