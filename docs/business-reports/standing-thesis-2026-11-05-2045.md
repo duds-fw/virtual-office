@@ -1,0 +1,1 @@
+Standing thesis 2026-11-05 20:45: strongest candidate now XOM-trend-fast15-slow20 (sharpe 1.77, 19 OOS trades, 13.4% max drawdown); six XOM-trend/GLD variants still pass all gates with promoted sleeves intact; the call would change if out-of-sample sharpe slips below the 0.5 floor (currently 0.61) or OOS trades fall under 10.
