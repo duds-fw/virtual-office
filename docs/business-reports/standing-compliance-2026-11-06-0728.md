@@ -1,0 +1,1 @@
+Standing compliance 2026-11-06: XLE-trend-fast10-slow20 remains promoted although its out-of-sample Sharpe is 0.13 below the 0.5 floor and its validation report (IS 1.81/OOS 2.26) contradicts measured metrics (IS 1.58/OOS 0.13). Referral: QA re-audit promotion and validation evidence.
