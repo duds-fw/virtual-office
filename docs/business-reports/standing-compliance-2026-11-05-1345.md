@@ -1,0 +1,1 @@
+Standing compliance 2026-11-05 13:45: all 3 trades approved with no warnings; kill switch off; 4 positions within limits; drawdown 4.1%; no refusals.
