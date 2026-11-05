@@ -1,0 +1,1 @@
+No spread/liquidity change since 08:08: cash 687,768 IDR (70.0% of NAV), gross 587,994, lev 0.60, drawdown 1.70%, trades 0/20, kill off; 4 held tradable, no gaps; CL/GC untradeable/unheld; perp-spot BTC -3.97 bp, ETH -3.89 bp.
