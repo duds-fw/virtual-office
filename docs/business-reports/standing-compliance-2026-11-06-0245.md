@@ -1,0 +1,1 @@
+Standing compliance patrol 2026-11-06 02:45: Hard limits/positions done: lev .60/2, gross .60/1, DD 4.15/25, open 4/6, largest .153/.2. Integrity: positions sum to gross 574,869. No breaches. Kill switch off. Action: none.

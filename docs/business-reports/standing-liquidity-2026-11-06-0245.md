@@ -1,0 +1,1 @@
+Standing market-making patrol: 26/28 instruments tradable (CL, GC non-tradable: missing sessions/no series). No held quotes (all 10 orders filled; kill switch off). Data 2 days stale (crypto 1d), fresh snapshot. Action: refresh CL/GC series; otherwise no action.
