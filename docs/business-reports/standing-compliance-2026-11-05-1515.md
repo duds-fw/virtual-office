@@ -1,0 +1,1 @@
+Compliance: kill switch off; 4 positions, leverage 0.60, drawdown 4.1%, 3 trades today, within limits. Notable promotions despite weak evidence: XLE 10/20 (OOS Sharpe 0.13), XOM 10/30 (15.8% hit rate), GLD momentum (OOS PF 0.77). No refusals recorded.

@@ -1,0 +1,1 @@
+Standing liquidity 2026-11-05 15:15: no spread or liquidity change merits notice. 26/28 tradable; held XLE, XOM, NVDA, GLD tradable; CL (31% missing) and GC (no cached series) untradable/unheld; gaps empty; NAV 958,529 IDR, cash 671,401 (70%), DD 4.15%; kill switch off.
