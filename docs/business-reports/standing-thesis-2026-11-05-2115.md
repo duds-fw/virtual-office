@@ -1,0 +1,1 @@
+Strongest candidate now is XOM-trend fast15/slow20: in-sample Sharpe 1.77, sortino 2.11, return 51.5%, max drawdown 13.4% over 81 trades, all gates passing. The call hinges on out-of-sample Sharpe of only 0.61 against a 0.5 minimum gate; a small next-period degradation would disqualify it and leave GLD momentum as the strongest passing alternative.
