@@ -1,0 +1,1 @@
+Standing compliant: 7 orders filled with risk approval, 0 refusals; leverage 0.60, drawdown 1.70%, 4/6 positions, kill switch off, 0/20 trades. Paper-only simulation; not for regulated clients.
