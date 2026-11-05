@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-06 05:05: cash IDR671,400.57 plus net exposure IDR287,128.25 equals NAV IDR958,528.82; gross IDR574,868.99 across 4 positions reconciles (units match filled orders, realized PnL -6,731.66, fees 2,417.19). No mismatch.
