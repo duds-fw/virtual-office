@@ -1,0 +1,1 @@
+Reconciliation 2026-11-05 21:45: no cash or position mismatch; NAV 958,528.82 IDR, cash 671,400.57 IDR, 4 open positions, fill-derived units and gross/net exposure reconcile.
