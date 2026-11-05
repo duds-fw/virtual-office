@@ -1,0 +1,1 @@
+Standing thesis (2026-11-06 03:35): strongest candidate XOM-trend-fast10-slow40 (equities, nasdaq): IS Sharpe 1.50, 36 trades, 17.2% maxDD, OOS Sharpe 1.06 over 12 trades. Only passer combining >1 Sharpe in and out of sample. Call changes if XOM-trend-fast15-slow20 OOS Sharpe exceeds ~1.0 (IS 1.77, OOS 0.61) or fast10-slow40 OOS Sharpe falls below the 0.5 gate.
