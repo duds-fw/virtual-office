@@ -1,0 +1,1 @@
+Tradeable 26/28 (CL, GC non-tradeable). No held quotes/open orders. Data 1–3d stale (max 3d; CL/GC worst). Action needed: refresh CL (31% missing) and GC (no series); desk already at targets, no rebalancing.

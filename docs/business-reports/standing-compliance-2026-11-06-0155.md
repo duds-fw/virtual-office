@@ -1,0 +1,1 @@
+Standing compliance patrol 2026-11-06: leverage 0.60/2, drawdown 4.15%/25%, 4/6 positions, all within 20% NAV; kill switch off. Positions: XLE, XOM, NVDA long; GLD short. Eight fills reconciled, risk-approved, zero warnings. No breaches. Action: monitor only.
