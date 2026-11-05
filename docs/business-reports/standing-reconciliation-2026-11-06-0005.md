@@ -1,0 +1,1 @@
+Standing settlement patrol (2026-11-06). Reconciled all 4 positions against the 10 filled orders: XLE, XOM, NVDA and net GLD unit totals match recorded fills. Cash reconciles: 1,000,000 IDR less net filled notional 326,182.24 and fees 2,417.19 = 671,400.57, matching the recorded cash of 671,400.57. No mismatch found.
