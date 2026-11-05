@@ -1,0 +1,1 @@
+Standing compliance patrol 2026-11-06 02:17: limits OK (leverage .6/2, gross .6/1, DD 4.15/25, open 4/6, largest .15/.2), positions reconcile, kill switch off. Action none; CL/GC stay non-tradable until data restored.
