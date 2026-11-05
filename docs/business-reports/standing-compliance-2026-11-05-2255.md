@@ -1,0 +1,1 @@
+Compliance (2026-11-05): risk within limits (leverage 0.60, drawdown 4.15%, 4/6 positions, 3/20 trades, no order warnings). Flag: XLE-trend-fast10-slow20 promoted although OOS Sharpe 0.13 is below the 0.5 threshold cited in its notes. XOM-trend-fast10-slow30 promoted while in-sample hit rate only 15.8%.
