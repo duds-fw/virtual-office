@@ -1,1 +1,1 @@
-{"id":"XOM-trend-fast15-slow20","result":"pass","validatedBy":"quality_assurance","evidence":"/home/stocks/virtual-office/docs/business-reports/validation-2026-11-03.md","notes":"Passes all five measured promotion criteria on the candidate record; pass is necessary, not sufficient."}
+{"id":"XOM-trend-fast15-slow20","result":"pass","validatedBy":"quality_assurance","evidence":"/home/stocks/virtual-office/docs/business-reports/validation-2026-11-05.md","notes":"candidate clears all five configured promotion criteria; 17 OOS trades keep the OOS Sharpe imprecise"}

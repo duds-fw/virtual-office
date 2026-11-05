@@ -1,0 +1,1 @@
+Strongest candidate: XOM trend fast15/slow20 (Sharpe 1.99, +58.5% return, 13.4% max drawdown, 79 trades, 81% hit rate, OOS Sharpe 1.18 over 17 trades) — top Sharpe among the 19 passing candidates. One fact that would change the call: profit factor of 33.7 implies one outsized winner, so if that trade is excluded the OOS Sharpe (1.18) may not survive.

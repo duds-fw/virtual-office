@@ -1,0 +1,3 @@
+# Validation — 2026-11-05
+
+Candidate validated: `XOM-trend-fast15-slow20` (XOM equities/NASDAQ, trend fast 15 / slow 20), measured 290 bars 2025-09-10 to 2026-11-03. Evidence checked: `/home/stocks/state/business-candidates.json`, `/home/stocks/state/business-snapshot.json`, and `/home/stocks/virtual-office/docs/business-reports/standing-thesis-2026-11-05-0755.md`. Promotion criteria: Sharpe 1.9897 >= 1 (true), max drawdown 0.1345 <= 0.25 (true), trades 79 >= 30 (true), out-of-sample Sharpe 1.1809 >= 0.5 (true), out-of-sample trades 17 >= 10 (true), with out-of-sample return 7.73% and max drawdown 5.84%. Verdict: PASS. Candidate clears all five configured promotion criteria on measured data; the out-of-sample result rests on only 17 trades and may be regime-dependent.
