@@ -1,0 +1,1 @@
+Standing liquidity: CL remains untradable (45 of 100 bars missing, 31% session gap); GC has no cached series. All other instruments tradable. Cash 671,400 IDR vs NAV 958,529 supports 4 open positions; leverage 0.60 within limit.
