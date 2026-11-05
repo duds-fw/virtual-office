@@ -1,0 +1,1 @@
+Standing thesis (2026-11-06 05:15): strongest fully-gated candidate by in-sample Sharpe is XOM-trend-fast15-slow20 (equities, nasdaq): IS Sharpe 1.77, 81 trades, 13.4% max drawdown, +51.5% return; OOS 0.61 on 19 trades, all gates pass. Call flips if its OOS Sharpe slips below the 0.5 gate, handing lead to fast10/slow40 at 1.06 OOS.
