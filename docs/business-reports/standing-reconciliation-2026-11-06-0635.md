@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-06 06:35: cash 671,400.57 IDR reconciles to fills (net outflow 326,182.23 less fees 2,417.19). NAV 958,528.82 = cash + net exposure 287,128.25; gross exposure 574,868.99 matches four positions; openPositions 4. No mismatches; drawdown 4.15%; tradesToday 0.
