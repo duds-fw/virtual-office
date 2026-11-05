@@ -1,0 +1,1 @@
+Standing MM patrol 2026-11-06: 27/29 instruments tradeable; CL and GC non-tradeable (missing/no data). No held quotes (all orders filled). Data 1-3 days stale (nasdaq 2d, crypto 1d, CL 3d). Action: skip CL/GC, refresh nasdaq series, otherwise no action.
