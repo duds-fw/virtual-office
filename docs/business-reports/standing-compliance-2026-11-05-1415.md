@@ -1,0 +1,1 @@
+XLE-trend-fast10-slow20 promoted by QA although its OOS Sharpe is 0.13 (below 0.5 criteria); QA validation note instead claims OOS 2.257, conflicting with the measured snapshot. All risk limits and drawdown 4.1% within policy; no kill switch.
