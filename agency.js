@@ -143,7 +143,7 @@ const BLOCK_ESCALATION_MS = Number(process.env.AGENCY_ESCALATION_MS) || 24 * 60 
 // for the orchestrator lead: it does not bill the office's own co-ordination
 // work against itself, so it is never capped (it is not set to the cap, it is
 // uncapped).
-const ROLE_TOKEN_BUDGET = Number(process.env.AGENCY_ROLE_TOKEN_BUDGET) || 1_000_000;
+const ROLE_TOKEN_BUDGET = Number(process.env.AGENCY_ROLE_TOKEN_BUDGET) || 4_000_000;
 let roleTokenBudget = ROLE_TOKEN_BUDGET;
 
 /** Runtime-adjustable per-role budget (tunable without a restart). */

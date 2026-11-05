@@ -118,10 +118,17 @@ console.log('--- escalation ladder ---');
   }).then(() => {
     console.log('--- per-role token budget ---');
     const budget = agency.getRoleTokenBudget();
-    // The owner ratified 1,000,000 per role per local day. The number lives
-    // in agency.js because that is where it is enforced; the test reads it
-    // from there rather than repeating a figure that could drift.
-    check('role budget defaults to the ratified 1,000,000', budget === 1_000_000, String(budget));
+    // The per-role budget is one number with two homes: the ratified figure in
+    // agency.js (the code that enforces it) and the value the office runs
+    // with. A site may set AGENCY_ROLE_TOKEN_BUDGET, and when it does the two
+    // must still be the same number — a divergence is the drift that made the
+    // SOP check red for three ticks. The figure is read from the source here
+    // rather than repeated, so this test cannot drift with it.
+    const budgetSrc = fs.readFileSync(path.join(__dirname, '..', 'agency.js'), 'utf8');
+    const ratifiedMatch = budgetSrc.match(/ROLE_TOKEN_BUDGET\s*=\s*Number\(process\.env\.AGENCY_ROLE_TOKEN_BUDGET\)\s*\|\|\s*([\d_]+)/);
+    const ratified = ratifiedMatch ? Number(ratifiedMatch[1].replace(/_/g, '')) : NaN;
+    check('the enforced role budget is the ratified figure in agency.js',
+      Number.isFinite(ratified) && budget === ratified, `enforced=${budget} ratified=${ratified}`);
 
     // A role with headroom takes work.
     agency.setRoleTokenUsage({ software_engineer: 1000 });

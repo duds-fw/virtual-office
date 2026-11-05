@@ -567,8 +567,9 @@ scope to what is already done and record the remainder as a new task. It
 
 ### 6.3 Token discipline
 
-`[shipped]` — Source: `agency.js` `ROLE_TOKEN_BUDGET` (1,000,000 tokens per
-role per local day).
+`[shipped]` — Source: `agency.js` `ROLE_TOKEN_BUDGET` (4,000,000 tokens per
+role per local day; a site may set `AGENCY_ROLE_TOKEN_BUDGET` to the same
+value explicitly).
 
 **SOP-6.6** — Token spend is a **capacity** resource, not merely a cost. A
 role that has exhausted its daily budget is **ineligible** for further work

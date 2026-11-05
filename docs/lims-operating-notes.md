@@ -41,6 +41,17 @@ it is versioned with the office and needs no restart to be explained.
 
 `server.js` reads the first two from the environment, so a restart keeps them.
 
+The role budget is now 4,000,000 in the code as well: `agency.js`
+`ROLE_TOKEN_BUDGET` defaults to 4,000,000 and `docs/sop-virtual-office.md`
+SOP-6.3 states the same number. The site override had raised only the
+environment, so the office enforced 4,000,000 while the code default and the
+SOP said 1,000,000. The `sop-consistency` check compares the enforced value,
+the code default and the ratified document with each other, and it could only
+see the mismatch when it ran under the server's environment — which is why it
+reported `295 passed, 2 failed` on the board for three ticks while a plain
+`node tools/sop-consistency-check.js` in the shell reported `297 passed, 0
+failed`. The drift was fixed in the code and the document, not in the check.
+
 ## 4. Delegation rules that now hold
 
 The tick prompt already said that a delegate works with file tools and runs no
