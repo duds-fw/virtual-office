@@ -1,0 +1,1 @@
+No meaningful spread/liquidity change detected; CL and GC remain non-tradable (GC no series), all other instruments tradable with ≤10 missing sessions; GC short position open on untradable instrument.

@@ -1,0 +1,1 @@
+Standing compliance: 0 trades today, kill switch off, 4 open positions within limits; 6 strategy decisions skipped (already at target); no refusals noted.
