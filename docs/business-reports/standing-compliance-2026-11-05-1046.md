@@ -1,0 +1,2 @@
+# Standing Compliance Report 2026-11-05 10:46
+Standing compliance 2026-11-05: 7 filled orders, all with risk approval (0 warnings); 0 refusals. Leverage 0.60, drawdown 1.70%, 4 open positions (XLE/XOM/NVDA/GLD). Kill switch off; trades today 0. Paper-only, not investment advice.
