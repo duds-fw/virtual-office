@@ -461,7 +461,8 @@ const AUTONOMY = {
   // The tick interval and the hourly cap are one setting, not two: at 15
   // minutes the office could only ever tick 4 times an hour, so the cap of 6
   // was dead configuration that read like headroom. At 10 minutes the interval
-  // yields 6 ticks an hour and the cap is the governor that actually binds.
+  // yields 6 ticks an hour, so the cap needs headroom above 6 or the rolling
+  // hour window refuses every other tick. OFFICE_MAX_TICKS_PER_HOUR sets it.
   intervalMs: 10 * 60 * 1000,
   maxConcurrentRuns: 3,
   // The ticker's daily ceiling. Measured against the paid model's weekly
@@ -476,7 +477,7 @@ const AUTONOMY = {
   // for a human that is not there; the office interrupts it so the lead agent
   // can finish the work instead of losing the tick to it.
   stalledDelegateMinutes: 5,
-  maxTicksPerHour: 6,
+  maxTicksPerHour: Number(process.env.OFFICE_MAX_TICKS_PER_HOUR) || 6,
   // Per-role daily token budget — the real control. A role that has spent it
   // is not given more work until the next local day. The number belongs to
   // agency.js, because that is where it is enforced; the office reads it
@@ -484,8 +485,8 @@ const AUTONOMY = {
   roleTokenBudget: agency.getRoleTokenBudget(),
   // Global backstop. Set below the aggregate per-role ceiling (15 working
   // roles x 1M) so it can actually bind — a backstop nothing can reach is not
-  // a backstop.
-  dailyTokenBudget: 12_000_000,
+  // a backstop. OFFICE_DAILY_TOKEN_BUDGET sets it.
+  dailyTokenBudget: Number(process.env.OFFICE_DAILY_TOKEN_BUDGET) || 12_000_000,
   startedAt: Date.now()
 };
 
@@ -1034,8 +1035,21 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
       // The office staffed its own queue: a task with an owner is that role's
       // work. The tick gets the list and the owner->subagent mapping, so it
       // never has to discover them by reading the source.
-      const openWork = (board.tasks || []).filter((t) => t.status === 'ready' || t.status === 'in_progress');
-      const waitingWork = (board.tasks || []).filter((t) => t.status === 'backlog');
+      // Work order: finish what is already in flight, then take the oldest
+      // ready task. The board stores tasks newest-first, so the raw array
+      // order is the reverse of the order the work was planned in — the tick
+      // would start the newest task first and invert every dependency. The
+      // engine's own dispatch backlog is oldest-first for the same reason.
+      const byCreated = (a, b) => (a.createdAt || 0) - (b.createdAt || 0);
+      const openWork = (board.tasks || [])
+        .filter((t) => t.status === 'ready' || t.status === 'in_progress')
+        .sort((a, b) => {
+          const rank = (t) => (t.status === 'in_progress' ? 0 : 1);
+          return rank(a) - rank(b) || byCreated(a, b);
+        });
+      const waitingWork = (board.tasks || [])
+        .filter((t) => t.status === 'backlog')
+        .sort(byCreated);
       // The acceptance lane: finished work that holds capacity until an
       // acceptor gives it a verdict (D3). It is listed separately from
       // open_work because it is not work to delegate — it is a queue of
@@ -1067,6 +1081,9 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         'The secret file is 0600: read it with `$(cat ...)`, never print it, never write it into a file or a report.',
         'Your office root is ' + OFFICE_ROOT + ': write deliverables under ' + OFFICE_ROOT + '/docs/ and commit them',
         'there with git. Nothing outside this root belongs to this office.',
+        'A task whose brief names a working repository outside the office root (the client repo, for example)',
+        'is the exception: that repository is where that task writes and commits, locally, never pushed. The',
+        'office root still holds only office documents, and its own git must be clean at the end of the tick.',
         'Record a deliverable ref as the path relative to that root (for example docs/<file>.md), never an absolute path.',
         '2. If a task is blocked only because of a pending approval gate, request the correct approver role to approve it.',
         '3. The office staffs its own queue: every task in "ready" or "in_progress" that has an owner is that',
@@ -1102,6 +1119,12 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '- You run the commands — the board API, the test suite, git. You own the deliverable, the commit and',
         '  the advance. If the specialist could not write its artifact, you write it from its result.',
         '- If a delegation returns nothing usable, do the work yourself and say so in the checkpoint.',
+        '- A deliverable is working code or a finished document, never a scaffold: a test file whose cases are',
+        '  skipped, a type-only module with no behaviour, or a stub endpoint is not done. You run the build and',
+        '  test command and put the real output in the deliverable summary; "written but not verified" is a',
+        '  change request, not an acceptance. The brief you write must name the exact command you will run.',
+        '- Take the open_work lines in the order they are listed: in-progress work first, then the oldest ready',
+        '  task. The list is the dependency order the work was planned in.',
         '',
         'EXACT BOARD COMMANDS (copy them as they are; looking the API up in the source costs a whole tick):',
         `  read the board:  curl -s -H "X-Agency-Token: owner.$(cat ${OWNER_SECRET_FILE})" http://127.0.0.1:${PORT}/api/agency/state`,

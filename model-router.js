@@ -14,8 +14,13 @@
  */
 
 const { execFile } = require('child_process');
+const fs = require('fs');
+const path = require('path');
 
 const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
+
+const OFFICE_ROOT = process.env.AGENCY_ROOT ? path.resolve(process.env.AGENCY_ROOT) : __dirname;
+const MODEL_POLICY_FILE = path.join(OFFICE_ROOT, 'config', 'model-policy.json');
 
 /** Free first, paid last. */
 const MODEL_POLICY = {
@@ -54,20 +59,51 @@ function allCandidates() {
   return [...MODEL_POLICY.free, ...MODEL_POLICY.paid];
 }
 
+/**
+ * The owner's model preference, read from config/model-policy.json (tracked in
+ * the office repo) or from OFFICE_MODEL_PREFERENCE. A preferred model is tried
+ * before the free-first ladder; the ladder still answers when it is down.
+ * An unreadable or broken policy file must never blind the office, so it
+ * falls back to the built-in free-first order.
+ */
+function loadPreference() {
+  const env = process.env.OFFICE_MODEL_PREFERENCE;
+  if (env && env.trim()) return env.split(',').map((s) => s.trim()).filter(Boolean);
+  try {
+    if (fs.existsSync(MODEL_POLICY_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(MODEL_POLICY_FILE, 'utf8'));
+      const list = raw && Array.isArray(raw.prefer) ? raw.prefer : [];
+      return list.map((s) => String(s).trim()).filter(Boolean);
+    }
+  } catch (e) {
+    console.log(`[model-router] model policy file unreadable (${e.message}); using the built-in order`);
+  }
+  return [];
+}
+
 function ensureState() {
-  if (state.candidates.length) return;
-  state.candidates = allCandidates().map((key) => {
-    const [providerID, modelID] = key.split('/');
-    return {
-      key, providerID, modelID,
-      healthy: null,          // null = unknown
-      lastChecked: 0,
-      exhaustedUntil: 0,
-      lastError: null,
-      served: 0,
-      failures: 0,
-    };
-  });
+  if (state.candidates.length) {
+    // A model named by the policy but missing from the built-in ladder is
+    // still a candidate: the owner asked for it.
+    for (const key of loadPreference()) {
+      if (!state.candidates.some((c) => c.key === key)) state.candidates.push(newCandidate(key));
+    }
+    return;
+  }
+  state.candidates = allCandidates().map(newCandidate);
+}
+
+function newCandidate(key) {
+  const [providerID, modelID] = key.split('/');
+  return {
+    key, providerID, modelID,
+    healthy: null,          // null = unknown
+    lastChecked: 0,
+    exhaustedUntil: 0,
+    lastError: null,
+    served: 0,
+    failures: 0,
+  };
 }
 
 function candidate(key) {
@@ -186,10 +222,18 @@ async function selectModel({ probe = true, probeFn = null } = {}) {
   ensureState();
   const nowTs = now();
 
-  // Candidates not in cooldown, free ones first.
+  // Candidates not in cooldown, preferred first, then free, then paid.
+  const pref = loadPreference();
+  const prefRank = (key) => {
+    const i = pref.indexOf(key);
+    return i === -1 ? pref.length : i;
+  };
   const ordered = state.candidates
     .filter((c) => c.exhaustedUntil <= nowTs)
     .sort((a, b) => {
+      const prefA = prefRank(a.key);
+      const prefB = prefRank(b.key);
+      if (prefA !== prefB) return prefA - prefB;
       const freeA = MODEL_POLICY.free.includes(a.key) ? 0 : 1;
       const freeB = MODEL_POLICY.free.includes(b.key) ? 0 : 1;
       if (freeA !== freeB) return freeA - freeB;
@@ -236,6 +280,9 @@ async function selectModel({ probe = true, probeFn = null } = {}) {
   const recent = state.candidates
     .filter((c) => c.served > 0 && nowTs - c.lastChecked < 60 * 60 * 1000)
     .sort((a, b) => {
+      const prefA = prefRank(a.key);
+      const prefB = prefRank(b.key);
+      if (prefA !== prefB) return prefA - prefB;
       const freeA = MODEL_POLICY.free.includes(a.key) ? 0 : 1;
       const freeB = MODEL_POLICY.free.includes(b.key) ? 0 : 1;
       if (freeA !== freeB) return freeA - freeB;
@@ -264,6 +311,7 @@ function status() {
   const nowTs = now();
   return {
     policy: { free: MODEL_POLICY.free, paid: MODEL_POLICY.paid },
+    preferred: loadPreference(),
     active: state.active,
     candidates: state.candidates.map((c) => ({
       key: c.key,
