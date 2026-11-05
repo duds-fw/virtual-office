@@ -1,0 +1,1 @@
+Standing liquidity patrol 2026-11-06: tradeable book 26 instruments; non-tradeable book 2 (CL: 31% sessions missing; GC: no cached series). No held quotes—all orders filled. Data age 1-3 days (last 2026-11-04/05); 2 days stale. Action: refresh or delist CL/GC; none for quotes.
