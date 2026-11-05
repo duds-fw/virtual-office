@@ -1,0 +1,1 @@
+Standing liquidity: no spread/liquidity change since 21:55; CL remains untradable (45/100 bars missing, 31% session gap), GC has no cached series. 26/28 instruments tradable and all 4 held positions are tradable. Cash 671,400 of 958,529 IDR (70%), leverage 0.60, drawdown 4.15%, kill switch off. True bid-ask spreads are unobservable in source data.

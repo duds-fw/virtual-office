@@ -1,0 +1,1 @@
+Standing compliance check 2026-11-05: no violations; NAV 958,529 IDR, drawdown 4.15%, leverage 0.60, 4 positions @15% each, 3 trades today; all risk approvals clean, kill switch off.
