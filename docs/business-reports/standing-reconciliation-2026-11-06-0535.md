@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-06 05:35: NAV 958,528.8161 reconciles to 671,400.5671 cash + 287,128.2491 net market value; 4/4 positions match gross 574,868.9948 and units; 10/10 orders have matching fills; no mismatch.
