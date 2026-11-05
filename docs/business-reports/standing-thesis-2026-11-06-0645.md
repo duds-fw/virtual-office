@@ -1,0 +1,1 @@
+Standing thesis (2026-11-06 06:45): strongest fully-gated by in-sample Sharpe is XOM-trend-fast15-slow20 (Sharpe 1.77, +51.5% return, 13.4% max drawdown, 81 trades; OOS 0.61 on 19, all gates pass). The call flips if OOS Sharpe (0.61 vs 0.5 floor) falls below gate, handing leadership to fast10/slow40's steadier 1.06 OOS Sharpe.
