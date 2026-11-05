@@ -1,0 +1,1 @@
+Standing thesis (2026-11-06 07:45): strongest by in-sample Sharpe is XOM-trend-fast15-slow20 (Sharpe 1.77, +51.5% return, 13.4% drawdown, 81 trades; OOS 0.61 on 19). Call flips if its OOS Sharpe falls below 0.5 or if fast10/slow40's 1.06 OOS stays more robust.
