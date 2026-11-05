@@ -1,0 +1,1 @@
+The strongest passing candidate is XOM-trend-fast15-slow20: in-sample Sharpe 1.77, 51.5% return, 13.4% max drawdown, 81 trades (84% hit), with out-of-sample Sharpe 0.61 across 19 trades. The call hinges on that thin out-of-sample edge—if its OOS Sharpe slips below the 0.5 gate or drawdown exceeds 25%, XOM-trend-fast10-slow40 (OOS Sharpe 1.06) becomes the safer pick.
