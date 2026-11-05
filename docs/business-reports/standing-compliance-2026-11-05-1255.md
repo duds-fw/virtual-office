@@ -1,0 +1,1 @@
+2026-11-05: 10 orders (all filled), 6 decisions skipped (already at target), 4 open positions (XLE/XOM/NVDA/GLD). Leverage 0.60, drawdown 4.15%, NAV 958,528.82 IDR. Kill switch off, 3 trades today, no risk refusals/warnings. Promoted strategies cleared paper_only, tradable_instrument, validated compliance.

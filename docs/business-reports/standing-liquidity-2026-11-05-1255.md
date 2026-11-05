@@ -1,0 +1,1 @@
+Standing liquidity notice 2026-11-05 12:55. NAV 958,529 IDR; cash 671,401 (70.0% of NAV); gross exposure 574,869 (60.0%). 4 open positions (max 6), ~15% of NAV each. Markets tradable except CL (31% sessions missing) and GC (no series). Kill switch off; drawdown 4.15% vs 25% limit. No untradable orders. Status: clear.
