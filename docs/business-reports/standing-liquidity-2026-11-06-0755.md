@@ -1,0 +1,1 @@
+No spread/liquidity change vs 07:28: BTC/ETH perp basis unchanged (-2.19/-3.57 bp), 26/28 tradable, CL and GC still untradeable/unheld, held positions tradable, kill switch off, true spreads unobservable.
