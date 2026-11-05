@@ -1,0 +1,1 @@
+Sell/buy filled orders (8 FILLED; GLD round-trip, XLE/XOM/NVDA buys), 0 refusals/warnings. Leverage 0.60 (max 2.0). Drawdown 4.15% (max 25%). Positions 4 (max 6). Kill switch off. Trades today 3 (max 20). Paper-only retained (no live brokerage).
