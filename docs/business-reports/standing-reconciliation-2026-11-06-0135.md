@@ -1,0 +1,1 @@
+Standing settlement patrol 2026-11-06 01:35 UTC: cash 671,400.57 IDR and four positions (XLE, XOM, NVDA longs; GLD short) reconcile exactly to fills/ledger. Realized P&L -6,731.66, fees 2,417.19; no cash or position mismatch detected.
