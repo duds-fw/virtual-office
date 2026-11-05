@@ -1,0 +1,1 @@
+Standing compliance 2026-11-05 23:25: limits clear; 10 filled orders, no refusals; six decisions skipped at target. Flags: XLE promoted below OOS Sharpe 0.5 threshold; GLD momentum OOS profit factor 0.77; XOM 10/30 hit rate 15.8%.
