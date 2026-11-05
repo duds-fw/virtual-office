@@ -1,0 +1,2 @@
+# Standing Liquidity Report — 2026-11-05 10:15
+No spread/liquidity change meriting notice: 28/30 tradable (CL/GC untradeable, unheld); 4 held tradable; gaps []; BTC perp-spot -3.97 bp, ETH -3.89 bp; NAV 983,022 IDR; cash 687,768; lev 0.60; DD 1.70%.

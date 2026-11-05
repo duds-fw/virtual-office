@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-05 10:15: cash 687,768.32 + net positions 295,253.59 = NAV 983,021.91; cash/positions reconcile, no mismatch.
