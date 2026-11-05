@@ -1,0 +1,1 @@
+Reconciliation 2026-11-05 15:25: cash 671,400.57 + net position 287,128.25 = NAV 958,528.82; 4 positions sum to gross 574,869.00; fills match open units (XLE 0.124936, XOM 0.045813, NVDA 0.040390, GLD short 0.021305). No mismatch.
