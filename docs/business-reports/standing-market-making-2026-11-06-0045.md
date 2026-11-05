@@ -1,0 +1,1 @@
+Patrol 00:45 2026-11-06: book 28 instruments, 26 tradeable, 2 non (CL stale, GC no series); positions XLE/XOM/NVDA long, GLD short all tradeable; no held quotes. Data 1 day stale. Action: fix CL/GC source; hold new quotes until refresh.
