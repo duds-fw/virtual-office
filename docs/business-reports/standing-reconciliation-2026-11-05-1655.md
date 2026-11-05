@@ -1,0 +1,1 @@
+Standing settlement patrol 2026-11-05 16:55: all cash and position checks reconcile — cash 671,400.57 IDR expected equals reported; XLE 0.124936u, XOM 0.045813u, NVDA 0.040390u, GLD short 0.021305u all match filled orders; gross exposure 574,868.99 IDR; NAV 958,528.82 IDR; 4 open positions; no mismatches or settlement exceptions.
