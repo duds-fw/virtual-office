@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-05 22:45 UTC: cash 671,400.57 + net exposure 287,128.25 = NAV 958,528.82; gross 574,868.99 matches 4 positions; leverage, drawdown, openPositions (4) all consistent. No mismatch.
