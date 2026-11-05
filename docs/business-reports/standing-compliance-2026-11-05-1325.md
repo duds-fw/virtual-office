@@ -1,0 +1,1 @@
+Standing compliance 2026-11-05 13:25: no risk-limit breaches (leverage 0.60, drawdown 4.1%, 4/6 positions, 3/20 trades; kill switch off). Flagged: XLE fast10/slow20 promoted at OOS Sharpe 0.13 (<0.5, noted); XOM holds 3 correlated trend variants; GLD round-tripped same-day.
