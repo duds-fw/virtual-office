@@ -1,0 +1,1 @@
+Reconciliation 2026-11-05 23:36: cash 671,400.57 reconciles to initial 1,000,000 less buys plus sells less fees; all 4 positions match cumulative fills; NAV/gross/net/leverage drawdown internally consistent. No mismatch.
