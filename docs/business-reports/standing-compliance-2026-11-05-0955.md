@@ -1,0 +1,1 @@
+Standing compliant: leverage 0.60≤2, drawdown 1.7%≤25%, 4/6 positions, kill switch off, 0/20 daily trades; no refusals. All 7 orders filled with risk approval. Low-trade note: XOM-trend-fast10-slow40 was promoted with only 25 trades (<30) per candidate record. Paper only; not a regulated broker.
