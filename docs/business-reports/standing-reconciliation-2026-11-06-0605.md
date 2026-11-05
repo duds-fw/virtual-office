@@ -1,0 +1,1 @@
+Reconciliation 2026-11-06 06:05: cash 671,400.57 + net 287,128.25 = NAV 958,528.82 and gross 574,868.99 matches; four positions reconcile with four open slots and filled orders; no cash/position mismatch.
