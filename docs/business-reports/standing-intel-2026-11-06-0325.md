@@ -1,0 +1,3 @@
+# Standing Intel — 2026-11-06 03:25
+
+**Biggest movers:** 1d MSFT +6.68%, AMZN +6.12%, AAPL +5.31%, ETHUSDT -6.02%, SOLUSDT -5.23%, XLE -4.74%; 20d GOOGL -17.6%, NVDA -15.7%. **Positions:** long XLE 0.125u, XOM 0.0458u, NVDA 0.0404u (~15% each) with uPnL -14,067/-14,796/-3,459 IDR; short GLD 0.0213u (~15%, flat). NAV 958,529, cash 671,401, leverage 0.60, drawdown 4.1%, four open. **Changed:** zero orders issued, all six strategy decisions skipped as already at target, no fills, positions unchanged.
