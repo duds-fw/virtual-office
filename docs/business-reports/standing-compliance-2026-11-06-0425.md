@@ -1,0 +1,1 @@
+Standing compliance 2026-11-06: kill switch off; drawdown 4.15% within 25% limit; 4/6 positions; gross exposure 60.0% of NAV within 100% limit; leverage 0.60 within 2x; all six promoted strategies hold QA validation pass. No order refusals. No action required.
