@@ -1,0 +1,1 @@
+Cash 671,400.57 IDR plus net position value 287,128.25 IDR equals NAV 958,528.82 IDR; gross exposure 574,868.99 across 4 open positions. Cash and positions reconcile.
