@@ -1,0 +1,3 @@
+# Standing Thesis — 2026-11-06 02:15
+
+Standing thesis refresh (2026-11-06 02:15): top strategy is XOM-trend-fast15-slow20 (15/20-bar MA trend crossover), leading the passing menu on in-sample Sharpe 1.77, 51.5% total return, 13.4% max drawdown, 81 trades and an 84% hit rate while clearing all five office criteria. It leads because no passing variant matches its full-sample risk-adjusted return over the 290-bar sample, and the book already carries promoted XOM/Energy exposure. The fact that would change the call is the out-of-sample record: OOS Sharpe is only 0.61 over 19 trades, versus 1.06 over 12 for XOM-trend-fast10-slow40. If paper trading keeps OOS performance below ~0.6 or XOM 10/40 sustains its OOS edge, flip the thesis to XOM-trend-fast10-slow40.
