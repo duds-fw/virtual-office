@@ -1,0 +1,1 @@
+Compliance patrol 2026-11-05 23:45: risk within limits (NAV 958k, DD 4.1%, leverage 0.60, 3 trades). Kill switch off. Two data issues: CL non-tradable (31% missing), GC no cache. All other instruments tradable. No action required.
