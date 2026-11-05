@@ -1,8 +1,12 @@
-# Data Check 2026-11-05
+# Data check — 2026-11-05
 
-Source: `/home/stocks/state/business-market.json`
+Source: /home/stocks/state/business-market.json
 
-Instruments with `tradable: false`:
+## Non-tradable instruments
 
-- **CL** — 31.0% of expected sessions missing (45 of ~145 bars; longest hole 3 days). Not tradable today; missing data must be backfilled first.
-- **GC** — no cached series (0 bars). Not tradable today; requires full series fetch before trading.
+- **CL** (futures, alphavantage) — not tradable: 31.0% of expected sessions
+  missing. May not be traded today; retry after data backfill.
+- **GC** (futures, alphavantage) — not tradable: no cached series
+  (zero bars). May not be traded today; data fetch required first.
+
+All other instruments report tradable: true.
