@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-05 18:25: cash 671,400.57 IDR and all 4 positions reconcile to filled orders; no mismatch. NAV 958,528.82, gross 574,868.99, net 287,128.25; units, realized PnL -6,731.66, fees 2,417.19, openPositions 4 and drawdown all consistent.
