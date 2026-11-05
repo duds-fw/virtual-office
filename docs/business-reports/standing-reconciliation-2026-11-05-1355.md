@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-05 13:55 — cash and all four open positions reconcile with fills; NAV = cash + net; no mismatches.
