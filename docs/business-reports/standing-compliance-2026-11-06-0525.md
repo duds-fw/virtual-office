@@ -1,0 +1,1 @@
+Standing compliance 2026-11-06: kill switch off; drawdown 4.15% within limit; 4/6 positions; gross exposure 60.0%; leverage 0.60; all orders filled, no warnings/refusals; no action required.

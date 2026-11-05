@@ -1,0 +1,1 @@
+Tradeable 26/28 (CL, GC untradeable); perp basis flipped to -4.7/-3.8 bp (BTC/ETH) from +1.4/+0.3; held XLE/XOM/NVDA/GLD tradable; gaps []; data 1-3d stale (max 3d); kill switch off.
