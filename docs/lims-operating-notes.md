@@ -74,16 +74,31 @@ task write and commit in the client repository.
 
 ## 5. Board state at the time of writing
 
-- `proj_ctkjjx` (initiation): 0 of 17 criteria met. The close-out chain is
-  `task_4z4k9s` (initiation report) → `task_bxhnbl` (decisions and findings)
-  → `task_b1xpip` (ADR-0005..0007) → `task_79n4ol` (traceability matrix) →
-  `task_tlxjfu` (criterion verification) → `task_6uawzp` (PO delivery and
-  acceptance) → owner ratification.
-- `proj_uhg7tj` (MVP): 0 of 14 criteria met. The code tasks are in flight;
+- `proj_ctkjjx` (initiation): the Product Owner rejected the initiation
+  delivery. `task_6uawzp` produced `docs/15-decisions/initiation-acceptance.md`
+  (commit `7285e04`): the delivery manifest with 23 rows, one line per
+  criterion with the QA verdict, and the decision line `Not accepted: ac_4,
+  ac_6, ac_7, ac_8, ac_11, ac_13, ac_14, ac_17`. The orchestrator delivered the
+  manifest to the acceptance stage and then recorded the request for changes
+  (`accept: false`), so the project moved planning → acceptance → planning and
+  the acceptance verdict was cleared for re-verification. The QA verdicts are
+  not lost: they stand in `docs/12-test-strategy/initiation-verification.md`
+  and its `.json`.
+- The seven documentation gaps are now five remediation tasks in
+  `sprint_f4ucqv`: `task_r5fcg6` (PO, ac_4, ac_6, ac_8, ac_11),
+  `task_7kf4vj` (database engineer, ac_7), `task_pig8z7` (DevOps, ac_14),
+  `task_ju5s4a` (QA, ac_13) and `task_zn8mau` (QA, re-verification of all
+  seventeen criteria after the remediation).
+- `proj_uhg7tj` (MVP): 0 of 14 criteria met. `task_m6gm84` (backend
+  foundation) was delivered: the seeds moved under `backend/internal/`, the
+  configuration, the SQLite store in WAL mode, the forward-only migration
+  runner, the health endpoint, the JSON logging and the OpenAPI 3.1 document
+  are in place and the build, the tests, `go vet` and `gofmt` are clean.
   `task_0keod8` (module services), `task_zmiot4` (real test suite),
   `task_5yast9` (deployment proof), `task_x8oxhh` and `task_3cdfpt`
-  (frontend screens) and `task_z0i7ip` (implementation verification) follow
-  them in creation order.
-- `ac_17` (no application code before the approval of 2026-11-06) is proven
-  from the git history, never from the working tree: the implementation
-  project writes in `backend/` and `frontend/` today.
+  (frontend screens) and `task_z0i7ip` (implementation verification) follow.
+- `ac_17` (no application code before the approval of 2026-11-06) cannot be
+  proven from the repository, because no commit records the minute of the
+  approval. It is with the owner as decision `dec_on3dq`, with three options:
+  waive the ordering deviation, re-issue the report first, or reword the
+  criterion. The other seven unmet criteria do not depend on that answer.
