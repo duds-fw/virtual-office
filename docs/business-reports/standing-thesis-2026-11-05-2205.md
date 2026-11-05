@@ -1,0 +1,1 @@
+Standing thesis (2026-11-05 22:05): XOM-trend-fast15-slow20 is the strongest passing candidate, with in-sample Sharpe 1.77, 51.5% total return, 13.4% max drawdown, 81 trades and 84% hit rate on 290 bars of XOM. The single fact that would change the call is its out-of-sample Sharpe of only 0.608 on 19 trades, just 0.10 above the 0.5 gate, so any OOS degradation pushes it to fail.
