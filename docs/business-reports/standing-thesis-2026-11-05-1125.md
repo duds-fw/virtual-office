@@ -1,0 +1,3 @@
+# Standing Thesis — 2026-11-05 11:25
+
+Strongest candidate: XOM-trend-fast15-slow20 (equities, fast=15/slow=20): Sharpe 1.77, total return 51.5%, max drawdown 13.4%, 81 trades; OOS Sharpe 0.61 on 19 trades. Fact that would change the call: XOM-trend-fast10-slow40 posts the highest out-of-sample Sharpe among passing candidates (1.06 on 12 trades) at headline Sharpe 1.50, so weighting OOS robustness over in-sample Sharpe reverses the ranking.
