@@ -1,0 +1,1 @@
+Standing compliance 2026-11-05: no order refusals recorded (all decisions skipped, already-at-target). Flags: XLE strategy promoted despite OOS Sharpe 0.13 below 0.5 threshold, validation evidence overstating OOS Sharpe as 2.26; GLD momentum OOS profit factor 0.77; XOM 10/30 in-sample hit rate 15.8%.
