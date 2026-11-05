@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-05 22:15: no cash or position mismatch. cash 671,400.57 + net 287,128.25 = NAV 958,528.82; gross 574,868.99 = sum of |position values|; realized PnL -6,731.66 reconciles to GLD round trips; open positions 4.
