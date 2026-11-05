@@ -1,0 +1,1 @@
+Standing patrol (06:55): no spread/liquidity merit-to-flag change. GC remains untradeable with no cached series; CL non-tradable with 31% sessions missing. Held positions XLE, XOM, NVDA, GLD all tradable with full coverage.

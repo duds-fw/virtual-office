@@ -1,0 +1,1 @@
+Compliance check 2026-11-06: no orders or refusals today; all 6 strategy decisions skipped (already at target); kill switch off; trades today 0.
