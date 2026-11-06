@@ -26,6 +26,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const { execFileSync } = require('child_process');
+const { OWNER_SECRET_FILE } = require('../office-paths');
 
 /** Chromium's flags on a container: no sandbox, no GPU, no /dev/shm games. */
 const CHROMIUM_ARGS = [
@@ -220,25 +221,18 @@ function mintConsoleSession(baseUrl, options = {}) {
 // ------------------------------------------------------------------ session
 
 /**
- * The credential file the live office reads.
- *
- * The office is started from deploy/virtual-office.service without
- * AGENCY_OWNER_SECRET_FILE, so it reads this path whatever the shell of
- * whoever runs a tool carries.
- */
-const OFFICE_OWNER_SECRET_FILE = path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
-
-/**
  * The credential file the owner credential is read from.
  *
- * AGENCY_OWNER_SECRET_FILE in the environment moves it. That moves every
- * tool run from that shell and not the office already running, which is how
+ * office-paths.js owns it: the same rule the running office applies, so a
+ * tool and the office cannot end up reading two different files. An
+ * AGENCY_OWNER_SECRET_FILE in the environment moves it, which moves every
+ * tool run from that shell and not the office already running — that is how
  * a tool ends up holding a credential the office does not accept.
  */
+const OFFICE_OWNER_SECRET_FILE = OWNER_SECRET_FILE;
+
 function ownerSecretFile() {
-  return process.env.AGENCY_OWNER_SECRET_FILE
-    ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
-    : OFFICE_OWNER_SECRET_FILE;
+  return OWNER_SECRET_FILE;
 }
 
 /**

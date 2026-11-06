@@ -14,12 +14,14 @@ const fs = require('fs');
 const path = require('path');
 const pipeline = require('./project-pipeline');
 const journal = require('./activity-journal');
+// The state directory and the office root are owned by office-paths.js, so
+// the engine, the HTTP layer and the credential CLI cannot disagree about
+// where the office keeps its book.
+const { STATE_DIR, OFFICE_ROOT } = require('./office-paths');
 
-const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
 const FILE = path.join(STATE_DIR, 'agency.json');
 if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
 
-const OFFICE_ROOT = process.env.AGENCY_ROOT ? path.resolve(process.env.AGENCY_ROOT) : __dirname;
 const SITE_FILE = path.join(OFFICE_ROOT, 'site.json');
 const DEFAULT_SITE = { name: 'Virtual Office', kind: 'office', trade: null, present: false };
 

@@ -26,8 +26,10 @@
 
 const fs = require('fs');
 const path = require('path');
+// The daily marker lives in the office's state directory, which office-paths.js
+// owns: the watch and the engine read the same directory.
+const { STATE_DIR } = require('./office-paths');
 
-const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
 const MARKER_FILE = path.join(STATE_DIR, 'daily-watch.json');
 
 /** The hour (local, office time) the day's watch is allowed to be booked. */

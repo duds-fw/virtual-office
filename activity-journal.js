@@ -15,8 +15,10 @@
  */
 const fs = require('fs');
 const path = require('path');
+// The journal lives in the office's state directory, which office-paths.js
+// owns: the engine, the server and the harness read the same directory.
+const { STATE_DIR } = require('./office-paths');
 
-const STATE_DIR = process.env.AGENCY_STATE_DIR || path.join(__dirname, 'state');
 const FILE = path.join(STATE_DIR, 'activity.jsonl');
 
 /** The events the office writes. */

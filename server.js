@@ -1,6 +1,5 @@
 const http = require('http');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { execFile, execFileSync } = require('child_process');
 const crypto = require('crypto');
@@ -22,17 +21,11 @@ const capacity = require('./capacity');
 const journal = require('./activity-journal');
 const dailyWatch = require('./daily-watch');
 const { createAvailability } = require('./provider-availability');
+// Every path the office resolves comes from one owner, so the HTTP layer, the
+// domain model and the credential CLI can never disagree about where the
+// credential store or the state directory lives.
+const { STATE_DIR, OFFICE_ROOT, CREDENTIALS_FILE, OWNER_SECRET_FILE } = require('./office-paths');
 
-// The office keeps its state in one directory. The override lets the HTTP
-// layer run against a scratch directory (the harnesses, the auth probe)
-// without touching the live board; agency.js honours the same variable.
-const STATE_DIR = process.env.AGENCY_STATE_DIR
-  ? path.resolve(process.env.AGENCY_STATE_DIR)
-  : path.join(__dirname, 'state');
-// The tree this instance owns. A second isolated site runs the same code
-// with its own root, so the tick prompt names the root it writes into
-// instead of leaving the office to guess where the deliverables belong.
-const OFFICE_ROOT = process.env.AGENCY_ROOT ? path.resolve(process.env.AGENCY_ROOT) : __dirname;
 // The evidence a task carries: evidence/<taskId>/<file>. It is served over
 // the board's own credential, never as a static file.
 const EVIDENCE_DIR = path.join(OFFICE_ROOT, 'evidence');
@@ -61,16 +54,6 @@ if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true, mode: 
 // inside a 0700 directory). The presented value is never logged, never
 // written to disk and never echoed in an error body.
 // ===========================================================================
-
-const CREDENTIALS_FILE = process.env.AGENCY_CREDENTIALS_FILE
-  ? path.resolve(process.env.AGENCY_CREDENTIALS_FILE)
-  : path.join(STATE_DIR, 'credentials.json');
-
-// The owner secret is also written here so local automation (the tools under
-// tools/, the auth probe) can authenticate without a human pasting it.
-const OWNER_SECRET_FILE = process.env.AGENCY_OWNER_SECRET_FILE
-  ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
-  : path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
 
 const CONSOLE_COOKIE_NAME = 'agency_console';
 const CONSOLE_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 h

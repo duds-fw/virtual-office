@@ -22,6 +22,7 @@
  * is watched for errors. A screen passes only when all three agree.
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
@@ -190,7 +191,9 @@ function wrongCredentialMessage(baseUrl, status) {
   const subject = fs.existsSync(used)
     ? `the credential in ${used}`
     : `the missing credential file ${used}`;
-  if (process.env.AGENCY_OWNER_SECRET_FILE) {
+  // office-paths.js owns the path: the file on hand differs from the live
+  // one exactly when AGENCY_OWNER_SECRET_FILE moved it.
+  if (used !== path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret')) {
     return `wrong credential: the office at ${baseUrl} does not accept ${subject} (${status}) — the live office reads ${live}, and AGENCY_OWNER_SECRET_FILE=${used} in this environment overrides that path; unset it or point it at ${live} and run again`;
   }
   return `wrong credential: the office at ${baseUrl} does not accept ${subject} (${status}) — the live office reads ${live}; restore the credential the running office holds and run again`;

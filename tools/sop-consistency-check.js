@@ -623,14 +623,19 @@ check('server.js tick prompt uses the site port, not a fixed one',
 check('server.js tick prompt uses the site owner secret file', serverSrc.includes('OWNER_SECRET_FILE'));
 check('server.js tick prompt names the office root', serverSrc.includes('OFFICE_ROOT'));
 // The office root must come from configuration, never from a hardcoded path:
-// either the site profile (site-paths.js) or an explicit AGENCY_ROOT override.
+// either the site profile (site-paths.js), an explicit AGENCY_ROOT override,
+// or the office's single path owner (office-paths.js).
 // A hardcoded root makes the second site write into the first one.
 const sitePathsSrc = fs.existsSync(path.join(ROOT, 'site-paths.js'))
   ? fs.readFileSync(path.join(ROOT, 'site-paths.js'), 'utf8')
   : '';
+const officePathsSrc = fs.existsSync(path.join(ROOT, 'office-paths.js'))
+  ? fs.readFileSync(path.join(ROOT, 'office-paths.js'), 'utf8')
+  : '';
 check('server.js derives the office root from the site config',
   /AGENCY_ROOT/.test(serverSrc)
-  || (/require\(['"]\.\/site-paths['"]\)/.test(serverSrc) && /AGENCY_ROOT/.test(sitePathsSrc)));
+  || (/require\(['"]\.\/site-paths['"]\)/.test(serverSrc) && /AGENCY_ROOT/.test(sitePathsSrc))
+  || (/require\(['"]\.\/office-paths['"]\)/.test(serverSrc) && /AGENCY_ROOT/.test(officePathsSrc)));
 
 // Savings report exposes MCP counters.
 check('token-savings.js reads the opencode database', tokenSavingsSrc.includes('opencode.db'));

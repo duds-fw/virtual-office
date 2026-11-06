@@ -1,0 +1,199 @@
+'use strict';
+/**
+ * office_paths_test.js — the office has one owner of its paths, and this is
+ * the proof.
+ *
+ * The defect this guards: tools/agency_credentials.js resolved the credential
+ * store as `<office root>/state/credentials.json` and ignored
+ * AGENCY_STATE_DIR, while server.js resolved it as
+ * `<state dir>/credentials.json`. A shell that set only AGENCY_STATE_DIR
+ * therefore provisioned a credential into a file the running office never
+ * read — the office answered 401 ("credential does not match") for a store
+ * that had been written correctly.
+ *
+ * What is checked here:
+ *   1. the default environment resolves <office root>/state/credentials.json
+ *   2. AGENCY_STATE_DIR alone moves the store (the broken case)
+ *   3. AGENCY_CREDENTIALS_FILE names the store outright
+ *   4. the CLI writes to — and prints — the same store the office reads
+ *   5. no office module other than office-paths.js turns those environment
+ *      variables into a path
+ *
+ * office-paths.js reads the environment once, when it loads, so every
+ * environment case is evaluated in a child process. Nothing here touches the
+ * live office state: the scratch paths are under /tmp.
+ */
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const OFFICE_ROOT = path.join(__dirname, '..');
+const OFFICE_PATHS = path.join(OFFICE_ROOT, 'office-paths.js');
+const CLI = path.join(__dirname, 'agency_credentials.js');
+const SCRATCH = fs.mkdtempSync(path.join('/tmp', 'office-paths-test-'));
+
+let pass = 0;
+let fail = 0;
+function check(label, cond, detail) {
+  if (cond) { pass++; console.log(`  PASS  ${label}`); }
+  else { fail++; console.log(`  FAIL  ${label}${detail ? ' :: ' + detail : ''}`); }
+}
+
+/** The office's environment without any office path override. */
+function baseEnv(overrides) {
+  const env = { ...process.env };
+  delete env.AGENCY_STATE_DIR;
+  delete env.AGENCY_CREDENTIALS_FILE;
+  delete env.AGENCY_OWNER_SECRET_FILE;
+  delete env.AGENCY_ROOT;
+  return { ...env, ...(overrides || {}) };
+}
+
+/** Ask office-paths.js for a path, in a child process with a given env. */
+function resolveInChild(env, name) {
+  const script = `const p = require(${JSON.stringify(OFFICE_PATHS)}); console.log(p.${name});`;
+  const out = execFileSync(process.execPath, ['-e', script], { env, encoding: 'utf8' });
+  return out.trim();
+}
+
+console.log('--- the resolution rule ---');
+{
+  const defaultStore = path.join(OFFICE_ROOT, 'state', 'credentials.json');
+
+  const store = resolveInChild(baseEnv(), 'CREDENTIALS_FILE');
+  check('the default environment resolves <office root>/state/credentials.json',
+    store === defaultStore, store);
+
+  const stateDir = resolveInChild(baseEnv(), 'STATE_DIR');
+  check('the default state directory is <office root>/state',
+    stateDir === path.join(OFFICE_ROOT, 'state'), stateDir);
+
+  const officeRoot = resolveInChild(baseEnv(), 'OFFICE_ROOT');
+  check('the default office root is the office itself',
+    officeRoot === OFFICE_ROOT, officeRoot);
+
+  // The broken case: only AGENCY_STATE_DIR is set.
+  const moved = resolveInChild(baseEnv({ AGENCY_STATE_DIR: SCRATCH }), 'CREDENTIALS_FILE');
+  check('AGENCY_STATE_DIR alone moves the credential store',
+    moved === path.join(SCRATCH, 'credentials.json'), moved);
+
+  const movedState = resolveInChild(baseEnv({ AGENCY_STATE_DIR: SCRATCH }), 'STATE_DIR');
+  check('AGENCY_STATE_DIR alone moves the state directory',
+    movedState === SCRATCH, movedState);
+
+  // The store may also be named outright.
+  const named = path.join(SCRATCH, 'named-credentials.json');
+  const explicit = resolveInChild(baseEnv({ AGENCY_CREDENTIALS_FILE: named }), 'CREDENTIALS_FILE');
+  check('AGENCY_CREDENTIALS_FILE names the credential store',
+    explicit === named, explicit);
+
+  const both = resolveInChild(
+    baseEnv({ AGENCY_STATE_DIR: SCRATCH, AGENCY_CREDENTIALS_FILE: named }), 'CREDENTIALS_FILE');
+  check('an explicit store wins over the state directory',
+    both === named, both);
+}
+
+console.log('--- the CLI writes to, and prints, the resolved store ---');
+{
+  const cliScratch = path.join(SCRATCH, 'cli');
+  fs.mkdirSync(cliScratch, { recursive: true, mode: 0o700 });
+  const env = baseEnv({
+    AGENCY_STATE_DIR: cliScratch,
+    AGENCY_OWNER_SECRET_FILE: path.join(cliScratch, 'owner.secret'),
+  });
+
+  let out = '';
+  let ok = true;
+  try {
+    out = execFileSync(process.execPath, [CLI, 'provision', 'owner'], { env, encoding: 'utf8' });
+  } catch (e) {
+    ok = false;
+    out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
+  }
+  const expected = path.join(cliScratch, 'credentials.json');
+
+  check('the CLI provisions a credential', ok, out.trim().split('\n').slice(0, 3).join(' | '));
+  check('the CLI writes the store where the office reads it',
+    fs.existsSync(expected), expected);
+  check('the CLI prints the resolved store path on its own line',
+    out.split('\n').includes(`  store: ${expected}`),
+    out.split('\n').filter((l) => l.includes('store')).join(' | '));
+  check('the printed store line is a path and nothing else',
+    out.split('\n').filter((l) => l.trim().startsWith('store:'))
+      .every((l) => /^ {2}store: \S+$/.test(l)),
+    out.split('\n').filter((l) => l.includes('store')).join(' | '));
+  check('the CLI prints no digest',
+    !/digest/i.test(out), out.split('\n').filter((l) => /digest/i.test(l)).join(' | '));
+  check('the owner secret stays in the scratch directory',
+    fs.existsSync(path.join(cliScratch, 'owner.secret')));
+
+  let listOut = '';
+  try {
+    listOut = execFileSync(process.execPath, [CLI, 'list'], { env, encoding: 'utf8' });
+  } catch (e) {
+    listOut = String((e && e.stdout) || '') + String((e && e.stderr) || '');
+  }
+  check('list keeps its own output and prints no store line',
+    listOut.includes('id') && !/^\s*store:/m.test(listOut), listOut.trim().split('\n').join(' | '));
+}
+
+console.log('--- one owner of the office paths ---');
+{
+  // The variables that name a path may only be read by office-paths.js. The
+  // exceptions are the modules that have to read them for a reason of their
+  // own: the harness guard (tools/test-state.js) and the two interoffice
+  // bridge scripts, which are not part of this office and keep their own
+  // /home/opencode/state default.
+  const ALLOWED = new Set([
+    'tools/test-state.js',
+    'foundry-inbox.js',
+    'foundry-outbox.js',
+  ]);
+  const VARIABLES = ['AGENCY_STATE_DIR', 'AGENCY_CREDENTIALS_FILE', 'AGENCY_OWNER_SECRET_FILE'];
+  const READ = new RegExp(
+    `process\\.env(?:\\.|\\[)\\s*['"]?(${VARIABLES.join('|')})['"]?`,
+    'g');
+
+  /** Comments do not read the environment; the code does. */
+  function stripComments(src) {
+    return src
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .split('\n')
+      .map((line) => (/^\s*(\/\/|\*)/.test(line) ? '' : line))
+      .join('\n');
+  }
+
+  const files = [];
+  for (const name of fs.readdirSync(OFFICE_ROOT)) {
+    if (name.endsWith('.js')) files.push(name);
+  }
+  for (const name of fs.readdirSync(__dirname)) {
+    if (name.endsWith('.js')) files.push(path.join('tools', name));
+  }
+
+  const offenders = [];
+  for (const rel of files) {
+    if (rel === 'office-paths.js') continue;        // the owner
+    if (rel === path.join('tools', 'office_paths_test.js')) continue; // this file
+    if (ALLOWED.has(rel)) continue;
+    const src = stripComments(fs.readFileSync(path.join(OFFICE_ROOT, rel), 'utf8'));
+    READ.lastIndex = 0;
+    if (READ.test(src)) offenders.push(rel);
+  }
+
+  check('no office module turns the office path variables into a path',
+    offenders.length === 0, offenders.join(', '));
+
+  // The owner itself must keep reading them, or the guard above is vacuous.
+  const ownerSrc = fs.readFileSync(OFFICE_PATHS, 'utf8');
+  check('office-paths.js is the module that reads them',
+    VARIABLES.every((v) => ownerSrc.includes(`process.env.${v}`)),
+    VARIABLES.filter((v) => !ownerSrc.includes(`process.env.${v}`)).join(', '));
+  check('office-paths.js exports exactly the five office paths',
+    Object.keys(require(OFFICE_PATHS)).sort().join(',')
+      === 'CREDENTIALS_FILE,OFFICE_ROOT,OWNER_SECRET_FILE,ROOT,STATE_DIR',
+    Object.keys(require(OFFICE_PATHS)).sort().join(','));
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail === 0 ? 0 : 1);

@@ -19,7 +19,11 @@ const path = require('path');
 const http = require('http');
 
 const ROOT = path.join(__dirname, '..');
-process.env.AGENCY_STATE_DIR = process.env.AGENCY_STATE_DIR || '/tmp/agency-vocabulary-test';
+// The state directory is chosen by tools/test-state.js — the one module allowed
+// to read AGENCY_STATE_DIR — so the harness never points the office at its
+// live state and never has to know the variable itself.
+const { prepareState } = require('./test-state');
+prepareState('/tmp/agency-vocabulary-test');
 const agency = require(path.join(ROOT, 'agency.js'));
 const pipeline = require(path.join(ROOT, 'project-pipeline.js'));
 const UI_PATH = path.join(ROOT, 'public', 'index.html');

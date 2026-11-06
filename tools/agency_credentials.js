@@ -17,19 +17,18 @@
  * The owner principal keeps a second copy of its plaintext at
  * ~/.config/virtual-office/owner.secret (0600) so local automation (the
  * tools, the auth probe) can authenticate without a human pasting it.
+ *
+ * Where the store and the secret file live is decided by office-paths.js, the
+ * office's single owner of those paths: the CLI and the running server read
+ * the same store, so a credential provisioned here is the credential the
+ * office accepts. Every mutating command prints the store it wrote to.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { CREDENTIALS_FILE, OWNER_SECRET_FILE } = require('../office-paths');
 
 const ROOT = path.join(__dirname, '..');
-const CREDENTIALS_FILE = process.env.AGENCY_CREDENTIALS_FILE
-  ? path.resolve(process.env.AGENCY_CREDENTIALS_FILE)
-  : path.join(ROOT, 'state', 'credentials.json');
-const OWNER_SECRET_FILE = process.env.AGENCY_OWNER_SECRET_FILE
-  ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
-  : path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
 
 function sha256Hex(value) {
   return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
@@ -227,6 +226,9 @@ function main() {
     console.error(e.message);
     return 1;
   }
+  // The store this command writes to. A filesystem path and nothing else:
+  // never a secret, never a digest, never a part of a token.
+  console.log(`  store: ${CREDENTIALS_FILE}`);
   try {
     if (command === 'provision') return cmdProvision(id);
     if (command === 'rotate') return cmdRotate(id);
