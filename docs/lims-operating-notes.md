@@ -1696,3 +1696,44 @@ order the office reads them:
 - ADR-0005 §4 and §5 ask for the checkpoints of the chain and for its key
   material. The chain has neither; the key custody of a signature is an
   owner decision.
+
+## 27. The index strategy of ADR-0006 ships, and the name is unique inside its organization
+
+### 27.1 What the project delivered
+
+The project `proj_qzs8oj` ("The index strategy of ADR-0006 §4 reaches the schema, and a user name is unique inside its organization", twelve criteria, eighteen hours, sprint `sprint_sftobv`) is `done`, `acceptedBy: client`, `ratified: true`, and the sprint is closed. ADR-0006 §4 names thirteen indexes; the schema of the client carried two of them — the unique chain index of migration `008` and the expiry index of migration `004` — and the other eleven had no artefact. All eleven are in the schema now, the user name is unique inside its organization, and the API answers the conflict that the uniqueness creates.
+
+| Task | What it produced | Deliverable |
+| --- | --- | --- |
+| `task_iuni72` (owner `de`, 6h) | `backend/migrations/sql/009_adr0006_indexes.sql` — the eleven indexes of ADR-0006 §4 and the unique index `idx_users_org_username` over `organization_id` and `username`, each with its PostgreSQL-dialect equivalent | code, `b917d69` |
+| `task_rglrzf` (owner `se`, 6h) | `internal/iam/service.go` refuses a user name that the organization already holds, and `internal/httpapi/json.go` answers `409` with the detail `DUPLICATE_USERNAME` | code, `d385b1e` |
+| `task_0awh3d` (owner `qa`, 4h) | `backend/integration/adr0006_indexes_test.go` and `backend/migrations/adr0006_indexes_test.go` — the thirteen indexes of §4, the idempotency of the migration set, the PostgreSQL translation and the per-organization uniqueness of the user name | code, `f7f3c03` |
+| `task_17mbf5` (owner `po`, 2h) | ADR-0006 §4 names the migrations `004`, `008` and `009` in its index table, and the document carries the amendment of 2026-11-06 | doc, `76dfbfe` |
+
+Real output from `/home/lims/backend`: `go build ./...` clean, `go vet ./...` clean, `go test ./... -count=1` reports 164 passed in 23 packages, and `go test ./migrations/ ./integration/ -run 'TestADR0006|TestMigrationRunnerRecordsVersionsOnce' -count=1 -v` reports PASS for all five tests of the ADR. The two commits are local in the client repository and were never pushed.
+
+### 27.2 The rule of one index per query path, and the write cost it accepts
+
+ADR-0006 §4 states the rule the migration obeys: one index per distinct query path, `organization_id` leading in every composite index, no index on a column that is not part of a filter or an ordering. Two consequences are worth naming. The `organization_id` foreign-key columns carry no index of their own, because every composite above already leads with them and a second index would be write overhead without a query behind it. And `audit_events`, the hottest write path of the system, takes three new indexes: the ADR accepted that cost on purpose, and §4 says so in its own notes.
+
+The uniqueness index is the key of the sign-in and not only of the table. `POST /api/v1/auth/login` asks for the organization and the user name, so `(organization_id, username)` is exactly the pair that identifies a user; the same name in another organization is a different user, and the index says so.
+
+### 27.3 P7 refused the Product Owner, so the client accepted
+
+The acceptance of this project was not the act of the Product Owner, and the reason is the office's own invariant rather than a scheduling accident. The four tasks carry the recorded roles `quality_assurance` (three of them) and `product_owner_product_manager` (one): the amendment of ADR-0006 §4 was the Product Owner's own deliverable, and criterion c12 rests on it. P7 refuses an acceptor that produced the evidence behind a met criterion, so the Product Owner could not accept this project at all. The client accepted it instead — `acceptedBy: client`, `ratified: true` — and the office records the reason rather than quietly re-pointing c12 at a task that never produced the ADR.
+
+The verification was likewise not by quality assurance. The proof of this project is the test file that quality assurance itself wrote, so a quality-assurance verification would be the proof verifying itself. The office's lead ran the client repository's suite and read the artefacts, and recorded itself as the verifier — `verifiedBy: orchestrator_lead` on all twelve criteria — which is a role that produced none of the four tasks, as SOP-3.9 requires. The acceptance decision stayed out of the office's hands: it is the client's.
+
+### 27.4 What the index work still does not do
+
+- The eleven indexes are in the SQLite migration and in the PostgreSQL translation of it, but ADR-0002 keeps the running deployment on SQLite (`/var/lib/lims/lims.sqlite3`), so no PostgreSQL instance has run the new migration; the translation is proven by a test that reads the file, not by a live PostgreSQL.
+- The uniqueness of the user name is enforced at the schema, so a second organization may hold the same name, and nothing tells an operator which organization a name belongs to when a name is refused — the `409` names the conflict, not the holder.
+- The `audit_events` write cost of the three new indexes is accepted in the ADR, and no measurement of that cost exists.
+
+### 27.5 The office's own booking decides who may accept, and this project shows it
+
+The reason the client had to accept is not a fact about this project; it is a consequence of how the office books its work. SOP-4.2a holds that a task booked straight into Development can never be accepted, because the gate of the phase before is never signed. So the office books its implementation tasks in the Review phase, where the only eligible role is `quality_assurance`, and gives the specialist as the owner. A document that the office produces — an ADR amendment — is booked in the Planning phase, and the only role eligible for Planning is the Product Owner.
+
+A project that carries both therefore has a `product_owner_product_manager` task in the `metBy` set of a met criterion, and P7 refuses the Product Owner as its acceptor every time. The board shows the pattern exactly: of the twenty-four finished projects, three — this one, the Harbor bridge and the stockbroker — name a Product Owner task in the evidence of a met criterion, and all three were accepted by the client with `ratified: true`. In the other twenty-one the Product Owner is free to accept, and thirteen of them were accepted that way.
+
+Two ways out exist, and the office has not chosen between them. Either the office stops booking the documents it writes to the Product Owner, and the Product Owner keeps the acceptance; or the office accepts that a project with a document in it is accepted by the client, and the Product Owner keeps the authorship. That is a choice about who owns the office's paperwork, it changes no client-visible behaviour, and it is the office's to make; the office is not raising it as a decision for the owner, and it is not leaving the projects in between. The next project with a document will be booked with the same rule, and its acceptance will be named as it happens.
