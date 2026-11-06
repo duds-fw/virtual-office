@@ -1,0 +1,1 @@
+Clear: cash, positions, gross/net exposure and NAV all reconcile; no mismatches.
