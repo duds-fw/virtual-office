@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-06 19:05: no cash or position mismatch — nav 935051.25 IDR = cash 523032.56 + net position value 412018.69; gross 701116.89 = sum of 5 positions; account openPositions 5 = positions listed; realized -6731.66 - fees 2713.33 + unrealised -55503.75 reconcile 1,000,000 capital to nav.
