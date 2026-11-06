@@ -1193,3 +1193,27 @@ The office checks: `sop_consistency` 297/0, `agency_rules` 88/0,
 `agency_transition` 60/0, `project_pipeline` 99/0, `bridge` 44/0.
 
 The client repository is clean after `54aff4b`; nothing was pushed.
+
+### 21.6 The next gap needs the client, not the office
+
+With the board empty, the office went looking for the next gap. One was
+found and it is a promise the implementation contradicts: the security
+architecture promises that the administrator does not imply case data access
+(`docs/08-security-architecture/security-architecture.md:46`, BR-03), and the
+catalogue role `platform_admin` grants every permission of the catalogue,
+`case:read` included (`backend/internal/rbac/permissions.go:30-33`). The test
+strategy records the consequence in the note of `TestAC_SOD_004`
+(`docs/12-test-strategy/test-strategy.md:98`): the setup of an administrator
+who holds no case permission cannot be reproduced inside one organization, so
+the case cannot verify the rule.
+
+The committed production hardening plan parks that candidate outside scope,
+because it changes the RBAC catalogue — a product authorization change, and
+a fork with different business outcomes. The office does not decide it. The
+decision `dec_hn8us` asks the client to split the catalogue, to change the
+promise instead of the code, or to defer; it was delivered to the client
+channel. Nothing in the client repository was touched for it.
+
+A bounded gap hunt over the remaining design documents is in flight with the
+Product Owner's `documenter`, reading six named files and reporting at most
+twelve lines. Its result decides which project the board takes next.
