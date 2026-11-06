@@ -1795,4 +1795,40 @@ The verification was not by quality assurance either. The proof of this project 
 - Nothing yet reads the checkpoints. ADR-0005 §6 asks for the verification that compares the head of a chain against a checkpoint, and for the report that says so; the checkpoints are now written and signed, but no code consumes them, and no permission `audit:verify` exists to gate that reading.
 - ADR-0005 §7 asks for the severities of the audit events and for the export of the ledger to be gated on the state of the chain, and neither is in place.
 
-Those four are the next project, and the office opened the sprint on them rather than leaving them as a note.
+Those four are the next project, and the office opened the sprint on them rather than leaving them as a note: the project `proj_6zjmck` ("The chain of an organization is verified against its checkpoint, and the export of the ledger is gated on the verdict", eighteen criteria, thirty-two hours, sprint `sprint_cenbzn`) carries the verification of ADR-0005 §6 and §7. The first two of its five tasks are already done; §29 records them.
+
+## 29. The chain is verified against its checkpoint, and the ledger export waits on the verdict
+
+### 29.1 The project the office opened
+
+The gap list of §27.6 named five things the three ADRs still ask for. Four of them belong to one piece of work — the verification of ADR-0005 §6 and §7 — and the office opened the project `proj_6zjmck` ("The chain of an organization is verified against its checkpoint, and the export of the ledger is gated on the verdict") on them: eighteen typed criteria, a budget of thirty-two hours, and the sprint `sprint_cenbzn`. The fifth, the aggregate of ADR-0006 §3, stays out: the client repository has no platform aggregate endpoint at all, so that gap is a project of its own and not a line of this one.
+
+The project covers the verification endpoint and the body ADR-0005 §6 names, the permission `audit:verify` with the role grants it holds, the nightly job of 02:30 UTC, the severities and the rule codes of §7, the compliance finding and the critical alert a defect raises, and the gate that refuses the export of the ledger while a Critical verdict of the organization is fresh.
+
+The booking is the office's own. The three implementation tasks sit in the Development phase under the software engineer, the deployment task in Operations under DevOps/SRE, and the proof in Review under quality assurance. The office moves an implementation task to the Review phase before it closes, because a task that sits in the Development phase still holds the design gate. The proof is booked and staffed, but the office takes the tasks in the order of their dependency and takes the proof last: a test of an endpoint that does not exist yet proves nothing.
+
+### 29.2 The verification service
+
+The first task of the sprint (`task_d5ncjd`, software engineer, eight hours) produced `backend/internal/audit/verification.go` in the commit `d0063f9`. `Service.VerifyOrganization` recomputes the chain of an organization with the `VerifyChain` that already existed, so there is no second implementation of the link check; it compares the head of the chain with the newest checkpoint of the organization; it verifies the HMAC of that checkpoint; it names the finding with the rule code and the severity of §7; and it stores the verdict in the new table `audit_chain_verification`, added by the migration `010`, with the two repository methods `SaveVerification` and `LatestVerification`.
+
+The detail that matters is the key. A checkpoint is signed by the key that was in service when it was written, so after a rotation the newest checkpoint carries the key id of a retired key and the verification reads `/etc/lims/audit-chain.keyring/<key_id>.key` — the sibling of the key file, in the same hex encoding — and verifies with that key. The previous project made a point of the backend holding no reference to the keyring, and that was the right shape for a writer that never reads a retired key; a reader that must verify an old signature needs the opposite, and the office noted the turn rather than the contradiction.
+
+The migration broke four tests, and the break was the right kind: `migrations_test.go`, `adr0006_indexes_test.go` and `foundation_test.go` counted the migrations and expected nine. The office raised the counts to ten. `go build ./...` and `go vet ./...` are clean, `gofmt -l` flags only the pre-existing `internal/config/config_test.go`, and `go test ./... -count=1` reports **174 passed in 23 packages**.
+
+### 29.3 The nightly job
+
+The second task of the sprint (`task_jclfij`, DevOps/SRE, four hours) produced the commit `9fe42d6`. The command `lims audit:verify` opens the store, applies the migrations, verifies every organization of the deployment through the same `Service.VerifyOrganization` the endpoint uses, and writes the report atomically to `<LIMS_AUDIT_VERIFICATION_DIR>/latest.json`. The setting and its default `/var/lib/lims/audit-verification` are in the configuration and in the environment example; the units `lims-audit-verify.timer` (`OnCalendar=*-*-* 02:30:00 UTC`, `Persistent=true`) and `lims-audit-verify.service` run the job as `lims:lims` after the 02:00 UTC reconciliation of ADR-0007, so the night's transitions are inside the chain that the job recomputes.
+
+Three corrections belong to the office, not to the delegate. The report was written and renamed without a flush; the office flushes the file to the disk before the rename, so the file the rename publishes is the whole report and not a part of it. The unit bound `/etc/lims` read-write, copied from the brief the office wrote; the job only reads the key material, so the office binds it read-only, the way the main service already binds it. And the runbook of the operations file, `docs/13-deployment/operations-runbook.md`, carries the install procedure of the units — the delegate wrote only the deployment design — so the office added its section 8, with the install commands, the report path, the failure of a run and the daily check of the report.
+
+### 29.4 The delegates, and the office's own work
+
+The tick spent three delegations, which is the budget. The first call to the software engineer was cancelled by the harness before it wrote a file, and the retry produced the service; the DevOps/SRE delegate produced the job. The office ran every command — the build, the vet, the format check and the suite — and committed both tasks itself.
+
+### 29.5 What is left of the project
+
+- The HTTP surface (`task_xlu35y`, software engineer): the body of ADR-0005 §6 with the seven fields, the permission `audit:verify`, the Auditor role of the catalogue, the 403 for a caller without it, and the verification request recorded as an audit event.
+- The export gate (`task_n7a1kh`, software engineer): the compliance finding of the severity the rule code names, the critical alert channel of ADR-0007, the 409 with `AUDIT_CHAIN_INVALID` while the verdict of the organization is Critical and less than twenty-four hours old, and the export that answers 200 again once it is older.
+- The proof (`task_4vr00r`, quality assurance): the eight cases that settle the criteria above.
+
+Two things carry over from the last project and are still true of this one: the instance of the service in service was started before the unit file carried the two checkpoint settings, so the release applies them, and the key in service was rotated three times while the deployment was proved, so the keyring holds one retired key and the live key is the fourth.
