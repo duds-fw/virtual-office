@@ -1,0 +1,3 @@
+# Standing Reconciliation — 2026-11-07 00:24:55
+Source snapshot: /home/stocks/state/business-snapshot.json (date 2026-11-06, generatedAt 1793982295068).
+Checks: NAV = cash + net positions (523032.56 + 412018.69 = 935051.25); gross = sum position values (701116.89); net = gross − 2×short GLD (412018.69); leverage = gross/NAV (0.7498); openPositions (5) = positions count; all 12 filled orders have matching fills; position unit totals trace to fills (XLE/XOM/NVDA/IWM/GLD); tradesToday (2) consistent. No settlement/cash-integrity mismatches detected. Status: CLEAR.
