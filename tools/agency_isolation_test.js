@@ -34,6 +34,11 @@ const STATE = prepareState('/tmp/agency-isolation-test');
 
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 
+// The caller the mutating engine routes require. Without one they refuse
+// with `caller_required`, so the suite acts as the office's own agent — the
+// same shape the office's rules harness uses.
+const CALLER = { id: 'test', kind: 'agent', matrixRole: 'software_engineer', name: 'test', scopes: ['board', 'approve'] };
+
 /**
  * The role this site's roster staffs for the given phase.
  *
@@ -272,19 +277,19 @@ console.log('--- a task may not cross the sprint boundary ---');
     board2.tasks.filter((t) => t.projectId === B.id).length === 3,
     `b=${board2.tasks.filter((t) => t.projectId === B.id).length}`);
 
-  const move = agency.updateTask(tA1.id, { sprintId: sprintB.id });
+  const move = agency.updateTask(tA1.id, { sprintId: sprintB.id }, CALLER);
   const tA1After = agency.state().tasks.find((t) => t.id === tA1.id);
   check('isolation: a task of project A cannot be moved into project B\'s sprint',
     !!move && move.ok === false && move.reason === 'sprint_project_mismatch' && tA1After.sprintId === sprintA.id,
     JSON.stringify(move));
 
-  const move2 = agency.updateTask(tB2.id, { sprintId: sprintA.id });
+  const move2 = agency.updateTask(tB2.id, { sprintId: sprintA.id }, CALLER);
   const tB2After = agency.state().tasks.find((t) => t.id === tB2.id);
   check('isolation: a task of project B cannot be moved into project A\'s sprint',
     !!move2 && move2.ok === false && move2.reason === 'sprint_project_mismatch' && tB2After.sprintId === sprintB.id,
     JSON.stringify(move2));
 
-  const rehome = agency.updateTask(tA2.id, { projectId: B.id });
+  const rehome = agency.updateTask(tA2.id, { projectId: B.id }, CALLER);
   const tA2After = agency.state().tasks.find((t) => t.id === tA2.id);
   check('isolation: a task of project A cannot be re-homed into project B',
     !!rehome && rehome.ok === false && rehome.reason === 'project_mismatch' && tA2After.projectId === A.id,
@@ -350,15 +355,15 @@ console.log('--- the standup digest does not cross projects ---');
 {
   const a1 = agency.assignTask(tA1.id);
   must(a1 && a1.ok === true, `the task "${tA1.title}" must be assigned: ${JSON.stringify(a1)}`);
-  agency.setTaskStatus(tA1.id, 'in_progress');
+  agency.setTaskStatus(tA1.id, 'in_progress', undefined, CALLER);
 
   const b1 = agency.assignTask(tB1.id);
   must(b1 && b1.ok === true, `the task "${tB1.title}" must be assigned: ${JSON.stringify(b1)}`);
-  agency.setTaskStatus(tB1.id, 'in_progress');
+  agency.setTaskStatus(tB1.id, 'in_progress', undefined, CALLER);
 
   const b2 = agency.assignTask(tB2.id);
   must(b2 && b2.ok === true, `the task "${tB2.title}" must be assigned: ${JSON.stringify(b2)}`);
-  agency.setTaskStatus(tB2.id, 'blocked', 'waiting for the Borealis data review');
+  agency.setTaskStatus(tB2.id, 'blocked', 'waiting for the Borealis data review', CALLER);
 
   const digestA = standupDigest(A.id);
   const digestB = standupDigest(B.id);
@@ -410,12 +415,12 @@ console.log('--- a write in project A does not disturb project B ---');
   check('isolation: assigning a task in project A does not change project B\'s metrics',
     JSON.stringify(scopedMetrics(B.id)) === JSON.stringify(bBefore));
 
-  const advance = agency.advanceTask(tA2.id);
+  const advance = agency.advanceTask(tA2.id, CALLER);
   must(advance && advance.ok === true, `the task "${tA2.title}" must advance: ${JSON.stringify(advance)}`);
   check('isolation: advancing a task in project A does not change project B\'s metrics',
     JSON.stringify(scopedMetrics(B.id)) === JSON.stringify(bBefore));
 
-  const statusChange = agency.setTaskStatus(tA2.id, 'in_progress');
+  const statusChange = agency.setTaskStatus(tA2.id, 'in_progress', undefined, CALLER);
   must(statusChange && statusChange.ok === true, `the task "${tA2.title}" must change status`);
   check('isolation: a status change in project A does not change project B\'s metrics',
     JSON.stringify(scopedMetrics(B.id)) === JSON.stringify(bBefore));
@@ -424,9 +429,11 @@ console.log('--- a write in project A does not disturb project B ---');
   const bCompletedBefore = agency.metrics(B.id).throughput.completed;
   const closed = agency.updateTask(tA3.id, {
     deliverable: { kind: 'doc', summary: 'Aurora runbook published in docs/aurora' },
-  });
+  }, CALLER);
   must(closed && closed.ok === true, `the deliverable of "${tA3.title}" must be recorded: ${JSON.stringify(closed)}`);
-  const done = agency.setTaskStatus(tA3.id, 'done');
+  // A task in its last phase closes through advance (D3): the acceptance lane
+  // is the other way in, and this task was never in review to accept.
+  const done = agency.advanceTask(tA3.id, CALLER);
   must(done && done.ok === true, `the task "${tA3.title}" must reach done: ${JSON.stringify(done)}`);
 
   check('isolation: closing a task in project A raises only project A\'s completed count',
@@ -488,7 +495,7 @@ console.log('--- a write in project B does not disturb project A ---');
   const aBefore = scopedMetrics(A.id);
   const aStatusBefore = listEntry(A.id).status;
 
-  const advance = agency.advanceTask(tB1.id);
+  const advance = agency.advanceTask(tB1.id, CALLER);
   must(advance && advance.ok === true, `the task "${tB1.title}" must advance: ${JSON.stringify(advance)}`);
   check('isolation: advancing a task in project B does not change project A\'s metrics',
     JSON.stringify(scopedMetrics(A.id)) === JSON.stringify(aBefore));
@@ -497,9 +504,10 @@ console.log('--- a write in project B does not disturb project A ---');
   const bCompletedBefore = agency.metrics(B.id).throughput.completed;
   const closed = agency.updateTask(tB3.id, {
     deliverable: { kind: 'doc', summary: 'Borealis hardening report published in docs/borealis' },
-  });
+  }, CALLER);
   must(closed && closed.ok === true, `the deliverable of "${tB3.title}" must be recorded: ${JSON.stringify(closed)}`);
-  const done = agency.setTaskStatus(tB3.id, 'done');
+  // A task in its last phase closes through advance (D3) — see above.
+  const done = agency.advanceTask(tB3.id, CALLER);
   must(done && done.ok === true, `the task "${tB3.title}" must reach done: ${JSON.stringify(done)}`);
 
   check('isolation: closing a task in project B raises only project B\'s completed count',
