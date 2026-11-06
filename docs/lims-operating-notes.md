@@ -1606,3 +1606,93 @@ choice to the owner and, in the meantime, took the scope that does not depend
 on the answer: the sequence column with its unique index, the head table, the
 escaping rule, one append path that assigns the sequence and the head in the
 same transaction, and a verifier that reports the first broken sequence.
+
+## 26. The chain of ADR-0005 ships, and the night has no watchdog yet
+
+### 26.1 What the project delivered
+
+The project `proj_76mv9m` ("The audit chain of ADR-0005 gets an explicit
+order and an unambiguous canonical form", twelve criteria, sixteen hours,
+sprint `sprint_70mrcn`) is `done`, accepted by the Product Owner with a
+rotated `po` credential, `ratified: false`, and the sprint is closed. The
+acceptance is the act of the Product Owner, not of the Orchestrator: the
+three roles that produced the evidence are the database engineer, the
+software engineer and quality assurance, and the acceptor differs from all
+three.
+
+| Task | What it produced | Deliverable |
+| --- | --- | --- |
+| `task_xhj5y1` (database engineer, 4h) | `backend/migrations/sql/008_audit_chain_seq.sql` — the `chain_seq` column, the unique index over `organization_id` and `chain_seq`, the `audit_chain_head` table, the backfill of the existing rows and the seeding of the head of every organization — and the translation of the dropped trigger into the PostgreSQL form in `backend/migrations/postgres.go` | code, `1d55c3d` and `5b005b9` |
+| `task_phtyi5` (software engineer, 8h) | the chain core of `backend/internal/audit`: the genesis constant, the escaping rule, the sequence on the event, the one append path `audit.AppendTx`, the verifier that names the first broken sequence, the `409` detail of the endpoint, and the authorization module routed through the one append path | code, `e67aaea` |
+| `task_lani6h` (quality assurance, 4h) | `backend/integration/audit_chain_test.go`, seven integration tests, and the repair of the two expectations of the existing suite that the chain broke | code, `29ccd26` |
+
+Real output from `/home/lims/backend`: `gofmt -l integration/` empty,
+`go build ./...` clean, `go vet ./integration/` clean, `go test ./... -count=1`
+159 passed in 23 packages with no failure, and `go test ./integration/ -count=1
+-run 'TestAC_AUDIT_001|TestMigrationRunnerRecordsVersionsOnce|TestAuditChain|TestAuditChains' -v`
+reports PASS for all nine tests. The two failures that the chain caused in
+the suite of the previous tick were repaired, not weakened: the forged row of
+`TestAC_AUDIT_001` now takes the next chain sequence, so it sorts last as an
+appended forged event would, and the recorded migration count of
+`TestMigrationRunnerRecordsVersionsOnce` moved from 7 to 8.
+
+### 26.2 The API the office chose, and why it was the boring one
+
+The audit module has three callers with different needs, so the office put
+the structured answer in the middle and kept the edges as they were. The
+verifier of the chain is a pure function over the events of an organization
+and the recorded head of that organization; it reports the first broken
+sequence instead of raising a bare error. The repository returns that
+structured verification, the service keeps its error-shaped signature and
+carries the verification inside `*audit.ChainBrokenError`, and the endpoint
+keeps the body `{valid, eventCount, detail}` and the `409 CHAIN_BROKEN`. Only
+the `detail` changed: it names the first broken sequence, because that is
+the part a reader of the log needs. The alternative — a new response body
+with the broken event and the broken sequence in named fields — is what
+ADR-0005 §6 asks for, and it stays in the deferred list until the endpoint
+body is changed on purpose rather than as a side effect.
+
+The sequence is not part of the hashed byte string. The digest still covers
+the ten fields of ADR-0005 §2 and nothing else, so a row that was written
+before the sequence existed keeps its hash, and the backfill of the migration
+can number the old rows without re-hashing them.
+
+### 26.3 `DROP TRIGGER IF EXISTS` is SQLite syntax, and the migration needs it
+
+The migration of the chain drops the append-only trigger, backfills the rows
+and restores the trigger with the same name. The drop of a trigger in SQLite
+takes no table; in PostgreSQL it does. The office extended
+`backend/migrations/postgres.go` to translate the drop into the PostgreSQL
+form, taking the table from the `CREATE TRIGGER` blocks of the same file, and
+to leave an unknown trigger in the SQLite form. The office wrote that
+translation itself instead of spending a delegation on it, so that the three
+delegations of the tick went to the schema, the chain core and the proof.
+
+### 26.4 The rule change and the deployment ledger are still the owner's
+
+The genesis rule breaks the three drill rows of the deployment ledger at
+`/var/lib/lims/lims.sqlite3`: the organization `org-restore-drill` has three
+rows and the first of them carries the empty `prev_hash` of the old rule.
+ADR-0005 says that a rule which changes while rows exist needs a re-hash
+migration and an amendment of the ADR first. The office shipped the code
+and left the ledger alone; the re-hash is a choice of the owner, because it
+decides whether the history of the deployment is rewritten or the drill rows
+are dropped.
+
+### 26.5 What the chain still does not do
+
+The chain of an organization is now explicit, ordered and verifiable, and
+nothing watches it while the platform runs. The gaps that follow, in the
+order the office reads them:
+
+- ADR-0005 §6 asks for a daily verification at 02:30 UTC that writes
+  `/var/lib/lims/audit-verification/latest.json`. There is no such unit, and
+  the deployment order of ADR-0007 leaves 02:30 UTC free after the sweep.
+- ADR-0005 §7 asks for the severities of the audit events and for the export
+  of the ledger to be gated. The export exists and answers anyone who holds
+  `audit:export`, and no event carries a severity.
+- ADR-0005 §8.5 asks for an `audit:verify` permission. The catalogue of the
+  client holds no auditor role, so the permission has no holder.
+- ADR-0005 §4 and §5 ask for the checkpoints of the chain and for its key
+  material. The chain has neither; the key custody of a signature is an
+  owner decision.
