@@ -1107,3 +1107,89 @@ two concurrency cases and the test-strategy status — is staffed with QA and
 waited for the next tick: the three calls of this tick were spent on the
 contract itself. The project stays in delivery until that task lands, so
 the four criteria that depend on the two test cases are not claimed yet.
+
+## 21. The two open cases are closed, and the project is accepted
+
+### 21.1 The work
+
+`task_655i7o` (QA, Review, 5h) closed the gap that §20 left open. One
+`tester` delegation wrote three files in the client repository:
+
+- `backend/integration/concurrency_test.go` — the helper `doRequestWithKey`
+  and the two cases `TestAC_CONC_003` and `TestAC_CONC_004`.
+- `backend/integration/acceptance_criteria_test.go` — the harness now
+  carries `idempotency.NewStore(db)` and passes it through
+  `httpapi.WithIdempotencyKeys` and `audit.WithIdempotencyKeys`, so the
+  HTTP middleware and the audit service observe the same store.
+- `docs/12-test-strategy/test-strategy.md` — the two status paragraphs were
+  rewritten: the cases are executed, and the gap that kept them open is
+  named as closed.
+
+The delegation was the only subagent call of the tick, and it was bounded to
+those three files. The commit is `54aff4bd459a79b74f7382104f92714f7963471b`,
+local, never pushed.
+
+### 21.2 The cases are not vacuous
+
+A case that cannot fail proves nothing, so the replay was disabled
+temporarily in `internal/httpapi/idempotency.go` and `internal/audit/service.go`
+and the suite was run again. Both cases failed:
+
+- `TestAC_CONC_003` — `expected the second submission to replay the status 202, got 409`
+- `TestAC_CONC_004` — `expected the audit row count to increase by exactly 1, got 3`
+
+Both files were restored with `git checkout` before the commit, so the
+committed tree carries the working behaviour.
+
+Real output after the commit:
+
+    go test ./integration/ -run TestAC_CONC -count=1 -v
+    --- PASS: TestAC_CONC_001 (1.00s)
+    --- PASS: TestAC_CONC_002 (0.41s)
+    --- PASS: TestAC_CONC_003 (0.42s)
+    --- PASS: TestAC_CONC_004 (0.28s)
+    ok  	github.com/lims/lims/backend/integration	2.177s
+
+The full suite `go test ./... -count=1` reports 85 passed in 22 packages,
+0 failed, 0 skipped. `gofmt -l` in the backend reports two files —
+`internal/config/config.go` and `internal/config/config_test.go` — that this
+work did not touch and that have been unformatted since `af9dff7`. §20 said
+`gofmt -l` was empty; that claim was scoped to the packages of that tick and
+is corrected here. The two files were left alone: they belong to another
+change, and the office does not rewrite committed work it did not ship.
+
+### 21.3 The scope question, raised to the client
+
+The committed production hardening plan
+(`docs/10-project-plan/production-hardening-plan.md`, section "Candidates
+outside this scope") parks the idempotency-key contract behind an
+owner-approved scope change. The contract is nevertheless what the API
+specification promises (`docs/07-api-specification/api-specification.md:20`),
+and the two committed cases could not run without it. That is a scope
+matter, not an execution choice, so it was raised rather than decided here:
+decision `dec_gyss9` asks the client to ratify the delivered contract, to
+revert it locally, or to defer it, and it was delivered to the client
+channel. Nothing was pushed, so a revert is still executable.
+
+### 21.4 The project is closed
+
+- `POST /api/agency/project/proj_f3lsjs/deliver` — the delivery names both
+  commits, the real test output, the mutation check and the scope note.
+- Six `verify` calls — `ac_1` to `ac_6`, each with its own evidence string
+  and its producing task (`task_ds5pg3` for the contract and the OpenAPI
+  documents, `task_655i7o` for the cases and the test strategy).
+- `POST .../accept` — made by the Product Owner with a freshly rotated `po`
+  credential. The owner token is the client, so it was not used for the
+  acceptance: the acceptance is the Product Owner's act, and the client's
+  ratification stays open with the ruling on `dec_gyss9`.
+- `POST /api/agency/sprint/sprint_ychw3t/close` — the sprint is
+  `completed`.
+
+The project stands at `done`, 6 of 6 criteria met, `ratified: false`.
+
+### 21.5 The checks
+
+The office checks: `sop_consistency` 297/0, `agency_rules` 88/0,
+`agency_transition` 60/0, `project_pipeline` 99/0, `bridge` 44/0.
+
+The client repository is clean after `54aff4b`; nothing was pushed.
