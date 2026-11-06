@@ -1,0 +1,1 @@
+Settlement/cash integrity: clear — 12/12 filled orders have matching fills, 5 positions reconcile to fills, gross 701,116.89 IDR and net 412,018.69 IDR sum with cash 523,032.56 IDR to NAV 935,051.25 IDR.
