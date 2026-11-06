@@ -603,3 +603,50 @@ delivered by eight roles, 94 hours against a 96-hour budget.
 `project_pipeline` 99/0, `bridge` 44/0. The client repository `/home/lims` is
 clean after `fe4e318`; nothing was pushed. The office root is clean after
 this note.
+
+## 16. Two sprints outlived their projects, and the way to close them was already there
+
+`proj_iy447b` closed last round and `proj_ctkjjx` closed before it, but both of
+their sprints were still `active`: `sprint_ozz61z` (Sprint 1 — production
+hardening and operability) and `sprint_f4ucqv` (Sprint 1 — LIMS initiation
+report). Every other sprint on the board — nineteen of them — is `completed`,
+because opening the next sprint closes the previous one. A sprint whose
+project is done will never be closed that way, because no new sprint opens on
+a finished project: the state was permanent, not transient.
+
+The engine was not missing the capability. `agency.closeSprint(sprintId,
+{ reason })` exists, and `POST /api/agency/sprint/:id/close` exposes it to the
+Orchestrator and the Client (SOP §11A, row `POST /api/agency/sprint/:id/close`).
+It was simply never called, because nothing had a reason to call it: the two
+projects closed without the sprints being closed with them.
+
+Both were closed this round, after checking that all 23 tasks in the two
+sprints were `done`:
+
+    sprint_ozz61z -> {"ok":true,"status":"completed"}
+    sprint_f4ucqv -> {"ok":true,"status":"completed"}
+
+No sprint is active now. That is the correct state for an office with no work
+in flight: the next sprint is opened when a project is planned and staffed,
+not kept open over a closed project.
+
+### 16.1 An idle tick is a real outcome
+
+This round the board had no staffed work at all — `open_work` was empty, the
+review lane was empty, the backlog was empty, no escalation was open, and
+every role had zero committed hours. There was nothing to delegate, because
+delegation staffs work that exists; inventing a task to justify a delegation
+would be work the owner never asked for.
+
+The day's token watch (`docs/token-watch-2026-11-06.md`) was already
+recorded, and it flagged that the office savings API had answered 401. That
+was checked directly: `GET /api/agency/savings` answers 200 with the owner
+credential and 401 without one, so the watch had called it without a
+credential. No defect in the office's own service — nothing to fix.
+
+### 16.2 What the checks say
+
+`sop_consistency` 297/0, `agency_rules` 88/0, `agency_transition` 60/0,
+`project_pipeline` 99/0, `bridge` 44/0. The office root is clean after this
+note; the client repository `/home/lims` is clean at `fe4e318`, nothing was
+pushed.
