@@ -1,0 +1,1 @@
+No cash or position mismatches: NAV 935,051.25 = cash 523,032.56 + net position value 412,018.69; positions and fills reconcile; cash trail closes to fees paid 2,713.33.
