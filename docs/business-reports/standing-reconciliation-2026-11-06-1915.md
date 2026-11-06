@@ -1,0 +1,1 @@
+No cash or position mismatch: account NAV 935051.25 IDR reconciles with cash 523032.56 + long MV 556567.79 - short MV 144549.10; gross/net/position units match filled orders and realized PnL.

@@ -1,0 +1,1 @@
+Standing compliance 2026-11-06 19:15 — CLEAR: all risk limits respected (drawdown 6.49% vs 25% cap, leverage 0.75 vs 2, 5/6 positions, 2/20 daily trades), kill switch off, zero warnings on 13 filled orders; only refusal of note: JPM-mean_reversion-entry1-period30 skipped (below notional floor); no promotions this cycle.
