@@ -1737,3 +1737,20 @@ The reason the client had to accept is not a fact about this project; it is a co
 A project that carries both therefore has a `product_owner_product_manager` task in the `metBy` set of a met criterion, and P7 refuses the Product Owner as its acceptor every time. The board shows the pattern exactly: of the twenty-four finished projects, three — this one, the Harbor bridge and the stockbroker — name a Product Owner task in the evidence of a met criterion, and all three were accepted by the client with `ratified: true`. In the other twenty-one the Product Owner is free to accept, and thirteen of them were accepted that way.
 
 Two ways out exist, and the office has not chosen between them. Either the office stops booking the documents it writes to the Product Owner, and the Product Owner keeps the acceptance; or the office accepts that a project with a document in it is accepted by the client, and the Product Owner keeps the authorship. That is a choice about who owns the office's paperwork, it changes no client-visible behaviour, and it is the office's to make; the office is not raising it as a decision for the owner, and it is not leaving the projects in between. The next project with a document will be booked with the same rule, and its acceptance will be named as it happens.
+
+### 27.6 The gaps that follow, and the project the office opened on them
+
+The office went through the three ADRs that still hold unimplemented clauses and listed what is missing, with the evidence of absence in the client repository:
+
+| Gap | Where the ADR asks for it | What the repository shows |
+| --- | --- | --- |
+| The checkpoint and its key | ADR-0005 §4 and §5 | no `checkpoint` in the backend, no `/etc/lims/audit-chain.key`, no keyring |
+| The permission `audit:verify` and the Auditor role | ADR-0005 §6, ADR-0004 | no `audit:verify` in the permission catalogue, no auditor role to hold it |
+| The report body of the verification | ADR-0005 §6 | `internal/audit.ChainVerification` already carries `Valid`, `CheckedEvents`, `FirstBrokenEventID` and `FirstBrokenSequence`, and `internal/httpapi/audit.go` answers `{valid, eventCount, detail}` — the fields are computed and dropped at the edge |
+| The nightly job | ADR-0005 §6 | no `audit-verification` anywhere, no `/var/lib/lims/audit-verification`, and no 02:30 unit in `deploy/` — while `deploy/lims-reconcile-expiry.timer` already names "the 02:30 UTC chain verification of ADR-0005 §6" in its comment |
+| The severities and the export gate | ADR-0005 §7 | no `AUDIT_CHAIN_BROKEN`, `AUDIT_CHAIN_TRUNCATED`, `AUDIT_CHECKPOINT_INVALID` or `AUDIT_CHAIN_INVALID`, and `POST /audit/exports` exports without asking the chain |
+| The aggregate of the last verification | ADR-0006 §3 | the platform aggregate names it, and no source produces it |
+
+The order of the work is not the order of the table. The checkpoint is the anchor that the verification compares the head of a chain against, and the verification is what produces the result that the severities and the export gate read; the nightly job is the same code path run on a timer. So the office opened the project `proj_ocwk4k` ("The chain of an organization is anchored in a signed checkpoint", fifteen criteria, sixteen hours, sprint `sprint_vuqeo8`) on the checkpoint and its key, and it left the verification report, the permission and the auditor role, the nightly job, the severities and the export gate for the projects after it. The checkpoint alone is worth a project: without it a database restored from an older backup leaves no trace, because the head that the chain verifies against travels with the database.
+
+The three tasks of the sprint are booked the way this office books them: the deployment task of the key in the last phase under the DevOps/SRE role, the writer of the checkpoint in the Development phase under the software engineer, and the proof in the Review phase under quality assurance. The writer moves to the Review phase before it closes, because a task that sits in the Development phase still holds the design gate.
