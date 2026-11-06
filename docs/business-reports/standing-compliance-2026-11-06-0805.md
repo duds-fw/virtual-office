@@ -1,0 +1,1 @@
+Standing compliance patrol 2026-11-06 08:05: no order refusals or limit breaches flagged. Account NAV 958,529 IDR, leverage 0.60, drawdown 4.15%, 4 open positions; all risk approvals carry empty warnings.
