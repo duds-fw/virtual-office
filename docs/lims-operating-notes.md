@@ -650,3 +650,109 @@ credential. No defect in the office's own service — nothing to fix.
 `project_pipeline` 99/0, `bridge` 44/0. The office root is clean after this
 note; the client repository `/home/lims` is clean at `fe4e318`, nothing was
 pushed.
+
+## 17. The backup schedule now ships with the deployment
+
+### 17.1 The deviation
+
+The office certified an RTO of 4 hours and a restore drill, but the client
+repository shipped no schedule: `deploy/backup.sh` existed, no
+`lims-backup.service` and no `lims-backup.timer` did, and the operations
+runbook recorded that as an operator step — a unit the operator writes by
+hand on the target host. A fresh deployment therefore had no unattended
+backup, and the certified RTO rested on a restore point that the delivery
+never created. The gap was in the committed design, not in the design of the
+design: closing it is execution work, so no owner decision was raised.
+
+The work ran as a maintenance project of its own, `proj_yxmcnd` ("LIMS
+deployment maintenance: the backup schedule ships with the deployment"), with
+one task, `task_cssxj4`, owned by `devops_sre` (`dso`) in the Operations
+phase, estimated at 3 hours against a 32-hour capacity.
+
+### 17.2 What shipped
+
+Committed in the client repository as `9d15201`:
+
+- `deploy/lims-backup.service` — oneshot unit running the committed
+  `deploy/backup.sh` as `lims:lims` with `LIMS_BACKUP_RETENTION_DAYS=14`,
+  hardened like the other shipped units (`NoNewPrivileges`, `PrivateTmp`,
+  `ProtectSystem=strict`, `ProtectHome`).
+- `deploy/lims-backup.timer` — daily at 02:00 UTC, `Persistent=true`, so a
+  run missed while the host was down happens after the next boot.
+- `deploy/backup.sh` — retention pruning and the removal of an incomplete
+  backup directory when a run fails.
+- `docs/13-deployment/operations-runbook.md` and
+  `docs/13-deployment/deployment-design.md` — the shipped units, the schedule
+  and the retention count, in place of the operator-written unit.
+
+### 17.3 What the host run proved
+
+The units were installed on the deployment host and the job was run for real:
+
+    systemd-analyze verify /etc/systemd/system/lims-backup.service \
+      /etc/systemd/system/lims-backup.timer   -> exit 0
+    systemctl start lims-backup.service        -> exit 0
+    Backup completed
+    source=/var/lib/lims/lims.sqlite3
+    target=/var/backups/lims/20261106T073130Z/lims.sqlite3
+    integrity=ok
+    sha256=26a0e2bbf79d40fced2edc8ee82257ab2e779dd919d60eb07784971d52c6ddac
+    pruned=1
+    pruned_path=/var/backups/lims/20260901T000000Z
+
+Three defects of the first draft were found by running it rather than by
+reading it, and all three are fixed in the commit:
+
+1. `ProtectSystem=strict` without `/var/lib/lims` in `ReadWritePaths` made
+   the WAL checkpoint fail with `sqlite3.OperationalError: attempt to write a
+   readonly database` — the checkpoint truncates the live `-wal` file, so the
+   state directory has to stay writable for the job. The unit now re-opens it.
+2. `OnCalendar=*-*-* 02:00:00` is the host clock, and this host runs UTC+8:
+   the timer fired at 18:00 UTC. The schedule is now pinned to UTC
+   (`OnCalendar=*-*-* 02:00:00 UTC`), which is also how the backup
+   directories are named.
+3. `find -mtime +14` keeps fifteen daily backups, not fourteen, because find
+   rounds the age down to whole days. The window opens at
+   `+retention_days - 1` now, so exactly fourteen are kept.
+
+The retention was tested, not assumed: a 30-day-old fixture was pruned and a
+13-day-old directory survived. The failure paths were tested too — a corrupt
+database exits 1, removes its own directory and leaves nothing behind, and a
+retention value that is not a positive integer exits 6. The client's own
+suite still passes (`go test ./...` in `backend`: 74 passed in 21 packages;
+`TestAC_SYS_002` is the test that runs `deploy/backup.sh`).
+
+### 17.4 The delegation and what the office did itself
+
+The `devops` delegate was given the four files to write and the exact lines
+to change. It was cancelled by the harness after it had written them, so the
+office verified every file itself: the units were checked with
+`systemd-analyze verify`, the script with `bash -n`, the behaviour on the
+host with real runs, and the two documents against the criteria. The three
+defects above were found in that verification and fixed in the office, not
+delegated again — a cancelled delegate is not a reason to spend a second
+call on work the office can finish.
+
+### 17.5 Acceptance
+
+Four criteria, each verified against evidence and each `metBy`
+`task_cssxj4`:
+
+| criterion | evidence |
+| --- | --- |
+| `ac_1` units in the repository, `systemd-analyze verify` accepts them | commit `9d15201`; verify exited 0 with no diagnostic for either unit |
+| `ac_2` the service writes the backup directory on the host | `systemctl start` exited 0; `integrity=ok`; `lims.sqlite3`, `sha256sum.txt` and `lims.sqlite3-wal.checkpoint` in the directory |
+| `ac_3` the service prunes and the runbook states the count | `pruned=1`, `pruned_path=/var/backups/lims/20260901T000000Z`; runbook states `LIMS_BACKUP_RETENTION_DAYS` default 14 and 14 kept |
+| `ac_4` the runbook documents the shipped units | section 3 headed "The shipped schedule"; the "backup schedule is not shipped" deviation is gone |
+
+`proj_yxmcnd` is `done`, accepted by the Product Owner — the acceptor is not
+the role that produced the evidence. No ratification was raised: nothing in
+the delivery changed scope, budget or accepted risk. `sprint_fdjoyf` was
+closed with it, so no sprint is active and the board is empty.
+
+### 17.6 What the checks say
+
+`sop_consistency` 297/0, `agency_rules` 88/0, `agency_transition` 60/0,
+`project_pipeline` 99/0, `bridge` 44/0. The client repository `/home/lims` is
+clean after `9d15201`; nothing was pushed. The office root is clean after
+this note.
