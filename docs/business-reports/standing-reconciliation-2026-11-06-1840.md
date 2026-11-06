@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-06 18:40: cash IDR523,032.56 + net exposure IDR412,018.69 = NAV IDR935,051.25; sum of 5 position values = gross exposure IDR701,116.89; 5 open positions; no cash or position mismatch.
