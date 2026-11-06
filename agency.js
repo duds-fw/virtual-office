@@ -374,7 +374,35 @@ const STATUS_TRANSITIONS = {
 const MIN_ESTIMATE_HOURS = 0.25;
 const MAX_ESTIMATE_HOURS = 200;
 
+/**
+ * The office's state, as this process last read it from disk.
+ *
+ * The state file is shared: a second office instance, or any other tool that
+ * writes it, changes the same book. This cache is therefore never the truth
+ * on its own — `load()` refreshes it from the file whenever the file changed
+ * under us (see `loadedStat`), so a long-lived process cannot write back a
+ * stale copy of the board.
+ */
 let db = null;
+
+/**
+ * The size and mtime of the state file as this process last read or wrote it.
+ *
+ * This is how a change made by another process is noticed without reading the
+ * whole file: a different size or mtime means the file on disk is not the
+ * state this process holds, and `load()` has to read it again.
+ */
+let loadedStat = null;
+
+/**
+ * Whether the legacy migration has already run in this process.
+ *
+ * The migration brings records written before the pipeline model onto that
+ * model. It is a repair of old data, so it runs once, on the first state this
+ * process reads — a later re-read of a changed file must not run it again and
+ * rewrite the records a second time.
+ */
+let migrated = false;
 
 // ---------------------------------------------------------------- persistence
 
@@ -411,21 +439,88 @@ function defaultDb() {
   };
 }
 
-function load() {
-  if (db) return db;
+/**
+ * The state file's current size and mtime, or null when it is not there.
+ *
+ * A stat is far cheaper than a parse, and comparing size and mtime is how a
+ * change by another process is noticed without reading the file.
+ */
+function stateStat() {
   try {
-    if (fs.existsSync(FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-      if (parsed && Array.isArray(parsed.tasks)) {
-        db = parsed;
-        migrateLegacyState(db);
-        return db;
-      }
-    }
+    const st = fs.statSync(FILE);
+    return { size: st.size, mtimeMs: st.mtimeMs };
   } catch (e) {
-    console.error('[agency] load failed, reseeding:', e.message);
+    return null;
   }
+}
+
+/**
+ * True when the file on disk is the state this process already holds.
+ *
+ * Both the size and the mtime have to match: a rewrite of the same length
+ * within the mtime's resolution would otherwise pass unnoticed.
+ */
+function stateUnchanged(stat) {
+  return !!stat && !!loadedStat && stat.size === loadedStat.size && stat.mtimeMs === loadedStat.mtimeMs;
+}
+
+/**
+ * Take freshly parsed state into the loaded state, in place.
+ *
+ * The loaded state is handed out to callers that keep it while they work.
+ * Swapping the object would leave those callers holding a stale copy;
+ * updating it in place keeps every holder looking at the current state.
+ */
+function refreshDb(parsed) {
+  for (const key of Object.keys(db)) delete db[key];
+  Object.assign(db, parsed);
+  return db;
+}
+
+/**
+ * Read the state file, or hand back the state this process holds.
+ *
+ * The file on disk is the truth: it is shared with every other process that
+ * writes it, so a long-lived office must not keep serving a copy it loaded
+ * minutes ago and then write that copy back over someone else's work. So the
+ * cached state is only handed back while the file still looks the way it did
+ * when it was last read or written; when it does not, the file is read again.
+ *
+ * The legacy migration runs on the first state this process reads and never
+ * again: a file that changed is read as it is, and the records a previous
+ * version wrote are repaired once, not on every re-read.
+ */
+function load() {
+  const stat = stateStat();
+  if (db && stateUnchanged(stat)) return db;
+  let parsed = null;
+  let failure = null;
+  if (stat) {
+    try {
+      const candidate = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+      if (candidate && Array.isArray(candidate.tasks)) parsed = candidate;
+    } catch (e) {
+      failure = e;
+    }
+  }
+  if (parsed) {
+    db = db ? refreshDb(parsed) : parsed;
+    loadedStat = stat;
+    if (!migrated) {
+      migrated = true;
+      migrateLegacyState(db);
+    }
+    return db;
+  }
+  if (db) {
+    // The file changed and could not be read. Keeping the state this process
+    // holds is better than seeding a fresh board over another process's work.
+    if (failure) console.error('[agency] load failed, keeping the loaded state:', failure.message);
+    return db;
+  }
+  if (failure) console.error('[agency] load failed, reseeding:', failure.message);
   db = defaultDb();
+  migrated = true;
   seedSprintOne();
   save();
   return db;
@@ -512,16 +607,70 @@ function seedSprintOne() {
  * Persist the state file. Returns false when the write failed, so a caller
  * whose change must not be half-applied (an escalation resolve) can undo it
  * instead of pretending the state was stored.
+ *
+ * The write stays atomic: the state goes to a temporary file which is then
+ * renamed over the real one, so a reader never sees half a board.
+ *
+ * The file's size and mtime are taken from the temporary file before the
+ * rename. A rename keeps the inode — and therefore its size and mtime — so
+ * this is the fingerprint of what was just written, and it does not depend on
+ * what another process may have written to the target in the meantime.
  */
+function mergeSavedState(parsed) {
+  if (!parsed || typeof parsed !== 'object' || !db) return;
+  const collections = ['projects', 'sprints', 'tasks', 'escalations', 'decisions', 'standups', 'activity'];
+  for (const key of collections) {
+    const diskArr = Array.isArray(parsed[key]) ? parsed[key] : [];
+    if (diskArr.length === 0) continue;
+    if (!Array.isArray(db[key])) db[key] = [];
+    const hasId = (entry) => entry && typeof entry === 'object' && Object.prototype.hasOwnProperty.call(entry, 'id') && entry.id !== undefined && entry.id !== null;
+    const seenIds = new Set(db[key].filter(hasId).map((entry) => entry.id));
+    const seenText = new Set(db[key].filter((entry) => !hasId(entry)).map((entry) => JSON.stringify(entry)));
+    for (const entry of diskArr) {
+      if (!entry || typeof entry !== 'object') {
+        db[key].push(entry);
+        continue;
+      }
+      if (hasId(entry)) {
+        if (!seenIds.has(entry.id)) {
+          db[key].push(entry);
+          seenIds.add(entry.id);
+        }
+      } else {
+        const text = JSON.stringify(entry);
+        if (!seenText.has(text)) {
+          db[key].push(entry);
+          seenText.add(text);
+        }
+      }
+    }
+  }
+}
+
 function save() {
   if (!db) return false;
   try {
     const tmp = FILE + '.tmp';
+    // Another writer may have changed the file since this process last read or
+    // wrote it. Detect that and merge their work in instead of overwriting it.
+    const diskStat = stateStat();
+    if (loadedStat && diskStat &&
+        (diskStat.size !== loadedStat.size || diskStat.mtimeMs !== loadedStat.mtimeMs)) {
+      try {
+        const candidate = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+        if (candidate && typeof candidate === 'object') mergeSavedState(candidate);
+      } catch (e) {
+        console.error('[agency] save: could not read changed state before merge:', e.message);
+      }
+    }
     fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+    const st = fs.statSync(tmp);
     fs.renameSync(tmp, FILE);
+    loadedStat = { size: st.size, mtimeMs: st.mtimeMs };
     return true;
   } catch (e) {
     console.error('[agency] save failed:', e.message);
+    try { fs.unlinkSync(tmp); } catch (err) {}
     return false;
   }
 }

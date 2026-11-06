@@ -17,7 +17,9 @@
  *
  * Three properties matter and are tested:
  *   AC1  once per day, never twice — a restart or a slow clock must not
- *        stack duplicates on the board
+ *        stack duplicates on the board. The board is the authority for that:
+ *        the marker file records the day, but a task that vanished from the
+ *        board has to be booked again, or the standing watch stops silently
  *   AC2  it books work, it does not do work — no provider call, no session,
  *        no token spend of its own
  *   AC3  it cannot change the office — the task asks for findings, and the
@@ -76,12 +78,15 @@ function localHour(ts = Date.now()) {
 
 function readState() {
   try {
-    if (!fs.existsSync(MARKER_FILE)) return { lastDate: null };
+    if (!fs.existsSync(MARKER_FILE)) return { lastDate: null, taskId: null };
     const parsed = JSON.parse(fs.readFileSync(MARKER_FILE, 'utf8'));
-    return { lastDate: parsed && typeof parsed.lastDate === 'string' ? parsed.lastDate : null };
+    return {
+      lastDate: parsed && typeof parsed.lastDate === 'string' ? parsed.lastDate : null,
+      taskId: parsed && typeof parsed.taskId === 'string' ? parsed.taskId : null,
+    };
   } catch (e) {
     console.error('[watch] state read failed:', e.message);
-    return { lastDate: null };
+    return { lastDate: null, taskId: null };
   }
 }
 
@@ -101,9 +106,23 @@ function markerFor(date) {
 
 /** Is this day's watch already on the board, whatever the state file says? */
 function alreadyBooked(agency, date) {
+  return !!boardTaskFor(agency, date);
+}
+
+/**
+ * The day's watch task, if it is on the board.
+ *
+ * The board is the authority for the daily work: the marker file is only a
+ * note about it. A task can disappear from the board (another writer saves
+ * the state file) while the marker still says the day was handled, and a
+ * watch that trusted the marker would then stay silent for the rest of the
+ * day. The board is also where the task id comes from, so the marker can be
+ * made to name the task that is really there.
+ */
+function boardTaskFor(agency, date) {
   const marker = markerFor(date);
   const tasks = (agency.state && agency.state().tasks) || [];
-  return tasks.some((t) => String(t.title || '').includes(marker));
+  return tasks.find((t) => String(t.title || '').includes(marker)) || null;
 }
 
 /**
@@ -126,11 +145,24 @@ function ensureDailyTokenWatch({ agency, now = Date.now(), autonomyStopped = fal
   if (localHour(now) < WATCH_HOUR) return { ok: true, action: 'skipped', reason: 'too_early' };
 
   const state = readState();
-  if (state.lastDate === date) return { ok: true, action: 'skipped', reason: 'already_ran_today' };
-  if (alreadyBooked(agency, date)) {
-    writeState({ lastDate: date });
-    return { ok: true, action: 'skipped', reason: 'already_on_board' };
+
+  // The board decides, the marker file only records. On 2026-11-06 the marker
+  // said the day was handled while the task it named had been dropped from
+  // the board by another writer: the watch read the marker first, returned
+  // "already ran today", and the standing daily watch stopped for good.
+  const onBoard = boardTaskFor(agency, date);
+  if (onBoard) {
+    // The day is booked — do not book a second one. The marker must name the
+    // task that is really on the board, so it is rewritten when it does not.
+    if (state.lastDate !== date || state.taskId !== onBoard.id) {
+      writeState({ lastDate: date, taskId: onBoard.id, at: now });
+    }
+    return { ok: true, action: 'skipped', reason: 'already_on_board', taskId: onBoard.id };
   }
+
+  // No task on the board for today: the day's watch is missing, whatever the
+  // marker file says. Book it again.
+  const rebooked = state.lastDate === date;
 
   try {
     const task = agency.createTask({
@@ -149,8 +181,9 @@ function ensureDailyTokenWatch({ agency, now = Date.now(), autonomyStopped = fal
     // budget is left with the task on the board rather than assigned.
     const assigned = typeof agency.assignTask === 'function' ? agency.assignTask(task.id, WATCH_OWNER) : { ok: false };
     writeState({ lastDate: date, taskId: task.id, at: now });
+    const reason = rebooked ? 'rebooked_lost_task' : 'booked';
     console.log(`[watch] booked ${task.id} for ${date} (assigned: ${assigned && assigned.ok ? 'yes' : 'no'})`);
-    return { ok: true, action: 'created', reason: 'booked', taskId: task.id, assigned: !!(assigned && assigned.ok) };
+    return { ok: true, action: 'created', reason, taskId: task.id, assigned: !!(assigned && assigned.ok) };
   } catch (e) {
     console.error('[watch] booking failed:', e.message);
     return { ok: false, action: 'skipped', reason: 'error', error: e.message };
@@ -184,6 +217,8 @@ module.exports = {
   localHour,
   readState,
   writeState,
+  alreadyBooked,
+  boardTaskFor,
   BRIEF,
   WATCH_HOUR,
   WATCH_ROLE,

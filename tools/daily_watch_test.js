@@ -10,6 +10,9 @@
  *        brief forbids the agent from touching configuration
  *   AC4  it does not disturb the workflow — the ticker, the queue and the
  *        step counters are untouched, and a stopped office books nothing
+ *   AC5  the day's watch survives a task that disappears from the board — the
+ *        board is the authority, so a day whose task was dropped is booked
+ *        again, and the marker file always names the task on the board
  *
  * Runs against an isolated state directory, so it never touches live office
  * data.
@@ -99,6 +102,83 @@ check('the watch waits until office hours', early.action === 'skipped' && early.
 // The marker helper is the single source of the date string.
 check('the marker names the date', watch.markerFor('2026-10-26') === 'token-watch:2026-10-26');
 check('the day boundary matches the office local date', watch.localDate(NOON) === '2026-10-26');
+
+console.log('--- the day survives a task that disappears from the board ---');
+{
+  // A timestamp in office hours, today, so the "too early" guard is never
+  // what is under test.
+  const hour = Math.min(23, Math.max(9, watch.WATCH_HOUR + 1));
+  const todayDate = new Date();
+  todayDate.setHours(hour, 0, 0, 0);
+  const TODAY = todayDate.getTime();
+  const TODAY_DATE = watch.localDate(TODAY);
+  const TODAY_MARKER = watch.markerFor(TODAY_DATE);
+
+  const tomorrowDate = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate() + 1, hour, 0, 0);
+  const TOMORROW = tomorrowDate.getTime();
+  const TOMORROW_MARKER = watch.markerFor(watch.localDate(TOMORROW));
+
+  const tasksWithMarker = (marker) => agency.state().tasks.filter((t) => String(t.title || '').includes(marker));
+
+  // The defect of 2026-11-06: the marker says the day was handled, and the
+  // task it named is not on the board any more — another writer saved the
+  // state file and the booked task was dropped.
+  watch.writeState({ lastDate: TODAY_DATE, taskId: 'task_vanished' });
+  check('the lost day starts with no watch task on the board',
+    tasksWithMarker(TODAY_MARKER).length === 0, String(tasksWithMarker(TODAY_MARKER).length));
+
+  const rebooked = watch.ensureDailyTokenWatch({ agency, now: TODAY });
+  check('a day whose task vanished is booked again',
+    rebooked.ok === true && rebooked.action === 'created' && rebooked.reason === 'rebooked_lost_task',
+    JSON.stringify(rebooked));
+
+  const onBoard = tasksWithMarker(TODAY_MARKER);
+  check('the board carries the day\'s watch again', onBoard.length === 1, String(onBoard.length));
+  check('the re-booked task is the one that was returned',
+    onBoard.length === 1 && onBoard[0].id === rebooked.taskId, onBoard[0] && onBoard[0].id);
+  check('the re-booked task keeps the watch role',
+    onBoard.length === 1 && onBoard[0].role === watch.WATCH_ROLE, onBoard[0] && onBoard[0].role);
+  check('the re-booked task keeps the watch phase',
+    onBoard.length === 1 && onBoard[0].phase === watch.WATCH_PHASE, onBoard[0] && onBoard[0].phase);
+  check('the re-booked task keeps the one-hour estimate',
+    onBoard.length === 1 && onBoard[0].estimateHours === watch.WATCH_HOURS, onBoard[0] && String(onBoard[0].estimateHours));
+  check('the re-booked task carries the brief',
+    onBoard.length === 1 && String(onBoard[0].description || '').includes('Deliverable: a doc'),
+    onBoard[0] && String(onBoard[0].description || '').slice(0, 40));
+
+  // The marker file names the task that is on the board.
+  const marker = watch.readState();
+  check('the marker file names the task on the board',
+    !!onBoard[0] && marker.taskId === onBoard[0].id && marker.lastDate === TODAY_DATE, JSON.stringify(marker));
+
+  // Once per day: a task on the board means no second one.
+  const again = watch.ensureDailyTokenWatch({ agency, now: TODAY });
+  check('a day that is already on the board books nothing',
+    again.action === 'skipped' && again.reason === 'already_on_board', JSON.stringify(again));
+  check('the board still holds exactly one watch task for the day',
+    tasksWithMarker(TODAY_MARKER).length === 1, String(tasksWithMarker(TODAY_MARKER).length));
+
+  // The same once-per-day guarantee for a task the office itself booked.
+  const booked = agency.createTask({
+    title: `Token optimisation watch ${TOMORROW_MARKER}`,
+    phase: watch.WATCH_PHASE,
+    role: watch.WATCH_ROLE,
+    estimateHours: watch.WATCH_HOURS,
+    ownerId: watch.WATCH_OWNER,
+  });
+  check('the office can book the watch task itself', !!booked && !!booked.id, JSON.stringify(booked && booked.id));
+  check('the board holds one task for that day', tasksWithMarker(TOMORROW_MARKER).length === 1);
+
+  const skipped = watch.ensureDailyTokenWatch({ agency, now: TOMORROW });
+  check('a day already on the board books nothing',
+    skipped.action === 'skipped' && skipped.reason === 'already_on_board', JSON.stringify(skipped));
+  check('the board still holds exactly one watch task for that day',
+    tasksWithMarker(TOMORROW_MARKER).length === 1, String(tasksWithMarker(TOMORROW_MARKER).length));
+
+  const marker2 = watch.readState();
+  check('the marker file names the task on the board',
+    !!booked && marker2.taskId === booked.id && marker2.lastDate === watch.localDate(TOMORROW), JSON.stringify(marker2));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
