@@ -878,3 +878,124 @@ closed with it, so no sprint is active and the board is empty.
 `backend`: 74 passed in 21 packages. The client repository `/home/lims` is
 clean after `8c915b2`; nothing was pushed. The office root is clean after
 this note.
+
+## 19. The deployment logs rotate on their own now
+
+### 19.1 The gap
+
+`docs/13-deployment/deployment-design.md` promises, under "Logging",
+"Rotation and retention". The repository shipped neither: `deploy/` held a
+build script, a backup script, a restore script, a drill, the health poll and
+the release update path, but no rotation configuration of any kind. The host
+had `logrotate` 3.21 and a running `logrotate.timer`, and the deployment's own
+log grew without bound: `lims-health-poll.service` writes one line a minute to
+`/var/log/lims/health-poll.log` (75 lines and growing at the moment the gap
+was found, no archive, no retention).
+
+This is the same class of gap as the backup schedule in section 17 and the
+update path in section 18: a committed design promise with no artefact behind
+it. Closing it is execution work against a design the office already
+certified, so no owner decision was raised. It ran as `proj_ywlx26` with one
+task, `task_yidau7`, owned by `devops_sre` (`dso`) in the Operations phase,
+3 hours against a 32-hour capacity.
+
+### 19.2 What shipped
+
+Committed in the client repository as `8b16c6d`:
+
+- `deploy/logrotate-lims.conf` — the rotation configuration: daily rotation
+  of `/var/log/lims/*.log`, `rotate 14`, `compress`, `delaycompress`,
+  `missingok`, `notifempty`, `copytruncate`, and no `su` directive.
+- `docs/13-deployment/operations-runbook.md` — a new section 6, "Log rotation
+  and retention": the install command, the `logrotate -d` check, the daily
+  period, the retention count of 14 daily rotations, why `copytruncate` is
+  deliberate, and the operator check; plus a weekly checklist line and a
+  residual-risk entry.
+- `docs/13-deployment/deployment-design.md` — the Logging section now names
+  the shipped configuration, the retention count, the reason for
+  `copytruncate` and the journald policy.
+
+### 19.3 Why `copytruncate`, and why no `su`
+
+The poll runs under `DynamicUser=yes` with `LogsDirectory=lims`, so
+`/var/log/lims` is a symlink to `/var/log/private/lims`, and the log file is
+owned by a transient dynamic user uid (`64812` on this host) rather than by
+`lims`. Two host facts drove the shape of the stanza:
+
+- `logrotate` recreates the log file after a rotation by default, and the
+  recreated file would be owned by `root`. The poll could then no longer
+  append to it, and the monitoring record would stop — a rotation that
+  silently kills the monitor. `copytruncate` keeps the same inode and the
+  same owner, so the poll keeps writing.
+- `su` was left out for the same reason: it would name a user that does not
+  own the file. A scratch run with `su root root` was compared against the
+  shipped stanza and behaved the same on a root-owned file, but it is the
+  wrong directive for a file owned by a transient uid, so it is not shipped.
+
+The journald side was deliberately left alone. The service's own stdout and
+stderr go to the systemd journal, not to a file; a journald drop-in changes
+the logging of the whole host, so the host keeps the journald defaults and
+the design now says so out loud.
+
+### 19.4 What the host run proved
+
+The configuration was installed on the deployment host as
+`/etc/logrotate.d/lims` and exercised for real:
+
+    logrotate -d /etc/logrotate.d/lims                 -> exit 0
+      rotating pattern: /var/log/lims/*.log  after 1 days (14 rotations)
+
+    logrotate -f -v /etc/logrotate.d/lims              -> exit 0
+      copying /var/log/lims/health-poll.log to /var/log/lims/health-poll.log.1
+      truncating /var/log/lims/health-poll.log
+
+    before: 85 lines, inode 307071, owner 64812:64812
+    after:  live file 0 bytes, inode 307071, owner 64812:64812 unchanged
+            health-poll.log.1 holds the 85 previous lines
+    75s later, the poll had appended three new lines to the live file:
+      2026-11-06T08:23:59Z ... result=ok http=200 status=ok version=dev uptime=1232
+      2026-11-06T08:25:00Z ... result=ok http=200 status=ok version=dev uptime=1293
+      2026-11-06T08:26:01Z ... result=ok http=200 status=ok version=dev uptime=1354
+
+    /var/lib/logrotate/status:
+      "/var/log/lims/health-poll.log" 2026-11-6-16:23:45
+
+The retention count was proven on a scratch pattern with the same stanza
+shape: sixteen forced rotations kept exactly fourteen archives — `a.log.1`
+plain, `a.log.2.gz` through `a.log.14.gz` gzip compressed — which is what
+`rotate 14` with `delaycompress` promises. The host's own `logrotate.timer`
+runs daily at 00:00 and picks the stanza up from `/etc/logrotate.d`.
+
+### 19.5 The delegation
+
+One `devops` delegation, bounded to three named files: create
+`deploy/logrotate-lims.conf`, add section 6 to
+`docs/13-deployment/operations-runbook.md`, and rewrite the Logging bullets
+in `docs/13-deployment/deployment-design.md`. It returned with all three
+files written. The office then verified every file itself, corrected the
+runbook preamble (the procedure count and the file list) and added the
+weekly checklist line and the residual-risk entry that the brief had not
+asked for, and ran the rotation on the host. No second delegation was needed.
+
+### 19.6 Acceptance
+
+Five criteria, each verified against evidence and each `metBy`
+`task_yidau7`: the configuration in the repository and `logrotate` parsing
+it without an error (`ac_1`), the configuration keeping 14 daily rotations
+(`ac_2`), the host running the rotation with the poll still appending
+afterwards (`ac_3`), the runbook documenting the shipped configuration and
+the retention count (`ac_4`), and the design naming the shipped
+configuration and the retention count (`ac_5`).
+
+`proj_ywlx26` is `done`, accepted by the Product Owner — the acceptor is not
+the role that produced the evidence. No ratification was raised: nothing in
+the delivery changed scope, budget or accepted risk. `sprint_5apkd3` was
+closed with it, so no sprint is active and the board is empty.
+
+### 19.7 What the checks say
+
+`sop_consistency` 297/0, `agency_rules` 88/0, `agency_transition` 60/0,
+`project_pipeline` 99/0, `bridge` 44/0. `go test ./...` in the client's
+`backend`: 74 passed in 21 packages. The client repository `/home/lims` is
+clean after `8b16c6d`; nothing was pushed. The office root is clean after
+this note.
