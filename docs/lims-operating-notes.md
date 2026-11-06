@@ -402,3 +402,63 @@ the orchestrator ran the checks and committed, and the Product Owner
 accepted the delivery. Nothing in that acceptance changed scope, budget or
 accepted risk, so no ratification was raised for the client.
 
+## 13. The office's own harnesses are green again
+
+Section 12.3 listed three pre-existing failures in the office's own suite.
+They were not left red: an acceptance harness that cannot run is worth
+nothing, and a red harness cannot be told apart from a real drift.
+
+### 13.1 The isolation suite was not testing isolation
+
+`tools/agency_isolation_test.js` wrote a task status without naming a
+caller. `agency.setTaskStatus` refuses a status write it cannot attribute
+(`caller_required`), so the suite stopped at its first write and reported a
+setup failure instead of a verdict. The suite now names its caller on every
+status write and advance (`e475b2d`). 45 checks, 0 failures.
+
+### 13.2 The router harness was testing the office's preference
+
+Three failures in `tools/model_router_test.js` — "it was not probed", "a stale
+health is probed", "the paid model was not reached". The cause was not the
+router: `model-router.js` reads `OFFICE_MODEL_PREFERENCE` first and falls back
+to `config/model-policy.json`, and the office's committed policy prefers the
+paid model. A preferred model outranks the free-first ladder — that is the
+documented rule — so the harness inherited the office's current preference
+and asserted the opposite of it.
+
+The harness now pins the preference to the free tier, so the ladder cases
+test the ladder, and the preference rule gets its own case: with the
+preference set to the paid model, the router must offer that model first and
+must not reach the free ladder. 36 checks, 0 failures. The router itself was
+not changed.
+
+### 13.3 The journal harness was racing the console
+
+`tools/activity_journal_test.js` failed "the payload is shown as text" with
+an empty feed. Two causes, both in the harness:
+
+- The console reads the journal only after its live check says OpenCode is
+  connected (`syncOpenCodeLive()` calls `syncActivity()` only then). The proof
+  mocked the journal endpoint but not the live endpoint, so the console never
+  reached the journal.
+- The proof then waited a fixed 4.5 s. The console needs 8–12 s to boot,
+  reload itself once the office's vocabulary arrives, and read the journal. The
+  wait was shorter than the console's boot, so the feed was empty even with
+  the route mocked.
+
+The proof now mocks `**/api/opencode/live` as connected and waits for the
+feed to carry the payload instead of guessing a delay. The security property
+is unchanged and still asserted: the payload appears as text, `#popup-feed`
+holds no `script` or `img` element, `window.__pwned` stays unset, and the
+console raises no error. 41 checks, 0 failures.
+
+### 13.4 What the checks say
+
+`sop-consistency` 297/0, `agency_rules` 88/0, `agency_transition` 60/0,
+`project_pipeline` 99/0, `bridge` 44/0, `agency_isolation` 45/0,
+`model_router` 36/0, `activity_journal` 41/0.
+
+The lesson for the office's own suite: a harness that reads the office's live
+configuration is a harness that tests the office's configuration. Pin the
+configuration under test, and assert the configuration rule in its own case.
+
