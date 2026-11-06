@@ -1449,3 +1449,90 @@ an `audit:export` reads the ledger that the security architecture reserves
 for the auditor and the compliance officer. An organization that wants an
 administrator to read cases grants `case:read` on a role of its own; that is
 the escape hatch that stays open.
+
+## 24. BR-03 holds, and the next gap is the nightly reconciliation
+
+### 24.1 The catalogue split is delivered and accepted
+
+The project `proj_mylfvy` (ten criteria, twelve hours, sprint
+`sprint_8sss84`) is done. The software engineering task `task_uts01r`
+delivered the commit `dcfcc85`: `HasPermission` grants the role
+`platform_admin` exactly the seven management permissions, and refuses the
+five data permissions; the seeded grants of the role follow, because
+`seedRoles` derives them from `HasPermission`; the new case
+`TestPlatformAdminHoldsManagementPermissionsOnly` asserts both halves of the
+grant set; and the production hardening plan records the two owner decisions
+and keeps the `organization_owner` question as a candidate. The quality
+assurance task `task_t31qxn` delivered the commit `769aaba`: the case
+`TestAC_SOD_004` reproduces its own setup, refuses the case reads inside its
+own organization with HTTP 403 and one access-denied audit event per probe,
+keeps the cross-organization refusal, and shows the permitted management
+read; the test strategy records no open gap any more.
+
+Real output from `/home/lims/backend`: `gofmt -l internal/rbac/` empty,
+`go build ./...` clean, `go test ./internal/rbac/ -count=1` 3 passed,
+`go test ./integration/ -run SOD -count=1` 4 passed, `go test ./... -count=1`
+119 passed in 22 packages. The Product Owner accepted the project with a
+rotated `po` credential; it stands at `done` with `ratified: false` and the
+sprint is closed. The office checks: `sop_consistency` 297/0,
+`agency_rules` 88/0, `agency_transition` 60/0, `project_pipeline` 99/0,
+`bridge` 44/0.
+
+### 24.2 A gate that cannot be given
+
+The acceptance of a task that was created directly in the phase
+`Development` is refused with `gate_pending`: the acceptance checks the gate
+of the phase the task stands in, and `GATES["Development"]` is the design
+approval. `approveGate` can only approve the gate of the **next** phase of
+the task, and the next phase of `Development` is `Review`, which has no
+gate. A task that is created in a phase therefore never carries the approval
+of that phase, and the office cannot ask for it. The office moves the task to
+`Review` before it accepts it. That is the third tick in a row that lost
+time here: the office should create the tasks in the phase of the first
+delivery and let the gate of the phase be the approval of the delivery, not
+an approval the task can never hold.
+
+### 24.3 The next gap: the nightly reconciliation of ADR-0007
+
+The deployment of the client ships the units of the backup, of the renewal
+of the certificate and of the health poll. ADR-0007 names two more: the
+unit `lims-reconcile-expiry.service` with the timer
+`lims-reconcile-expiry.timer` at `OnCalendar=*-*-* 02:00:00 UTC`,
+`Persistent=true`, `RandomizedDelaySec=300`, `AccuracySec=1min`, and the
+`OnFailure=` alert unit. The command `lims recon:expiry --organization` that
+the unit runs exists, but the unit files do not, and the command
+`lims alert` that the `OnFailure=` unit calls did not exist either. The
+promise of ADR-0007 §5 — an alert file written atomically and a journal
+entry at priority `err` — had no artefact.
+
+The office registered the project `proj_idqz7s` (ten criteria, sixteen
+hours, sprint `sprint_l078xi`) with three tasks: the software engineer
+(`task_r1mgxx`, six hours), the DevOps/SRE (`task_hmeudb`, six hours) and the
+quality assurance (`task_dcknuh`, four hours). The first task is delivered
+in the commit `b457c35`: the package `backend/internal/alerting` writes the
+alert file atomically (a temporary file in the same directory, written,
+synced and renamed onto the final path), and the subcommand `lims alert`
+writes the file and logs the same fields at the error level on the standard
+error, so that the journal entry lands at priority `err`. The alert is
+handled before the configuration is loaded: a broken configuration is one of
+the reasons a run fails, and the alert must survive it. Real output:
+`gofmt -l internal/alerting cmd/lims` empty, `go build ./...` clean,
+`go test ./internal/alerting/ -count=1` 6 passed, `go test ./... -count=1`
+125 passed in 23 packages, and the command itself run by hand: exit 0, the
+file `lims-alert-20261106T120700Z.json` with the promised fields and the
+journal line at the level `ERROR`.
+
+The scope boundary of the project is recorded, not decided away: the third
+and the fourth channel of ADR-0007 §5 (the in-product alert row and the run
+status endpoints) and the job steps of §3 (the run lock, the run record and
+the retries) need a record of the runs that does not exist in the client
+repository yet. They are candidates for a later project, with the same
+wording as the candidates of the hardening plan.
+
+Two things the deployment task must settle. The backup timer of the client
+runs at `02:00 UTC` sharp and ADR-0007 wants the sweep at `02:00 UTC` with
+a delay of up to five minutes, so the two can overlap; the ADR places the
+sweep after the backup window, and the runbook has to say which one moves.
+And ADR-0005 §6 promises a daily chain verification unit next to the
+reconciliation timer; that unit is missing from the deployment as well, and
+it is a candidate of its own.
