@@ -1536,3 +1536,73 @@ sweep after the backup window, and the runbook has to say which one moves.
 And ADR-0005 §6 promises a daily chain verification unit next to the
 reconciliation timer; that unit is missing from the deployment as well, and
 it is a candidate of its own.
+
+## 25. ADR-0007 ships, and the chain of ADR-0005 is the next gap
+
+### 25.1 What the project delivered
+
+The project `proj_idqz7s` ("The nightly expiry reconciliation ships with the
+deployment", ten criteria, sixteen hours, sprint `sprint_l078xi`) is `done`,
+accepted by the Product Owner with a rotated `po` credential, `ratified:
+false`, and the sprint is closed. Its three tasks:
+
+| Task | What it produced | Deliverable |
+| --- | --- | --- |
+| `task_r1mgxx` (software engineer, 6h) | the package `backend/internal/alerting` and the subcommand `lims alert`, which writes the alert file atomically and logs it at the error level | code, `b457c35` |
+| `task_hmeudb` (DevOps/SRE, 6h) | `deploy/lims-reconcile-expiry.service`, `deploy/lims-reconcile-expiry.timer`, `deploy/lims-reconcile-expiry-alert.service`, the backup timer moved to 01:30 UTC, the runbook and the deployment design | code, `444a6a3` |
+| `task_dcknuh` (quality assurance, 4h) | `backend/integration/deployment_units_test.go`, 232 lines in nineteen assertion groups | code, `490197e` |
+
+Real output from `/home/lims/backend`: `gofmt -l internal/alerting cmd/lims`
+empty, `go build ./...` clean, `go test ./internal/alerting/ -count=1` 6
+passed, `go test ./... -count=1` 150 passed in 23 packages; from the
+deployment: `systemd-analyze verify` over six units exits 0 and
+`systemd-analyze calendar` prints `02:00:00` for the sweep and `01:30:00` for
+the backup.
+
+### 25.2 The delegation to the DevOps role was cancelled again
+
+The harness cancelled the `devops` delegation twice, with no output. The
+office wrote the three unit files and the documentation edits itself, in the
+repository, and ran the systemd checks by hand. This is the second tick in a
+row in which the DevOps delegate produced nothing; the office treats that
+role as in-house work until the harness stops cancelling it. The rule of
+§10 stands and is worth restating: the cancellations follow the size of the
+brief, not the health of the delegate.
+
+### 25.3 The backup timer moved to 01:30 UTC
+
+ADR-0007 §2 pins the sweep at `02:00 UTC` and the backup of the client ran
+at `02:00 UTC` sharp, so the two could overlap. The backup timer now runs at
+`01:30 UTC` (`deploy/lims-backup.timer`) and the runbook says so: the backup
+closes before the sweep opens. ADR-0005 §6 puts the daily chain verification
+at `02:30 UTC`, after the sweep, so the deployment order is backup 01:30,
+sweep 02:00, verification 02:30.
+
+### 25.4 The next gap: the chain of ADR-0005
+
+A read-only hunt over the client repository found that ADR-0005 has no
+artefact for the chain itself:
+
+- `audit_events` has no `chain_seq` column; the order of a chain is the
+  `rowid` of the row, which is not the order ADR-0005 §1 names.
+- The first event of a chain carries an empty `prev_hash`; ADR-0005 §1 names
+  the genesis constant of sixty-four ASCII zeroes.
+- `Digest` joins the ten fields with a pipe and escapes nothing, so a payload
+  that carries a pipe can be read back as a different field split (§2).
+- There is no `audit_chain_head` table, no `audit:verify` permission and no
+  02:30 UTC verification unit that writes
+  `/var/lib/lims/audit-verification/latest.json` (§6).
+- The verifier returns a bare error and the endpoint answers `409
+  CHAIN_BROKEN` with the body `{valid, eventCount, detail}`; ADR-0005 §6
+  names a body that carries the first broken event and sequence.
+
+One fact decides the order of the work: the ledger of the deployment at
+`/var/lib/lims/lims.sqlite3` holds three rows of the drill organization
+`org-restore-drill`, and the first of them carries the empty `prev_hash` of
+the old rule. The genesis rule of ADR-0005 therefore breaks that chain, and
+ADR-0005 itself says that a rule that changes while rows exist needs a
+re-hash migration and an amendment of the ADR first. The office raised that
+choice to the owner and, in the meantime, took the scope that does not depend
+on the answer: the sequence column with its unique index, the head table, the
+escaping rule, one append path that assigns the sequence and the head in the
+same transaction, and a verifier that reports the first broken sequence.
