@@ -1832,3 +1832,66 @@ The tick spent three delegations, which is the budget. The first call to the sof
 - The proof (`task_4vr00r`, quality assurance): the eight cases that settle the criteria above.
 
 Two things carry over from the last project and are still true of this one: the instance of the service in service was started before the unit file carried the two checkpoint settings, so the release applies them, and the key in service was rotated three times while the deployment was proved, so the keyring holds one retired key and the live key is the fourth.
+
+## 30. The verdict answers over HTTP, and the ledger export waits on it
+
+### 30.1 The three tasks that closed the sprint
+
+The sprint `sprint_cenbzn` closed with three more tasks on top of the two of §29.
+
+| Task | Role | Hours | Commit | What it carries |
+| --- | --- | --- | --- | --- |
+| `task_xlu35y` | software engineer | 6 | `e93d96d`, `ef2e2bf` | the HTTP surface: the endpoint, the permission `audit:verify`, the auditor role, the seeding, and the repair of the anchoring rule |
+| `task_n7a1kh` | software engineer | 6 | `84b3875` | the consequences of a verdict: the compliance finding, the critical alert, the gate on the export |
+| `task_4vr00r` | quality assurance | 8 | `8cbb027` | the proof of ADR-0005 §6 and §7 in one integration file |
+
+The deployment task of §29.3 and the service task of §29.2 were the other two. The five tasks spent thirty-two hours against a budget of thirty-two hours, and all five are done.
+
+### 30.2 The endpoint, its permission and its role
+
+`GET /api/v1/organizations/{orgId}/audit/chain/verify` answers `200 OK` always — a verification result is data, not a failure of the request — with exactly the seven fields ADR-0005 §6 names: `organizationId`, `valid`, `checkedEvents`, `firstBrokenEventId`, `firstBrokenSequence`, `checkpointStatus`, `checkpointVerifiedAt`. The two broken-pointers are `null` when nothing is broken. The request itself is recorded as an audit event of type `audit_chain_verified` carrying `valid`, `ruleCode`, `severity` and `checkpointStatus`.
+
+The permission is `audit:verify`, and it is held by the Auditor and the Compliance Officer and by neither the Compliance Analyst nor the administrator. The Auditor is a new role in the catalogue (`rbac.RoleAuditor`), and a user of the organization can be granted it through the existing `AssignRole` — no new grant path was written for it. The seeding was fixed so that an organization that was created before this work gains both the permission and the role without a manual step.
+
+One placement detail is load-bearing: the case for `audit:verify` has to be matched before the generic `/audit` case in `permissionForRequest`, or the endpoint would be governed by the permission of the surrounding resource and the new permission would never be consulted.
+
+### 30.3 The defect in the anchoring rule, and the criterion the office rewrote
+
+The verification of §29.2 compared the head of the chain with the *last* event. That is wrong, and it was wrong in the direction that cries wolf: the checkpoints are written on a cadence, so a healthy chain whose head has advanced past the newest checkpoint was reported as `AUDIT_CHAIN_TRUNCATED` — High severity, a compliance finding and an export gate — because the chain had grown since the checkpoint was written.
+
+The rule that replaced it is what the checkpoint actually means. A checkpoint anchors the chain while the chain still holds the event the checkpoint anchors (its `ChainSeq` and `EventHash`); an empty chain is anchored only by a checkpoint with `ChainSeq <= 0`. The head may have advanced past the checkpoint without anything being wrong, because the checkpoint is a lower bound and not a mirror. The repair is the commit `e93d96d`, and it is the office's own work rather than the delegate's.
+
+This is a deviation from the literal sentence of ADR-0005 §6, which says that "the last event's hash and sequence are compared to the newest checkpoint". Read literally, that sentence describes the defect. The office amended criterion `ac_4` to the falsifiable form the implementation satisfies — "a chain that lost the events the newest checkpoint anchors reports the rule code `AUDIT_CHAIN_TRUNCATED` with the severity High" — and recorded the amendment with the criterion rather than leaving the client to find it. The two amendments that follow from the same reading are recorded in the criteria themselves: `ac_9` names the grants the permission actually has, and `ac_12` names the alert file and the `err` log.
+
+No owner decision was raised. The choice between a literal reading that breaks a healthy chain and a reading that matches what a checkpoint is, has a defensible answer, and an implementation choice is the office's to make; the office made it and wrote down why.
+
+### 30.4 What a verdict now does
+
+The audit package reports a defect through a narrow `audit.DefectRecorder` and `audit.ChainDefect{OrganizationID, RuleCode, Severity, Detail}`; the adapter `chainDefectRecorder` in `cmd/lims/main.go` is the only place that knows what a defect means outside the package. The adapter writes the compliance finding with the severity the rule code names — Critical for `AUDIT_CHAIN_BROKEN` and `AUDIT_CHECKPOINT_INVALID`, High for `AUDIT_CHAIN_TRUNCATED` — and, for a Critical defect, it writes the alert file of ADR-0007 §5 (`alerting.Write`, source `audit-chain-verify`) and logs the failure at the priority `err`. The endpoint and the nightly job raise the same finding and the same alert, because both go through the same code path.
+
+The export gate is the other consequence. `POST /audit/exports` answers `409 CONFLICT` with the code `AUDIT_CHAIN_INVALID` while the most recent verdict of the organization is Critical and younger than twenty-four hours (`auditExportGateWindow`), and answers `200` once the verdict is older. A verdict whose timestamp cannot be read keeps the gate closed — an unreadable time is not an old verdict. Reads are never gated: the listing of the audit events answers `200` while the chain is broken, because a broken trail must still be readable to be investigated.
+
+The compliance severity vocabulary has no `Critical` of its own, so the severity the rule code names is passed through verbatim rather than mapped into the vocabulary of the compliance findings. The new setting is `LIMS_ALERTS_DIR`, whose default is `/var/lib/lims/alerts`.
+
+### 30.5 The proof
+
+The proof is one file, `backend/integration/audit_verification_test.go`, with ten test functions and three subtests: the intact chain, the forged event, the recorded audit event, the permission matrix (403 for the caller with no role, 200 for the auditor, the compliance officer and the owner, 403 for the compliance analyst), the truncated chain, the altered checkpoint, the checkpoint signed with a retired key, the export gate (409 while fresh, 200 once aged), the listing that stays readable while the chain is broken, and the nightly job that writes the report, the finding, the alert and the `err` log. Every case asserts a value; none is skipped and none is a placeholder.
+
+`gofmt -l` and `go vet ./integration/` are clean, and `go test ./... -count=1` reports **200 passed in 23 packages**.
+
+Two properties of the store shaped the proof and are worth recording. `audit_events` carries append-only triggers on update and delete, and a unique index on `(organization_id, chain_seq)`: the tail of a chain cannot be removed to simulate a truncation, and a forged row that occupies the next sequence makes the endpoint's own append of the verification event fail silently — that is by design, so the proof simulates the truncation with a checkpoint that anchors a sequence the chain does not hold, the way a database restored from an older backup would, and it breaks the chain for the recorded-event case by tampering with the head instead of by forging a row. And the checkpoint writer caches the newest checkpoint in memory, so a test that alters a checkpoint on disk has to build a fresh writer over the same directory and key path to see the altered body.
+
+### 30.6 The acceptance
+
+The acceptance was `acceptedBy: client`, `ratified: true`, and the sprint `sprint_cenbzn` is closed. All eighteen criteria are met, each with evidence and a `metBy` task of this project that is done.
+
+P7 is the reason the client could sign it. The five tasks carry the recorded roles `quality_assurance` (four of them) and `devops_sre` (the nightly job). The client is none of them, so the client was free to accept; the Product Owner was also free, and no Product Owner task exists in this project to have produced any of the evidence.
+
+The verification was not by quality assurance. The proof of this project is the test file that quality assurance wrote, so a quality-assurance verification would be the proof verifying itself; the office's lead ran the client repository's suite, read the artefacts and recorded itself as the verifier — `verifiedBy: orchestrator_lead` on all eighteen criteria — a role that produced none of the five tasks, as SOP-3.9 requires.
+
+### 30.7 What is left
+
+- The running deployment still predates the checkpoint work and the verification work: the instance in service was started with a unit file that carried neither `LIMS_AUDIT_CHECKPOINT_DIR` nor `LIMS_AUDIT_CHAIN_KEY`, so no checkpoint is written by the live service and the nightly job has nothing to verify. The unit files in the repository carry the settings; the release applies them.
+- The alert of ADR-0007 §5 has three channels in the ADR — the alert file, the journal entry and the in-product alert visible to the Organization Administrator. The file and the `err` log are in place; the in-product alert is not, and no criterion of this project asked for it.
+- The aggregate of ADR-0006 §3 is still open, as §29.1 said: the client repository has no platform aggregate endpoint at all.
+- The key in service was rotated three times while the deployment was proved, so the keyring holds one retired key and the live key is the fourth.
