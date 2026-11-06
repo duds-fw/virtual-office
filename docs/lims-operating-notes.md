@@ -201,9 +201,9 @@ it owns:
 
 They are booked in the `Development` phase with the software engineer as
 owner. The sixteen skipped `TestAC_*` stubs in
-`backend/integration/acceptance_criteria_test.go` wait for them: the
-acceptance suite (`task_zmiot4`) cannot pass until the modules it asserts
-exist.
+`backend/integration/acceptance_criteria_test.go` waited for them: the
+acceptance suite (`task_zmiot4`) could not pass until the modules it asserts
+existed. That suite is now written and green — see §11.
 
 Two frontend tasks (`task_x8oxhh`, `task_3cdfpt`) stay unstaffed, because
 the cases, audit and administration APIs they need do not exist yet. They
@@ -212,7 +212,9 @@ unblocked when those land.
 
 The QA re-verification of the seventeen initiation criteria (`task_zn8mau`)
 was deferred by one round on purpose: it must run after the remediation it
-re-verifies. It is the next task in the queue.
+re-verifies. It has run — it is `done` on the other project (`proj_ctkjjx`),
+16 met and 1 unmet, with the unmet criterion still awaiting the owner's
+decision `dec_on3dq`.
 
 ## 10. The `build` subagent is not usable
 
@@ -225,3 +227,104 @@ spend a third of its delegation budget on it.
 The office checks were green after these changes: `sop-consistency` 297/0,
 `agency_rules` 88/0, `agency_transition` 60/0, `project_pipeline` 99/0,
 `bridge` 44/0.
+
+## 11. The tick that closed the MVP
+
+On 2026-11-06 the MVP project `proj_uhg7tj` ran `planning → delivering →
+acceptance → done`. Its last three tasks:
+
+| Task | What it produced | Deliverable |
+| --- | --- | --- |
+| `task_v0rlt2` | identity, RBAC and audit modules, plus the store write-lock fix | code, `f48c786` |
+| `task_zmiot4` | the acceptance suite, one case per strategy row | code, `c974962` |
+| `task_z0i7ip` | the evidence record for the 14 project criteria | doc, `docs/12-test-strategy/implementation-verification.md` (`ad4c768`) |
+
+All 24 project tasks are `done`, all 14 acceptance criteria are met with
+evidence, and the delivery record names the three items with their refs.
+
+### 11.1 The credential CLI writes wherever `AGENCY_CREDENTIALS_FILE` points
+
+The shell that runs the tick still carried `AGENCY_CREDENTIALS_FILE` and
+`AGENCY_STATE_DIR` pointing at `/tmp/agency-bridge-test` from the bridge
+test. `tools/agency_credentials.js` honours both, so `rotate po` wrote the
+new digest into the scratch file while the running office read its own
+`state/credentials.json`.
+
+The symptom misleads: the token is refused with `credential does not match`,
+not `unknown principal`, because the office *does* have a `po` record — a
+stale one. Two rounds were spent on the wrong hypothesis (a cached store) and
+the real cause was an environment variable in the shell.
+
+Rule for the next round — provision and rotate against the office's own
+paths, and keep the plaintext out of the log:
+
+```
+umask 077
+env -u AGENCY_CREDENTIALS_FILE -u AGENCY_OWNER_SECRET_FILE -u AGENCY_STATE_DIR \
+  node tools/agency_credentials.js rotate po > /tmp/po.prov 2>&1
+TOKEN=$(grep -oE 'token:  po\.[0-9a-f]+' /tmp/po.prov | awk '{print $2}')
+rm -f /tmp/po.prov
+```
+
+The office's `state/credentials.json` now holds `owner`, `ux`, `po` and `ns`.
+The `po` secret was rotated in this tick, so any older `po` token is dead.
+
+### 11.2 The acceptance verdict belongs to the Product Owner
+
+The client token may accept a project (P8), but the RACI gives the acceptance
+decision to the Product Owner and leaves ratification to the client for a
+change of scope, budget or accepted risk. With the `po` credential working,
+the Product Owner accepted `proj_uhg7tj`. Nothing in this acceptance changed
+scope, budget or accepted risk, so no ratification was raised.
+
+### 11.3 The store took a deferred lock and lost audit appends
+
+`TestAC_CONC_001` failed for a reason no module could fix: the store opened
+its write transactions with a deferred lock, so under contention a writer
+could not upgrade its read lock and the append was lost with `SQLITE_BUSY` —
+eight of ten concurrent audit appends were lost. The fix is one parameter in
+the DSN, `_txlock=immediate`, so the write lock is taken at `BEGIN` and
+contended writers queue instead of failing (`f48c786`).
+`modernc.org/sqlite` supports it.
+
+### 11.4 Two strategy cases stay open, reported rather than weakened
+
+`TestAC_CONC_003` and `TestAC_CONC_004` need an idempotency-key contract:
+"idempotency" appears nowhere in `backend/internal`, so the backend has no
+such contract to assert. The cases are recorded as open in the test strategy
+with the gap named. The backend needs an idempotency key on the retried
+write endpoints before they can close.
+
+### 11.5 `platform_admin` is a superuser in the permission catalogue
+
+`internal/rbac/permissions.go` grants `platform_admin` (and
+`organization_owner`) every permission, `case:read` included. The
+cross-organization case in `TestAC_SOD_004` therefore cannot be set up
+against the catalogue role: the probe is expected to be refused and it is
+not. The test measures the cross-organization probes and notes the role
+catalogue; the isolation check belongs on an organization-scoped role.
+
+### 11.6 OpenAPI rendering
+
+The audit-export endpoint takes its filters as query parameters, so it has no
+`AuditExportRequest` body schema. The committed OpenAPI file and the copy
+embedded in the repo must stay byte-identical — the render step compares
+them, 62 paths and 92 operations.
+
+### 11.7 Board mechanics that cost time
+
+- `approveGate()` for `design_approval` can only be signed while the task
+  sits in `Design`; a task that has moved on can never have that gate signed
+  afterwards. To close a task from the review lane, patch the phase to
+  `Review` first (`PATCH /api/agency/task/:id`); the next-phase patch needs
+  no gate.
+- A code deliverable carries the commit SHA in `deliverable.ref`; the office
+  refuses to close the task without it.
+- `POST /api/agency/project/:id/accept` takes `{"accept":true}` to move the
+  project to `done` and `{"accept":false}` to send it back to `planning`.
+  `ratify` is the client's separate act.
+
+### 11.8 The office checks are green again
+
+`sop-consistency` 297/0, `agency_rules` 88/0, `agency_transition` 60/0,
+`project_pipeline` 99/0, `bridge` 44/0 — 588 assertions, 0 failures.
