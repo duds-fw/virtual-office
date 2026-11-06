@@ -18,22 +18,39 @@
  *   6. a preferred model is offered before the free ladder
  *
  * The prober is injected, so no provider is contacted.
+ *
+ * The ladder cases run with no preferred model, so the free-before-paid rule
+ * is the thing under test; the preference rule has its own case at the end.
  */
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
 
 // The office's committed policy (config/model-policy.json) prefers the paid
-// model, and a preferred model outranks the free-first ladder. An unpinned
-// harness inherits that preference and never exercises the ladder rules it
-// claims to test, so the preference is pinned to the free tier here. The
-// router reads this variable on every call, so a test may also change it at
-// runtime — the preference rule gets its own case at the end of this file.
-process.env.OFFICE_MODEL_PREFERENCE = 'ollama-cloud/beam';
+// model, and a preferred model outranks the free-first ladder: the router
+// ranks a preferred candidate above every other candidate BEFORE it applies
+// the free-before-paid tiebreak. A harness that inherits that preference
+// therefore never exercises the ladder rules it claims to test — the free
+// model is served by the preference, so "the free model is chosen" and "the
+// paid model was not reached" pass whether or not the tiebreak works.
+//
+// So the ladder cases run with NO preference at all. The router reads its
+// policy file from AGENCY_ROOT at load time, so this harness points
+// AGENCY_ROOT at a scratch policy that prefers nothing, and holds no
+// OFFICE_MODEL_PREFERENCE. Pinning the preference to the free tier would not
+// do: a preferred free model is served by the preference, not by the ladder.
+// The preference rule gets its own case at the end of this file, which sets
+// the variable for the duration of that case only.
+const SCRATCH_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'agency-model-router-'));
+fs.mkdirSync(path.join(SCRATCH_ROOT, 'config'), { recursive: true });
+fs.writeFileSync(
+  path.join(SCRATCH_ROOT, 'config', 'model-policy.json'),
+  JSON.stringify({ prefer: [] }, null, 2),
+);
+process.env.AGENCY_ROOT = SCRATCH_ROOT;
+delete process.env.OFFICE_MODEL_PREFERENCE;
 
 const router = require(path.join(__dirname, '..', 'model-router.js'));
-
-// Keep the pin on whatever the shipped policy calls the top of the free tier,
-// so the harness follows the policy if the tier changes.
-process.env.OFFICE_MODEL_PREFERENCE = router.MODEL_POLICY.free[0];
 
 let pass = 0;
 let fail = 0;
@@ -94,6 +111,7 @@ function prober(table) {
     const p = prober({ [FREE_KEY]: { healthy: true } });
     const m = await router.selectModel({ probeFn: p });
     check('the free model is chosen', !!m && m.key === FREE_KEY, JSON.stringify(m));
+    check('the free model is the first one probed', p.calls[0] === FREE_KEY, p.calls.join(','));
     check('the paid model was not reached', !p.calls.includes(PAID_KEY), p.calls.join(','));
     check('the free model is not degraded', m && m.degraded === false);
   }
@@ -215,15 +233,30 @@ function prober(table) {
   {
     router.resetState();
     // The owner's preference is a real rule of the router, not noise: it
-    // outranks the free-first ladder. It is pinned here only so the ladder
-    // cases above test the ladder.
+    // outranks the free-first ladder. It is set here only for this case, so
+    // the ladder cases above test the ladder.
     process.env.OFFICE_MODEL_PREFERENCE = PAID_KEY;
     const p = prober({ [PAID_KEY]: { healthy: true } });
     const m = await router.selectModel({ probeFn: p });
     check('the preferred model is the one offered', !!m && m.key === PAID_KEY, JSON.stringify(m));
     check('the preferred model is offered before the free ladder', p.calls[0] === PAID_KEY, p.calls.join(','));
     check('the free ladder was not reached first', !p.calls.includes(FREE_KEY), p.calls.join(','));
-    process.env.OFFICE_MODEL_PREFERENCE = router.MODEL_POLICY.free[0];
+    delete process.env.OFFICE_MODEL_PREFERENCE;
+  }
+
+  console.log('--- the ladder rules hold when no model is preferred ---');
+  {
+    // The pair above and here is the proof that the ladder cases run without
+    // a preference: the same router serves the free model when no model is
+    // preferred and the paid model when one is. If the harness left a
+    // preference behind, this case would fail.
+    router.resetState();
+    const p = prober({ [FREE_KEY]: { healthy: true } });
+    const m = await router.selectModel({ probeFn: p });
+    check('no model is preferred', !process.env.OFFICE_MODEL_PREFERENCE, String(process.env.OFFICE_MODEL_PREFERENCE));
+    check('the free model is chosen by the ladder', !!m && m.key === FREE_KEY, JSON.stringify(m));
+    check('the paid model was not reached', !p.calls.includes(PAID_KEY), p.calls.join(','));
+    check('the free model is the first one probed', p.calls[0] === FREE_KEY, p.calls.join(','));
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

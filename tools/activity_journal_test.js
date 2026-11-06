@@ -250,15 +250,22 @@ function isolatedOwnerToken() {
     try { JSON.parse(JSON.stringify(payloadEntry)); return true; } catch (e) { return false; }
   })());
 
-  const ui = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+  // The console source, read here as text. It is not the browser helper the
+  // module above holds: that one is `ui`, this one is the page.
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
   check('the console never puts journal text into markup',
-    !/innerHTML\s*=\s*`[^`]*\$\{[^}]*\b(e|entry|ev)\.(text|who)\b/.test(ui));
+    !/innerHTML\s*=\s*`[^`]*\$\{[^}]*\b(e|entry|ev)\.(text|who)\b/.test(uiSrc));
   check('the console sets journal text as text',
-    /el\('span', 'action', e\.text/.test(ui));
+    /el\('span', 'action', e\.text/.test(uiSrc));
 
   const browser = await browserProof(PAYLOAD, `http://127.0.0.1:${PORT}`, isolatedOwnerToken());
-  if (!browser) skipped('the browser proof', 'no chromium or no office server');
-  else {
+  if (!browser) {
+    // The security property is proved by a real browser. A proof that could
+    // not run is not a proof: the suite fails rather than skips, so a green
+    // run always means the property was proved and not merely not checked.
+    fail++;
+    console.log('  FAIL  the browser proof ran :: no chromium or no office server — the security property is unproved');
+  } else {
     check('the payload is shown as text', browser.shown === true, JSON.stringify(browser));
     check('the payload did not become markup', browser.elements === 0, JSON.stringify(browser));
     check('the payload did not execute', browser.executed === false, JSON.stringify(browser));
@@ -277,6 +284,12 @@ function isolatedOwnerToken() {
  * The console shown is the isolated office this harness started, with the
  * isolated office's own credential — the proof is about the code under test,
  * not about whichever office happens to run on this host.
+ *
+ * The journal endpoint is mocked, so the entry the feed renders is a fixture
+ * shaped like a journal entry, not the entry the harness wrote into the
+ * journal. The proof is therefore about the console's rendering of journal
+ * text; the journal's own storage of that payload — stored as data, verbatim,
+ * as one JSON entry — is proved by the checks in the harness body.
  */
 async function browserProof(payload, baseUrl, token) {
   if (!ui.loadPlaywright()) return null;
