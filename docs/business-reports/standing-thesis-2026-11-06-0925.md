@@ -1,0 +1,3 @@
+# Business standing thesis — 2026-11-06 09:25
+
+Strongest candidate now is **XOM trend (fast10 / slow40)**: Sharpe 1.50, +41.4% return, 17.2% max drawdown, 36 trades, and the cleanest out-of-sample profile among passing candidates (OOS Sharpe 1.06, 12 trades, 9.6% drawdown) at modest 9.0% turnover. GLD momentum (L30) is the only other passer and is weaker on robustness. The fact that would change the call: **XOM trend fast15 / slow20** posts the highest in-sample Sharpe (1.77) and total return (51.5%) with 81 trades, but its OOS Sharpe is only 0.61; a sustained out-of-sample rise on additional data would flip preference, as would any candidate passing outside the XOM/GLD concentration with comparable Sharpe.
