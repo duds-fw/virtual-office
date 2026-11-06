@@ -1895,3 +1895,57 @@ The verification was not by quality assurance. The proof of this project is the 
 - The alert of ADR-0007 §5 has three channels in the ADR — the alert file, the journal entry and the in-product alert visible to the Organization Administrator. The file and the `err` log are in place; the in-product alert is not, and no criterion of this project asked for it.
 - The aggregate of ADR-0006 §3 is still open, as §29.1 said: the client repository has no platform aggregate endpoint at all.
 - The key in service was rotated three times while the deployment was proved, so the keyring holds one retired key and the live key is the fourth.
+
+## 31. The reconciliation run is recorded, retried and readable
+
+### 31.1 The project and its four tasks
+
+ADR-0007 §3 asked for a run record, §4 for a retry policy, §5 for the alert and the summary, §6 for the idempotency of the transition, and §1 for the status of the runs to be readable by the callers that hold the permission of the run. The project `proj_sfala0` ("ADR-0007: the authorization-expiry reconciliation run is recorded, retried and readable", sixteen criteria, forty hours, sprint `sprint_9klb4s`) delivered all of it and was accepted with every criterion verified. Its four tasks:
+
+| Task | Role | Hours | Commit | What it carries |
+| --- | --- | --- | --- | --- |
+| `task_2nqhgm` | quality assurance | 12 | `ad9d105` | migration 011 (`job_runs`, `job_locks`, `job_run_failures`, the additive `compliance_findings` columns and the `compliance_findings_unique` index) and the package `backend/internal/jobrun` with the run repository |
+| `task_3gnq2u` | quality assurance | 14 | `abfbd72` | the reconciler: the lock, the run row, the paged scan, the transition, the retry, the dead letter, the summary, the audit event and the alert |
+| `task_cwgqzh` | quality assurance | 6 | `e86e303` | the run status endpoints, the permission `compliance:run`, the role grants and the OpenAPI description of both routes |
+| `task_g68bi1` | quality assurance | 8 | `c843673` | the integration proof: `backend/integration/adr0007_reconciliation_test.go` |
+
+The forty hours were spent against a budget of forty hours, and all four tasks are done. The whole sprint was carried by one role, and §31.4 says why that mattered for the acceptance.
+
+### 31.2 The run record, and the lock that keeps two runs apart
+
+Migration 011 adds three tables and one index to the store. `job_runs` holds the record of every run — the run id, the job name, the organization, the trigger, the status, the start and completion times and the four counters `expired_count`, `finding_count`, `skipped_count` and `failure_count`. `job_locks` holds one row per `(organization_id, job_name)` — the primary key is that pair, so a second run of the same job for the same organization cannot start while the lock is held. `job_run_failures` holds the dead letters: the run id, the entity id, the error code and message, the number of attempts and the detection time.
+
+The transition of an authorization is a conditional update, and the condition is the idempotency rule of ADR-0007 §6: `UPDATE legal_authorizations SET status='Expired' ... WHERE organization_id=? AND id=? AND status='Active' AND effective_to_utc<?`. The row is read inside the same transaction, and a row that is no longer `Active` or no longer past its window is left alone. Each authorization is transitioned in its own transaction, so one poison row cannot roll back the sweep, and the compliance finding and the audit event are written in that same transaction — a committed change always carries both.
+
+The unique index `compliance_findings_unique ON compliance_findings(organization_id, subject_id, rule_code)` is what makes the finding of an expired authorization unique inside its organization: a repeated run re-opens the finding instead of writing a second one.
+
+### 31.3 The retry, the dead letter and the alert
+
+An entity that fails with a retryable fault is attempted three times, with a wait of one minute before the second attempt and five minutes before the third; the third backoff is never reached. The classification is the one of ADR-0007 §4: contention on the database and an interrupted context are environment faults, the row is unchanged and the transition is idempotent, so the retry is safe; every other failure — a constraint violation, an unknown status, a malformed timestamp — would fail identically on the second attempt and is dead-lettered at once.
+
+An entity that still fails is written to `job_run_failures` with its attempts, the run continues with the next entity, and the terminal state of the run is `COMPLETED_WITH_ERRORS` rather than `COMPLETED`. A run that failed as a whole is `FAILED`, and that is the case the commit `1dbae44` repaired: the reconciler raised the High alert for the dead-lettered entities only, so a run that failed before or outside the entity work raised no alert at all and the CLI logged it at the priority `info`. ADR-0007 §5 rates a dead-lettered entity High and a whole failed run Critical, and the run now raises the Critical alert with the code `RECONCILIATION_RUN_FAILED` and the CLI writes the journal entry of channel 2 at the priority `err`. The commit is the office's own work, not a delegate's.
+
+The summary of the run is written atomically to `/var/lib/lims/jobs/authorization-expiry-last.json` — the default of `LIMS_JOBS_DIR` — and holds the run id, the organization, the status, the four counters and the duration. The audit chain of the organization records the run itself: `job.reconciliation.completed` when the run did not fail as a whole, `job.reconciliation.failed` when it did, appended through `AppendAuditEvent` with the target type `job_run` and the run id as the target.
+
+### 31.4 The status of the runs, and the acceptance
+
+The status of the runs is served by two routes — `GET /api/v1/organizations/{orgId}/compliance/reconciliations` and `GET /api/v1/organizations/{orgId}/compliance/reconciliations/{runId}` — and it is guarded by the permission `compliance:run`, which the Compliance Officer holds and the Compliance Analyst and a caller without a role do not. The placement of the case in `permissionForRequest` is load-bearing in the same way the `audit:verify` case was in §30.2: the path `/compliance/reconciliations` is matched before the generic cases of the surrounding resource, so the run status is never governed by another permission.
+
+The acceptance was `acceptedBy: client`, `ratified: true`, and the sprint `sprint_9klb4s` is closed. All sixteen criteria are met, each with evidence and a `metBy` task of this project that is done.
+
+P7 is the reason the client could sign it, and this time the roles made it obvious. All four tasks carry the recorded role `quality_assurance`, so the client produced none of the evidence and was free to accept; no Product Owner task exists in this project either. The verification was not by quality assurance for the reason of §30.6 — the proof of this project is the test file that quality assurance wrote, so a quality-assurance verification would be the proof verifying itself. The office's lead ran the client repository's suite, read the artefacts and recorded itself as the verifier, `verifiedBy: orchestrator_lead` on all sixteen criteria.
+
+One criterion was written by the office rather than found in the implementation, and it is worth naming: `ac_4` says that a run that is already in flight is skipped — the unit logs `skipped: already running`, writes no audit event and exits `0`. The exit code zero is in `cmd/lims/main.go` (`if result.Skipped { ...; return nil }`), and the ADR's own wording is "exit `0`". The office did not amend any criterion of this project; all sixteen are satisfied as they were written.
+
+### 31.5 The proof
+
+The proof is one file, `backend/integration/adr0007_reconciliation_test.go`, with seven test functions: the recorded run, the idempotent second run, the retry and the dead letter, the run status endpoints, the permission matrix, the skip while the lock is held, and the summary file. `go build ./...` and `go vet ./...` are clean, and `go test ./... -count=1` reports **228 passed in 24 packages**.
+
+The proof was written against the repository's own conventions rather than around them. The retry case injects a failing repository and a `Sleep` that returns immediately, so the test proves the policy — three attempts — and not the waiting; the six minutes of backoff are not spent in a test. The skip case takes the lock of a run that never finishes and asserts that the reconciliation is skipped, that `job_runs` holds no row, that the audit chain holds no event and that the authorization stays `Active`. The permission matrix asserts 403 for the caller without a role and for the Compliance Analyst, and 200 for the Compliance Officer, on both routes.
+
+### 31.6 What is left
+
+- The running deployment still predates this work: the instance in service was started before the reconciliation job wrote its run record, so the live service has no `job_runs` rows and no summary file. The unit files and the migration are in the repository; the release applies them.
+- The alert of ADR-0007 §5 has three channels in the ADR — the alert file, the journal entry and the in-product alert visible to the Organization Administrator. The file and the `err` log are in place; the in-product alert is not, and no criterion of this project asked for it.
+- The aggregate of ADR-0006 §3 is still open, as §29.1 and §30.7 said: the client repository has no platform aggregate endpoint at all.
+- The key in service was rotated three times while the deployment was proved, so the keyring holds one retired key and the live key is the fourth.
