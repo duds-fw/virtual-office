@@ -756,3 +756,125 @@ closed with it, so no sprint is active and the board is empty.
 `project_pipeline` 99/0, `bridge` 44/0. The client repository `/home/lims` is
 clean after `9d15201`; nothing was pushed. The office root is clean after
 this note.
+
+## 18. The deployment can now take a release and undo it
+
+### 18.1 The gap
+
+`docs/13-deployment/deployment-design.md` closes with "Security of
+Deployment": dedicated service account, minimal file permissions, secrets in
+protected env files, **update/rollback script**, **patch process documented**.
+The repository shipped neither. `deploy/` held a build script, a backup
+script, a restore script, a drill and the health poll, but no way to put a
+new release on the host and no way to take it back off. The security review
+never looked at it either, so nothing in the delivery contradicted the design
+out loud — the promise was simply never kept.
+
+This is the same class of gap as the backup schedule in section 17: a
+committed design promise with no artefact behind it. It is execution work
+against the design the office already certified, so no owner decision was
+raised. It ran as `proj_d0lp94` with one task, `task_4ntkts`, owned by
+`devops_sre` (`dso`) in the Operations phase, 4 hours against a 32-hour
+capacity.
+
+### 18.2 What shipped
+
+Committed in the client repository as `8c915b2`:
+
+- `deploy/update.sh` — the update mode takes the pre-update backup as the
+  service account, stashes the binary in service in `/var/lib/lims-releases`,
+  installs the new release atomically (write next to the target, rename over
+  it), restarts `lims.service`, verifies the health endpoint and restores the
+  previous binary by itself when the release does not come up. The rollback
+  mode undoes a release by hand.
+- `deploy/backup.sh` and `deploy/lims-backup.service` — the backup is written
+  with the umask of the service account (`0027`).
+- `docs/13-deployment/operations-runbook.md` section 5 — the apply and
+  rollback commands, the patch process, the residual risk.
+- `docs/13-deployment/deployment-design.md` — the shipped script, the release
+  directory, the backup file modes.
+
+### 18.3 What the host run proved
+
+Both modes were exercised against the running service on the deployment host,
+with a release built for the test (`-X main.buildVersion=release-test`) so
+that the version in the health endpoint proved which binary was in service:
+
+    A) apply a good release
+       pre_update_backup=/var/backups/lims/20261106T080325Z
+       stashed=/var/lib/lims-releases/lims.20261106T080325Z
+       installed_sha256=0c171e7b457a91849419ab2437e804a2378f372471304cc72830be004f8b1a70
+       health=ok
+       version=release-test
+       UPDATE_OK version=release-test          -> exit 0
+
+    B) apply a broken binary
+       health=failed
+       restored=/var/lib/lims-releases/lims.20261106T080301Z
+       health=ok
+       ROLLBACK_OK version=release-test
+       UPDATE_FAILED rolled_back=true           -> exit 6
+
+    C) manual rollback
+       restored=/var/lib/lims-releases/lims.20261106T080259Z
+       health=ok
+       ROLLBACK_OK version=dev                  -> exit 0
+
+The host was left on the binary it started with (`sha 69f87c43…`, version
+`dev`), and `/var/lib/lims-releases` holds the three newest stashes.
+
+Three defects of the first draft were found by running it, not by reading
+it, and all three were fixed in the office:
+
+1. **The pre-update backup ran as root.** A backup written by root leaves
+   root-owned directories in `/var/backups/lims`, and the scheduled job —
+   which runs as `lims` — cannot delete them; the daily backup would have
+   started failing on the first prune. The script now runs the backup as the
+   service account (`LIMS_SERVICE_USER`, default `lims`).
+2. **The manual rollback restored the binary that was already in service.**
+   After an automatic rollback the newest stash holds that binary, so the
+   rollback was a no-op. The rollback now selects the newest stash whose
+   content differs from the binary in service, which is the previous release.
+3. **The pruning of old stashes ran only after a successful update.** A
+   failed update left a fourth stash behind; the rollback path prunes too.
+
+A fourth finding came out of the same run and was a defect of the previous
+tick's work: the shipped backup was written with the unit's default umask,
+so a backup directory was `0755` and its files `0644` — world readable,
+while the design and the runbook claimed the service account's mode was the
+protection. `deploy/backup.sh` and `deploy/lims-backup.service` now set
+`umask 0027` / `UMask=0027`, the backups on the host were corrected to
+`0750`/`0640`, and the two documents were corrected to say what is actually
+in place.
+
+### 18.4 The delegation
+
+Two `devops` delegations, both bounded to named files. The first was
+cancelled by the harness after it had written `deploy/update.sh` and before
+it touched the documents; the second wrote the two documents and was
+cancelled at the end of its run. The office verified every file itself and
+fixed the three defects above. The cancelled delegate cost the office time
+but not correctness: the script that reached the host was one the office had
+run end to end, twice, and repaired.
+
+### 18.5 Acceptance
+
+Four criteria, each verified against evidence and each `metBy`
+`task_4ntkts`: the script in the repository and `bash -n` clean (`ac_1`), the
+update mode installing a release and verifying the health endpoint on the
+host (`ac_2`), the rollback mode restoring the previous release and the
+runbook recording the patch process (`ac_3`), the design recording the
+shipped script and the release directory (`ac_4`).
+
+`proj_d0lp94` is `done`, accepted by the Product Owner — the acceptor is not
+the role that produced the evidence. No ratification was raised: nothing in
+the delivery changed scope, budget or accepted risk. `sprint_x5lfwa` was
+closed with it, so no sprint is active and the board is empty.
+
+### 18.6 What the checks say
+
+`sop_consistency` 297/0, `agency_rules` 88/0, `agency_transition` 60/0,
+`project_pipeline` 99/0, `bridge` 44/0. `go test ./...` in the client's
+`backend`: 74 passed in 21 packages. The client repository `/home/lims` is
+clean after `8c915b2`; nothing was pushed. The office root is clean after
+this note.
