@@ -15,11 +15,25 @@
  *   4. when the ladder cannot be verified inside the budget, a candidate that
  *      has served before is still offered rather than blinding the office
  *   5. when nothing can serve, the router says so (null) instead of guessing
+ *   6. a preferred model is offered before the free ladder
  *
  * The prober is injected, so no provider is contacted.
  */
 const path = require('path');
+
+// The office's committed policy (config/model-policy.json) prefers the paid
+// model, and a preferred model outranks the free-first ladder. An unpinned
+// harness inherits that preference and never exercises the ladder rules it
+// claims to test, so the preference is pinned to the free tier here. The
+// router reads this variable on every call, so a test may also change it at
+// runtime — the preference rule gets its own case at the end of this file.
+process.env.OFFICE_MODEL_PREFERENCE = 'ollama-cloud/beam';
+
 const router = require(path.join(__dirname, '..', 'model-router.js'));
+
+// Keep the pin on whatever the shipped policy calls the top of the free tier,
+// so the harness follows the policy if the tier changes.
+process.env.OFFICE_MODEL_PREFERENCE = router.MODEL_POLICY.free[0];
 
 let pass = 0;
 let fail = 0;
@@ -195,6 +209,21 @@ function prober(table) {
     check('there is a free tier', FREE.length > 0);
     check('there is a paid fallback', PAID.length > 0);
     check('the free tier is tried first in the policy order', FREE[0] !== PAID[0]);
+  }
+
+  console.log('--- a preferred model is offered before the free ladder ---');
+  {
+    router.resetState();
+    // The owner's preference is a real rule of the router, not noise: it
+    // outranks the free-first ladder. It is pinned here only so the ladder
+    // cases above test the ladder.
+    process.env.OFFICE_MODEL_PREFERENCE = PAID_KEY;
+    const p = prober({ [PAID_KEY]: { healthy: true } });
+    const m = await router.selectModel({ probeFn: p });
+    check('the preferred model is the one offered', !!m && m.key === PAID_KEY, JSON.stringify(m));
+    check('the preferred model is offered before the free ladder', p.calls[0] === PAID_KEY, p.calls.join(','));
+    check('the free ladder was not reached first', !p.calls.includes(FREE_KEY), p.calls.join(','));
+    process.env.OFFICE_MODEL_PREFERENCE = router.MODEL_POLICY.free[0];
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

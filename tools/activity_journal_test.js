@@ -297,22 +297,47 @@ async function browserProof(payload, baseUrl, token) {
     const { page } = await ui.openConsole(browser, {
       baseUrl,
       token,
-      onPage: (p) => p.route('**/api/agency/activity', (route) => route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ entries: [{ at: Date.now(), type: 'board.change', who: 'caller', text: payload }], count: 1 }),
-      })),
+      onPage: (p) => {
+        // The console fills its feed from the journal, but only once its own
+        // live check says OpenCode is connected: syncOpenCodeLive() calls
+        // syncActivity() only then. The check is mocked as connected so the
+        // console's load-time sync reaches the journal below and renders it.
+        // The route is registered before page.goto, so the console's first
+        // fetch is covered.
+        p.route('**/api/opencode/live', (route) => route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ connected: true, activeRun: null }),
+        }));
+        p.route('**/api/agency/activity', (route) => route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ entries: [{ at: Date.now(), type: 'board.change', who: 'caller', text: payload }], count: 1 }),
+        }));
+      },
     });
     const errors = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
     page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
-    await page.waitForTimeout(3000);
-    await page.evaluate((payload) => {
+    await page.evaluate(() => {
       try { document.querySelectorAll('.vnav-btn').forEach((b) => { if (b.dataset.view === 'office') b.click(); }); } catch (e) {}
-      try { window.liveActivity = [{ at: Date.now(), type: 'board.change', who: 'caller', text: payload }]; } catch (e) {}
-      try { if (typeof window.updatePopup === 'function') window.updatePopup(); } catch (e) {}
-    }, payload).catch(() => {});
-    await page.waitForTimeout(1500);
+    }).catch(() => {});
+    // The console renders the feed when it has read the journal, and the
+    // console reads the journal only after it has booted (it reloads itself
+    // once the office's vocabulary arrives) and after its live check says
+    // OpenCode is connected. How long that takes is the console's business,
+    // not this harness's: wait for the feed to carry the payload, and give up
+    // only when the console has clearly stopped trying.
+    const deadline = Date.now() + 40000;
+    let seen = false;
+    while (Date.now() < deadline) {
+      const text = await page.evaluate(() => {
+        const feed = document.getElementById('popup-feed');
+        return feed ? feed.textContent : '';
+      }).catch(() => '');
+      if (text.includes('<script>window.__pwned=1</script>')) { seen = true; break; }
+      await page.waitForTimeout(500);
+    }
     const out = await page.evaluate(() => {
       const feed = document.getElementById('popup-feed');
       const text = feed ? feed.textContent : '';
@@ -322,7 +347,7 @@ async function browserProof(payload, baseUrl, token) {
         executed: !!(window.__pwned),
       };
     });
-    return { ...out, errors };
+    return { ...out, shown: seen && out.shown, errors };
   } catch (e) {
     return { shown: false, elements: -1, executed: false, errors: [String(e)] };
   } finally {
