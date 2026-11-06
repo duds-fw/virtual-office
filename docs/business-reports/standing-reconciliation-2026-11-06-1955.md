@@ -1,0 +1,1 @@
+Reconciliation 2026-11-06 19:55 — no cash or position mismatch: account cash 523,032.5625054954 IDR reconciles to 1,000,000 IDR capital less net filled notionals less fees (computed 523,032.5625054953, delta 1e-10); all 5 open positions agree with filled orders in units and notional; gross 701,116.89, net 412,018.69, NAV 935,051.25 and leverage 0.7498 internally consistent.
