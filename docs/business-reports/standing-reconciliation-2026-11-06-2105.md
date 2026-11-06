@@ -1,0 +1,3 @@
+# Standing reconciliation — 2026-11-06 21:05 (snapshot 2026-11-06, generatedAt 1793970294718)
+
+Clear: no cash or position mismatch. account.nav 935051.25 = cash 523032.56 + net 412018.69; gross 701116.89 = sum(position valueIdr); positions (5) = openPositions (5) = positions array length (5); netted fill units reconcile to every position unit (XLE 0.1249358, XOM 0.0458135, NVDA 0.0427577, GLD short 0.0213051, IWM 0.0286545); leverage 0.7498165 = gross/nav; drawdown 6.4948749%; risk.tradesToday 2 consistent with two filled orders at 1793936736665/1793936736607. All 12 orders status=filled with matching fills.
