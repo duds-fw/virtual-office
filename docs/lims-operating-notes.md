@@ -999,3 +999,111 @@ closed with it, so no sprint is active and the board is empty.
 `backend`: 74 passed in 21 packages. The client repository `/home/lims` is
 clean after `8b16c6d`; nothing was pushed. The office root is clean after
 this note.
+
+## 20. The idempotency contract, and two delegates lost to the harness
+
+### 20.1 The gap
+
+`docs/07-api-specification/api-specification.md` §2 promises, in one line:
+"Idempotency: mutating `POST` accepts `Idempotency-Key` (UUID). Replayed
+keys return the stored response body and status without re-executing side
+effects. Required for creates and approval decisions." The backend
+implemented none of it — the word did not occur anywhere in
+`backend/internal` — and the consequence was already written down:
+`docs/12-test-strategy/test-strategy.md` records `TestAC_CONC_003` and
+`TestAC_CONC_004` as the two cases that "remain open … the backend
+implements no idempotency-key contract on the approval decision path and
+none on the audit append path". A committed promise with no artefact, and
+two committed test cases with nothing to exercise.
+
+### 20.2 The project
+
+`proj_f3lsjs` — "The Idempotency-Key contract the API specification
+promises" — registered, triaged with six falsifiable criteria and planned
+into `sprint_ychw3t` (three days, 16 hours of budget). Two tasks:
+`task_ds5pg3` (Software Engineer, Development, 8h) ships the contract;
+`task_655i7o` (QA, Review, 5h) writes the two open concurrency cases
+against it and records the outcome in the test strategy. No owner decision
+was raised: closing a promise the specification already makes is execution
+work, not a change of scope, acceptance, budget or risk.
+
+### 20.3 Three delegations, two of them cancelled
+
+The tick allows three subagent calls and the office used all three, all of
+them to the `build` delegate that the board names for the Software
+Engineer:
+
+1. the whole contract in one brief — **cancelled by the harness before it
+   wrote a file**;
+2. the persistence layer only (the migration, the package, its unit test)
+   — **completed**, three files written;
+3. the HTTP middleware, the audit service and the wiring — **cancelled by
+   the harness**, but it had already written its four files before the
+   interruption.
+
+This is the lesson of ticks 17 and 18 again, and it holds: a cancelled
+delegate is not a lost delegate if the files landed. The office verified
+every line of what was written, and it wrote the rest itself:
+
+- `backend/internal/httpapi/idempotency_test.go` — four tests of the
+  middleware: the replay of a recorded response, the refusal of a key that
+  is not a UUID, the release of the key of a failed request, and the
+  exclusion of the session routes;
+- the migration count in `backend/migrations/migrations_test.go` and in
+  `backend/integration/foundation_test.go` (5 → 6);
+- the `Idempotency-Key` request header on the 30 mutating `POST`
+  operations of the OpenAPI document, in both copies of the file, with a
+  script that inserted the parameter without reformatting the document;
+- the migration table of `docs/06-database-design/database-design.md`,
+  which still listed `003`, `004` and `005` as planned files that "do not
+  exist in the repository yet" while the repository has carried them for
+  weeks. The table now carries 001 to 006.
+
+### 20.4 What the contract does
+
+- Migration `006_idempotency.sql` adds the table `idempotency_records`
+  (`scope`, `idempotency_key`, `state`, `status_code`, `response_body`,
+  `created_at_utc`; primary key `(scope, idempotency_key)`). Plain SQL, so
+  the PostgreSQL rehearsal applies it as well.
+- The package `internal/idempotency` reserves a key, stores the recorded
+  response and frees the key again. A key that is still in flight is
+  refused with `ErrInProgress` rather than run twice.
+- The middleware `internal/httpapi/idempotency.go` handles a `POST` that
+  carries an `Idempotency-Key` header and nothing else. The key must be a
+  UUID, as the specification says; anything else is refused with 400 before
+  the handler runs. The scope of a key is
+  `http|<organization>|<method>|<path>`, so a stored response is never
+  replayed for another organization.
+- The middleware sits **inside** the access guard: the guard still refuses
+  a caller that is not allowed to perform the request, even when the answer
+  of that request is already stored.
+- The session routes (`/api/v1/auth/`) are excluded. The answer of a login
+  carries a session token, and a credential is never written to the
+  database. The OpenAPI document therefore does not list the header on
+  those five routes either.
+- Only a response below 300 is recorded; a failed request releases its key
+  so that the caller can retry with it.
+- The audit service gained `AppendIdempotent`, which appends an event at
+  most once for a given key and returns the stored event on a replay. The
+  stored body is the JSON of the event; the `Event` struct carries no JSON
+  tags, so the service marshals a named shape.
+
+### 20.5 The checks
+
+`go build ./...` clean, `gofmt -l` empty, `go test ./... -count=1 -v` in the
+client's `backend`: **83 passed, 0 failed, 1 skipped** (the skip is
+`TestPGRehearsal`, which needs the PostgreSQL instance; it passes under
+`bash deploy/pg-rehearsal.sh`: `--- PASS: TestPGRehearsal 0.47s`). Nine new
+tests: five in `internal/idempotency`, four in `internal/httpapi`. The
+office checks: `sop_consistency` 297/0, `agency_rules` 88/0,
+`agency_transition` 60/0, `project_pipeline` 99/0, `bridge` 44/0.
+
+The client repository is clean after `4c18868`; nothing was pushed.
+
+### 20.6 What is still open
+
+`task_ds5pg3` is `done` with the deliverable `4c18868`. `task_655i7o` — the
+two concurrency cases and the test-strategy status — is staffed with QA and
+waited for the next tick: the three calls of this tick were spent on the
+contract itself. The project stays in delivery until that task lands, so
+the four criteria that depend on the two test cases are not claimed yet.
