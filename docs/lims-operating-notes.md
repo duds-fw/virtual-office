@@ -1334,3 +1334,118 @@ than guess, and the board waits for the ruling.
 The ruling on `dec_hn8us` (the BR-03 case access of a platform
 administrator, raised in §21.6) is still open; it blocks no work, because
 the next project does not touch the RBAC catalogue.
+
+## 23. The sixth gap is closed, and the three rulings are executed
+
+### 23.1 The update of an approval request
+
+The sixth gap became the project `proj_apbow9`, registered with eight
+falsifiable criteria and a budget of twelve hours, planned into the sprint
+`sprint_z92men`. The software engineering task `task_vchem8` (eight hours)
+delivered the commit `df0e972`:
+
+- `approval.Service.UpdateRequest` corrects the subject fields of a request
+  and refuses two situations with a sentinel each: `ErrRequestDecided` when
+  the request already carries a decision, and `ErrStatusOwnedByWorkflow`
+  when the update carries a status that the decision workflow owns.
+- The audit recorder is an optional dependency of the service, and the
+  service writes the `updatedFields` of the correction into the audit
+  event.
+- `internal/httpapi/approval.go` carries the `PATCH` handler and the route,
+  and `internal/httpapi/json.go` carries the two error codes
+  `APPROVAL_REQUEST_DECIDED` and `APPROVAL_STATUS_OWNED_BY_WORKFLOW`.
+- `cmd/lims/main.go` wires the audit service into the approval service, so
+  the correction is audited in the running service and not only in a test.
+- `internal/approval/service_test.go` carries five cases.
+
+The quality assurance task `task_d2rser` (four hours) delivered the commit
+`223f21d`: the parity case is now named `TestEveryDocumentedOperationIsRouted`
+and fails on `405` and on the not found page of the router, and eight new
+cases drive the update of an approval request over the router. The
+environment of the promised routes gained the fields `approvals` and
+`audit`.
+
+Real output: `go build ./...` clean; `gofmt -l integration/` clean; `go test
+./internal/approval/ ./internal/httpapi/ -count=1` → 21 passed; `go test
+./integration/ -run "Promised|Documented" -v` → 17 `PASS` lines over 92
+documented operations and 62 paths; `go test ./... -count=1` → 118 passed in
+22 packages. The office checks: `sop_consistency` 297/0, `agency_rules` 88/0,
+`agency_transition` 60/0, `project_pipeline` 99/0, `bridge` 44/0.
+
+### 23.2 A delegate lost to the harness again
+
+The `tester` was dispatched for `task_d2rser` and the delegation was
+cancelled by the harness before the delegate wrote anything. The office
+wrote the file itself. The rule of §22.3 holds: a cancelled delegation is
+not a failure of the delegate, it is the office doing the work.
+
+### 23.3 The three rulings of the client
+
+The board carried three open decisions. All three are answered, and none of
+them needed a rework of the code that is already shipped:
+
+- `dec_urrcf` — the field set of an update of an approval request. The
+  ruling is "subject fields only": the update changes `subjectType` and
+  `subjectId`, the status stays with the decision workflow, and a
+  status-carrying update is refused with `409`. That is what the delivered
+  code does, so nothing changed.
+- `dec_gyss9` — the idempotency-key contract. The ruling is "ratify the
+  delivered contract": the commits `4c18868` and `54aff4b` stand, the two
+  cases stay closed, and the clause of the production hardening plan that
+  put the contract outside the scope has to be corrected.
+- `dec_hn8us` — the case access of a platform administrator. The ruling is
+  "split the catalogue": the administrator keeps the system permissions and
+  loses the case, audit and provider read permissions, so that BR-03 holds
+  and `TestAC_SOD_004` becomes executable. This ruling authorises the next
+  project on its own; no further decision is needed.
+
+### 23.4 Where the ratification of a finished project is recorded
+
+The board cannot carry the ratification of a project that already stands at
+`done`: `agency.transitionProject` refuses the transition `done -> done`, so
+the endpoint `POST /api/agency/project/:id/ratify` cannot flip the
+`ratified` flag of `proj_f3lsjs` after the Product Owner accepted it. The
+office did not work around the engine, and did not change the engine either:
+the ratification of the client is a scope approval, and the scope of the
+client repository is written in the plan of the client. The record of the
+ruling `dec_gyss9` therefore lives in
+`docs/10-project-plan/production-hardening-plan.md` of the client
+repository, next to the clause it corrects, and in this log.
+
+### 23.5 The next gap: BR-03
+
+The sixth gap is closed, so the office looked for the next promise that has
+no artefact. The security architecture promises in §5 that administrative
+privilege is management capability and not data access: the administrators
+do not implicitly receive case-data permissions. The catalogue of
+`internal/rbac` promises the opposite: `HasPermission` returns `true` for
+every permission of the catalogue when the role is `platform_admin` or
+`organization_owner`, and `seedRoles` writes that grant set into every
+organization. The case `TestAC_SOD_004` therefore cannot reproduce its own
+setup and records the gap instead of proving the promise.
+
+The ruling `dec_hn8us` settles the direction, so the office registered the
+project `proj_mylfvy` with ten criteria and a budget of twelve hours, and
+planned it into the sprint `sprint_8sss84`. The engineering judgment the
+ruling leaves open is the exact grant set of the administrator, and the
+office took it:
+
+- The administrator keeps the permissions of the management of the
+  organization: `system:read`, `user:read`, `user:write`, `role:read`,
+  `role:write`, `report:read` and `provider:write`.
+- The administrator loses every permission of the data domains: `case:read`,
+  `case:write`, `audit:read`, `audit:export` and `provider:read`.
+- `organization_owner` keeps every permission. It is the owner of the
+  business, not an administrator, and the ruling names the administrator
+  only. That the promise of BR-03 also names an "organization
+  administrator" is a real question, but the catalogue holds no such role,
+  so it is recorded as a candidate for a decision of the client rather than
+  decided by the office.
+
+The ruling names the read permissions of the three domains. The office also
+drops `case:write` and `audit:export`, because the ruling's own purpose is
+that BR-03 holds: a `case:write` returns and changes the case record, and
+an `audit:export` reads the ledger that the security architecture reserves
+for the auditor and the compliance officer. An organization that wants an
+administrator to read cases grants `case:read` on a role of its own; that is
+the escape hatch that stays open.
