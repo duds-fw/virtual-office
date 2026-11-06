@@ -1,0 +1,1 @@
+Strongest candidate now is XOM-trend-fast15-slow20 (XOM, trend; Sharpe 1.77, max drawdown 13.4%, 81 trades, +51.5% total return), best in-sample risk-adjusted return among passing screens. The call flips if its out-of-sample Sharpe (0.61) slips below the 0.5 floor—then XOM-trend-fast10-slow40 (OOS Sharpe 1.06) becomes the pick.

@@ -1,0 +1,1 @@
+No token-optimisation candidate with source evidence appeared in this tick; no change was made and the office keeps its current rtk/caveman routing.
