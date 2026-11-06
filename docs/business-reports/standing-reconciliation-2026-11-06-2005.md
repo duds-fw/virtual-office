@@ -1,0 +1,1 @@
+No cash or position mismatch: account cash 523,032.56 IDR, NAV 935,051.25 IDR and all 5 positions reconcile with fills and openPositions=5 as of 2026-11-06.
