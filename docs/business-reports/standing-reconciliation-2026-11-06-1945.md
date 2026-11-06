@@ -1,0 +1,1 @@
+No cash or position mismatch: cash (IDR 523,032.56) and all 5 positions reconcile exactly to filled orders, fees, and the IDR 1,000,000 starting capital; realized PnL (-6,731.66) and openPositions (5) agree.
