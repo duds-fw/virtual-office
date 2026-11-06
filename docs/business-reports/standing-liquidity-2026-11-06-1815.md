@@ -1,0 +1,1 @@
+Standing liquidity — 2026-11-06 18:15: clear (26/28 tradable, gaps empty, CL/GC excluded, all 5 held positions tradable, no spread/liquidity change worth notice).
