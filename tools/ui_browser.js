@@ -229,8 +229,6 @@ function mintConsoleSession(baseUrl, options = {}) {
  * tool run from that shell and not the office already running — that is how
  * a tool ends up holding a credential the office does not accept.
  */
-const OFFICE_OWNER_SECRET_FILE = OWNER_SECRET_FILE;
-
 function ownerSecretFile() {
   return OWNER_SECRET_FILE;
 }
@@ -453,7 +451,7 @@ module.exports = {
   CHROMIUM_ARGS,
   DEFAULT_VIEWPORT,
   MOBILE_VIEWPORT,
-  OFFICE_OWNER_SECRET_FILE,
+  OFFICE_OWNER_SECRET_FILE: OWNER_SECRET_FILE,
   browsersRoot,
   checkOwnerCredential,
   environment,

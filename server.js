@@ -1092,6 +1092,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '- `node ' + OFFICE_ROOT + '/tools/agency_rules_test.js` and `node ' + OFFICE_ROOT + '/tools/agency_transition_test.js` — the board rules and the status lanes.',
         '- `node ' + OFFICE_ROOT + '/tools/project_pipeline_test.js` — the project pipeline.',
         '- `node ' + OFFICE_ROOT + '/tools/bridge_test.js` — the interoffice bridge: the leg this office owns, over a scratch exchange and a scratch board.',
+        '- `node ' + OFFICE_ROOT + '/tools/office_paths_test.js` — the office has one owner of its paths: the credential CLI and the running office must resolve the same credential store.',
         '- A UI change is verified in a real browser through the playwright MCP server (node ' + OFFICE_ROOT + '/tools/ui_verify.js runs the sweep); a hand-rolled HTTP assertion is not a browser check.',
         '',
         'DELEGATION RULES (the office runs unattended — nobody is there to answer a question):',

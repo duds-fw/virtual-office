@@ -224,6 +224,14 @@ module work goes to the orchestrator, or to a delegate with a brief tight
 enough not to trip the harness. This is recorded so the next round does not
 spend a third of its delegation budget on it.
 
+**Correction, 2026-11-06:** the route works when the brief is bounded. The
+same `build` delegate wrote the whole of §12's change set — one new module,
+six edited files, one new test — from a brief that named the exact files to
+read and write, forbade the shell and asked for a file-by-file report. It
+reported honestly that it could not run its own test, which the orchestrator
+then did. The six cancellations were module-sized briefs, not a broken
+delegate: the rule is that `build` takes a file list, not a feature.
+
 The office checks were green after these changes: `sop-consistency` 297/0,
 `agency_rules` 88/0, `agency_transition` 60/0, `project_pipeline` 99/0,
 `bridge` 44/0.
@@ -268,6 +276,13 @@ rm -f /tmp/po.prov
 
 The office's `state/credentials.json` now holds `owner`, `ux`, `po` and `ns`.
 The `po` secret was rotated in this tick, so any older `po` token is dead.
+
+The trap is closed at the code level as of §12: the CLI and the running
+office now resolve the credential store through one module, so they cannot
+resolve different files. The rule above still stands for a shell whose
+environment was set by something other than the office — and the CLI now
+names the store it wrote to on every mutating command, so a wrong store is
+visible in the output instead of surfacing later as a 401.
 
 ### 11.2 The acceptance verdict belongs to the Product Owner
 
@@ -328,3 +343,62 @@ them, 62 paths and 92 operations.
 
 `sop-consistency` 297/0, `agency_rules` 88/0, `agency_transition` 60/0,
 `project_pipeline` 99/0, `bridge` 44/0 — 588 assertions, 0 failures.
+
+## 12. The office's paths have one owner
+
+The board was empty — 89 tasks, every one `done` — and the two pending
+owner decisions were the client's to answer, so this tick went after the
+defect the previous one had run into: the office's own tooling could write a
+credential into a store the running office never read.
+
+### 12.1 The defect
+
+`tools/agency_credentials.js` resolved the credential store as
+`<office root>/state/credentials.json` and ignored `AGENCY_STATE_DIR`;
+`server.js` resolved it as `<state dir>/credentials.json`, where the state
+directory follows `AGENCY_STATE_DIR`. The same rule was re-derived in
+`agency.js`, `activity-journal.js` and `daily-watch.js`. Two modules, two
+answers, and one silent way to provision a credential the office refuses
+with `credential does not match` — an error that reads like a stale secret
+rather than a divergent path.
+
+### 12.2 The fix
+
+`office-paths.js` is now the only module allowed to turn `AGENCY_STATE_DIR`,
+`AGENCY_CREDENTIALS_FILE`, `AGENCY_OWNER_SECRET_FILE` and `AGENCY_ROOT`
+into paths. `server.js`, `agency.js`, `activity-journal.js`,
+`daily-watch.js` and `tools/agency_credentials.js` read their paths from it,
+so the CLI and the running office cannot resolve different stores. Every
+mutating credential CLI command prints the store it wrote to
+(`  store: <path>`), so a mis-scoped shell shows the wrong path in the
+command's own output instead of surfacing two rounds later as a 401.
+
+`tools/office_paths_test.js` (17 checks) covers the default environment,
+`AGENCY_STATE_DIR` alone — the case that was broken —, `AGENCY_CREDENTIALS_FILE`,
+the printed store line, and a source-level guard that no other office module
+re-derives those variables.
+
+### 12.3 What the checks say
+
+`sop-consistency` 297/0, `agency_rules` 88/0, `agency_transition` 60/0,
+`project_pipeline` 99/0, `bridge` 44/0, `office_paths` 17/0.
+
+Three failures elsewhere in the suite are **pre-existing**; they were
+confirmed against the committed tree (`git archive HEAD`, run there) and are
+not this tick's work:
+
+- `activity_journal_test` — 1 failure, "the payload is shown as text".
+- `agency_isolation_test` — setup fails: the task "Aurora checkout build"
+  must change status.
+- `model_router_test` — 3 failures: the routing expectations do not hold
+  while the office runs on the paid fallback model.
+
+### 12.4 An internal project on the board
+
+The office's own service work now has a home: `proj_dsmt2a`, the first
+project registered for internal maintenance. The Product Owner wrote the
+checklist at triage, the task ran in Development under the `se` delegate,
+the orchestrator ran the checks and committed, and the Product Owner
+accepted the delivery. Nothing in that acceptance changed scope, budget or
+accepted risk, so no ratification was raised for the client.
+

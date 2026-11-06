@@ -33,10 +33,20 @@ A **principal** is one authenticated identity. Principals are exactly:
 | decision | value | why |
 |---|---|---|
 | source of truth | file `state/credentials.json` | 17+ principals cannot live in env vars; rotation/revocation need a mutator, and env vars need a restart |
-| path override | env `AGENCY_CREDENTIALS_FILE` (default `state/credentials.json`) | relocation without code change |
+| path override | env `AGENCY_CREDENTIALS_FILE` (default `<state dir>/credentials.json`) | relocation without code change |
 | permissions | file `0600`, directory `0700` | mirrors the existing `state/client.json` precedent (`client.js:51–58`) |
 | startup check | refuse to start if the file is group/world readable (`mode & 0o077`) or if the directory is not `0700` | a world-readable credential file is a silent full compromise |
 | env vars | **rejected** for secret material | visible in `/proc/<pid>/environ` of every same-user process, needs a restart to change, and does not scale to a per-role fleet |
+
+**One owner for the path.** The rule that turns `AGENCY_STATE_DIR`,
+`AGENCY_CREDENTIALS_FILE` and `AGENCY_OWNER_SECRET_FILE` into paths lives in
+one module, `office-paths.js`. The HTTP layer, the domain model and the
+credential CLI (`tools/agency_credentials.js`) all read the store from it, so
+they cannot disagree about which file the office is keeping its credentials
+in — the defect that once let the CLI write a credential into a store the
+running office never read (`docs/lims-operating-notes.md` §12). The
+interoffice bridge scripts (`foundry-inbox.js`, `foundry-outbox.js`) are not
+part of this office and keep their own documented default.
 
 **No secret in `state/agency.json`.** `state/agency.json` (`agency.js:16–17`) is domain state and is returned verbatim by `GET /api/agency/state` (`server.js:1106`). The credential file is read **only** by the HTTP auth layer in `server.js`; `agency.js` never imports it, never sees a digest, and never writes one. The domain receives an *already resolved identity object* (§3), never a token.
 
