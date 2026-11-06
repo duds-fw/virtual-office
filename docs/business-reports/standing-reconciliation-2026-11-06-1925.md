@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-06 19:25 — no cash/position mismatch: NAV 935,051.25 = cash 523,032.56 + net position value 412,018.69; gross 701,116.89 = 5 positions (XLE/XOM/NVDA/IWM long, GLD short); fills reconcile to units, realized PnL -6,731.66 + fees 2,713.33 + unrealised -55,503.75 = drawdown 64,948.75 (6.495%), tradesToday 2.
