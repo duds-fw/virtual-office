@@ -462,3 +462,46 @@ The lesson for the office's own suite: a harness that reads the office's live
 configuration is a harness that tests the office's configuration. Pin the
 configuration under test, and assert the configuration rule in its own case.
 
+## 14. The owner waiver on ac_17, executed
+
+The owner's answer to `dec_on3dq` sat on the board for a tick and was never
+applied. `ac_17` was still `met:false` and `proj_ctkjjx` was still in
+`planning`, so the project could not close. A waiver that is answered but not
+recorded is not a waiver; it is a decision the office has read and ignored.
+
+The tick recorded it in two acts, by two roles, with the owner as acceptor:
+
+- **QA** (`task_imu3hv`, `tester`) wrote
+  `/home/lims/docs/12-test-strategy/initiation-waiver-ac17.md` (commit
+  `e5ea771`): the decision id, the option, the answer text, who answered and
+  when, and the deviation being waived — the application commits `a1144b3`
+  (03:25:27), `171ee41` (03:47) and `1f6f6f4` (03:54) precede the initiation
+  report commit `67c2649` (04:06:35), and no commit records the minute of the
+  owner's approval, so the repository cannot prove the order of artefacts.
+  The verdict is recorded as *met by owner waiver, not by test evidence*.
+  The round-2 records were not rewritten.
+- **Product Owner** (`task_nzymcv`, `documenter`) wrote
+  `/home/lims/docs/15-decisions/initiation-acceptance-final.md` (commit
+  `e81c29a`) and appended the entry `W-01` to the change-control table of
+  `docs/15-decisions/decision-log.md`. The earlier "Not accepted" verdict in
+  `initiation-acceptance.md` §3 is superseded in full: seven criteria were
+  re-tested and passed in round 2, `ac_17` is waived rather than passed.
+
+The office then verified `ac_17` with `metBy` naming both tasks, re-delivered
+the project with the acceptance record and the two new artefacts in the
+manifest, and accepted it as `client`. `proj_ctkjjx` is `done`: 17 of 17
+criteria met, accepted by the owner, one accepted risk on the record.
+
+The empty Harbor intake project `proj_a64wy8` was cancelled rather than left
+stranded in `registered`. It carried no proposal message, no criteria, no
+sprint and no delivery; its only tasks were the daily token-watch operations
+tasks. The Phase 4 build it anticipated was delivered as `proj_uhg7tj`. A stub
+project on the board is not a placeholder — it is a project the client is
+waiting for.
+
+### 14.1 What the checks say
+
+`sop_consistency` 297/0, `agency_rules` 88/0, `agency_transition` 60/0,
+`project_pipeline` 99/0, `bridge` 44/0. The client repository `/home/lims` is
+clean after both commits; nothing was pushed.
+
