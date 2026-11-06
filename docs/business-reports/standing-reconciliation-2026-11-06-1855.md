@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-06 18:55: cash, NAV, gross/net exposure and all 5 open positions reconcile to the filled order and fee records; no cash or position mismatch detected.
