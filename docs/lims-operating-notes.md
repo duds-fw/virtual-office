@@ -1217,3 +1217,120 @@ channel. Nothing in the client repository was touched for it.
 A bounded gap hunt over the remaining design documents is in flight with the
 Product Owner's `documenter`, reading six named files and reporting at most
 twelve lines. Its result decides which project the board takes next.
+
+## 22. The five promised routes are served, and the sixth gap shows up
+
+### 22.1 The gap
+
+The bounded hunt over the design documents came back with a promise the
+implementation contradicts: the committed OpenAPI document
+(`backend/openapi.json`, byte-identical with `backend/openapi/openapi.json`)
+lists five paths the server never registers —
+
+- `GET /api/v1/organizations/{orgId}/reports/standard`
+- `GET /api/v1/admin/health`
+- `GET /api/v1/admin/config`
+- `GET /api/v1/admin/backups/status`
+- `GET` and `PATCH /api/v1/platform/settings`
+
+The packages `internal/reporting` and `internal/systemadmin` held interfaces
+only: no service, no persistence, no route. A parity script over the
+committed document and the route registrations confirmed it — the document
+promises 92 operations over 62 paths, and five of those paths had no route at
+all.
+
+### 22.2 The project
+
+`proj_4e73v2` ("The five routes the API document promises"), sprint
+`sprint_4lui2q`, budget 26 hours, three tasks: the reporting route
+(`task_01lhl0`, software engineer), the administration and platform routes
+(`task_f2ml8e`, software engineer), and the proof over the real router
+(`task_dky7bk`, quality assurance). Local commits in `/home/lims`, never
+pushed:
+
+- `475a67f` — `internal/reporting/{sqlite.go,service.go,sqlite_test.go}`,
+  `internal/httpapi/reporting.go`, the wiring in `internal/httpapi/server.go`
+  and `cmd/lims/main.go`.
+- `16ed7a3` — `internal/systemadmin/{service.go,sqlite.go,sqlite_test.go}`,
+  `internal/httpapi/{systemadmin.go,platform.go}`, the migration
+  `backend/migrations/sql/007_settings.sql`, the count assertions in
+  `migrations_test.go` and `integration/foundation_test.go`, and the row 007
+  of `docs/06-database-design/database-design.md`.
+- `21f7285` — `backend/integration/promised_routes_test.go`.
+
+### 22.3 Two delegates lost to the harness, so the office wrote the QA file
+
+The `tester` was dispatched twice for `task_dky7bk` and both delegations were
+cancelled by the harness before the delegate wrote anything. A cancelled
+delegation is not a failure of the delegate: it is the office doing the work
+itself. The office wrote `backend/integration/promised_routes_test.go` and
+ran the suite. The lesson stands: name the exact file to read and the exact
+file to write, and be ready to write it yourself.
+
+The file builds its own environment (a temporary database with the migrations,
+two organizations, the catalogue roles of both, a backup directory holding
+`backup-1/sha256sum.txt`) and starts the API with the same module wiring as
+`cmd/lims/main.go`, so the router serves every module the document names.
+The nine cases prove the five paths over the real router — the catalogue of
+the three predefined reports, the case status report scoped to the
+organization of the caller, the liveness probe without a token, the
+configuration without a value of a secret of the environment, the backup
+status with its path and result, the platform settings round trip, the
+refusal of a member without the administrator role, and the isolation of the
+report between organizations. The ninth case reads the committed document at
+runtime, compares every documented path with the route registrations of the
+`httpapi` package, and probes every path and operation over the router: it
+logs `checked 92 documented operations over 62 paths`.
+
+Real output: `go test ./integration/ -count=1 -run "Promised|Documented" -v`
+→ nine `PASS` lines, `ok ... 2.306s`; the full suite `go test ./... -count=1`
+→ 105 passed in 22 packages, 0 failed.
+
+### 22.4 How the administrator is checked
+
+The administration routes ask for the permission `system:read`, and the
+check runs in two steps: `identityFrom` resolves the caller of the request,
+and a caller that is not an administrator is refused with `403 FORBIDDEN`;
+then `access.Check(ctx, orgID, userID, rbac.PermissionSystemRead)` decides,
+and it refuses when the access service is absent. The permission catalogue
+lives only in `internal/rbac` — the role constants of the `systemadmin`
+module were deleted as a second source of truth.
+
+The configuration route carries only the values that were passed in through
+`httpapi.WithConfiguration(map[string]string)`. The service never reads the
+environment, so a secret of the environment cannot reach the body; the test
+case sets `LIMS_QA_SECRET` and asserts that the value appears nowhere in the
+answer.
+
+### 22.5 The project is accepted
+
+Every criterion was verified against the evidence of the tasks that produced
+it (`metBy`), the Product Owner accepted with a freshly rotated `po`
+credential, and the project stands at `done` with `ratified: false` and
+`acceptedBy: product_owner_product_manager`. The sprint `sprint_4lui2q` is
+`completed`.
+
+The office checks: `sop_consistency` 297/0, `agency_rules` 88/0,
+`agency_transition` 60/0, `project_pipeline` 99/0, `bridge` 44/0.
+
+### 22.6 The sixth gap
+
+The parity case answers a documented path with `405 METHOD_NOT_ALLOWED` when
+the path is routed for another method but not for the one the document
+promises. One such operation is left: `PATCH
+/api/v1/organizations/{orgId}/approval-requests/{approvalRequestId}` is
+documented and unrouted. `approval.SQLiteRepository.UpdateRequest` and the
+struct `approval.RequestUpdate{SubjectType, SubjectID, Status}` exist, but no
+service method and no handler use them.
+
+Whether that update may set the status of the request is a question of
+business semantics, not of implementation: `docs/08-security-architecture/
+security-architecture.md:54` (AC-APPR-002) says the decisions of an approval
+are immutable and that a correction is an appended event. A `PATCH` that
+sets the status contradicts that promise; a `PATCH` that only corrects the
+subject fields does not. The office asked the client to rule on it rather
+than guess, and the board waits for the ruling.
+
+The ruling on `dec_hn8us` (the BR-03 case access of a platform
+administrator, raised in §21.6) is still open; it blocks no work, because
+the next project does not touch the RBAC catalogue.
