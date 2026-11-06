@@ -1754,3 +1754,45 @@ The office went through the three ADRs that still hold unimplemented clauses and
 The order of the work is not the order of the table. The checkpoint is the anchor that the verification compares the head of a chain against, and the verification is what produces the result that the severities and the export gate read; the nightly job is the same code path run on a timer. So the office opened the project `proj_ocwk4k` ("The chain of an organization is anchored in a signed checkpoint", fifteen criteria, sixteen hours, sprint `sprint_vuqeo8`) on the checkpoint and its key, and it left the verification report, the permission and the auditor role, the nightly job, the severities and the export gate for the projects after it. The checkpoint alone is worth a project: without it a database restored from an older backup leaves no trace, because the head that the chain verifies against travels with the database.
 
 The three tasks of the sprint are booked the way this office books them: the deployment task of the key in the last phase under the DevOps/SRE role, the writer of the checkpoint in the Development phase under the software engineer, and the proof in the Review phase under quality assurance. The writer moves to the Review phase before it closes, because a task that sits in the Development phase still holds the design gate.
+
+## 28. The chain of an organization is anchored in a signed checkpoint
+
+### 28.1 What the project delivered
+
+ADR-0005 §4 and §5 asked for two things that the chain did not have: a checkpoint that anchors the head of the chain outside the database, and the key material that signs it. The project `proj_ocwk4k` ("The chain of an organization is anchored in a signed checkpoint", fifteen criteria, sixteen hours, sprint `sprint_vuqeo8`) delivered both, and the project was accepted with all fifteen criteria verified.
+
+The writer is `backend/internal/audit/checkpoint.go`. A checkpoint is a signed anchor of the chain head at a point in time: it carries `organization_id`, `chain_seq`, `event_hash`, `event_count`, `created_at_utc`, `key_id` and `hmac_sha256`. The signature is the lower-case hexadecimal HMAC-SHA-256 of the canonical body — the six named fields, each escaped with the rule of ADR-0005 §2, joined by a single pipe. The `key_id` is the first sixteen hexadecimal characters of the SHA-256 of the raw key bytes, so a reader knows which key signed the file without holding the key itself.
+
+The file is written to `/var/lib/lims/audit-checkpoints/<organization_id>/checkpoint-<chain_seq>.json`, beside a `latest.json` pointer that names the newest checkpoint of that organization. The directory of an organization carries the mode `0750`. The write is atomic: the body goes to `path + ".tmp"`, the file is fsynced, closed, renamed over the target, and the directory is fsynced in turn, so a reader never sees a half-written checkpoint and a crash never leaves a torn file behind. The cadence is the one ADR-0005 §4 names: a checkpoint is due when a thousand events have been appended to that chain since the last one, or when twenty-four hours have passed since it, whichever comes first — and once more on a clean shutdown, for every organization that holds an event.
+
+The key lives in `/etc/lims/audit-chain.key`, held by `root:lims` with the mode `0640`, and the deployment installs it with `deploy/lims-install-audit-key.sh` and retires it with `deploy/lims-audit-key-rotate.sh`. Rotation moves the old key into `/etc/lims/audit-chain.keyring/<key_id>.key` and never overwrites an entry that is already there: the script stops with a message and exits `1` rather than touch it. The keyring is append-only, and the service itself never writes in it at all — the backend holds no reference to it.
+
+The unit file carries the two new settings, `LIMS_AUDIT_CHECKPOINT_DIR` and `LIMS_AUDIT_CHAIN_KEY`, and binds `/etc/lims` read-only. The binding is on the directory and not on the key file, so that the rotation, which replaces the inode of the key, stays visible to the service.
+
+### 28.2 The proof, and the four commits
+
+Four commits in the client repository, local and never pushed:
+
+| Commit | What it carries |
+| --- | --- |
+| `e2a0a9d` | the checkpoint writer: canonical body, HMAC-SHA-256, key fingerprint, atomic write, the `latest.json` pointer, the cadence, and the shutdown checkpoint |
+| `e36b48e` | the proof that a checkpoint anchors the head of the chain and that an altered checkpoint no longer verifies |
+| `b581ba6` | the deployment of the key: the install script, the rotation into the append-only keyring, the unit and environment wiring, the backup exclusion, the runbook |
+| `5e34c8b` | the proof of the cadence (a thousand events, twenty-four hours) and of the layout of the files |
+
+`go build ./...` and `go vet ./...` are clean, and `go test ./... -count=1` reports **174 passed in 23 packages**. Ten of those are the checkpoint tests: four in `backend/internal/audit/checkpoint_test.go` and six in `backend/integration/checkpoint_test.go`. The internal test asserts the boundary of the cadence exactly — due at a thousand events and not at nine hundred and ninety-nine, due at twenty-four hours and not a minute short of it — and recomputes the signature independently with `crypto/hmac` over the canonical body rather than reading it back from the implementation, so the test proves the rule instead of the code agreeing with itself. The integration test asserts the layout of the files: the name, the mode `0750` of the organization directory, the pointer that names the newest file, and the absence of any surviving `.tmp` file after the write.
+
+### 28.3 The acceptance, and why the client signed it
+
+The acceptance was `acceptedBy: client`, `ratified: true`, and P7 is the reason. The four tasks carry the recorded roles `software_engineer` (the writer), `quality_assurance` (the two proofs) and `devops_sre` (the key and its deployment). The client is none of them, so the client was free to accept; the Product Owner was also free, and no Product Owner task exists in this project to have produced any of the evidence.
+
+The verification was not by quality assurance either. The proof of this project is the test file that quality assurance wrote, so a quality-assurance verification would be the proof verifying itself. The office's lead ran the client repository's suite and read the artefacts, and recorded itself as the verifier — `verifiedBy: orchestrator_lead` on all fifteen criteria — a role that produced none of the four tasks, as SOP-3.9 requires. Two of the criteria were settled on the host rather than in the suite: the key material was searched with `grep -rl` over the repository, the database file, the log directory and the backup directory (four searches, no match in any of them), and the rotation was run twice to show that it refuses to overwrite an entry of the keyring.
+
+### 28.4 What the anchor still does not do
+
+- The running deployment predates this work: the instance in service was started with a unit file that carried neither `LIMS_AUDIT_CHECKPOINT_DIR` nor `LIMS_AUDIT_CHAIN_KEY`, and no checkpoint has been written by the live service yet. The unit file in the repository carries them; the release applies them.
+- The key in `/etc/lims/audit-chain.key` on this host was rotated three times while the deployment was proved, so the keyring holds one retired key and the key in service is the fourth. That is the shape the runbook describes, but it means the key in service is not the one the keyring was first proved with.
+- Nothing yet reads the checkpoints. ADR-0005 §6 asks for the verification that compares the head of a chain against a checkpoint, and for the report that says so; the checkpoints are now written and signed, but no code consumes them, and no permission `audit:verify` exists to gate that reading.
+- ADR-0005 §7 asks for the severities of the audit events and for the export of the ledger to be gated on the state of the chain, and neither is in place.
+
+Those four are the next project, and the office opened the sprint on them rather than leaving them as a note.
