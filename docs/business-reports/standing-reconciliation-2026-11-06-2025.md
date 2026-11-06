@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-06: no cash or position mismatches; cash + net positions = NAV (935,051.25 IDR), 5 open positions sum to gross (701,116.89 IDR), and fill units reconcile to current holdings.
