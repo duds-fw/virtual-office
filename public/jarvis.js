@@ -128,6 +128,19 @@ function titleCase(s) {
   return String(s || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/**
+ * A name that fits a label.
+ *
+ * The core's labels are small on purpose — the roster panel is where the
+ * full names live — so a long role name is cut rather than allowed to run
+ * over its neighbours.
+ */
+function shortName(name, max) {
+  const s = String(name || '').trim();
+  if (s.length <= max) return s;
+  return `${s.slice(0, Math.max(1, max - 1))}…`;
+}
+
 function timeAgo(ts) {
   const t = num(ts, 0);
   if (!t) return '—';
@@ -652,8 +665,10 @@ function labelTexture(title, sub, accentCss) {
 
   if (sub) {
     c.font = '500 26px Inter, system-ui, sans-serif';
+    c.globalAlpha = 0.78;
     c.fillStyle = accentCss || '#8ba3c7';
     c.fillText(sub, W / 2, 92);
+    c.globalAlpha = 1;
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 4;
@@ -868,8 +883,8 @@ class CommandCore {
       map: labelTexture('JARVIS', 'AUTONOMOUS OPERATIONS CORE', '#38e0ff'),
       transparent: true, depthWrite: false, depthTest: false,
     }));
-    sprite.scale.set(9, 2.25, 1);
-    sprite.position.set(0, 7.6, 0);
+    sprite.scale.set(8.4, 2.1, 1);
+    sprite.position.set(0, 9.4, 0);
     this.core.add(sprite);
     this.coreLabel = sprite;
   }
@@ -900,11 +915,11 @@ class CommandCore {
     g.add(halo);
 
     const label = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: labelTexture(agent.name, agent.status.toUpperCase(), CAT_CSS[agent.category]),
+      map: labelTexture(shortName(agent.name, 16), agent.status.toUpperCase(), CAT_CSS[agent.category]),
       transparent: true, depthWrite: false, depthTest: false,
     }));
-    label.scale.set(5.2, 1.3, 1);
-    label.position.y = 1.85;
+    label.scale.set(3.4, 0.85, 1);
+    label.visible = false;
     g.add(label);
 
     g.userData.__pick = { type: 'agent', id: agent.id };
@@ -947,11 +962,10 @@ class CommandCore {
     g.add(cap);
 
     const label = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: labelTexture(project.name.length > 26 ? `${project.name.slice(0, 25)}…` : project.name, project.stage || '', project.source.kind === 'human' ? '#38e0ff' : '#a78bfa'),
+      map: labelTexture(shortName(project.name, 20), project.stage || '', project.source.kind === 'human' ? '#38e0ff' : '#a78bfa'),
       transparent: true, depthWrite: false, depthTest: false,
     }));
-    label.scale.set(6.4, 1.6, 1);
-    label.position.y = 2.4;
+    label.scale.set(4.6, 1.15, 1);
     g.add(label);
 
     g.userData.__pick = { type: 'project', id: project.id };
@@ -987,11 +1001,11 @@ class CommandCore {
     g.add(shell);
 
     const label = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: labelTexture(office.label, office.kind === 'owner' ? 'HUMAN ORIGINATOR' : 'VIRTUAL OFFICE'),
+      map: labelTexture(shortName(office.label, 14), office.kind === 'owner' ? 'HUMAN ORIGINATOR' : 'VIRTUAL OFFICE'),
       transparent: true, depthWrite: false, depthTest: false,
     }));
-    label.scale.set(5.6, 1.4, 1);
-    label.position.y = 2.3;
+    label.scale.set(4.6, 1.15, 1);
+    label.position.y = 1.2;
     g.add(label);
 
     g.userData.__pick = { type: 'office', id: office.id };
@@ -1102,9 +1116,6 @@ class CommandCore {
         this.pickables.push(node);
       }
       node.userData.agent = agent;
-      node.userData.label.material.map.dispose();
-      node.userData.label.material.map = labelTexture(agent.name, agent.status.toUpperCase(), CAT_CSS[agent.category]);
-      node.userData.label.material.needsUpdate = true;
       node.userData.baseAngle = (i / Math.max(agents.length, 1)) * Math.PI * 2 - Math.PI / 2;
       node.userData.radius = 9.4;
       const busy = this.agentBusy(agent, groups);
@@ -1264,17 +1275,70 @@ class CommandCore {
     const focus = this.focus;
     for (const [id, node] of this.agentNodes) {
       const on = !focus || (focus.type === 'agent' && focus.id === id);
-      node.userData.label.visible = on;
       node.userData.cage.material.opacity = on ? (node.userData.agent.status === 'working' ? 0.7 : 0.28) : 0.08;
     }
     for (const [id, node] of this.projectNodes) {
       const on = !focus || (focus.type === 'project' && focus.id === id);
-      node.userData.label.visible = on;
       node.userData.hex.material.opacity = on ? 0.75 : 0.15;
     }
-    for (const [id, node] of this.officeNodes) {
-      const on = !focus || (focus.type === 'office' && focus.id === id);
-      node.userData.label.visible = on;
+    // The offices keep their names: there are a handful of them and they are
+    // the outer ring of the picture — the origin, the owner and the sibling
+    // offices the work travels to.
+    this.refreshAgentLabels();
+  }
+
+  /**
+   * Name the agents that are doing something.
+   *
+   * A constellation of twenty-five named nodes is a wall of text, not a
+   * command centre: the full names live in the workforce panel. In the core,
+   * only the agents the engine calls busy carry a label — at most eight of
+   * them, the ones actually on work first — and the agent the reader focused
+   * carries a larger one. The rest stay as geometry, which is what they are.
+   */
+  refreshAgentLabels() {
+    const focus = this.focus;
+    const focusedId = focus && focus.type === 'agent' ? focus.id : null;
+    const groups = (this.model && this.model.taskStatusGroups) || {};
+    const review = groups.review || [];
+    const blocked = groups.blocked || [];
+    const rank = (a) => (a.status === 'working' ? 0 : review.includes(a.status) ? 1 : blocked.includes(a.status) ? 2 : 3);
+
+    const named = new Set();
+    if (!focus) {
+      const busy = this.model && this.model.agents ? this.model.agents : [];
+      busy
+        .filter((a) => this.agentBusy(a, groups))
+        .sort((x, y) => rank(x) - rank(y))
+        .slice(0, 8)
+        .forEach((a) => named.add(a.id));
+    }
+
+    for (const [id, node] of this.agentNodes) {
+      const agent = node.userData.agent;
+      if (!agent) continue;
+      const label = node.userData.label;
+      const focused = focusedId === id;
+      const visible = focused || named.has(id);
+      label.visible = visible;
+      if (!visible) {
+        // The name is rebuilt when it is shown again: the agent's status may
+        // have changed while it was not named.
+        node.userData.labelKey = null;
+        continue;
+      }
+      const key = `${agent.name}|${agent.status}|${focused ? 'focus' : 'busy'}`;
+      if (node.userData.labelKey !== key) {
+        node.userData.labelKey = key;
+        label.material.map.dispose();
+        label.material.map = labelTexture(
+          shortName(agent.name, 16),
+          agent.status.toUpperCase(),
+          CAT_CSS[agent.category]
+        );
+        label.material.needsUpdate = true;
+      }
+      label.scale.set(focused ? 5.2 : 3.4, focused ? 1.3 : 0.85, 1);
     }
   }
 
@@ -1418,6 +1482,17 @@ class CommandCore {
       node.position.x = Math.cos(node.userData.baseAngle) * node.userData.radius;
       node.position.z = Math.sin(node.userData.baseAngle) * node.userData.radius;
       node.position.y = 1.1 + Math.sin(t * 0.8 + node.userData.baseAngle * 3) * 0.22;
+      /*
+       * The name sits outside the ring, pointing away from the core, so the
+       * names of the busy agents read as a constellation of callouts instead
+       * of a pile over the middle of the picture.
+       */
+      const label = node.userData.label;
+      label.position.set(
+        Math.cos(node.userData.baseAngle) * 1.3,
+        1.35,
+        Math.sin(node.userData.baseAngle) * 1.3
+      );
       node.userData.body.rotation.y += dt * 0.8;
       node.userData.cage.rotation.x += dt * 0.35;
       node.userData.cage.rotation.y -= dt * 0.22;
@@ -1426,6 +1501,11 @@ class CommandCore {
       node.userData.baseAngle += node.userData.spin * dt;
       node.position.x = Math.cos(node.userData.baseAngle) * node.userData.radius;
       node.position.z = Math.sin(node.userData.baseAngle) * node.userData.radius;
+      node.userData.label.position.set(
+        Math.cos(node.userData.baseAngle) * 1.6,
+        node.userData.cap.position.y + 0.9,
+        Math.sin(node.userData.baseAngle) * 1.6
+      );
       node.userData.cap.rotation.y += dt * 1.1;
       node.userData.hex.rotation.z += dt * 0.25;
     }
@@ -1433,6 +1513,11 @@ class CommandCore {
       node.userData.baseAngle += node.userData.spin * dt;
       node.position.x = Math.cos(node.userData.baseAngle) * node.userData.radius;
       node.position.z = Math.sin(node.userData.baseAngle) * node.userData.radius;
+      node.userData.label.position.set(
+        Math.cos(node.userData.baseAngle) * 1.4,
+        1.2,
+        Math.sin(node.userData.baseAngle) * 1.4
+      );
       node.userData.body.rotation.y += dt * 0.5;
     }
 
