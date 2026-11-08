@@ -17,6 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const agency = require('../agency');
+const pipeline = require('../project-pipeline');
 
 let pass = 0;
 let fail = 0;
@@ -666,6 +667,101 @@ check('token-savings.js reads the opencode database', tokenSavingsSrc.includes('
 check('token-savings.js walks session_v2.parent_id', tokenSavingsSrc.includes('session_v2') && tokenSavingsSrc.includes('parent_id'));
 check('token-savings.js reports attributed result bytes', tokenSavingsSrc.includes('attributedResultBytes'));
 check('token-savings.js exposes an MCP table in collect()', tokenSavingsSrc.includes('readMcpUsage') && tokenSavingsSrc.includes('mcp'));
+
+// ---------------------------------------------------------------------------
+console.log('\n== AGENTS.md states the code\'s own facts ==');
+// AGENTS.md is the file every agent in this office reads, and it states
+// numbers about the office's own code. Nothing checked them: the token
+// budget drifted (AGENTS.md said 2M/day, agency.js enforced 4,000,000) and
+// the checker never looked, so the drift was invisible. Each check below
+// compares a figure AGENTS.md states with the figure the code enforces,
+// both read at run time — never a constant baked into this checker.
+
+const enforcedBudget = agencyDefault
+  ? Number(String(agencyDefault[1]).replace(/_/g, ''))
+  : NaN;
+
+// --- the per-role daily token budget -------------------------------------
+const tokenSection = (agentsMd.match(/##\s*Token discipline[^\n]*\n([\s\S]*?)(?=\n##\s)/) || [])[1] || '';
+check('AGENTS.md has a token discipline section', tokenSection.length > 0);
+
+// The figure AGENTS.md states, in any of the forms an office writes a
+// budget in: "4,000,000 token/day", "2M/day", "2 million tokens per day".
+const budgetFigures = [];
+for (const sentence of tokenSection.split(/(?<=[.])\s+/)) {
+  if (!/budget/i.test(sentence)) continue;
+  for (const m of sentence.matchAll(
+    /(\d[\d,]*(?:\.\d+)?)\s*([kmb]|million|billion|thousand)?\s*(?:tokens?\b)?\s*(?:\/\s*day\b|per\s+day\b|daily\b)/gi)) {
+    const mult = {
+      k: 1e3, m: 1e6, b: 1e9, thousand: 1e3, million: 1e6, billion: 1e9,
+    }[(m[2] || '').toLowerCase()] || 1;
+    budgetFigures.push({
+      raw: m[0].trim(),
+      value: Math.round(parseFloat(m[1].replace(/,/g, '')) * mult),
+    });
+  }
+}
+check('AGENTS.md states a per-role daily token budget figure', budgetFigures.length > 0,
+  budgetFigures.length ? budgetFigures.map((f) => f.raw).join(' | ') : 'no per-day token budget figure found');
+check('AGENTS.md states the per-role daily token budget the code enforces',
+  Number.isFinite(enforcedBudget) && budgetFigures.length > 0
+    && budgetFigures.every((f) => f.value === enforcedBudget),
+  `AGENTS.md states [${budgetFigures.map((f) => `${f.raw} (${f.value})`).join(', ')}] `
+    + `but agency.js enforces ${enforcedBudget} tokens per role per day`);
+
+// --- the pipeline stage count --------------------------------------------
+const pipelineSection = (agentsMd.match(/##\s*Project pipeline[^\n]*\n([\s\S]*?)(?=\n##\s)/) || [])[1] || '';
+const WORD_NUMBERS = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
+const stagePhrase = pipelineSection.match(/(\w+)\s+stages\b/i);
+const statedStages = stagePhrase
+  ? (WORD_NUMBERS[stagePhrase[1].toLowerCase()]
+    ?? (Number.isFinite(Number(stagePhrase[1])) ? Number(stagePhrase[1]) : null))
+  : null;
+check('AGENTS.md states the pipeline stage count the code defines',
+  statedStages !== null && statedStages === pipeline.PROJECT_STAGE_ORDER.length,
+  `AGENTS.md states ${statedStages === null ? 'no stage count' : `${statedStages} stages`} `
+    + `but project-pipeline.js defines ${pipeline.PROJECT_STAGE_ORDER.length} stages`
+    + ` [${pipeline.PROJECT_STAGE_ORDER.join(', ')}]`);
+
+// --- the API contract the server actually serves --------------------------
+const apiSection = (agentsMd.match(/##\s*API contract[^\n]*\n([\s\S]*?)(?=\n##\s)/) || [])[1] || '';
+const documentedRoutes = [...apiSection.matchAll(/`?(GET|POST|PUT|PATCH|DELETE)\s+(\/[^`\s]+)`?/g)]
+  .map((m) => ({ method: m[1], path: m[2] }));
+check('AGENTS.md lists its API contract routes', documentedRoutes.length > 0,
+  `found ${documentedRoutes.length} documented routes`);
+
+// The routes server.js serves: literal handlers (`pathname === '/api/...'`)
+// and pattern handlers (`pathname.match(/^\/api\/agency\/task\/([^/]+)\/status$/)`).
+const servedRoutes = new Set();
+for (const m of serverSrc.matchAll(/pathname\s*===\s*'([^']+)'/g)) servedRoutes.add(m[1]);
+for (const m of serverSrc.matchAll(/pathname\.match\(\/\^([^$]*?)\$\/\)/g)) {
+  servedRoutes.add(m[1]
+    .replace(/\\\//g, '/')
+    .replace(/\(\[\^\/\]\+\)/g, ':param')
+    .replace(/\(\?:\/[^)]*\)\?/g, '')
+    .replace(/\(\.\*\)/g, '*'));
+}
+
+function routeIsServed(docPath) {
+  const docSegs = docPath.split('/').filter(Boolean);
+  for (const tpl of servedRoutes) {
+    const tplSegs = tpl.split('/').filter(Boolean);
+    if (tplSegs.length !== docSegs.length) continue;
+    const matches = tplSegs.every((t, i) => {
+      const d = docSegs[i];
+      if (t === d || t === '*' || d === '*') return true;
+      // A parameter slot on both sides is the same slot.
+      return t.startsWith(':') && d.startsWith(':');
+    });
+    if (matches) return true;
+  }
+  return false;
+}
+const unserved = documentedRoutes.filter((r) => !routeIsServed(r.path));
+check('AGENTS.md documents no route the server does not serve', unserved.length === 0,
+  unserved.map((r) => `${r.method} ${r.path}`).join(', '));
 
 // ---------------------------------------------------------------------------
 console.log(`\n${pass} passed, ${fail} failed`);
