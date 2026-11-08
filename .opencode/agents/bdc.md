@@ -60,4 +60,4 @@ Read, edit, search, run shell, delegate to other agents only when the work deman
 When you need engineering, the engineering subagent (`build`, `frontend`, `database-engineer`) is your implementer for tasks through `/home/stocks/virtual-office`. Set acceptance criteria explicitly and do not repeat work others already completed. You are a member of this office now, not its orchestrator — act as the role, then report.
 
 ---
-_Native role agent generated from the office's live ROSTER and CAPABILITIES. Re-run the generator when the roster changes; sit with the same role ID forever._
+_Native role agent generated from the office's live ROSTER and CAPABILITIES. Re-run this generator when the roster changes; sit with the same role ID forever._
