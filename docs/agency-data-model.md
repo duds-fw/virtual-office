@@ -216,8 +216,10 @@ be signed or the task is blocked and refused with `gate_pending`
 (`agency.js:1560-1568`); on success `phase` advances, `role` is re-derived,
 `status` becomes `ready`, `startedAt` is stamped if unset, `blockedReason` is
 cleared and `ownerId` is nulled (`agency.js:1570-1575`). Role re-derivation
-takes the first roster entry that works the phase, is not a manager and has a
-subagent (`agency.js:1571`). The same transition table governs a status write
+uses the D5 phase table (`roleForPhase`, `agency.js:850`): the current role is
+kept while it is staffable (`roleStaffable`, 823) and works the phase, and only
+otherwise is the role re-derived from `PHASE_ROLE` (`agency.js:97`,
+`defaultRoleForPhase` 835). The same transition table governs a status write
 through `PATCH` (`agency.js:2379-2386`), so the two routes cannot diverge.
 
 ## 4. The project pipeline
@@ -366,12 +368,17 @@ Each item was found while writing this document. "Design doc" means
    calls `capacityHours` "per sprint (2 weeks)" (`agency.js:315`); the
    implementation sums load across every sprint and project
    (`agency.js:818-823`).
-9. **Planning role derivation.** The design doc says `createTask` "already
-   enforces" an owning role (`design-project-pipeline.md:100-103`); the default
-   derivation takes the first roster entry that works the phase **including
-   managers** (`agency.js:1358`), so a task created without an explicit role
-   gets `orchestrator_lead` — a manager, which the staffing rule excludes
-   (`agency.js:775-783`) — and no eligible agent exists (`agency.js:1437`).
+9. **Planning role derivation (resolved by D5).** The default derivation took
+   the first roster entry that works the phase **including managers**
+   (`agency.js:1358` before the fix), so a task created without an explicit
+   role got `orchestrator_lead` — a manager, which the staffing rule excludes
+   (`agency.js:775-783`) — and no eligible agent existed (`agency.js:1437`).
+   The default now comes from the D5 phase table `PHASE_ROLE`
+   (`agency.js:97`) via `defaultRoleForPhase` (835), which never returns a
+   manager, and `roleForPhase` (850) keeps a still-valid current role. A
+   one-shot migration (`migrateRoleDerivation`, `agency.js:572`) re-derives
+   stored roles that no agent can hold, skipping `done` and `cancelled` tasks
+   and clearing an owner that no longer qualifies.
 10. **Unmerged collections.** `mergeSavedState` merges only seven collections
     (`agency.js:635`); `agentSessions` and `lessons` live in the same file but
     a concurrent writer's copies are overwritten by the next `save()`
