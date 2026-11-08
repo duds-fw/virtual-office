@@ -9,7 +9,7 @@ Run in the morning and after any incident:
 
 1. `GET /api/agency/health` — confirm no stuck subagent (threshold `stalledDelegateMinutes: 5`), provider state and autonomy status.
 2. `GET /api/agency/state` (owner token) — confirm open tasks, backlog count, blocked count and open escalations.
-3. `GET /api/agency/metrics` — record velocity, SLA, lead time, utilization, escalations and defects as a point-in-time snapshot.
+3. `GET /api/agency/metrics` — record velocity, SLA, lead time, utilization, tokens and defects as a point-in-time snapshot.
 4. `GET /api/autonomy/status` — confirm the tick ran in the last hour ([usage].lastTickAt), tick steps and tick refusals.
 5. `GET /api/agency/models` — confirm free/paid routing and that no provider is silently exhausted.
 6. `node tools/sop-consistency-check.js` — must stay green (`307 passed, 0 failed` baseline).
@@ -17,7 +17,7 @@ Run in the morning and after any incident:
 
 ## 2. What the metrics actually mean
 
-- **Velocity / committed vs completed:** counts tasks rather than points; doesn't distinguish *how*. A captain that flips a task between phases (e.g. acceptance → planning on request changes) is expected, and such tasks will not count as committed until they close.
+- **Velocity / committed vs completed:** reported as committed points (points = estimateHours/4) and completed points per sprint, plus completed hours; it does not count tasks. A task moved back between phases (e.g. acceptance → planning on request changes) can still count as committed for its sprint until it closes.
 - **SLA compliance:** completed-on-time / completed-total. With `dueAt` 14 days out, this is trivially 1.0 until late closures occur; treat 1.0 as "no late closures yet", not as a performance claim.
 - **Lead time:** `avgHours` over tasks with `startedAt` → `completedAt`. With few samples, one instant closure dominates; do not quote it externally below ~30 samples.
 - **Utilization:** `totalLoadHours / totalCapacityHours` summed across all roles and (currently) all sprints. A low number (≈ 5–15%) is normal and is not an idle-economy warning.
@@ -33,7 +33,8 @@ Record these caveats alongside any number reported to the owner.
 | Blocked task > 24 h | level rises to 2 (Orchestrator) | reassign or raise an escalation; consult owner only if scope/budget/risk |
 | Blocked task > 48 h | level 3 (Client) | raise an owner decision with options |
 | Unserved tick (queue non-empty) | queue_check report shows parked item | let it drain; notify owner if a model is "blind" |
-| Daily token budget ≥ 90% | usage reports spend | pause new autonomous starts (automatic); inform owner of impact on dates |
+| Daily token budget ≥ 90% | usage reports spend | no automatic pause at 90%; the tick refuses only at 100% (`daily_token_budget`); inform the owner of the exhaustion forecast and impact on dates |
+
 | Per-role token budget exhausted | role-level refusal | that role stops picking up work; reassign only if the role is over capacity |
 | Escalation open > 7 d | age and level | manually review; resolver is available now |
 | Uncommitted office file | `office_uncommitted_files` in the tick summary | commit it before the office allows the next deliverable to close |

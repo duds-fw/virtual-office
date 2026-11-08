@@ -24,15 +24,16 @@ UI/UX deliverable; approval of `design_approval` follows it (`agency_transition_
 - Self-approval by the producing role passes because the approver role is eligible for the gate;
   conflict of interest (P7) applies at **acceptance**, not at design approval, and is enforced
   by the acceptor role (Orchestrator/owner).
-- Approval is idempotent in practice: the second write keeps the task `review`; the guard is on
-  the unsigned → signed transition, recorded in `activity[]` and persisted atomically (`agency.js`
-  `save()`).
+- Approval is idempotent in effect: a repeated call returns `gate_already_approved` and
+  leaves the task (and its `review` status) untouched; the guard is on the unsigned → signed
+  transition, the first approval being recorded in `activity[]` and persisted atomically
+  (`agency.js` `save()`).
 - With the gate signed, the lane accepts the task to `done` (observed for `task_jxo7qn`,
   `task_pnruqk` and `task_3iww51`).
 
 ## 3. Accessibility and house-style notes
 
-The verified bar follows the escalation/board specs: text via `el()`/`esc()`/`textContent`, palette restricted to house CSS variables, 7 s poll cadence, WCAG 2.2 AA, reduced-motion respect. No new colours or routes are introduced; the design approval never requires a UI change before the gate can be signed.
+The verified bar follows the escalation/board specs: text via `esc()`/`textContent`, palette restricted to house CSS variables, 7 s poll cadence, WCAG 2.2 AA, reduced-motion respect. No new colours or routes are introduced; the design approval never requires a UI change before the gate can be signed.
 
 ## 4. Exit criteria met
 
