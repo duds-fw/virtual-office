@@ -1,0 +1,12 @@
+# Standing portfolio — 2026-11-09
+- NAV: IDR 942,086.59
+- Cash: IDR 803,751.66 (85.3% of NAV)
+- Gross exposure: IDR 425,638.53 (45.2% of NAV)
+- Open positions: 3 — XOM (buy), NVDA (buy), GLD (sell)
+- Net exposure: IDR 138,334.93 (14.7% of NAV)
+- Drawdown: 5.8%
+- Realized PnL: -IDR 23,689.54 (fees paid IDR 3,275.90)
+- Risk: XOM/NVDA carry unrealized losses (-17,840 / -13,326 IDR); 2 of 28 instruments (CL, GC) non-tradable.
+- Opportunity: Cash at 85.3% of NAV deployable; IWM mean-reversion shows 4.4% max drawdown and 1.30 OOS Sharpe.
+- Action: Re-run desk sweep on tradable instruments only; refresh or drop CL/GC before next rebalance.
+- Market-data integrity: 28 instruments, 26 tradable; CL stale (6 days old, 31% missing sessions), GC no cached series; gaps array empty.
