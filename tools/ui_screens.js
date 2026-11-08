@@ -1,391 +1,313 @@
 'use strict';
 /**
- * ui_screens.js — the screens of the office console and what each must show.
+ * ui_screens.js — the screens of FOUNDRY and what each must show.
  *
  * One definition, used by two paths: the repeatable sweep in ui_verify.js and
  * the script the Playwright MCP server runs (which has no access to this file
  * and so is handed a copy of it).
  *
  * A screen is described as data, never as code, so that it can be serialised
- * into the MCP script. The four functions below are the only logic, and they
- * are stringified into that script as well.
+ * into the MCP script. The functions below are the only logic, and they are
+ * stringified into that script as well.
+ *
+ * The product is a router: every screen is a hash route, and the screens are
+ * read in one page per pass. The `enter` steps are therefore repeatable —
+ * they set the route, not a one-shot gesture — and no check may depend on
+ * the viewport, because the same screen is read on a desktop and on a phone.
  */
 
 /**
  * The screens.
  *
  * measures: what to read out of the page. kinds are visible, children, text,
- * textValue, count, attr, size and hasClass.
+ * textValue, count, attr, size, hasClass and js.
  * ready: the conditions that must hold before the screen is read. Each is
  *   { selector, kind, value? } where kind is
- *     children — the element has at least one child, which is how a panel
- *       that the console fills from the API announces that it has content;
+ *     count — the selector matches at least `value` elements;
+ *     children — the element has at least one child;
  *     text — the element has non-empty text;
  *     text-in — the element's text is one of the given values;
- *     visible — the element is on screen. It is for a card that only an
- *       action of the screen opens: it is markup before that action and
- *       content after it.
+ *     visible — the element is on screen;
+ *     js — the expression is truthy.
  *   A condition must name content the app actually fills: a selector that
  *   matches static markup is ready before the data arrives, and the screen
  *   is then read too early.
  * checks: what must hold of those measurements. ops are truthy, falsy, eq,
- * neq, gte and in.
+ * neq, gte, lte and in.
  */
-/**
- * The operational states the command core can be in.
- *
- * The core reads its state from the office engine, so the states are the
- * engine's own: the check names them rather than counting on one of them, and
- * a state the console invents fails the screen.
- */
-const JARVIS_STATES = [
-  'Idle', 'Offline', 'Locked', 'Receiving', 'Analyzing', 'Planning', 'Allocating',
-  'Executing', 'Monitoring', 'Reviewing', 'Delivering', 'Completed', 'Exception',
-];
-/** Operational states a live console may be in: "Offline" belongs to a
- *  dead office, not to a screen that is reading a live board. */
-const JARVIS_LIVE_STATES = JARVIS_STATES.filter((s) => s !== 'Offline');
-
 const SCREENS = {
-  dashboard: {
-    label: 'Dashboard',
-    enter: [{ kind: 'view', view: 'dashboard' }],
-    // The capacity panels are filled from /api/agency/capacity and the status
-    // line from /api/opencode/live. Both are fetched over the network, so
-    // neither arrives instantly.
+  home: {
+    label: 'Command Center',
+    enter: [{ kind: 'route', route: 'home' }],
     ready: [
-      { selector: '#capHealth', kind: 'children' },
-      { selector: '#capHost', kind: 'children' },
-      { selector: '#opencodeStatus', kind: 'text-in', value: ['active + background', 'simulation only', 'offline'] },
-    ],
-    settle: 800,
-    measures: [
-      { id: 'viewVisible', kind: 'visible', selector: '#view-dashboard' },
-      { id: 'navView', kind: 'attr', selector: '#viewNav .vnav-btn.is-active', attr: 'data-view' },
-      { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
-      { id: 'capHealthKids', kind: 'children', selector: '#capHealth' },
-      { id: 'capHealthLen', kind: 'text', selector: '#capHealth' },
-      { id: 'capHostKids', kind: 'children', selector: '#capHost' },
-      { id: 'statusText', kind: 'textValue', selector: '#opencodeStatus' },
-    ],
-    checks: [
-      { label: 'the dashboard is shown', measure: 'viewVisible', op: 'truthy' },
-      { label: 'the dashboard is the active view', measure: 'navView', op: 'eq', value: 'dashboard' },
-      { label: 'the capacity panels are filled from the board', measure: 'capHealthKids', op: 'gte', value: 1 },
-      { label: 'the host panel has content', measure: 'capHostKids', op: 'gte', value: 1 },
-      { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
-      { label: 'the office health panel has content', measure: 'capHealthKids', op: 'gte', value: 1 },
-      { label: 'the office health panel has text', measure: 'capHealthLen', op: 'gte', value: 1 },
-      { label: 'the host panel has content', measure: 'capHostKids', op: 'gte', value: 1 },
-      { label: 'the status line reports a known state', measure: 'statusText', op: 'in',
-        value: ['active + background', 'simulation only', 'offline'] },
-    ],
-  },
-
-  office: {
-    label: 'Office',
-    enter: [{ kind: 'view', view: 'office' }],
-    // The scene's canvas is appended by three.js once the module has loaded,
-    // so the scene is ready when it has a child.
-    ready: [
-      { selector: '#agentList', kind: 'children' },
-      { selector: '#scene', kind: 'children' },
-      // The HUD has to be in the scene before the office can be framed
-      // against it.
-      { selector: '#shiftBar', kind: 'children' },
-    ],
-    settle: 1500,
-    measures: [
-      { id: 'viewVisible', kind: 'visible', selector: '#view-office' },
-      { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
-      { id: 'sceneCanvas', kind: 'count', selector: '#scene canvas' },
-      { id: 'canvasSize', kind: 'size', selector: '#scene canvas' },
-      { id: 'rosterVisible', kind: 'visible', selector: '#rosterPanel' },
-      { id: 'rosterKids', kind: 'children', selector: '#agentList' },
-      { id: 'siteNameLen', kind: 'text', selector: '#siteName' },
-      { id: 'hudLiftPx', kind: 'js', expr: 'window.officeStatus().scene.hudLiftPx' },
-    ],
-    checks: [
-      { label: 'the office view is shown', measure: 'viewVisible', op: 'truthy' },
-      { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
-      { label: 'the 3D scene has a canvas', measure: 'sceneCanvas', op: 'gte', value: 1 },
-      { label: 'the canvas has a real size', measure: 'canvasSize', op: 'neq', value: '0x0' },
-      { label: 'the roster is shown', measure: 'rosterVisible', op: 'truthy' },
-      { label: 'the roster is populated', measure: 'rosterKids', op: 'gte', value: 1 },
-      { label: 'the site is named', measure: 'siteNameLen', op: 'gte', value: 1 },
-      { label: 'the office stands clear of the HUD', measure: 'hudLiftPx', op: 'gte', value: 1 },
-    ],
-  },
-
-  jarvis: {
-    label: 'Command centre',
-    enter: [{ kind: 'view', view: 'office' }],
-    // The six panels are filled from the office's own read models, so each of
-    // them announces its content before the screen is read.
-    ready: [
-      { selector: '#jvPanelOps-body', kind: 'children' },
-      { selector: '#jvPanelPipeline-body', kind: 'children' },
-      { selector: '#jvPanelNetwork-body', kind: 'children' },
-      { selector: '#jvPanelInfra-body', kind: 'children' },
-      { selector: '#jvPanelLog-body', kind: 'children' },
-      { selector: '#agentList', kind: 'children' },
-    ],
-    settle: 1200,
-    measures: [
-      { id: 'scopeVisible', kind: 'visible', selector: '.jv-scope' },
-      { id: 'opsKids', kind: 'children', selector: '#jvPanelOps-body' },
-      { id: 'pipelineKids', kind: 'children', selector: '#jvPanelPipeline-body' },
-      { id: 'networkKids', kind: 'children', selector: '#jvPanelNetwork-body' },
-      { id: 'infraKids', kind: 'children', selector: '#jvPanelInfra-body' },
-      { id: 'logKids', kind: 'children', selector: '#jvPanelLog-body' },
-      { id: 'rosterKids', kind: 'children', selector: '#agentList' },
-      { id: 'rosterVisible', kind: 'visible', selector: '#rosterPanel' },
-      { id: 'phaseText', kind: 'textValue', selector: '#phase' },
-      { id: 'coreState', kind: 'textValue', selector: '.jv-core-state' },
-      { id: 'logLines', kind: 'count', selector: '#jvPanelLog-body .jv-logline' },
-      { id: 'frames', kind: 'js', expr: 'window.officeStatus().scene.frames || 0' },
-      { id: 'throughputIsCount', kind: 'js', expr: '/^[0-9]+$/.test((document.getElementById("throughput") || {}).textContent || "")' },
-      { id: 'simBadgeVisible', kind: 'visible', selector: '.jv-simbadge' },
-      // The console's own vocabulary, read from the page. These are the
-      // facts the six closed findings are about: two reachabilities, the
-      // engine's status vocabulary, the engine's stages, the project's own
-      // current task, the links that follow their nodes and the renderer
-      // the console settled for.
-      { id: 'reachabilitySplit', kind: 'js', expr: '(function () { var r = window.officeStatus().reachability; return !!(r && typeof r.board === "boolean" && typeof r.journal === "boolean"); })()' },
-      { id: 'journalMessage', kind: 'js', expr: '(function () { var s = window.officeStatus(); var j = !!(s.reachability && s.reachability.journal); var t = (document.getElementById("jvPanelLog-body") || {}).textContent || ""; var says = /journal is unreachable/i.test(t); return says === !j; })()' },
-      { id: 'boardMessage', kind: 'js', expr: '(function () { var s = window.officeStatus(); var b = !!(s.reachability && s.reachability.board); var t = (document.getElementById("jvPanelLog-body") || {}).textContent || ""; var says = /board is unreachable/i.test(t); return says === !b; })()' },
-      { id: 'closedIsEngine', kind: 'js', expr: '(function () { var v = window.officeStatus().vocabulary || {}; var c = v.closed || []; var g = (v.taskStatusGroups || {}).closed || []; if (c.length !== g.length) return false; var seen = {}; for (var i = 0; i < c.length; i++) { if (seen[c[i]]) return false; seen[c[i]] = true; if (g.indexOf(c[i]) === -1) return false; } var st = v.statuses || []; for (var j = 0; j < c.length; j++) { if (st.indexOf(c[j]) === -1) return false; } return true; })()' },
-      { id: 'stagesAreEngine', kind: 'js', expr: '(function () { var s = window.officeStatus(); var v = s.vocabulary || {}; var stages = v.stages || []; if (stages.length < 3) return false; /* A project is either on one of the engine\'s stages or it left the pipeline, and then the console names it with the engine\'s own word for that. Both words come from the engine. */ var places = stages.slice(); var groups = v.projectStatusGroups || {}; (groups.cancelled || []).forEach(function (n) { places.push(n); }); var ps = s.projects || []; for (var i = 0; i < ps.length; i++) { if (places.indexOf(ps[i].stage) === -1) return false; } return true; })()' },
-      { id: 'projectPublishesTask', kind: 'js', expr: '(function () { var ps = window.officeStatus().projects || []; for (var i = 0; i < ps.length; i++) { var p = ps[i]; if (!p || !Object.prototype.hasOwnProperty.call(p, "currentTask")) return false; var t = p.currentTask; if (t !== null && !(typeof t === "string" && t.length > 0)) return false; } return true; })()' },
-      { id: 'linkUpdates', kind: 'js', expr: '(function () { var sc = window.officeStatus().scene || {}; return Number(sc.linkUpdates) || 0; })()' },
-      { id: 'rendererKnown', kind: 'js', expr: '(function () { var sc = window.officeStatus().scene || {}; return ["webgl", "dom", "pending"].indexOf(sc.renderer) !== -1; })()' },
-    ],
-    checks: [
-      { label: 'the command centre is on screen', measure: 'scopeVisible', op: 'truthy' },
-      { label: 'the project operations panel is filled', measure: 'opsKids', op: 'gte', value: 1 },
-      { label: 'the pipeline panel is filled', measure: 'pipelineKids', op: 'gte', value: 1 },
-      { label: 'the organisational network panel is filled', measure: 'networkKids', op: 'gte', value: 1 },
-      { label: 'the infrastructure panel is filled', measure: 'infraKids', op: 'gte', value: 1 },
-      { label: 'the intelligence log is filled', measure: 'logKids', op: 'gte', value: 1 },
-      { label: 'the workforce roster is filled', measure: 'rosterKids', op: 'gte', value: 1 },
-      { label: 'the roster is on screen', measure: 'rosterVisible', op: 'truthy' },
-      { label: 'the core names its operational state', measure: 'phaseText', op: 'in', value: JARVIS_LIVE_STATES },
-      { label: 'the core readout agrees with the HUD', measure: 'coreState', op: 'in', value: JARVIS_LIVE_STATES },
-      { label: 'the intelligence log holds real lines', measure: 'logLines', op: 'gte', value: 1 },
-      { label: 'the 3D scene has actually drawn frames', measure: 'frames', op: 'gte', value: 1 },
-      { label: 'the throughput is a count', measure: 'throughputIsCount', op: 'truthy' },
-      { label: 'the simulation badge is hidden in normal mode', measure: 'simBadgeVisible', op: 'falsy' },
-      // The six closed findings, read off the console's own published state.
-      { label: 'reachability is reported for the board and the journal separately', measure: 'reachabilitySplit', op: 'truthy' },
-      { label: 'the journal is called unreachable only when the journal is unreachable', measure: 'journalMessage', op: 'truthy' },
-      { label: 'the board is called unreachable only when the board is unreachable', measure: 'boardMessage', op: 'truthy' },
-      { label: 'the closed statuses are the engine\'s own', measure: 'closedIsEngine', op: 'truthy' },
-      { label: 'the projects stand on the engine\'s stages', measure: 'stagesAreEngine', op: 'truthy' },
-      { label: 'every project publishes its current task', measure: 'projectPublishesTask', op: 'truthy' },
-      { label: 'the links follow their nodes', measure: 'linkUpdates', op: 'gte', value: 1 },
-      { label: 'the console names the renderer it has', measure: 'rendererKnown', op: 'truthy' },
-    ],
-  },
-
-  'jarvis-project': {
-    label: 'Project detail',
-    enter: [{ kind: 'view', view: 'office' }, { kind: 'project' }],
-    // The card is opened by the step, and its detail is filled from the board.
-    ready: [
-      { selector: '#inspector', kind: 'visible' },
-      { selector: '#inspectorDetail .jv-stage-list', kind: 'children' },
-    ],
-    settle: 900,
-    measures: [
-      { id: 'cardVisible', kind: 'visible', selector: '#inspector' },
-      { id: 'nameLen', kind: 'text', selector: '#inspectorName' },
-      { id: 'detailLen', kind: 'text', selector: '#inspectorDetail' },
-      { id: 'stageRows', kind: 'count', selector: '#inspectorDetail .jv-stage' },
-      { id: 'focusChipVisible', kind: 'visible', selector: '.jv-focus-chip' },
-      { id: 'focusIsProject', kind: 'js', expr: '(function () { var s = window.officeStatus(); var f = s && s.focused; return !!(f && f.type === "project"); })()' },
-      { id: 'keyMatches', kind: 'js', expr: '(function () { var s = window.officeStatus(); var f = s && s.focused; var k = document.getElementById("inspectorKey"); return !!(f && f.type === "project" && k && k.textContent.trim() === f.id); })()' },
-      // The lifecycle card lays out one row per stage, each row naming its
-      // stage. The card must lay out the engine's stages — the same set, the
-      // same number of them — and not a list of its own.
-      { id: 'cardStagesAreEngine', kind: 'js', expr: '(function () { var s = window.officeStatus(); var stages = ((s.vocabulary || {}).stages) || []; if (!stages.length) return false; var rows = document.querySelectorAll("#inspectorDetail .jv-stage"); var names = []; for (var i = 0; i < rows.length; i++) { var b = rows[i].querySelector("b"); var n = ((b ? b.textContent : rows[i].textContent) || "").trim(); if (n && names.indexOf(n) === -1) names.push(n); } if (names.length !== stages.length) return false; for (var j = 0; j < stages.length; j++) { if (names.indexOf(stages[j]) === -1) return false; } return true; })()' },
-    ],
-    checks: [
-      { label: 'the project card is open', measure: 'cardVisible', op: 'truthy' },
-      { label: 'the card names the project', measure: 'nameLen', op: 'gte', value: 1 },
-      { label: 'the card carries the project detail', measure: 'detailLen', op: 'gte', value: 1 },
-      { label: 'the lifecycle is laid out', measure: 'stageRows', op: 'gte', value: 3 },
-      { label: 'the focus chip names the focus', measure: 'focusChipVisible', op: 'truthy' },
-      { label: 'the console holds a project focus', measure: 'focusIsProject', op: 'truthy' },
-      { label: 'the card shows the focused project', measure: 'keyMatches', op: 'truthy' },
-      { label: 'the lifecycle card lays out the engine\'s stages', measure: 'cardStagesAreEngine', op: 'truthy' },
-    ],
-  },
-
-  inspector: {
-    label: 'Inspector',
-    enter: [{ kind: 'inspector' }],
-    // The inspector card is filled by fillInspector() from the live board.
-    ready: [
-      { selector: '#inspectorName', kind: 'text' },
+      { selector: '#fdContent [data-project]', kind: 'count', value: 1 },
+      { selector: '#fdContent .fd-orb', kind: 'js', expr: 'Array.from(document.querySelectorAll("#fdContent .fd-orb")).filter(function (e) { return e.getClientRects().length; }).length' },
     ],
     settle: 600,
     measures: [
-      { id: 'cardVisible', kind: 'visible', selector: '#inspector' },
-      { id: 'cardFitsTop', kind: 'fitsTop', selector: '#inspector' },
-      { id: 'cardFitsBottom', kind: 'fitsBottom', selector: '#inspector' },
-      { id: 'cardFitsRight', kind: 'fitsRight', selector: '#inspector' },
-      { id: 'cardOverflowY', kind: 'style', selector: '#inspector', prop: 'overflowY' },
-      { id: 'bubbleLen', kind: 'text', selector: '#inspectorBubble' },
+      { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
+      { id: 'orbVisible', kind: 'js', expr: 'Array.from(document.querySelectorAll("#fdContent .fd-orb")).filter(function (e) { return e.getClientRects().length; }).length' },
+      { id: 'projects', kind: 'count', selector: '#fdContent [data-project]' },
+      { id: 'panels', kind: 'count', selector: '#fdContent .fd-panel' },
+      { id: 'banners', kind: 'count', selector: '#fdContent .fd-banner' },
+      { id: 'live', kind: 'js', expr: 'window.officeStatus && window.officeStatus().live' },
+      { id: 'connected', kind: 'js', expr: 'window.officeStatus && window.officeStatus().connected' },
+      { id: 'simulated', kind: 'js', expr: 'window.officeStatus && window.officeStatus().simulated' },
+      { id: 'offices', kind: 'js', expr: 'window.officeStatus && window.officeStatus().offices' },
+      { id: 'agents', kind: 'js', expr: 'window.officeStatus && window.officeStatus().agents' },
     ],
     checks: [
-      { label: 'the inspector is open', measure: 'cardVisible', op: 'truthy' },
-      { label: 'the inspector top is on screen', measure: 'cardFitsTop', op: 'truthy' },
-      { label: 'the inspector bottom is on screen', measure: 'cardFitsBottom', op: 'truthy' },
-      { label: 'the inspector right edge is on screen', measure: 'cardFitsRight', op: 'truthy' },
-      { label: 'the inspector card scrolls its own content', measure: 'cardOverflowY', op: 'in', value: ['auto', 'scroll'] },
-      { label: 'the bubble text is bounded', measure: 'bubbleLen', op: 'lte', value: 420 },
+      { label: 'the command centre is the screen', measure: 'title', op: 'eq', value: 'Command Center' },
+      { label: 'the office core is drawn', measure: 'orbVisible', op: 'truthy' },
+      { label: 'the board is on the screen', measure: 'projects', op: 'gte', value: 1 },
+      { label: 'the screen has panels', measure: 'panels', op: 'gte', value: 1 },
+      { label: 'the office is not offline', measure: 'banners', op: 'eq', value: 0 },
+      { label: 'the screen reads the live office', measure: 'live', op: 'truthy' },
+      { label: 'the office is connected', measure: 'connected', op: 'truthy' },
+      { label: 'the screen is not a simulation', measure: 'simulated', op: 'falsy' },
+      { label: 'the virtual offices are counted', measure: 'offices', op: 'gte', value: 1 },
+      { label: 'the workforce is counted', measure: 'agents', op: 'gte', value: 1 },
     ],
   },
 
-  shift: {
-    label: 'Harbor Shift',
-    enter: [{ kind: 'view', view: 'office' }, { kind: 'deck' }],
-    // The objectives are measured from the board, so they only appear once
-    // the office has answered.
-    ready: [
-      { selector: '#shiftObjectives', kind: 'children' },
-      { selector: '#deck-objectives', kind: 'children' },
-      { selector: '#deck-shift', kind: 'children' },
-    ],
-    settle: 900,
+  projects: {
+    label: 'Projects',
+    enter: [{ kind: 'route', route: 'projects' }],
+    ready: [{ selector: '#fdContent [data-project]', kind: 'count', value: 1 }],
+    settle: 600,
     measures: [
-      { id: 'barVisible', kind: 'visible', selector: '#shiftBar' },
-      { id: 'barFitsBottom', kind: 'fitsBottom', selector: '#shiftBar' },
-      { id: 'levelText', kind: 'textValue', selector: '#shiftLevel' },
-      { id: 'xpText', kind: 'textValue', selector: '#shiftXpText' },
-      { id: 'scoreText', kind: 'textValue', selector: '#shiftScore' },
-      { id: 'focusPips', kind: 'count', selector: '#shiftFocus i' },
-      { id: 'objChips', kind: 'count', selector: '#shiftObjectives .obj-chip' },
-      { id: 'deckActive', kind: 'hasClass', selector: '#deck-popup', class: 'active' },
-      { id: 'deckFitsTop', kind: 'fitsTop', selector: '#deck-popup' },
-      { id: 'deckFitsBottom', kind: 'fitsBottom', selector: '#deck-popup' },
-      { id: 'deckOverflowY', kind: 'style', selector: '#deck-popup', prop: 'overflowY' },
-      { id: 'deckObjKids', kind: 'children', selector: '#deck-objectives' },
-      { id: 'shiftKids', kind: 'children', selector: '#deck-shift' },
-      { id: 'shiftButton', kind: 'count', selector: '#deck-shift-btn' },
-      { id: 'pulseKids', kind: 'children', selector: '#deck-pulse' },
-      { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
+      { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
+      { id: 'rows', kind: 'count', selector: '#fdContent [data-project]' },
+      { id: 'chips', kind: 'count', selector: '#fdContent .fd-chip' },
+      { id: 'names', kind: 'text', selector: '#fdContent .fd-project-name' },
     ],
     checks: [
-      { label: 'the shift HUD is on screen', measure: 'barVisible', op: 'truthy' },
-      { label: 'the shift HUD fits the scene', measure: 'barFitsBottom', op: 'truthy' },
-      { label: 'the HUD shows a level', measure: 'levelText', op: 'truthy' },
-      { label: 'the HUD shows xp progress', measure: 'xpText', op: 'truthy' },
-      { label: 'the HUD shows a score', measure: 'scoreText', op: 'truthy' },
-      { label: 'the HUD shows focus', measure: 'focusPips', op: 'gte', value: 1 },
-      { label: 'the objectives are on the HUD', measure: 'objChips', op: 'gte', value: 3 },
-      { label: 'the deck is open', measure: 'deckActive', op: 'truthy' },
-      { label: 'the deck is on screen', measure: 'deckFitsTop', op: 'truthy' },
-      { label: 'the deck fits the screen', measure: 'deckFitsBottom', op: 'truthy' },
-      { label: 'the deck scrolls its own content', measure: 'deckOverflowY', op: 'in', value: ['auto', 'scroll'] },
-      { label: 'the deck lists the objectives', measure: 'deckObjKids', op: 'gte', value: 3 },
-      { label: 'the deck shows the shift in play', measure: 'shiftKids', op: 'gte', value: 1 },
-      { label: 'the shift can be ended or restarted', measure: 'shiftButton', op: 'gte', value: 1 },
-      { label: 'the deck shows the board pulse', measure: 'pulseKids', op: 'gte', value: 1 },
-      { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
+      { label: 'the projects screen is the screen', measure: 'title', op: 'eq', value: 'Projects' },
+      { label: 'the board is listed', measure: 'rows', op: 'gte', value: 1 },
+      { label: 'the filters are there', measure: 'chips', op: 'gte', value: 3 },
+      { label: 'the projects are named', measure: 'names', op: 'gte', value: 1 },
     ],
   },
 
-  menu: {
-    label: 'Menu',
-    enter: [{ kind: 'view', view: 'dashboard' }, { kind: 'menu' }],
-    // Every panel of the menu is filled by one pass of updatePopup().
-    ready: [
-      { selector: '#popup-feed', kind: 'children' },
-      { selector: '#popup-board', kind: 'children' },
-      { selector: '#popup-metrics', kind: 'children' },
-      { selector: '#popup-workload', kind: 'children' },
-      { selector: '#popup-client', kind: 'children' },
+  project: {
+    label: 'Project detail',
+    enter: [
+      { kind: 'route', route: 'projects' },
+      { kind: 'project' },
     ],
-    settle: 800,
-    // The menu is a scrollable panel, so the panels the checks read are not
-    // all in the first picture.
-    captures: [
-      { name: 'lower', selector: '#menu-popup', scroll: 'end' },
-    ],
+    ready: [{ selector: '#fdContent .fd-hex', kind: 'count', value: 6 }],
+    settle: 700,
     measures: [
-      { id: 'popupVisible', kind: 'visible', selector: '#menu-popup' },
-      { id: 'popupActive', kind: 'hasClass', selector: '#menu-popup', class: 'active' },
-      { id: 'keyGateVisible', kind: 'visible', selector: '#keygate' },
-      { id: 'feedKids', kind: 'children', selector: '#popup-feed' },
-      { id: 'boardLen', kind: 'text', selector: '#popup-board' },
-      { id: 'metricsLen', kind: 'text', selector: '#popup-metrics' },
-      { id: 'workloadKids', kind: 'children', selector: '#popup-workload' },
-      { id: 'clientLen', kind: 'text', selector: '#popup-client' },
+      { id: 'title', kind: 'text', selector: '#fdContent .fd-page-head h1' },
+      { id: 'tabs', kind: 'count', selector: '#fdContent .fd-tab' },
+      { id: 'hexes', kind: 'count', selector: '#fdContent .fd-hex' },
+      { id: 'tiles', kind: 'count', selector: '#fdContent .fd-tile' },
+      { id: 'brief', kind: 'text', selector: '#fdContent .fd-kv' },
+      { id: 'criteria', kind: 'count', selector: '#fdContent .fd-pillbadge' },
     ],
     checks: [
-      { label: 'the menu popup is open', measure: 'popupActive', op: 'truthy' },
-      { label: 'the console is authenticated (no key gate)', measure: 'keyGateVisible', op: 'falsy' },
-      { label: 'the activity feed has entries', measure: 'feedKids', op: 'gte', value: 1 },
-      { label: 'the sprint board has content', measure: 'boardLen', op: 'gte', value: 1 },
-      { label: 'the delivery metrics have content', measure: 'metricsLen', op: 'gte', value: 1 },
-      { label: 'the workload panel has content', measure: 'workloadKids', op: 'gte', value: 1 },
-      { label: 'the client panel has content', measure: 'clientLen', op: 'gte', value: 1 },
+      { label: 'the page names the project', measure: 'title', op: 'gte', value: 5 },
+      { label: 'the project has its tabs', measure: 'tabs', op: 'gte', value: 4 },
+      { label: 'the lifecycle has its six stages', measure: 'hexes', op: 'eq', value: 6 },
+      { label: 'the project has its facts', measure: 'tiles', op: 'gte', value: 3 },
+      { label: 'the brief is filled', measure: 'brief', op: 'gte', value: 20 },
+      { label: 'the acceptance criteria are on the screen', measure: 'criteria', op: 'gte', value: 1 },
     ],
   },
 
-  /*
-   * The last screen of the sweep, and on purpose.
-   *
-   * The simulation replaces the board the console reads, so it has to run
-   * after every screen that reads the real one. What it proves is the promise
-   * the console makes: while the fiction is on, the reader is told.
-   */
-  'jarvis-sim': {
-    label: 'Simulation mode',
-    enter: [{ kind: 'view', view: 'office' }, { kind: 'sim' }],
-    ready: [
-      { selector: '.jv-simbadge', kind: 'visible' },
-      { selector: '#jvPanelLog-body .jv-logline', kind: 'children' },
-    ],
-    settle: 900,
+  agents: {
+    label: 'Agents',
+    enter: [{ kind: 'route', route: 'agents' }],
+    ready: [{ selector: '#fdContent [data-agent]', kind: 'count', value: 1 }],
+    settle: 600,
     measures: [
-      { id: 'badgeVisible', kind: 'visible', selector: '.jv-simbadge' },
-      { id: 'badgeText', kind: 'textValue', selector: '.jv-simbadge' },
-      { id: 'simFlag', kind: 'js', expr: '!!(window.officeStatus() && window.officeStatus().simulated)' },
-      { id: 'logMarksSim', kind: 'js', expr: 'Array.prototype.some.call(document.querySelectorAll("#jvPanelLog-body .jv-logline"), function (l) { return /SIM/.test(l.textContent || ""); })' },
-      { id: 'opsRows', kind: 'count', selector: '#jvPanelOps-body .jv-row' },
+      { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
+      { id: 'agents', kind: 'count', selector: '#fdContent [data-agent]' },
+      { id: 'chips', kind: 'count', selector: '#fdContent .fd-chip' },
+      { id: 'names', kind: 'text', selector: '#fdContent .fd-agent-name' },
     ],
     checks: [
-      { label: 'the simulation badge is on screen', measure: 'badgeVisible', op: 'truthy' },
-      { label: 'the badge names the mode', measure: 'badgeText', op: 'in', value: ['Simulation'] },
-      { label: 'the console reports itself as simulating', measure: 'simFlag', op: 'truthy' },
-      { label: 'the log marks the simulated entries', measure: 'logMarksSim', op: 'truthy' },
-      { label: 'the command centre still draws its projects', measure: 'opsRows', op: 'gte', value: 1 },
+      { label: 'the agents screen is the screen', measure: 'title', op: 'eq', value: 'Agents' },
+      { label: 'the roster is listed', measure: 'agents', op: 'gte', value: 1 },
+      { label: 'the roster can be filtered', measure: 'chips', op: 'gte', value: 2 },
+      { label: 'the agents are named', measure: 'names', op: 'gte', value: 1 },
+    ],
+  },
+
+  offices: {
+    label: 'Virtual Offices',
+    enter: [{ kind: 'route', route: 'offices' }],
+    ready: [{ selector: '#fdContent .fd-office-node', kind: 'count', value: 1 }],
+    settle: 600,
+    measures: [
+      { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
+      { id: 'nodes', kind: 'count', selector: '#fdContent .fd-office-node' },
+      { id: 'collab', kind: 'count', selector: '#fdContent .fd-collab' },
+    ],
+    checks: [
+      { label: 'the offices screen is the screen', measure: 'title', op: 'eq', value: 'Virtual Offices' },
+      { label: 'the network is drawn', measure: 'nodes', op: 'gte', value: 1 },
+      { label: 'the collaboration is listed', measure: 'collab', op: 'gte', value: 1 },
+    ],
+  },
+
+  organization: {
+    label: 'Organization',
+    enter: [{ kind: 'route', route: 'organization' }],
+    ready: [{ selector: '#fdContent .fd-grid-cards .fd-panel', kind: 'count', value: 1 }],
+    settle: 600,
+    measures: [
+      { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
+      { id: 'cards', kind: 'count', selector: '#fdContent .fd-grid-cards .fd-panel' },
+      { id: 'rows', kind: 'count', selector: '#fdContent .fd-row' },
+      { id: 'composer', kind: 'count', selector: '#fdContent textarea' },
+    ],
+    checks: [
+      { label: 'the organization screen is the screen', measure: 'title', op: 'eq', value: 'Organization' },
+      { label: 'the workforce is shown', measure: 'cards', op: 'gte', value: 1 },
+      { label: 'the leadership and the escalations are listed', measure: 'rows', op: 'gte', value: 1 },
+      { label: 'the orchestrator can be given a goal', measure: 'composer', op: 'gte', value: 1 },
+    ],
+  },
+
+  analytics: {
+    label: 'Analytics',
+    enter: [{ kind: 'route', route: 'analytics' }],
+    ready: [{ selector: '#fdContent .fd-tile', kind: 'count', value: 1 }],
+    settle: 600,
+    measures: [
+      { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
+      { id: 'tiles', kind: 'count', selector: '#fdContent .fd-tile' },
+      { id: 'chart', kind: 'count', selector: '#fdContent .fd-chart' },
+      { id: 'facts', kind: 'count', selector: '#fdContent .fd-kv' },
+    ],
+    checks: [
+      { label: 'the analytics screen is the screen', measure: 'title', op: 'eq', value: 'Analytics' },
+      { label: 'the figures are on the screen', measure: 'tiles', op: 'gte', value: 1 },
+      { label: 'the trend is drawn', measure: 'chart', op: 'gte', value: 1 },
+      { label: 'the delivery facts are listed', measure: 'facts', op: 'gte', value: 1 },
+    ],
+  },
+
+  execution: {
+    label: 'Execution',
+    enter: [{ kind: 'route', route: 'execution' }],
+    ready: [{ selector: '#fdContent .fd-row', kind: 'count', value: 1 }],
+    settle: 600,
+    measures: [
+      { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
+      { id: 'orbVisible', kind: 'js', expr: 'Array.from(document.querySelectorAll("#fdContent .fd-orb")).filter(function (e) { return e.getClientRects().length; }).length' },
+      { id: 'phases', kind: 'count', selector: '#fdContent .fd-row' },
+    ],
+    checks: [
+      { label: 'the execution screen is the screen', measure: 'title', op: 'eq', value: 'Execution' },
+      { label: 'the office core is drawn', measure: 'orbVisible', op: 'truthy' },
+      { label: 'the phases are listed', measure: 'phases', op: 'gte', value: 5 },
+    ],
+  },
+
+  activity: {
+    label: 'Activity Log',
+    enter: [{ kind: 'route', route: 'activity' }],
+    ready: [{ selector: '#fdContent .fd-activity', kind: 'count', value: 1 }],
+    settle: 600,
+    measures: [
+      { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
+      { id: 'entries', kind: 'count', selector: '#fdContent .fd-activity' },
+      { id: 'texts', kind: 'text', selector: '#fdContent .fd-activity-text' },
+    ],
+    checks: [
+      { label: 'the activity log is the screen', measure: 'title', op: 'eq', value: 'Activity Log' },
+      { label: 'the journal is listed', measure: 'entries', op: 'gte', value: 1 },
+      { label: 'the journal lines carry text', measure: 'texts', op: 'gte', value: 1 },
+    ],
+  },
+
+  settings: {
+    label: 'Settings',
+    enter: [{ kind: 'route', route: 'settings' }],
+    ready: [{ selector: '#fdContent .fd-switch', kind: 'count', value: 1 }],
+    settle: 600,
+    measures: [
+      { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
+      { id: 'switches', kind: 'count', selector: '#fdContent .fd-switch' },
+      { id: 'toggles', kind: 'count', selector: '#fdContent [data-toggle]' },
+      { id: 'facts', kind: 'count', selector: '#fdContent .fd-kv' },
+      { id: 'simulationOn', kind: 'js', expr: '!!(document.querySelector(\'[data-toggle="simulation"]\') || {}).classList && document.querySelector(\'[data-toggle="simulation"]\').classList.contains("is-on")' },
+    ],
+    checks: [
+      { label: 'the settings screen is the screen', measure: 'title', op: 'eq', value: 'Settings' },
+      { label: 'the settings are listed', measure: 'switches', op: 'gte', value: 1 },
+      { label: 'the modes can be switched', measure: 'toggles', op: 'gte', value: 1 },
+      { label: 'the office is described', measure: 'facts', op: 'gte', value: 1 },
+      { label: 'the sweep reads the live office, not a drill', measure: 'simulationOn', op: 'falsy' },
+    ],
+  },
+
+  integrations: {
+    label: 'Integrations',
+    enter: [{ kind: 'route', route: 'integrations' }],
+    ready: [{ selector: '#fdContent .fd-row', kind: 'count', value: 1 }],
+    settle: 600,
+    measures: [
+      { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
+      { id: 'rows', kind: 'count', selector: '#fdContent .fd-row' },
+      { id: 'facts', kind: 'count', selector: '#fdContent .fd-kv' },
+    ],
+    checks: [
+      { label: 'the integrations screen is the screen', measure: 'title', op: 'eq', value: 'Integrations' },
+      { label: 'the models and the channel are listed', measure: 'rows', op: 'gte', value: 1 },
+      { label: 'the budget is stated', measure: 'facts', op: 'gte', value: 1 },
+    ],
+  },
+
+  more: {
+    label: 'More',
+    enter: [{ kind: 'route', route: 'more' }],
+    ready: [{ selector: '#fdContent .fd-menu-item', kind: 'count', value: 1 }],
+    settle: 600,
+    measures: [
+      { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
+      { id: 'items', kind: 'count', selector: '#fdContent .fd-menu-item' },
+    ],
+    checks: [
+      { label: 'the more screen is the screen', measure: 'title', op: 'eq', value: 'FOUNDRY' },
+      { label: 'the product menu is listed', measure: 'items', op: 'gte', value: 3 },
     ],
   },
 };
 
 /**
- * Whether a screen's readiness conditions hold.
+ * Is the console up?
  *
- * Kept as one plain function, and as one plain function that takes its
- * conditions as an argument, so that it can be handed to page.waitForFunction()
- * and also stringified into the script the MCP server runs.
+ * The app is a module: it finishes loading after the page is on screen, and
+ * it publishes its hooks only when it has. A step that calls one of those
+ * hooks too early finds nothing, and the screen is then read in the wrong
+ * state. So the sweep waits for the app before it puts it into a state.
  */
+function appReady() {
+  return typeof window.officeStatus === 'function';
+}
+
+/** Whether the conditions that must hold before a screen is read do hold. */
 function readyOk(conditions) {
   for (const c of conditions || []) {
     const el = document.querySelector(c.selector);
-    if (!el) return false;
-    if (c.kind === 'children') {
-      if (el.children.length === 0) return false;
+    if (c.kind === 'count') {
+      if (document.querySelectorAll(c.selector).length < Number(c.value)) return false;
+    } else if (c.kind === 'children') {
+      if (!el || el.children.length === 0) return false;
     } else if (c.kind === 'text') {
-      if (!el.textContent || !el.textContent.trim()) return false;
+      if (!el || !el.textContent || !el.textContent.trim()) return false;
     } else if (c.kind === 'text-in') {
-      const t = (el.textContent || '').trim();
+      const t = el ? (el.textContent || '').trim() : '';
       if (!Array.isArray(c.value) || !c.value.includes(t)) return false;
     } else if (c.kind === 'visible') {
-      if (!el.getClientRects().length) return false;
+      if (!el || !el.getClientRects().length) return false;
+    } else if (c.kind === 'js') {
+      let v = null;
+      try { v = (0, eval)(c.expr); } catch (e) { v = null; }
+      if (!v) return false;
     } else {
       return false;
     }
@@ -415,13 +337,9 @@ function collect(measures) {
       case 'count': out[m.id] = document.querySelectorAll(m.selector).length; break;
       case 'attr': out[m.id] = el ? (el.getAttribute(m.attr) || '') : ''; break;
       case 'size': out[m.id] = el ? `${el.width}x${el.height}` : ''; break;
-      case 'fitsTop': out[m.id] = el ? el.getBoundingClientRect().top >= -1 : false; break;
-      case 'fitsBottom': out[m.id] = el ? el.getBoundingClientRect().bottom <= window.innerHeight + 1 : false; break;
-      case 'fitsRight': out[m.id] = el ? el.getBoundingClientRect().right <= window.innerWidth + 1 : false; break;
-      case 'style': out[m.id] = el ? window.getComputedStyle(el)[m.prop] : ''; break;
       case 'hasClass': out[m.id] = !!el && el.classList.contains(m.class); break;
       case 'js': {
-        // A value the console publishes about itself, read in the page.
+        // A value the app publishes about itself, read in the page.
         try {
           out[m.id] = (0, eval)(m.expr);
         } catch (e) {
@@ -449,38 +367,27 @@ function scrollTo(cap) {
 }
 
 /**
- * Is the console up?
+ * Put the app into the state a screen is read in.
  *
- * The console's script is a module: it finishes loading after the page is on
- * screen, and it publishes its hooks only when it has. A step that calls one
- * of those hooks too early finds nothing, and the screen is then read in the
- * wrong state — the deck would be measured closed because nobody opened it
- * yet. So the sweep waits for the console before it puts it into a state.
+ * Every step is repeatable, because the screens are read in one page: a step
+ * that opened a drawer would leave it open for the next screen.
  */
-function appReady() {
-  return typeof window.shiftSnapshot === 'function';
-}
-
-/** Put the console into the state a screen is read in. */
 function enter(step) {
-  if (step.kind === 'view') {
-    const btn = document.querySelector(`#viewNav .vnav-btn[data-view="${step.view}"]`);
-    if (btn) btn.click();
-  } else if (step.kind === 'menu') {
-    if (typeof window.toggleMenu === 'function') window.toggleMenu();
-  } else if (step.kind === 'inspector') {
-    if (typeof window.inspectAgent === 'function') window.inspectAgent();
-  } else if (step.kind === 'deck') {
-    if (typeof window.shiftToggleDeck === 'function') window.shiftToggleDeck(true);
+  if (step.kind === 'route') {
+    location.hash = `#/${step.route}`;
   } else if (step.kind === 'project') {
-    // The console opens the detail card of one project.
-    if (typeof window.focusProject === 'function') window.focusProject(step.id);
-  } else if (step.kind === 'sim') {
-    // The simulation is switched on, and only if it is not on already: the
-    // screens are read in one page, so the step has to be repeatable.
-    const scope = document.querySelector('.jv-scope');
-    const btn = document.getElementById('jarvisSim');
-    if (btn && scope && !scope.classList.contains('is-simulating')) btn.click();
+    const el = document.querySelector('#fdContent [data-project]');
+    if (el) el.click();
+  } else if (step.kind === 'filter') {
+    const el = document.querySelector(`#fdContent [data-filter="${step.filter}"][data-value="${step.value}"]`);
+    if (el) el.click();
+  } else if (step.kind === 'tab') {
+    const el = document.querySelector(`#fdContent [data-tab="${step.tab}"]`);
+    if (el) el.click();
+  } else if (step.kind === 'toggle') {
+    const el = document.querySelector(`#fdContent [data-toggle="${step.toggle}"]`);
+    // Only switch it on when it is off: the step has to be repeatable.
+    if (el && !el.classList.contains('is-on')) el.click();
   }
 }
 

@@ -23,7 +23,7 @@ function buildId() {
   const now = Date.now();
   if (buildCache.id && now - buildCache.at < 3000) return buildCache.id;
   const hash = crypto.createHash('sha1');
-  for (const name of ['index.html', 'jarvis.js', 'jarvis.css', 'shift-layer.js', 'shift-layer.css']) {
+  for (const name of ['index.html', 'app.js', 'app.css', 'model.js', 'shift-layer.js', 'shift-layer.css']) {
     try {
       hash.update(fs.readFileSync(path.join(ROOT, name)));
     } catch (e) {
@@ -3394,7 +3394,7 @@ const server = http.createServer(async (req, res) => {
   fs.readFile(filePath, (err, content) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
     const ext = path.extname(filePath).toLowerCase();
-    const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
+    const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json' };
     const headers = { 'Content-Type': types[ext] || 'text/plain' };
     /*
      * The console's assets are never held by a cache.
@@ -3408,7 +3408,7 @@ const server = http.createServer(async (req, res) => {
      * told not to keep them.
      */
     headers['Cache-Control'] = 'no-cache';
-    if (ext === '.html') {
+    if (ext === '.html' || ext === '.js') {
       content = Buffer.from(content.toString('utf8').split('__BUILD__').join(buildId()));
     }
     // S6 — the console session is minted on the page load, on a loopback
