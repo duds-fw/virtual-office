@@ -387,8 +387,18 @@ console.log('--- D3: the review lane has one way in and two ways out ---');
   const otherPhase = mk('D3 gate of an unrelated phase', 'Review', 'quality_assurance');
   const noSuchGate = agency.approveGate(otherPhase.id, 'design_approval', 'ui_ux_designer');
   check('D3 a gate of neither the current nor the next phase is refused',
-    noSuchGate.ok === false && noSuchGate.reason === 'no_gate_for_phase',
+    noSuchGate.ok === false && noSuchGate.reason === 'gate_not_next_phase',
     JSON.stringify(noSuchGate.errors));
+  const ungated = mk('D3 gate of an ungated phase pair', 'Planning', 'product_owner_product_manager');
+  const noGateAtAll = agency.approveGate(ungated.id, 'design_approval', 'ui_ux_designer');
+  check('D3 a phase pair with no gate at all has nothing to approve',
+    noGateAtAll.ok === false && noGateAtAll.reason === 'no_gate_for_phase',
+    JSON.stringify(noGateAtAll.errors));
+  const lastPhase = mk('D3 gate of the last phase', 'Operations', 'it_support_service_desk');
+  const noNextPhase = agency.approveGate(lastPhase.id, 'design_approval', 'ui_ux_designer');
+  check('D3 a task in the last phase has no next phase to gate',
+    noNextPhase.ok === false && noNextPhase.reason === 'no_next_phase',
+    JSON.stringify(noNextPhase.errors));
 
   // The PATCH route obeys the same table as the status route.
   const patched = mk('D3 patch route', 'Planning', 'product_owner_product_manager');

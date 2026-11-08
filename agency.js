@@ -1871,17 +1871,25 @@ function approveGate(taskId, gateId, caller) {
   // A task may already sit in a gated phase (created there directly, or
   // advanced into it without the gate having been signed). In that case the
   // gate that still needs signing is the one of the phase the task is in,
-  // not the one of the following phase.
+  // not only the one of the following phase. The refusals keep their own
+  // names: a task in the last phase has no next phase, a phase pair with no
+  // gate at all has nothing to approve, and a gate that belongs to neither
+  // phase is not this task's gate.
+  const currentGate = GATES[t.phase] || null;
+  const nextPhase = idx >= 0 && idx < PHASES.length - 1 ? PHASES[idx + 1] : null;
+  const nextGate = nextPhase ? (GATES[nextPhase] || null) : null;
   let gatedPhase = null;
-  if (GATES[t.phase] && GATES[t.phase].id === gateId) {
+  if (currentGate && currentGate.id === gateId) {
     gatedPhase = t.phase;
+  } else if (nextGate && nextGate.id === gateId) {
+    gatedPhase = nextPhase;
+  } else if (!nextPhase) {
+    return { ok: false, reason: 'no_next_phase', task: t };
+  } else if (!currentGate && !nextGate) {
+    return { ok: false, reason: 'no_gate_for_phase', task: t };
   } else {
-    const nextPhase = idx >= 0 && idx < PHASES.length - 1 ? PHASES[idx + 1] : null;
-    if (nextPhase && GATES[nextPhase] && GATES[nextPhase].id === gateId) {
-      gatedPhase = nextPhase;
-    }
+    return { ok: false, reason: 'gate_not_next_phase', task: t };
   }
-  if (!gatedPhase) return { ok: false, reason: 'no_gate_for_phase', task: t };
   const phaseGate = GATES[gatedPhase];
   if (t.gates && t.gates[gate.id] === 'approved') {
     return { ok: false, reason: 'gate_already_approved', task: t };

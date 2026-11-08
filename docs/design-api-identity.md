@@ -262,11 +262,13 @@ Export list (`agency.js:945–977`) gains nothing new except, if desired, `ROSTE
 
 **`approveGate` derives the approver from the authenticated caller. It never reads a role from the body.** The body field `role` is not an input to the authorization decision — it is a client-side echo that the server ignores, and rejects when it contradicts the caller.
 
-The gate must also be **the gate of the task's next phase** — the same rule `advanceTask` already enforces (`agency.js:443–451`: `const nextPhase = PHASES[idx + 1]; const gate = GATES[nextPhase];`). `GATES` is keyed by the phase being *entered* (`agency.js:23–34`): `GATES.Development = design_approval`, `GATES.Deployment = security_signoff`.
+The gate to sign is **the gate of the phase the task is in, or the gate of the phase it is about to enter** — the same gate `advanceTask` enforces (`agency.js`: `const nextPhase = PHASES[idx + 1]; const gate = GATES[nextPhase];`). `GATES` is keyed by the phase being *entered* (`agency.js:23–34`): `GATES.Development = design_approval`, `GATES.Deployment = security_signoff`.
+
+A task can sit in a gated phase whose gate was never signed — created directly in that phase, or moved into it without the gate. Then the gate of the phase the task is in is the one that still needs signing, and refusing it would leave the task unable to be signed off and unable to leave the phase. The engine resolves the gate in that order: the current phase's gate first, then the next phase's gate, and a gate belonging to neither is refused.
 
 ### 4.2 Check order and exact answers for `POST /api/agency/approve`
 
-`nextPhase` = the phase after `task.phase` in `PHASES` (`agency.js:20`).
+`gatedPhase` = the phase whose gate `body.gate` names: the phase the task is in, or the phase after `task.phase` in `PHASES` (`agency.js:20`).
 
 | # | check | failure |
 |---|---|---|
@@ -274,11 +276,11 @@ The gate must also be **the gate of the task's next phase** — the same rule `a
 | 2 | task exists | **`404 task_not_found`** |
 | 3 | `body.gate` present and matches a known gate id | **`400 missing_gate`** / **`404 unknown_gate`** |
 | 4 | `task.phase` is a known phase | **`409 bad_phase`** |
-| 5 | the task has a next phase (not already in `Operations`) | **`409 no_next_phase`** |
-| 6 | **the next phase has a gate** | **`409 no_gate_for_phase`** |
-| 7 | that gate's id equals `body.gate` | **`409 gate_not_next_phase`** |
+| 5 | the task has a next phase (not already in `Operations`), unless the phase the task is in carries a gate of its own | **`409 no_next_phase`** |
+| 6 | the current phase or the next phase carries a gate at all | **`409 no_gate_for_phase`** |
+| 7 | **`body.gate` is the gate of the task's current phase or of its next phase** | **`409 gate_not_next_phase`** |
 | 8 | that gate is not already approved on this task | **`409 gate_already_approved`** |
-| 9 | `caller.matrixRole` ∈ `GATES[nextPhase].approverRoles` | **`403 role_not_approver`** (with `approverRoles` listed) |
+| 9 | `caller.matrixRole` ∈ `GATES[gatedPhase].approverRoles` | **`403 role_not_approver`** (with `approverRoles` listed) |
 | 10 | `body.role` absent, or equal to `caller.matrixRole` | **`403 role_mismatch`** |
 | 11 | approve | — |
 
@@ -294,10 +296,8 @@ logActivity(caller.name, `"${t.title}" — ${gate.label} approved by ${caller.na
 
 ### 4.3 The two edge cases the brief asks for
 
-- **The target phase has no gate** (e.g. the task sits in `Operations`, or in `Review` where the next phase is `Deployment` but the gate id asked for is `design_approval`):
-  - next phase has **no** gate at all → **`409 no_gate_for_phase`** — there is nothing to approve; the caller should be using `POST /api/agency/advance`.
-  - the next phase **has** a gate, but the caller named a different one → **`409 gate_not_next_phase`**.
-- **The task is already in the gated phase** (e.g. `task.phase === 'Deployment'`, gate `security_signoff`): the task's next phase is `Operations`, which has no gate → **`409 no_gate_for_phase`**. This is correct and intended: the `security_signoff` gate is consumed **on entry** into `Deployment` — it is approved while the task still sits in `Review`, and `advanceTask` is what lets it in. A task already in `Deployment` has, by construction, an approved `security_signoff`; re-approving it is refused with **`409 gate_already_approved`** if the caller names the Deployment gate while the task is still in `Review`.
+- **Neither the current phase nor the next phase carries the gate asked for** (e.g. the task sits in `Review` where the next phase is `Deployment` but the gate id asked for is `design_approval`): → **`409 gate_not_next_phase`** — the gate exists, but it is not this task's gate; the caller should be using `POST /api/agency/advance`. A phase pair with **no gate at all** (e.g. the task sits in `Planning`, whose next phase `Analysis` has no gate) → **`409 no_gate_for_phase`** — there is nothing to approve at all. A task in the last phase, `Operations`, has no next phase → **`409 no_next_phase`**.
+- **The task is already in the gated phase** (e.g. `task.phase === 'Deployment'`, gate `security_signoff`): the gate of the phase the task is in may still be signed → **accepted**, and recorded on the task like any other gate. The `security_signoff` gate is normally consumed **on entry** into `Deployment` — it is approved while the task still sits in `Review`, and `advanceTask` is what lets it in — but a task that sits in `Deployment` without that gate signed (created directly in that phase, or advanced into it without the gate) has it outstanding, and refusing to sign it would strand the task in the phase. Signing a gate that is already approved is refused with **`409 gate_already_approved`**.
 
 ### 4.4 `setTaskStatus` — closing the F-03 bypass
 
@@ -433,8 +433,8 @@ Testable by `quality_assurance` (fix-list 15). Suggested harness: a new `tools/a
 2. **Bad or revoked credential rejected** — `POST /api/agency/task` with `X-Agency-Token: ns.<wrong-secret>` → **401** `invalid_token`; with a revoked principal → **401** `revoked`; neither creates a task.
 3. **Reads are protected** — `GET /api/agency/state` with no credential → **401**; with the console cookie → **200**.
 4. **Forged gate approval rejected** — `POST /api/agency/approve {"taskId":T,"gate":"security_signoff","role":"network_and_security"}` with the **software_engineer** token → **403** (`role_not_approver` / `role_mismatch`); `T.gates.security_signoff` is absent and no approval appears in the activity trail.
-5. **Right role, wrong gate rejected** — the same request with the `ns` token against the `design_approval` gate → **403** `role_not_approver`; and the `ns` token approving `security_signoff` for a task whose next phase is not `Deployment` → **409** `gate_not_next_phase`.
-6. **Gate binding behaves as specified** — `ns` token approving `security_signoff` for a task in `Review` → **200**, `gates.security_signoff === 'approved'`, `_by === 'network_and_security'`, `_byAgent === 'ns'`; for a task in `Operations` (next phase has no gate) → **409** `no_gate_for_phase`; re-approving an approved gate → **409** `gate_already_approved`.
+5. **Right role, wrong gate rejected** — the same request with the `ns` token against the `design_approval` gate → **403** `role_not_approver`; and the `ns` token approving `security_signoff` for a task whose current phase and whose next phase are neither `Deployment` → **409** `no_gate_for_phase`.
+6. **Gate binding behaves as specified** — `ns` token approving `security_signoff` for a task in `Review` → **200**, `gates.security_signoff === 'approved'`, `_by === 'network_and_security'`, `_byAgent === 'ns'`; the same token approving `design_approval` for a task that already sits in `Development` → **200**; for a task in `Operations` (no next phase) → **409** `no_next_phase`; for a task in `Planning` (neither phase carries a gate) → **409** `no_gate_for_phase`; for a task in `Review` naming `design_approval` (the next phase carries another gate) → **409** `gate_not_next_phase`; re-approving an approved gate → **409** `gate_already_approved`.
 7. **Status vocabulary and completion** — `POST /api/agency/task/T/status {"status":"done"}` → **409** `completion_requires_advance`, `T.status` unchanged; `{"status":"banana"}` → **400** `invalid_status`; `POST /api/agency/advance` on a task whose gate is unapproved → **409** `gate_pending`.
 8. **Phase cannot be jumped** — `PATCH /api/agency/task/T {"phase":"Deployment"}` on a task in `Review` whose `security_signoff` is not approved → **409** `phase_change_requires_advance`; the task's phase is unchanged.
 9. **Owner-channel takeover rejected** — `POST /api/client/setup {"botToken":"123:ATTACKER"}` with only a console cookie → **403** `owner_credential_required`; with the owner token but no `confirmRePair` → **409** `re_pair_confirmation_required`; with the printed code → **200** and `state/client.json.chatId` is **cleared** (the old pairing is dead).

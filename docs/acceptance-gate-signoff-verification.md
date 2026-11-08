@@ -8,7 +8,7 @@ This report verifies the security sign-off phase gate in the Virtual Office pipe
 
 1. Pipeline order is `Planning → Analysis → Design → Development → Review → Deployment → Operations`. The gate attached to the next phase after `Review` is `Deployment`, whose gate id is `security_signoff` (`agency.js`, gate definition).
 2. `approveGate(taskId, gateId, caller)` first requires a non-null agent caller whose `scopes` include `approve`; otherwise it returns `role_not_approver`.
-3. It then derives the phase's next-phase gate and rejects the request unless `gateId` matches that next gate (`gate_not_next_phase`), preventing out-of-order approvals.
+3. It then resolves the gate that may be signed: the gate of the phase the task is in, or the gate of the phase after it. A request naming a gate of neither phase is rejected — `gate_not_next_phase` when one of the two phases does carry a gate, `no_gate_for_phase` when neither does, `no_next_phase` when the task sits in the last phase — preventing out-of-order approvals. (Amended 2026-11-08: this step originally derived the next-phase gate only and rejected a current-phase gate with `gate_not_next_phase`; `eae565c` widened the rule to the gate of the phase the task is in as well, and the three refusals keep their own names.)
 4. It rejects an already-approved gate with `gate_already_approved`, preventing double passage.
 5. Finally it checks `phaseGate.approverRoles.includes(caller.matrixRole)` and returns `role_not_approver` when the matrix role is not allowlisted.
 6. The HTTP path `/api/agency/approve` performs the same `approve`-scope check before delegating to `agency.approveGate`, returning HTTP 403 on failure.
