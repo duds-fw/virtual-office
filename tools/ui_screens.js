@@ -39,9 +39,12 @@
  * a state the console invents fails the screen.
  */
 const JARVIS_STATES = [
-  'Idle', 'Offline', 'Receiving', 'Analyzing', 'Planning', 'Allocating',
+  'Idle', 'Offline', 'Locked', 'Receiving', 'Analyzing', 'Planning', 'Allocating',
   'Executing', 'Monitoring', 'Reviewing', 'Delivering', 'Completed', 'Exception',
 ];
+/** Operational states a live console may be in: "Offline" belongs to a
+ *  dead office, not to a screen that is reading a live board. */
+const JARVIS_LIVE_STATES = JARVIS_STATES.filter((s) => s !== 'Offline');
 
 const SCREENS = {
   dashboard: {
@@ -139,6 +142,8 @@ const SCREENS = {
       { id: 'rosterVisible', kind: 'visible', selector: '#rosterPanel' },
       { id: 'phaseText', kind: 'textValue', selector: '#phase' },
       { id: 'coreState', kind: 'textValue', selector: '.jv-core-state' },
+      { id: 'logLines', kind: 'count', selector: '#jvPanelLog-body .jv-logline' },
+      { id: 'frames', kind: 'js', expr: 'window.officeStatus().scene.frames || 0' },
       { id: 'throughputIsCount', kind: 'js', expr: '/^[0-9]+$/.test((document.getElementById("throughput") || {}).textContent || "")' },
       { id: 'simBadgeVisible', kind: 'visible', selector: '.jv-simbadge' },
     ],
@@ -151,8 +156,10 @@ const SCREENS = {
       { label: 'the intelligence log is filled', measure: 'logKids', op: 'gte', value: 1 },
       { label: 'the workforce roster is filled', measure: 'rosterKids', op: 'gte', value: 1 },
       { label: 'the roster is on screen', measure: 'rosterVisible', op: 'truthy' },
-      { label: 'the core names its operational state', measure: 'phaseText', op: 'in', value: JARVIS_STATES },
-      { label: 'the core readout agrees with the HUD', measure: 'coreState', op: 'in', value: JARVIS_STATES },
+      { label: 'the core names its operational state', measure: 'phaseText', op: 'in', value: JARVIS_LIVE_STATES },
+      { label: 'the core readout agrees with the HUD', measure: 'coreState', op: 'in', value: JARVIS_LIVE_STATES },
+      { label: 'the intelligence log holds real lines', measure: 'logLines', op: 'gte', value: 1 },
+      { label: 'the 3D scene has actually drawn frames', measure: 'frames', op: 'gte', value: 1 },
       { label: 'the throughput is a count', measure: 'throughputIsCount', op: 'truthy' },
       { label: 'the simulation badge is hidden in normal mode', measure: 'simBadgeVisible', op: 'falsy' },
     ],

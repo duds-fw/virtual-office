@@ -149,7 +149,7 @@ function daysUntil(ts) {
  * engine's own read models.
  */
 function buildModel(input) {
-  const { board, activity, vocabulary, capacity, connected, simulated } = input;
+  const { board, activity, vocabulary, capacity, connected, simulated, locked } = input;
 
   const stages = (vocabulary && vocabulary.projectStages) || [];
   const statuses = (vocabulary && vocabulary.taskStatuses) || [];
@@ -206,10 +206,11 @@ function buildModel(input) {
         status: t.status,
       }));
 
+    const hoursSpent = own.filter((t) => t.status === 'done').reduce((n, t) => n + num(t.estimateHours), 0);
     const risks = [];
     if (blocked) risks.push({ kind: 'bad', text: `${blocked} blocked task${blocked === 1 ? '' : 's'}` });
-    if (p.budgetHours && p.hoursSpent > p.budgetHours) {
-      risks.push({ kind: 'bad', text: `Over budget by ${(p.hoursSpent - p.budgetHours).toFixed(1)}h` });
+    if (p.budgetHours && hoursSpent > p.budgetHours) {
+      risks.push({ kind: 'bad', text: `Over budget by ${(hoursSpent - p.budgetHours).toFixed(1)}h` });
     }
     const due = daysUntil(p.dueAt);
     if (due !== null && due < 0) risks.push({ kind: 'bad', text: `Deadline passed ${Math.abs(due)}d ago` });
@@ -247,7 +248,7 @@ function buildModel(input) {
       criteriaTotal: criteria.length,
       criteriaMet: met,
       budgetHours: num(p.budgetHours, 0) || null,
-      hoursSpent: own.filter((t) => t.status === 'done').reduce((n, t) => n + num(t.estimateHours), 0),
+      hoursSpent,
       dueAt: p.dueAt || null,
       createdAt: p.createdAt || null,
       assigned,
@@ -378,7 +379,16 @@ function buildModel(input) {
   const assessing = projectList.filter((p) => p.stageIndex === 0).length;
 
   let jarvis = { key: 'idle', label: 'Idle', detail: 'No active project — waiting for incoming work.', tone: 'muted' };
-  if (!connected && !simulated) {
+  if (locked && !simulated) {
+    // The office is answering and refusing this browser. That is not the same
+    // thing as an office that is down, and the console must not say it is.
+    jarvis = {
+      key: 'locked',
+      label: 'Locked',
+      detail: 'The office refused this browser. The key panel is open — paste the owner secret to read the board.',
+      tone: 'danger',
+    };
+  } else if (!connected && !simulated) {
     jarvis = { key: 'offline', label: 'Offline', detail: 'The office is not answering. The console shows no state it cannot read.', tone: 'danger' };
   } else if (blockedTasks || openEscalations.length) {
     jarvis = {
@@ -433,6 +443,7 @@ function buildModel(input) {
 
   return {
     connected: !!connected,
+    locked: !!locked,
     simulated: !!simulated,
     projects: projectList,
     agents: agentList,
@@ -567,6 +578,7 @@ class CommandCore {
 
     this.clock = new THREE.Clock();
     this.active = false;
+    this.frames = 0;
     this.paused = false;
     this.reduced = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1213,6 +1225,7 @@ class CommandCore {
   }
 
   tick() {
+    this.frames += 1;
     const dt = Math.min(this.clock.getDelta(), 0.05);
     if (this.paused || this.reduced) {
       this.controls.update();
@@ -1505,6 +1518,7 @@ export function installJarvisConsole(host, deps) {
     rosterCollapsed: false,
     hudLiftPx: 0,
     active: false,
+    locked: false,
   };
 
   const core = new CommandCore(sceneHost);
@@ -1752,7 +1766,9 @@ export function installJarvisConsole(host, deps) {
     const connRow = h('div', 'jv-note');
     connRow.textContent = model.connected
       ? `Office API: connected · board read ${clockTime(model.boardAt)}`
-      : 'Office API: unreachable';
+      : model.locked
+        ? 'Office API: the office refused this browser — the key panel is open'
+        : 'Office API: unreachable';
     body.appendChild(connRow);
 
     if (!cap) {
@@ -2094,6 +2110,14 @@ export function installJarvisConsole(host, deps) {
   });
 
   document.addEventListener('keydown', (ev) => {
+    const target = ev.target;
+    const typing = target && (
+      target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      (typeof target.isContentEditable === 'boolean' && target.isContentEditable)
+    );
+    if (typing) return;
     if (ev.key === 'Escape') select(null);
     else if (ev.key === 'p' || ev.key === 'P') btnPause.click();
     else if (ev.key === 's' || ev.key === 'S') btnSim.click();
@@ -2108,13 +2132,16 @@ export function installJarvisConsole(host, deps) {
     const activity = deps.getActivity ? deps.getActivity() : null;
     const vocabulary = deps.getVocabulary ? deps.getVocabulary() : null;
     const capacity = deps.getCapacity ? deps.getCapacity() : null;
-    const connected = !!(board && (board.projects || board.tasks || board.roster));
+    const liveConnected = deps.getConnected
+      ? !!deps.getConnected()
+      : !!(board && (board.projects || board.tasks || board.roster));
     const model = buildModel({
       board: state.simulating ? simulationBoard(board) : board,
       activity: state.simulating ? simulationActivity(activity) : activity,
       vocabulary,
       capacity,
-      connected: connected || state.simulating,
+      connected: liveConnected || state.simulating,
+      locked: state.locked,
       simulated: state.simulating,
     });
     model.boardAt = boardAt;
@@ -2155,6 +2182,19 @@ export function installJarvisConsole(host, deps) {
       renderAll();
     },
     refresh,
+    /**
+     * The office refused this browser.
+     *
+     * The command centre must not call that an outage: the office is up and
+     * answering. The lock is a fact about this browser's credential, so the
+     * page tells the console about it and the console says "Locked".
+     */
+    setLocked(locked) {
+      const next = !!locked;
+      if (next === state.locked) return;
+      state.locked = next;
+      refresh();
+    },
     setActive(on) {
       state.active = !!on;
       if (on) {
@@ -2179,6 +2219,7 @@ export function installJarvisConsole(host, deps) {
       return {
         state: m ? m.jarvis.key : 'booting',
         label: m ? m.jarvis.label : '—',
+        locked: state.locked,
         simulated: state.simulating,
         paused: state.paused,
         focused: state.focus,
@@ -2187,6 +2228,7 @@ export function installJarvisConsole(host, deps) {
         agents: m ? m.workforce.total : 0,
         working: m ? m.workforce.working : 0,
         hudLiftPx: state.hudLiftPx,
+        frames: core.frames || 0,
       };
     },
     inspectAgent(id) {

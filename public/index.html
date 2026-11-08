@@ -411,8 +411,8 @@
 
 <div class="keygate" id="keygate" role="dialog" aria-modal="true" aria-label="Office owner key" hidden>
   <div class="keygate-card">
-    <h2>Office key</h2>
-    <p>The console is locked. Paste the owner secret to open it. A full owner.&lt;secret&gt; token works too; the key is kept in this tab only.</p>
+    <h2>The office is locked</h2>
+    <p>This browser has no office credential, so the console shows no state it cannot read. Paste the owner secret to open it. It lives in <code>~/.config/virtual-office/owner.secret</code> on the office host; a full <code>owner.&lt;secret&gt;</code> token works too. The key is kept in this tab only.</p>
     <form id="keygateForm" autocomplete="off">
       <label class="keygate-label" for="keygateInput">Owner secret</label>
       <div class="keygate-row">
@@ -486,6 +486,14 @@ async function mintConsoleSession(token) {
 }
 
 /**
+ * The command centre, once it is installed.
+ *
+ * It is declared before the first read so the fetch wrapper can tell it about
+ * a refused credential: the console must say "Locked", not "Offline".
+ */
+let jarvis = null;
+
+/**
  * The console's fetch. A 401 means the session is gone (expired, or the office
  * restarted): re-mint it once with the stored owner key and retry once. With no
  * key stored the panel asks for it instead of retrying. This never rejects on
@@ -493,15 +501,24 @@ async function mintConsoleSession(token) {
  */
 async function apiFetch(path, opts) {
   const res = await fetch(path, opts);
-  if (res.status !== 401) return res;
+  if (res.status !== 401) {
+    if (jarvis) jarvis.setLocked(false);
+    return res;
+  }
   const token = readOwnerToken();
   if (!token) {
-    showKeyPanel();
+    showKeyPanel('The office refused this browser — paste the owner secret to read the board.');
+    if (jarvis) jarvis.setLocked(true);
     return unauthorizedResponse();
   }
   await mintConsoleSession(token);
   const again = await fetch(path, opts);
-  if (again.status === 401) showKeyPanel('That key was not accepted by the office.');
+  if (again.status === 401) {
+    showKeyPanel('That key was not accepted by the office.');
+    if (jarvis) jarvis.setLocked(true);
+  } else if (jarvis) {
+    jarvis.setLocked(false);
+  }
   return again;
 }
 
@@ -679,11 +696,12 @@ let liveSavings = null;
 const DEPARTMENTS = Array.isArray(VOCAB.departments) ? VOCAB.departments.filter(Boolean) : [];
 
 /** The command centre. Its handle is the only thing this page asks of it. */
-const jarvis = installJarvisConsole(document.getElementById('jarvisConsole'), {
+jarvis = installJarvisConsole(document.getElementById('jarvisConsole'), {
   getBoard: () => liveBoard,
   getActivity: () => liveActivity,
   getVocabulary: () => VOCAB,
   getCapacity: () => liveCapacity,
+  getConnected: () => liveConnected,
 });
 
 /** The console owns the HUD, so the site is named once the console is up. */
@@ -731,8 +749,14 @@ function applyLiveBoard(agency) {
     const feed = document.getElementById('feed');
     if (feed) feed.innerHTML = '';
   }
-  if (jarvis) jarvis.onBoard(agency);
-  if (shiftApi) shiftApi.onBoard();
+  if (jarvis) {
+    try { jarvis.onBoard(agency); }
+    catch (e) { console.error('[jarvis] the command centre failed to draw the board:', e); }
+  }
+  if (shiftApi) {
+    try { shiftApi.onBoard(); }
+    catch (e) { console.error('[shift] the shift deck failed to draw the board:', e); }
+  }
 }
 
 /**
@@ -742,14 +766,25 @@ function applyLiveBoard(agency) {
  * chat transcript (D9.3).
  */
 async function syncActivity() {
+  let entries = null;
   try {
     const res = await apiFetch('/api/agency/activity', { cache: 'no-store' });
-    if (!res.ok) return;
-    const data = await res.json();
-    liveActivity = Array.isArray(data.entries) ? data.entries : [];
-    if (jarvis) jarvis.onActivity();
-    if (shiftApi) shiftApi.onActivity();
+    if (res.ok) {
+      const data = await res.json();
+      entries = Array.isArray(data.entries) ? data.entries : [];
+    }
   } catch (_) { /* the journal is not reachable right now */ }
+  if (entries !== null) {
+    liveActivity = entries;
+    if (jarvis) {
+      try { jarvis.onActivity(); }
+      catch (e) { console.error('[jarvis] the command centre failed to draw the journal:', e); }
+    }
+    if (shiftApi) {
+      try { shiftApi.onActivity(); }
+      catch (e) { console.error('[shift] the shift deck failed to draw the journal:', e); }
+    }
+  }
 }
 
 async function syncOpenCodeLive() {
@@ -991,6 +1026,7 @@ window.officeStatus = () => {
       label: s.label,
       working: s.working,
       hudLiftPx: s.hudLiftPx,
+      frames: s.frames,
     },
     // What the console is looking at right now, and whether it is live or
     // simulated. A browser check asserts on these to tell the two apart.
@@ -2006,6 +2042,7 @@ shiftApi = installShiftLayer({
  * The HUD is now in the scene, so the office is framed against it: the rooms
  * are lifted clear of the bar that lies over the foot of the scene.
  */
+if (jarvis) jarvis.setActive(currentView === 'office');
 fitScene();
 if (typeof ResizeObserver === 'function') {
   const bar = document.getElementById('shiftBar');
