@@ -14,7 +14,7 @@ changed to write it.
 only three slices (`server.js:1043-1044, 1054-1074`):
 
 - `board.tasks` — the task list, partitioned below into open work, backlog, and the review lane.
-- `board.roster` — `agency.workload()` (`agency.js:850`), used for the owner→subagent map (`server.js:1068`) and the committed-hours snapshot (`server.js:1072-1074`).
+- `board.roster` — `agency.workload()` (`agency.js:935`), used for the owner→subagent map (`server.js:1068`) and the committed-hours snapshot (`server.js:1072-1074`).
 - `board.metrics` and `board.standup` — sprint/utilisation/escalation counts and standup totals (`server.js:1043-1044, 1184-1193`).
 
 Two further engine reads are folded into the prompt's token block:
@@ -34,19 +34,19 @@ back through state-owned channels:
   control-scoped triggers.
 - Token spend flows the other way: `fetchTokenUsage`
   (`server.js:1711`) aggregates sessions and calls
-  `agency.setRoleTokenUsage(todayByRole)` (`agency.js:1844`, called at
+  `agency.setRoleTokenUsage(todayByRole)` (`agency.js:181`, called at
   `server.js:1844`), which `checkTokenBudget` (`server.js:824`) reads via
-  `agency.getRoleTokenBudget()` (`agency.js:2714`). `buildStatusReport`
+  `agency.getRoleTokenBudget()` (`agency.js:2803`). `buildStatusReport`
   (`server.js:1865`) surfaces `agency.state()` and `agency.pendingDecisions()`
   to the owner channel.
 
 **Rule:** `state/agency.json` is never opened by the loop or the agent
-(`server.js:1154`). `agency.state()` (`agency.js:2221`) is the only read
-surface, and `agency.save()` (`agency.js:664`) is the only writer.
+(`server.js:1154`). `agency.state()` (`agency.js:2306`) is the only read
+surface, and `agency.save()` (`agency.js:713`) is the only writer.
 
 ## 2. Board view supplied to the agent
 
-`agency.state()` (`agency.js:2221`) returns `projects, sprints, tasks, roster,
+`agency.state()` (`agency.js:2306`) returns `projects, sprints, tasks, roster,
 metrics, standup, …`. The tick does not forward that payload verbatim; it
 constructs three derived lists in `server.js:1053-1074`:
 
@@ -85,20 +85,20 @@ The machinery enforces capacity in three places, and the wiring relies on all
 of them:
 
 1. **Dispatch.** `startDispatcher` calls `agency.dispatchBacklog('orchestrator_lead')`
-   every minute (`server.js:1499`). `dispatchBacklog` (`agency.js:1477`) takes
+   every minute (`server.js:1499`). `dispatchBacklog` (`agency.js:1562`) takes
    only `backlog` tasks with no owner, oldest first, and assigns each to an
    eligible agent with `freeHours >= estimateHours`
-   (`agency.js:1485`). `agentEligibleForTask` (`agency.js:775`) requires
+   (`agency.js:1485`). `agentEligibleForTask` (`agency.js:860`) requires
    matching matrix role, phase-capable, non-manager, with a subagent.
-   `freeHours` is `max(0, capacityHours - loadFor)` (`agency.js:1507-1511`);
+   `freeHours` is `max(0, capacityHours - loadFor)` (`agency.js:1592-1595`);
    `loadFor` sums `estimateHours` over tasks the agent owns in `OPEN_STATUSES`
-   (`agency.js:818-823`, i.e. `ready, in_progress, review` — `agency.js:328`).
-2. **Assignment guards.** `assignTask` (`agency.js:1403`) checks token budget
-   first (`agency.js:1408-1424`), then an explicit owner's eligibility
-   (`agency.js:1427-1434`), then capacity: if
+   (`agency.js:903-908`, i.e. `ready, in_progress, review` — `agency.js:348`).
+2. **Assignment guards.** `assignTask` (`agency.js:1488`) checks token budget
+   first (`agency.js:1493-1509`), then an explicit owner's eligibility
+   (`agency.js:1517-1519`), then capacity: if
    `loadFor(agent) + estimateHours > capacityHours`, the task goes to `blocked`
    with an escalation and result `insufficient_capacity`
-   (`agency.js:1441-1450`).
+   (`agency.js:1526-1535`).
 3. **Tick prompt.** The agent is told that open work is already staffed and
    fits by construction, to start it even when the owner shows 0 free hours,
    because *a full owner is fully booked, not blocked*
@@ -116,12 +116,12 @@ capacity-bearing statuses.
 
 **Server-owned state.** The office keeps `state/agency.json` in memory and
 rewrites it on every tick; direct edits by agents are forbidden
-(`server.js:1154`). `agency.load()` (`agency.js:507`) re-reads the file when
-its size or mtime moved (`stateUnchanged`, `agency.js:477-479`), refreshing
-in place (`refreshDb`, `agency.js:488-492`) so long-lived holders see the
-current board. `agency.save()` (`agency.js:664`) is atomic (temp file plus
-rename, `agency.js:667-684`) and merges another writer's records when the file
-changed under it (`mergeSavedState`, `agency.js:633-662`) over `projects`,
+(`server.js:1154`). `agency.load()` (`agency.js:527`) re-reads the file when
+its size or mtime moved (`stateUnchanged`, `agency.js:497-499`), refreshing
+in place (`refreshDb`, `agency.js:508-512`) so long-lived holders see the
+current board. `agency.save()` (`agency.js:713`) is atomic (temp file plus
+rename, `agency.js:716-732`) and merges another writer's records when the file
+changed under it (`mergeSavedState`, `agency.js:682-711`) over `projects`,
 `sprints`, `tasks`, `escalations`, `decisions`, `standups`, `activity`.
 
 **Step counters.** `autonomyUsage` (`server.js:537-547`) persists to
@@ -164,16 +164,16 @@ queued tick lands in `queuedTickTimestamps`.
 
 **What needs a gate or approver.**
 - Phase gates: `Design` approval guard on entering `Development`
-  (`GATES.Development`, `agency.js:90`, approvers `ui_ux_designer`,
+  (`GATES.Development`, `agency.js:109`, approvers `ui_ux_designer`,
   `product_owner_product_manager`) and `security_signoff` on entering
-  `Deployment` (`agency.js:95`, approvers `network_and_security`,
+  `Deployment` (`agency.js:114`, approvers `network_and_security`,
   `security_operations_soc`). `advanceTask` blocks the task when the gate is not
-  approved (`agency.js:1562-1568`); the tick instructs the agent to request the
+  approved (`agency.js:1646-1654`); the tick instructs the agent to request the
   correct approver role (`server.js:1098`).
 - Task acceptance: only roles in `ACCEPTOR_ROLES`
   (`client, orchestrator_lead, product_owner_product_manager`,
-  `agency.js:128`); a task leaves `review` only as `done` or `in_progress`
-  (`STATUS_TRANSITIONS`, `agency.js:381-385`), and an executor may not accept
+  `agency.js:148`); a task leaves `review` only as `done` or `in_progress`
+  (`STATUS_TRANSITIONS`, `agency.js:401-405`), and an executor may not accept
   its own work (`isExecutor`, doc). `done` outside the lane is refused
   (`completion_requires_advance`).
 - Project acceptance is narrower still: only `product_owner_product_manager` or
@@ -229,12 +229,12 @@ on: no provider → `workQueue.enqueue({ kind: 'autopilot_tick' })`
    stamps `queuedTickTimestamps` (`server.js:1232`). Only the stamp is a
    reliable signal today.
 4. Blocked tasks carry zero committed hours but keep their `ownerId`
-   (`loadFor`, `agency.js:818-823`; `assignTask`, `agency.js:1441-1450`), so a
+   (`loadFor`, `agency.js:903-908`; `assignTask`, `agency.js:1526-1535`), so a
    blocked task can sit on an agent with no capacity penalty; nothing in the
    loop unblocks it once the cause lifts.
 5. Capacity is summed across every sprint and project
-   (`loadFor`, `agency.js:818-823`), while `capacityHours` is called "per
-   sprint" (`agency.js:315`); a heavy multi-project owner can be fully booked
+   (`loadFor`, `agency.js:903-908`), while `capacityHours` is called "per
+   sprint" (`agency.js:335`); a heavy multi-project owner can be fully booked
    against hours that were never scoped to one sprint.
 6. Token usage is injected, not derived locally: `fetchTokenUsage` must have run
    before assignment, or `assignTask`'s budget check sees stale figures; the
