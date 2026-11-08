@@ -9,6 +9,30 @@ const PORT = process.env.PORT ? Number(process.env.PORT) : 9012;
 // the Cloudflare tunnel, not a listening socket on every NIC.
 const HOST = process.env.HOST || '127.0.0.1';
 const ROOT = path.join(__dirname, 'public');
+
+/*
+ * The build id of the console's assets.
+ *
+ * It is the hash of the files the console page names, so a changed file is a
+ * new URL: the edge in front of the office may keep a copy for hours, but it
+ * cannot answer for a file it has never seen. The id is recomputed every
+ * few seconds, so an edit is live on the next page load.
+ */
+let buildCache = { id: '', at: 0 };
+function buildId() {
+  const now = Date.now();
+  if (buildCache.id && now - buildCache.at < 3000) return buildCache.id;
+  const hash = crypto.createHash('sha1');
+  for (const name of ['index.html', 'jarvis.js', 'jarvis.css', 'shift-layer.js', 'shift-layer.css']) {
+    try {
+      hash.update(fs.readFileSync(path.join(ROOT, name)));
+    } catch (e) {
+      // A file that is not there is not part of the build.
+    }
+  }
+  buildCache = { id: hash.digest('hex').slice(0, 10), at: now };
+  return buildCache.id;
+}
 const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
 
 const agency = require('./agency');
@@ -3371,6 +3395,21 @@ const server = http.createServer(async (req, res) => {
     const ext = path.extname(filePath).toLowerCase();
     const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
     const headers = { 'Content-Type': types[ext] || 'text/plain' };
+    /*
+     * The console's assets are never held by a cache.
+     *
+     * The edge in front of this office keeps CSS and JavaScript for hours.
+     * A console that is half of one build and half of another is worse than
+     * one that is plainly a moment behind: the page's own markup is wrong
+     * against the stylesheet it was served. The assets are therefore named
+     * with the hash of their own contents — a changed file is a new URL, so
+     * the edge cannot answer for it with the copy it holds — and the edge is
+     * told not to keep them.
+     */
+    headers['Cache-Control'] = 'no-cache';
+    if (ext === '.html') {
+      content = Buffer.from(content.toString('utf8').split('__BUILD__').join(buildId()));
+    }
     // S6 — the console session is minted on the page load, on a loopback
     // bind only. The page itself stays exempt from the credential check.
     if (pathname === '/' && req.method === 'GET') {
