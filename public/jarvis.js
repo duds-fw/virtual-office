@@ -1536,9 +1536,9 @@ class CommandCore {
       node.position.x = Math.cos(node.userData.baseAngle) * node.userData.radius;
       node.position.z = Math.sin(node.userData.baseAngle) * node.userData.radius;
       node.userData.label.position.set(
-        Math.cos(node.userData.baseAngle) * 1.6,
+        Math.cos(node.userData.baseAngle) * 1,
         node.userData.cap.position.y + 0.9,
-        Math.sin(node.userData.baseAngle) * 1.6
+        Math.sin(node.userData.baseAngle) * 1
       );
       node.userData.cap.rotation.y += dt * 1.1;
       node.userData.hex.rotation.z += dt * 0.25;
