@@ -90,9 +90,33 @@ real. That is gone. The command centre shows `OFFLINE` and says what it cannot
 see.
 
 A **SIMULATION** mode exists and is switched on deliberately from the control
-bar. While it is on, the whole viewport carries a `SIMULATION` badge and the
-intelligence log says `SIM` on every line it writes. It never pretends to be
-engine activity.
+bar (`#jarvisSim`). It is never entered on its own, and it never pretends to
+be engine activity:
+
+- while it is on, a fixed **SIMULATION** strip runs across the foot of the
+  viewport, inside the office view — the mode is visible whatever the reader
+  is looking at;
+- every line the intelligence log writes while the mode is on is prefixed
+  `SIM`;
+- `window.officeStatus().simulated` reports the mode, so a browser check can
+  assert that the console is not passing a fiction off as the real board.
+
+The simulation replaces the board the console reads, so the sweep runs it
+**last**, after every screen that reads the real one.
+
+## Authentication
+
+The console opens when the **server** says the browser already holds a live
+console session, not when the tab has no secret in it. The key panel is the
+answer to a refused request: the first `401` opens it. A browser that carries
+a valid console session cookie is therefore not met with the key gate, and a
+browser that carries nothing still is.
+
+The reason is the credential itself. The permanent owner secret never leaves
+the disk; the console session in the cookie is the short-lived credential the
+console actually uses, and the secret is only needed to mint a new session.
+The sweep seeds the secret into `sessionStorage`; the MCP acceptance path
+carries only the session cookie, and both open the same office.
 
 ## Interaction
 
@@ -106,22 +130,46 @@ engine activity.
 
 ## Responsiveness
 
-- **Desktop (≥1180px):** three columns — project rail, the JARVIS core,
-  workforce/infrastructure/log rail.
-- **Tablet (820–1180px):** the core keeps the middle, the rails collapse into
-  a drawer that slides over it.
-- **Phone (<820px):** the core keeps 44vh at the top, a tab strip jumps to
-  each panel, and the panels stack below it. The layout is rebuilt, not
-  shrunk.
+The console is rebuilt at three widths, not shrunk. The core — the scene and
+the JARVIS readout — always keeps the top of the reading order, because it is
+what the console is about.
+
+- **Desktop (≥1180px):** three columns — the project rail, the JARVIS core and
+  the workforce/infrastructure/log rail. The three panels of a rail share the
+  rail's height equally and scroll their own bodies: a panel sized by its
+  content steals the space from its neighbours, and the workforce panel's
+  roster then shows two names while the log below it shows none.
+- **Tablet (≤1180px):** the core moves to the top of the flow (46vh at
+  least) and the two rails become rows of panels below it, each at least
+  280px wide and at most 320px tall.
+- **Phone (≤820px):** the core keeps 44vh at the top, a sticky tab strip jumps
+  to each panel, and the panels stack below it in one column. The workforce
+  panel hands its height back and its roster scrolls in a bounded box.
+
+The scene's overlay is one band: the core readout and the controls share its
+first row and the engine's own numbers sit under them. They are laid out in
+the flow rather than placed one by one, so a narrow scene stacks them instead
+of laying them over one another, and the focus chip sits at the bottom right
+of the picture where nothing else is.
 
 ## Motion
 
 `prefers-reduced-motion: reduce` stops ring rotation, packet travel, particle
-drift and camera easing. The console still works; it simply holds still.
+drift and camera easing: the scene draws one frame and holds it, and the
+camera jumps to its focus instead of gliding. The CSS transitions of the bars,
+rows and controls are switched off as well. The console still works; it simply
+holds still.
 
 ## Verification
 
-- `node tools/ui_verify.js` — the sweep, desktop and phone, including the new
-  `jarvis` and `jarvis-project` screens.
+- `node tools/ui_verify.js` — the sweep, desktop and phone, with three
+  command-centre screens: `jarvis` (the centre itself — its six panels, the
+  roster, the core's state, the throughput, the simulation badge hidden), 
+  `jarvis-project` (one project focused in its card) and `jarvis-sim` (the
+  simulation mode, which runs last because it replaces the board the other
+  screens read).
 - The office's rule: a client-visible change is not accepted until it has
-  been looked at in a real browser.
+  been looked at in a real browser. The acceptance path is the playwright MCP
+  server running `.playwright-mcp/owner-console.js`, which reads the same
+  screen definitions as the sweep.
+
