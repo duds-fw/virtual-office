@@ -1,0 +1,2 @@
+Compliance patrol (2026-11-09): kill switch false; limits within bounds — leverage 0.4518 of 2, drawdown 5.79% of 25%, gross exposure 45.18% of 100%, open positions 3 of 6, trades today 0 of 20. NAV 942086.59 IDR, cash 803751.66 IDR, realized PnL -23689.54 IDR, fees 3275.90 IDR. All 14 orders' risk approvals have empty warnings. Strategy decisions: 8 skipped (3 below notional floor, 5 already at target); no order refusals or compliance exceptions reported; no live-trading, real-capital, or external-publishing flags present.
+Source: /home/stocks/state/business-snapshot.json
