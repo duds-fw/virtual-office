@@ -1,0 +1,340 @@
+# State persistence contract
+
+`agency.js` is the only writer of the office's live board. The board is a single
+JSON file on disk (`state/agency.json`) and the same object is cached in this
+process's memory. Every mutation in the office goes through `load()` then
+`save()`. This document is the contract that implementation follows; change it
+before changing the code.
+
+Source: `virtual-office/agency.js` (persist section lines 421, 462, 488, 507,
+551, 633, 664), `virtual-office/office-paths.js`, `virtual-office/tools/test-state.js`,
+`virtual-office/tools/agency_state_test.js`, `virtual-office/project-pipeline.js`
+(migration lines 381-435).
+
+## 1. Storage topology and path resolution
+
+Paths are owned by one module so the credential CLI, the server and the engine
+cannot disagree.
+
+- `office-paths.js:44` — `ROOT = __dirname` (the office root: the directory
+  this module lives in).
+- `office-paths.js:47-49` — `STATE_DIR = resolve(AGENCY_STATE_DIR)` when the
+  variable is set, otherwise `ROOT/state`. Resolved once, when the module loads,
+  and cached for the lifetime of the process (lines 29-31).
+- `office-paths.js:55-57` — `CREDENTIALS_FILE = resolve(AGENCY_CREDENTIALS_FILE)`
+  when set, otherwise `STATE_DIR/credentials.json`. A separate file from the
+  board; same state directory by default.
+- `office-paths.js:52` — `OFFICE_ROOT = resolve(AGENCY_ROOT)` when set, otherwise
+  `ROOT`. The site profile (`site.json`) is read from here.
+- `agency.js:20` — destructures `{ STATE_DIR, OFFICE_ROOT }` from `office-paths`.
+- `agency.js:22` — `FILE = path.join(STATE_DIR, 'agency.json')`. This is the
+  state file this contract describes.
+- `agency.js:23` — `if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR,
+  { recursive: true })`. The directory is created at module load, not at first
+  save, so a missing `state/` is not an error.
+- `agency.js:25` — `SITE_FILE = path.join(OFFICE_ROOT, 'site.json')`. The site
+  profile is *not* part of `agency.json`; it is a separate, read-only-at-load
+  configuration file.
+
+Consequence: every module that needs the state path must load `office-paths.js`
+*after* the environment is set. Test harnesses set `AGENCY_STATE_DIR` before
+`require('agency.js')` (`test-state.js` comments, lines 39-43, 160-161). Setting
+the variable later has no effect — the value was already cached (line 29-31).
+The default environment (no overrides) resolves to `<office root>/state/agency.json`
+(`office_paths_test.js`, checked at lines 61-74).
+
+## 2. Load behaviour and caching/invalidation
+
+The in-memory cache has three pieces (`agency.js:392-419`):
+
+- `db` (`agency.js:400`) — the last state read from disk, or `defaultDb()`.
+- `loadedStat` (`agency.js:409`) — `{ size, mtimeMs }` of the file as last
+  read/written.
+- `migrated` (`agency.js:419`) — whether the legacy migration has run in this
+  process.
+
+`load()` (`agency.js:507-541`):
+
+1. Stat the file (`stateStat`, lines 462-469; returns `null` if absent).
+2. If `db` exists and the stat matches `loadedStat` on *both* size and mtime
+   (`stateUnchanged`, lines 477-479), return the cached `db` without parsing.
+   Both fields must agree: a rewrite of the same length within the mtime's
+   resolution would otherwise pass unnoticed (lines 474-475).
+3. Otherwise, if the file exists, parse it. Accept the candidate only when it
+   is truthy and `Array.isArray(candidate.tasks)` (`agency.js:515`). A
+   malformed or structurally wrong file is treated as "no state", not as an
+   error propagated to the caller.
+4. On a parsed candidate: install it in place — `refreshDb(parsed)`
+   (`agency.js:488-492`) mutates the existing `db` object's keys in place
+   rather than swapping references, so holders of the old reference keep seeing
+   current data (lines 484-486). Set `loadedStat = stat`.
+5. Run the legacy migration once: `if (!migrated)` sets `migrated = true` and
+   calls `migrateLegacyState(db)` (`agency.js:523-526`). A re-read of a changed
+   file later does *not* re-run it.
+6. If the file could not be read *and* this process already holds a `db`,
+   keep that in-memory state and log `[agency] load failed, keeping the loaded
+   state:` (`agency.js:529-533`). Reading an unreadable shared file never
+   seeds a fresh board over another process's work.
+7. If there is no `db` and the read failed (or the file is absent),
+   build `defaultDb()` (lines 423-454: one project, one sprint, empty
+   tasks/escalations/decisions/standups/activity, with createdAt), set
+   `migrated = true`, `seedSprintOne()` (lines 570-618 — the tech office's own
+   backlog, role-fallback when a role is unstaffed), then `save()` to persist
+   (lines 535-540). This is the *only* path that intentionally writes on a
+   `load()`.
+
+`state()` calls `load()` first (`agency.js:2221-2225`) but derives escalation
+levels in memory and never writes on a pure read (comment line 2223).
+
+A long-lived office therefore never serves a copy it loaded minutes ago: the
+shared file is the truth, and the cache is only trusted while the stat matches.
+
+## 3. Save behaviour
+
+Atomic tmp+rename, external-file merge, and a fingerprint taken *before* the
+rename.
+
+`save()` (`agency.js:664-690`):
+
+- Returns `false` immediately if `!db` (line 665). No state object, no write.
+- Detects an external writer before writing: `diskStat = stateStat()`; if
+  `loadedStat` exists and either `size` or `mtimeMs` differs, read and parse
+  `FILE` and call `mergeSavedState(candidate)` when it is an object
+  (lines 670-679). A read/parse failure is logged
+  (`[agency] save: could not read changed state before merge:`) but does *not*
+  abort the save (lines 676-677) — the in-memory state is still written.
+- Writes `JSON.stringify(db, null, 2)` to `FILE + '.tmp'` (line 680).
+- Stats the tmp file (`const st = fs.statSync(tmp)`, line 681).
+- Renames tmp over the real file: `fs.renameSync(tmp, FILE)` (line 682). The
+  rename is atomic on a single filesystem, so a reader never sees half a board
+  (comment lines 625-627).
+- Sets `loadedStat = { size: st.size, mtimeMs: st.mtimeMs }` from the *tmp*
+  stat (line 683). The fingerprint is taken from the temp file before the
+  rename because the rename keeps the inode — and therefore size and mtime —
+  so this fingerprint describes what was just written and does not depend on
+  what another process wrote to the target in the meantime (lines 628-632).
+- Returns `true` (line 684).
+- On any thrown error: logs `[agency] save failed:`, best-effort
+  `unlinkSync(tmp)` (ignored if missing), returns `false` (lines 685-689).
+
+`mergeSavedState(parsed)` (`agency.js:633-662`) is a *union*, not a
+deep merge:
+
+- Collections in scope: `projects`, `sprints`, `tasks`, `escalations`,
+  `decisions`, `standups`, `activity` (line 635).
+- For each collection, if the on-disk array is empty, skip it — so a disk
+  that has none does not delete the in-memory additions (lines 637-638). This
+  is what gives AC1 its non-clobber guarantee.
+- An entry with an `id` (non-null) is appended if its id is not already known
+  in memory (lines 648-652).
+- An entry without an `id` is deduplicated by `JSON.stringify` (lines 653-658).
+- A non-object entry is appended unconditionally (lines 644-646).
+- Records already known by id are *not* updated. If another process changed the
+  fields of an existing record, this process keeps its (possibly stale) version
+  of that record; only newly created records are imported. This is the main
+  limitation of the merge — it preserves identity of data, not the latest value.
+
+## 4. Legacy migration rules
+
+`migrateLegacyState(d)` (`agency.js:551-567`) runs once per process, at the
+first `load()`, and only persists when it actually changed something
+(line 561, `save()` at 565). It delegates to `pipeline.migrateProject` /
+`pipeline.migrateTask`.
+
+Project migration (`project-pipeline.js:381-406`):
+
+- `status === 'active'` is rewritten to `delivering` with a note (lines 385-387).
+  `active` is a derived alias after this; it is never a stored value.
+- Any status failing `isProjectStatus` (i.e. not in `PROJECT_STATUSES`) is
+  overwritten with `registered` (lines 389-392). **This is a lossy rule.** The
+  original status is not retained in the record, and the note is built *after*
+  the overwrite, so it reads `unknown status registered -> registered`
+  (line 391) instead of naming what was there. This violates the office's
+  standing rule that an unrecognised value must be preserved and surfaced rather
+  than silently downgraded. It is documented here as a known defect, not fixed
+  (no production change was made for this task).
+- Missing arrays/fields are backfilled with defaults: `acceptanceCriteria`
+  becomes `[]`; `delivery`, `dueAt`, `triagedAt`, `acceptedAt`, `closedAt`,
+  `acceptedBy`, `handoff` become `null`; `ratified` becomes `false`
+  (lines 393-403).
+
+Task migration (`project-pipeline.js:416-435`):
+
+- `acceptanceStatus` is backfilled to `'pending'` when absent (lines 419-422).
+- A task that is `done` but has no `deliverable` (P3 introduced the field)
+  keeps `done` and gains a synthetic deliverable `{ kind: 'record',
+  summary: 'Closed before the deliverable field existed; no deliverable was
+  recorded at the time.', ref: null, url: null, at, migrated: true }`
+  (lines 423-431). An invented deliverable would be a false claim about the
+  work; the synthetic one states honestly that none was recorded.
+
+Idempotency: a second run sees `delivering` (recognised), `registered`
+(recognised), present fields, and a deliverable, so it produces no notes and
+does not persist (`migrated` is also process-local, so a fresh process re-runs
+the migration on first read but reaches the same result). Reversibility: the
+original unknown status is gone (see the defect above); `active` cannot be
+reconstructed because it was an alias; field defaults cannot be distinguished
+from genuinely empty ones. Restoring the pre-migration file from backup is the
+rollback.
+
+## 5. Concurrency model and AC summary (AC1-AC3)
+
+Model: optimistic, cooperative, no locks. Shared file as truth. Each process
+holds a `db` and a `loadedStat`. Change detection is stat-based (`load()`,
+lines 507-510); reconciliation on save is record-union
+(`mergeSavedState`, lines 633-662). There is no mutex, no file lock and no
+compare-and-swap; two processes renaming the *same* tmp name
+(`FILE + '.tmp'`, line 667) at once can collide. The contract assumes
+writers are the office's own instances and that their writes are brief.
+
+ACs enforced by `tools/agency_state_test.js` and the behaviour that satisfies
+them:
+
+- **AC1 — no clobber.** A second process writes a new task and the surviving
+  instance's own write does not remove it. Satisfied by same-size/mtime detection
+  (`load()`, lines 507-509 and `stateUnchanged`, lines 477-479) plus the merge
+  before the rename (lines 670-679), plus `mergeSavedState` skipping empty
+  collections and appending by id (lines 637-652). Test: lines 125-143,
+  asserting the external task survives both `agency.createTask` and the
+  subsequent file on disk.
+- **AC2 — visibility.** The changed file is visible to the next `agency.state()`
+  call of the long-lived instance. Satisfied by the stat mismatch forcing a
+  fresh read in `load()` (lines 507-522), refreshing `db` in place so the
+  same reference now carries the external record. Test: lines 115-122.
+- **AC3 — atomicity.** The file is written via a tmp file then renamed, with no
+  leftover tmp and a parseable complete document. Satisfied by
+  `writeFileSync(tmp)` + `renameSync(tmp, FILE)` (lines 680-682) and by the
+  best-effort `unlinkSync(tmp)` in the error path (line 687). Test: lines 145-152
+  and the other-writer fixture at lines 53-88, which uses the same tmp+rename.
+
+Limitations to state plainly:
+
+- The stat fingerprint only has size+mtime. An external write that happens to
+  produce the same size and an mtime equal at the filesystem's resolution
+  (typically 1 ms on ext4) will be treated as unchanged. Concurrent same-millisecond
+  writes can be missed.
+- The merge is additive by identity. Changed-but-same-id records are not
+  reconciled; the process whose `save()` runs last in wall time, among those
+  touching the same record, wins that field — but only because its in-memory
+  copy was never refreshed. Do not store conflicting edits to one record from
+  two processes.
+- Fixed tmp name; no lock; writers must be cooperative.
+
+## 6. Test hooks and scratch isolation
+
+Tests must never touch the live office state. The harness machinery is
+`tools/test-state.js`:
+
+- `isScratch(dir)` (lines 71-73) — true only when `dir` lies strictly inside
+  one of the scratch roots (`os.tmpdir()` or `/tmp`; lines 59-62) and is not the
+  root itself.
+- `liveStateDirs(env)` (lines 86-101) — the directories a harness may not
+  destroy: `ROOT/state`, the site profile's `stateDir` if set, and any
+  non-scratch `AGENCY_STATE_DIR`. These are evaluated from the environment as it
+  was at harness start, before any override (lines 83-84).
+- `prepareState(defaultDir, liveDirs, options)` (lines 179-205) — the standard
+  entry point. Validates that the requested directory is scratch and not live;
+  on any violation it falls back to the harness default and prints a warning
+  (lines 182-186) rather than failing. It then `rmSync`s and recreates the
+  directory (mode `0700`, lines 188-189) and points `AGENCY_STATE_DIR`,
+  `AGENCY_CREDENTIALS_FILE` and (usually) `AGENCY_OWNER_SECRET_FILE` at scratch
+  (lines 192-203). Must run before any office module is required
+  (lines 160-161), because the paths are cached at load time.
+- `options.keepLiveOwnerSecret` (lines 163-174) — a harness that *starts* an
+  office uses the default (scratch secret, so it never overwrites the live
+  owner secret). A harness that *talks to* the running office passes
+  `keepLiveOwnerSecret: true` so it uses the office's own credential file.
+- `isolatedStateEnv(defaultDir, env)` (lines 221-245) — for a tool that *spawns*
+  an office instead of running in-process. Returns `{dir, env}` with a fresh
+  scratch state dir, copies every file from the live state directory *except*
+  `credentials.json` and `owner.secret` (lines 229-231), so the spawned office
+  provisions its own credentials and can never write the live ones.
+- `agency_state_test.js` calls `prepareState('/tmp/agency-state-test')` at line
+  33 and only then `require('agency.js')` at line 35 — the canonical ordering.
+
+Result: scratch state is confined to `/tmp`, the office live state is read-only to
+harnesses, and any unsafe request degrades to the harness default with a
+logged warning rather than destroying data.
+
+## 7. Failure modes
+
+- **Failed save returns false.** `save()` catches any error from stat/read/parse/
+  write/rename, logs `[agency] save failed:` and returns `false`
+  (`agency.js:685-689`). Callers that cannot tolerate a half-applied change
+  (e.g. escalation resolution) are expected to undo it instead of pretending
+  success (`agency.js:621-623`). The in-memory `db` still holds the change even
+  when the write failed, so the next `save()` retries against whatever is on
+  disk.
+- **Unreadable state file keeps the in-memory state.** If a `db` already exists,
+  `load()` does not replace it and does not seed; it logs
+  `[agency] load failed, keeping the loaded state:` and returns `db`
+  (`agency.js:529-534`). If no `db` exists, it logs
+  `[agency] load failed, reseeding:` and calls `defaultDb()` + `seedSprintOne()` +
+  `save()`, which *overwrites* the unreadable file (`agency.js:535-540`). That
+  is an intentional last-resort, not a silent recovery.
+- **No partial final file.** The write goes to `agency.json.tmp` and is renamed
+  over the target (lines 680-682). A failure leaves the previous file intact;
+  the tmp file is best-effort unlinked (line 687). A crash during
+  `writeFileSync` can leave a stale `.tmp`, which the next load ignores
+  (`load()` only reads `FILE`, lines 512-518). Rename on the same filesystem is
+  atomic, so a reader never observes half JSON (`agency_state_test.js:145-152`).
+- **Merge parse failure does not halt the save.** If the changed file cannot be
+  parsed during a save, the error is logged and the in-memory state is written
+  anyway (lines 676-679). That write can then clobber the unreadable content of
+  the other writer, so this is a recovery path, not normal operation.
+- **Legacy migration downgrades unknown statuses.** As documented in
+  section 4, an unrecognised project status becomes `registered` with the original
+  value lost. This is the most significant data-integrity exposure in this
+  contract and needs a fix that preserves and surfaces the original (per the
+  Database Engineer's standing rule); the current code does not do that.
+- **No fsync.** The tmp file is not fsynced before rename. A power loss or
+  kernel panic between `writeFileSync` and `renameSync` could leave the previous
+  file (acceptable) or the new file half-written on some filesystems. Not covered
+  by the existing tests.
+- **Malformed file is treated as "no state".** `load()` accepts a candidate only
+  when `Array.isArray(candidate.tasks)` (line 515). A file that is valid JSON but
+  lacks that field is discarded as if absent, then reseeded on the first load of
+  a fresh process (lines 535-540) — this can overwrite a novel or corrupt board.
+- **`migrated` is process-local.** A new process re-runs migration on its first
+  read (lines 523-526). The flag does not survive restarts; it only prevents
+  repeated migration *within* one process.
+
+## 8. Operational notes
+
+- **Do not read or write `state/agency.json` directly while the server is
+  running.** The server holds the state in memory and overwrites the file on its
+  next save; a hand edit is lost and can corrupt the in-memory view
+  (`server.js:1154`: "The server owns state/agency.json — never read it
+  directly."). Always go through the API (`GET /api/agency/state`, task endpoints,
+  `POST /api/agency/...`).
+- The same rule applies to every harness: never destroy the office's live state.
+  Use `tools/test-state.js` (`prepareState` / `isolatedStateEnv`) and
+  scratch space under `/tmp`. `AGENCY_STATE_DIR` must be set *before* any office
+  module loads, because `office-paths.js` reads it once (lines 29-31).
+- `state/` is gitignored and server-owned. Never commit it
+  (`AGENTS.md`, "Version control" — "Never commit `state/`").
+- `AGENCY_STATE_DIR` moves the *whole* state directory, including
+  `credentials.json` unless `AGENCY_CREDENTIALS_FILE` overrides it; the
+  credential CLI and the server agree because both read `office-paths.js`
+  (`office-paths.js` doc, lines 1-38).
+- A second office instance sharing the same `AGENCY_STATE_DIR` is supported as
+  long as both use this load/save contract; arbitrary external writers must use
+  tmp+rename and the same JSON shape, or their work is at risk of being merged
+  only by identity (section 3).
+- Keep migration reversible by keeping a backup of `agency.json` before a
+  migration-bearing upgrade. The in-place migration persists by calling `save()`
+  (`agency.js:565`) and there is no down-migration in code.
+
+## Verification
+
+This document was produced by reading the cited source. In keeping with the
+task constraint (no shell commands were run during authoring), the tests were
+not executed here. The expected acceptance commands are:
+
+- `node tools/agency_state_test.js` — 15 assertions (AC1, AC2, AC3 plus harness
+  state-dir guard), reporting `N passed, 0 failed`.
+- `node tools/office_paths_test.js` — path-resolution cases in child processes.
+
+Both rely on `tools/test-state.js` placing scratch state under `/tmp`, so they
+must be run with the service's environment intact; the harnesses handle that case
+automatically by falling back to (and reporting) their scratch default.
