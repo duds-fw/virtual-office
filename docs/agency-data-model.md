@@ -1,11 +1,12 @@
 # Agency Data Model — Project, Sprint and Task
 
-Owner: Product Owner (`product_owner_product_manager`) · Task: `task_tt77y4`
+Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_o0qu4i`
 
 Every claim below was read out of the code in this pass: `agency.js`,
-`project-pipeline.js`, `capacity.js`, `docs/design-project-pipeline.md`, and
-`office-paths.js` / `activity-journal.js` for file paths. References are
-`file:line`. Disagreements between the code and the design doc are named in §6.
+`project-pipeline.js`, `capacity.js`, `office-paths.js`,
+`activity-journal.js`, and `docs/design-project-pipeline.md` for the design
+doc. References are `file:line`. Disagreements between the code and the design
+doc are named in §6.
 
 ## 1. Persistence envelope
 
@@ -33,14 +34,14 @@ The office keeps its book in one JSON document: `state/agency.json`
   moves old records onto the pipeline vocabulary
   (`project-pipeline.js:381-435`).
 
-Seeded top-level keys: `projects`, `sprints`, `tasks`, `escalations`,
-`decisions`, `standups`, `activity`, `createdAt` (`agency.js:444-453`). Two
-collections exist at runtime but are neither seeded nor merged:
-`agentSessions` (`agency.js:830-833`) and `lessons` (`agency.js:2573-2577`).
-The activity journal is a **separate** file, `state/activity.jsonl`: one JSON
-line per event, never rewritten (`activity-journal.js:22, 56-70`).
-`agency.json` is working state; the journal is the permanent record
-(`activity-journal.js:9-11`).
+**Top-level keys of the state document.** Seeded: `projects`, `sprints`,
+`tasks`, `escalations`, `decisions`, `standups`, `activity`, `createdAt`
+(`agency.js:444-453`). Two more exist at runtime but are neither seeded nor
+merged: `agentSessions` (`agency.js:825-833`) and `lessons`
+(`agency.js:2573-2578`). The activity journal is a **separate** file,
+`state/activity.jsonl`: one JSON line per event, never rewritten
+(`activity-journal.js:22, 56-70`). `agency.json` is working state; the journal
+is the permanent record (`activity-journal.js:9-11`).
 
 ## 2. Entities
 
@@ -54,12 +55,12 @@ Created by `createProject` (`agency.js:1005-1041`), moved by
 | `id` | string | `createProject` | `proj_` + 6 base36 chars; unique key |
 | `name`, `goal`, `client` | string | `createProject` | free text; name defaults to `Untitled project`, client to `internal` (`agency.js:1009-1011`); a goal is not an acceptance criterion (`design-project-pipeline.md:172-173`) |
 | `status` | enum(7) | `createProject`, `transitionProject` | `registered, triaged, planning, delivering, acceptance, done, cancelled` (`project-pipeline.js:18-26`); `active` is derived, never stored (`project-pipeline.js:29, 64-71`) |
-| `acceptanceCriteria[]` | object[] | `setAcceptanceCriteria`, `mergeAcceptanceCriteria`, `verifyCriterion` | non-empty with falsifiable text before leaving `triaged` (P2, `project-pipeline.js:138-154, 273-276`); `met:true` needs evidence (`agency.js:1193-1208`); `metBy[]` may only name this project's tasks (`agency.js:1210-1225`) |
+| `acceptanceCriteria[]` | object[] | `setAcceptanceCriteria`, `mergeAcceptanceCriteria`, `verifyCriterion` | each criterion is `{id, text, met, metBy[], evidence}` (`project-pipeline.js:165-173`), plus `verifiedAt`/`verifiedBy` once it is marked met (`agency.js:1230-1235`); non-empty with falsifiable text before leaving `triaged` (P2, `project-pipeline.js:138-154, 273-276`); `met:true` needs evidence (`agency.js:1193-1208`); `metBy[]` may only name this project's tasks (`agency.js:1210-1225`) |
 | `delivery` | object \| null | `transitionProject` on entering `acceptance` | stored verbatim from the caller; the engine assembles nothing (`agency.js:1079-1081`) |
 | `budgetHours`, `dueAt` | number | `createProject` | budget defaults to 480, overrun computed against spent hours (`project-pipeline.js:361-362`); `dueAt` null = no deadline (`agency.js:1018-1019`) |
 | `triagedAt`, `acceptedAt`, `closedAt`, `createdAt` | ms \| null | `createProject`, `transitionProject` | stamped on entry to `triaged`, on `done` and on `cancelled` (`agency.js:1025, 1078, 1082-1090`) |
 | `acceptedBy`, `ratified` | matrixRole \| null, boolean | `transitionProject` | `acceptedBy` is the role that closed the project; `ratified` is true when that role was `client` (`agency.js:1085-1086`) |
-| `handoff` | object \| null | `newHandoff`, `recordHandoff` | `to` must be a known partner office (`agency.js:886, 966-968`); state moves only along `HANDOFF_TRANSITIONS` (`agency.js:915-922, 976-985`) |
+| `handoff` | object \| null | `newHandoff`, `recordHandoff` | `to` must be a known partner office (`agency.js:886, 966-968`); the record carries `to, state, partnerProjectId, proposalMessageId, sentAt, deliveryMessageId, deliveredAt, decision, decidedAt, decidedBy, note, evidence, verdictSentAt, createdAt` (`agency.js:925-942`); `state` ∈ `requested, proposed, delivered, accepted, rework_requested, rejected` (`agency.js:900-907`) and moves only along `HANDOFF_TRANSITIONS` (`agency.js:915-922, 976-985`) |
 
 ### 2.2 Sprint — `sprints[]`
 
@@ -73,6 +74,10 @@ Created by `createSprint` (`agency.js:1290-1322`), closed by `closeSprint`
 | `startDate`, `endDate` | ms | `createSprint` | `endDate = startDate + days*86400000`, days default 14 (`agency.js:1314`) |
 | `status` | `active` \| `completed` | `createSprint`, `closeSprint` | one active sprint per project — opening one completes the incumbent (`agency.js:1301-1307`); closing requires `active` (`agency.js:1336`) |
 | `completedAt`, `createdAt`, `closedReason` | ms, string \| null | `createSprint`, `closeSprint` | `completedAt` stamped when the sprint completes; `closedReason` says why it ended (`agency.js:1305, 1339-1341`) |
+
+A project in `registered` or `triaged` may not have a sprint at all (P1):
+`createSprint` refuses with `illegal_project_transition`
+(`agency.js:1297-1299`).
 
 ### 2.3 Task — `tasks[]`
 
@@ -91,7 +96,7 @@ Created by `createTask` (`agency.js:1349-1397`), patched by `updateTask`
 | `ownerId`, `createdBy` | string \| null | `assignTask`, `updateTask`, `advanceTask`, `createTask` | `ownerId` is a roster id, null = unstaffed; `advanceTask` clears it (`agency.js:1575`); changing `role` clears it and returns the task to `backlog` (`agency.js:2414-2422`) |
 | `status` | enum(7) | `createTask`, `setTaskStatus`, `updateTask`, `advanceTask` | `backlog, ready, in_progress, review, blocked, done, cancelled` (`agency.js:355`); an unknown status is refused, never stored (`agency.js:754-757, 1797`) |
 | `gates` | object | `approveGate` | `<gateId>: 'approved'`, `<gateId>_by`, `<gateId>_byAgent`, `<gateId>_at` (`agency.js:1901-1905`) |
-| `deliverable`, `attachments[]` | object, object[] | `updateTask`, migration | `deliverable` is `{kind, summary, ref, url, at}`; `summary` is required before close and `kind === 'code'` additionally requires `ref` (P3, `agency.js:1526-1548, 2322-2339`); attachments: max 8, kind ∈ `screenshot, file`, name matches `ATTACHMENT_NAME_RE`, summary ≤ 280 chars (`agency.js:109-112, 2345-2371`) |
+| `deliverable`, `attachments[]` | object, object[] | `updateTask`, migration | `deliverable` is `{kind, summary, ref, url, at}`; `summary` is required before close and `kind === 'code'` additionally requires `ref` (P3, `agency.js:1526-1548, 2322-2339`); the migration backfilled for a pre-P3 close adds `migrated: true` (`project-pipeline.js:423-433`); an attachment is `{kind, name, summary, at}` (`agency.js:2369`): max 8, kind ∈ `screenshot, file`, name matches `ATTACHMENT_NAME_RE`, summary ≤ 280 chars (`agency.js:109-112, 2345-2371`) |
 | `acceptanceStatus`, `blockedReason` | enum, string \| null | `updateTask`, `applyStatusTransition`, `setTaskStatus` | `acceptanceStatus` ∈ `pending, accepted, changes_requested`, and a verdict other than `pending` needs an acceptor who is not the executor (`agency.js:2294-2313`); `blockedReason` is set when blocked and cleared on any other status (`agency.js:1836-1843`) |
 | `createdAt`, `startedAt`, `completedAt`, `dueAt` | ms \| null | `createTask`, `setTaskStatus`, `advanceTask` | `startedAt` on entry to `in_progress` (`agency.js:1809`); `completedAt` on close (`agency.js:1550, 1777`); `dueAt` = sprint end (`agency.js:1388`) |
 | `defect`, `decisionId` | boolean, string | **no writer** | `defect` is read by `metrics` (`agency.js:2144`), `decisionId` by `answerDecision` (`agency.js:2543`); nothing sets either, so `metrics().defects.count` is always 0 |
@@ -146,7 +151,7 @@ Written by `recordEscalation` (`agency.js:1964-2006`), closed by
 | `reason`, `resolution` | string | `recordEscalation`, `resolveEscalation` | free text |
 | `level` | 1..3 | derived | `min(3, 1 + floor((now - blockedSince)/24h))` (`agency.js:1933`); `BLOCK_ESCALATION_MS` defaults to 24 h (`agency.js:131`) |
 | `owner`, `matrixRole` | string | derived | the escalation-path entry for the level (`agency.js:115-119, 1936-1938`) |
-| `blockedSince`, `createdAt` | ms | `recordEscalation` | `blockedSince` is the escalation clock and is kept from the first open escalation when a task is re-blocked (`agency.js:1967`) |
+| `blockedSince`, `createdAt` | ms | `recordEscalation` | `blockedSince` is the escalation clock and is kept from the first open escalation when a task is re-blocked (`agency.js:1967`); `createdAt` is stamped with the record (`agency.js:1993`) |
 | `resolvedAt` | ms \| null | `resolveEscalation`, `resolveEscalations` | set when the task leaves `blocked` (`agency.js:1842`) or is done (`agency.js:1554`); rolled back if the save fails (`agency.js:1632-1640`) |
 
 ### 2.8 Decision — `decisions[]`
@@ -314,8 +319,9 @@ as auto-assignment (`agency.js:1430-1434`).
 exempt (`agency.js:166`). When a role's cap is spent, `assignTask` blocks the
 task with `role_token_budget_exhausted` and records an escalation
 (`agency.js:1409-1424`). `roleTokenState` reports
-`used/capacity/utilization/exhausted` per role (`agency.js:169-179`), and
-`metrics().tokens` office-wide (`agency.js:2167-2181`).
+`used/capacity/utilization/exhausted/unlimited` per role
+(`agency.js:169-179`), and `metrics().tokens` office-wide
+(`agency.js:2167-2181`).
 
 `capacity.js` is a **read model for the dashboard** and writes nothing: host
 resources (`sampleResources`, `capacity.js:83-110`), the provider's quota
@@ -369,7 +375,7 @@ Each item was found while writing this document. "Design doc" means
 10. **Unmerged collections.** `mergeSavedState` merges only seven collections
     (`agency.js:635`); `agentSessions` and `lessons` live in the same file but
     a concurrent writer's copies are overwritten by the next `save()`
-    (`agency.js:680-682`), and neither is in the seeded envelope
+    (`agency.js:680`), and neither is in the seeded envelope
     (`agency.js:444-453`).
 11. **`defect` and `decisionId` are read but never written.** `metrics` counts
     `t.defect` (`agency.js:2144`) and `answerDecision` reads `t.decisionId`

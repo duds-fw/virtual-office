@@ -1,7 +1,12 @@
 # Agency Requirements Map — Virtual Office
 
-Owner: Business Enablement (`business_enablement`) · Task: `task_w0669p` ·
+Owner: Business Enablement (`business_enablement`) · Task: `task_zqfhkj` ·
 Companion: `docs/agency-data-model.md`
+
+Revision: checked against the office as it stands on 2026-11-09 — `agency.js`,
+`server.js`, `project-pipeline.js`, `activity-journal.js`, `capacity.js`,
+`office-paths.js`, the standing rules in `AGENTS.md`, and the owner decisions
+in `docs/agency-decisions.md`. Every source below is live.
 
 This document states what the Virtual Office requires of itself, as a numbered
 set of falsifiable requirements, each traceable to a line of code or to a
@@ -41,9 +46,10 @@ itself.
   In scope is that a decision carries a question, a context and concrete
   options (`agency.js:2480-2509`).
 - **The office's own procedure** — the SOP (`docs/sop-virtual-office.md`,
-  ratified 2026-10-26, `agency-decisions.md:560-568`) and the role guidelines
-  are separate instruments with their own clause ids; where they impose a
-  stronger obligation than the code, §7 names it.
+  ratified 2026-10-26, `agency-decisions.md:560-568`, re-affirmed by the owner
+  2026-10-30, `agency-decisions.md:589-612`) and the role guidelines are
+  separate instruments with their own clause ids; where they impose a stronger
+  obligation than the code, §7 names it.
 
 **Precedence.** `AGENTS.md` and `docs/agency-decisions.md` outrank this
 document; the SOP and the role guidelines outrank it only where those are
@@ -87,10 +93,11 @@ trading company (`agency.js:218-222`, D11.2, `agency-decisions.md:680-688`).
 | `dba` | `database_administrator` | Owns database operations and release | Deployment, Operations | 20 | `agency.js:212` |
 | `sd` | `it_support_service_desk` | Owns operational support and the service desk | Operations | 24 | `agency.js:213` |
 
-Two actors are named by the code but are not on this roster: `client` — the
-owner, at level 3 of the escalation path and as the ratifying role — and the
-extra task-level acceptor `orchestrator_lead` (`agency.js:114-119`,
-`agency.js:128`). A roster that cannot work a phase, cannot approve a gate or
+One actor is named by the code but is not on this roster: `client` — the
+owner, at level 3 of the escalation path and as the ratifying role
+(`agency.js:114-119`). The code also names `orchestrator_lead` as a task-level
+acceptor (`agency.js:128`); the roster already staffs that role as `orch`. A
+roster that cannot work a phase, cannot approve a gate or
 has nobody able to accept is refused at load, not discovered mid-sprint
 (`agency.js:273-313`).
 
@@ -114,8 +121,8 @@ terminal (`project-pipeline.js:43-44`).
 | 2 | Triage | project registered | budget, deadline and a falsifiable acceptance checklist | Product Owner | `setAcceptanceCriteria` refuses a non-falsifiable checklist (`agency.js:1112-1122`, `project-pipeline.js:138-154`) | partially — the checklist is checked, budget and deadline are not, and the triage actor is not |
 | 3 | Planning | triaged | a sprint opened and tasks created with estimates and roles | PO + Orchestrator | P2 on the `triaged → planning` edge (`project-pipeline.js:273-276`); P1 forbids an active sprint before planning (`project-pipeline.js:232-240`) | partially — preconditions checked, actor not |
 | 4 | Delivery | planned | sprint work done, checklist evidenced | phase-matched delivery roles | task-level gates and P3 (`agency.js:1560-1568`, `agency.js:1531-1548`) | no — the stage is a status with no gate of its own |
-| 5 | Acceptance | delivered | the Product Owner accepts or requests changes | Product Owner (QA verifies) | P8 acceptor authorisation and P7 no-self-acceptance (`project-pipeline.js:285-302`) | yes — the only stage edge with an actor check |
-| 6 | Done | accepted | project closed, lessons recorded | Orchestrator | P4: every criterion met, every `metBy` task done and in this project (`project-pipeline.js:200-226`, `323-324`) | yes |
+| 5 | Acceptance | delivered | the Product Owner accepts or requests changes | Product Owner (QA verifies) | P8 acceptor authorisation and P7 no-self-acceptance (`project-pipeline.js:285-302`) | yes — the acting role is checked |
+| 6 | Done | accepted | project closed, lessons recorded | Orchestrator | P4: every criterion met, every `metBy` task done and in this project (`project-pipeline.js:200-226`, `323-324`), plus P8 and P7 on the edge (`project-pipeline.js:306-325`) | yes — the acting role is checked |
 
 **Where the code does not enforce a stage.** Registration, Triage, Planning and
 Delivery are enforced as *preconditions* only. The design's RACI assigns an
@@ -168,7 +175,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-003** A write that finds the file changed since this process last read it merges the other writer's records for the seven seeded collections instead of overwriting them (`agency.js:633-662`, `agency.js:670-679`).
 - **FR-004** An unparseable state file is kept and loaded, not overwritten (`agency.js:529-534`).
 - **FR-005** A project is created with status `registered`, an empty acceptance checklist, a null delivery and a budget of 480 hours (`agency.js:1005-1029`).
-- **FR-006** A project created over HTTP is refused unless both a name and a goal are present (`server.js:2944-2948`).
+- **FR-006** A project created over HTTP is refused unless both a name and a goal are present (`server.js:2944-2951`).
 - **FR-007** A project may carry an interoffice handoff, and a handoff to an unknown partner office is refused (`agency.js:1030-1036`).
 
 ### 4.2 Sprints
@@ -177,7 +184,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-009** A project in `registered` or `triaged` may not have an active sprint (invariant P1) (`agency.js:1297-1299`, `project-pipeline.js:232-240`).
 - **FR-010** Opening a sprint completes the incumbent active sprint of the same project, so a project has one active sprint (`agency.js:1301-1307`).
 - **FR-011** A sprint may only be closed while it is active, and the reason it ended is recorded (`agency.js:1332-1345`).
-- **FR-012** Only the orchestrator lead or the client may close a sprint over HTTP (`server.js:2917-2926`).
+- **FR-012** Only the orchestrator lead or the client may close a sprint over HTTP (`server.js:2920-2928`).
 - **FR-013** A task may only live in a sprint belonging to its own project (`agency.js:1360-1367`, `agency.js:2265-2267`).
 
 ### 4.3 Task lifecycle and status lanes
@@ -197,7 +204,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-026** An estimate is a finite number of hours between 0.25 and 200, defaulting to 8, and a task's points are `max(1, round(hours / 4))` (`agency.js:388-389`, `agency.js:750-752`, `agency.js:1368-1369`).
 - **FR-027** A blocked task records why it is blocked, and the reason is cleared on any other status (`agency.js:1836-1843`).
 - **FR-028** A task in `in_progress` or `review` may not be cancelled (`agency.js:2432-2434`).
-- **FR-029** A task may carry at most 8 attachments of kind `screenshot` or `file`, whose names must be plain file names, and an attachment is served only over the office's own authenticated route (`agency.js:109-112`, `agency.js:2345-2371`, `server.js:2804-2836`).
+- **FR-029** A task may carry at most 8 attachments of kind `screenshot` or `file`, whose names must be plain file names, and an attachment is served only over the office's own authenticated route (`agency.js:109-112`, `agency.js:2345-2371`, `server.js:2807-2838`).
 
 ### 4.4 Capacity and hours
 
@@ -232,11 +239,11 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-052** Only `product_owner_product_manager` or `client` may accept a project (invariant P8) (`project-pipeline.js:58`, `project-pipeline.js:190-192`).
 - **FR-053** The role that accepts a project must differ from every role that produced a `metBy` task behind a met criterion (invariant P7) (`project-pipeline.js:181-185`, `project-pipeline.js:290-302`).
 - **FR-054** A project in `acceptance` returns to `planning` only through an authorised acceptor, and the move clears the acceptance stamp and every criterion's `met` and `evidence` (`project-pipeline.js:328-332`, `agency.js:1093-1101`).
-- **FR-055** The stage endpoints exist as `POST /api/agency/project/:id/{triage, plan, deliver, verify, accept, ratify, cancel}` and each drives the stage machine rather than writing the status directly (`server.js:3045-3184`, `agency.js:1054-1106`).
-- **FR-056** The ratification endpoint refuses any acting role other than `client` (`server.js:3159-3168`).
-- **FR-057** A request for changes on the accept endpoint sends the project back to `planning` (`server.js:3151-3153`).
-- **FR-058** A cancelled project records the reason it was cancelled (`server.js:3171-3181`).
-- **FR-059** `GET /api/agency/project/:id` serves one project's detail and `GET /api/agency/projects` serves every project with its progress (`server.js:2958-2979`, `agency.js:1242`, `agency.js:1267`).
+- **FR-055** The stage endpoints exist as `POST /api/agency/project/:id/{triage, plan, deliver, verify, accept, ratify, cancel}` and each drives the stage machine rather than writing the status directly (`server.js:3048-3187`, `agency.js:1054-1106`).
+- **FR-056** The ratification endpoint refuses any acting role other than `client` (`server.js:3162-3171`).
+- **FR-057** A request for changes on the accept endpoint sends the project back to `planning` (`server.js:3154-3156`).
+- **FR-058** A cancelled project records the reason it was cancelled (`server.js:3173-3187`).
+- **FR-059** `GET /api/agency/project/:id` serves one project's detail and `GET /api/agency/projects` serves every project with its progress (`server.js:2961-2982`, `agency.js:1242`, `agency.js:1267`).
 
 ### 4.7 Token budgets and escalation
 
@@ -256,22 +263,32 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 
 ### 4.9 The owner and client channels
 
-- **FR-070** `POST /api/client/decision` raises a decision on the board and sends it to the owner channel, and it requires the `board` scope (`server.js:3358-3366`).
+- **FR-070** `POST /api/client/decision` raises a decision on the board and sends it to the owner channel, and it requires the `board` scope (`server.js:3361-3368`).
 - **FR-071** A decision carries a question of at most 400 characters, a context of at most 800 characters and at most six options, each with an id, a label of at most 80 characters and a note of at most 200 characters, and it expires seven days after it is raised (`agency.js:2480-2509`).
 - **FR-072** Only a pending decision may be answered and an answer requires attribution (`agency.js:2512-2517`).
-- **FR-073** The attribution on an answered decision comes from the authenticated caller and not from the request body, and the owner may answer from either channel because both post to the same engine method `answerDecision` (`server.js:3372-3378`, D9.4, `agency-decisions.md:497-507`).
+- **FR-073** The attribution on an answered decision comes from the authenticated caller and not from the request body, and the owner may answer from either channel because both post to the same engine method `answerDecision` (`server.js:3375-3381`, D9.4, `agency-decisions.md:497-507`).
 - **FR-074** Answering a decision releases the blocked task that raised it (`agency.js:2526-2535`).
-- **FR-075** `POST /api/client/notify` sends a plain-text message to the owner channel, requires the `client` scope, refuses an empty text and truncates the message at 4000 characters (`server.js:3340-3351`).
+- **FR-075** `POST /api/client/notify` sends a plain-text message to the owner channel, requires the `client` scope, refuses an empty text and truncates the message at 4000 characters (`server.js:3343-3354`).
 
 ### 4.10 The console's observation of the engine
 
-- **FR-076** `GET /api/agency/vocabulary` serves the task statuses, the project statuses, the project stages, the phases, the phase-to-role map, the gates with their approver roles, the task status groups and the roster with each role's phases (`agency.js:2645-2704`, `server.js:2696-2701`).
+- **FR-076** `GET /api/agency/vocabulary` serves the task statuses, the project statuses, the project stages, the phases, the phase-to-role map, the gates with their approver roles, the task status groups and the roster with each role's phases (`agency.js:2645-2704`, `server.js:2699-2704`).
 - **FR-077** The console holds no status list, phase list, stage list, gate list or role list of its own; every one of those lists is served by the engine (D9 standing rule, `agency-decisions.md:550-558`).
-- **FR-078** `GET /api/agency/state` serves the projects, sprints, tasks, roster, escalations, the newest 50 activity entries, the metrics and a computed standup, while `GET /api/agency/standup` serves a computed standup and `POST /api/agency/standup` records one (`agency.js:2221-2242`, `server.js:2703-2723`).
-- **FR-079** `GET /api/agency/timeline` orders the projects by deadline and then by stage index, names the role acting next on each project, and marks contention where two projects share that role (`server.js:2981-3029`).
+- **FR-078** `GET /api/agency/state` serves the projects, sprints, tasks, roster, escalations, the newest 50 activity entries, the metrics and a computed standup, while `GET /api/agency/standup` serves a computed standup and `POST /api/agency/standup` records one (`agency.js:2221-2242`, `server.js:2706-2726`).
+- **FR-079** `GET /api/agency/timeline` orders the projects by deadline and then by stage index, names the role acting next on each project, and marks contention where two projects share that role (`server.js:2984-3032`).
 - **FR-080** The board is observed, not operated: the task lifecycle, gate approval, assignment and delegation stay on the engine's internal command channel (D9.1, `agency-decisions.md:455-464`).
 - **FR-081** The read path is pure: a GET computes and returns, and persistence happens only from an explicit write (D9.6, `agency-decisions.md:527-537`).
-- **FR-082** No harness under `tools/` may print a SKIP label, count skipped checks or define a skipped helper (D9 standing rule on harness honesty, `tools/sop-consistency-check.js:611-624`).
+- **FR-082** No harness under `tools/` may print a SKIP label, count skipped checks or define a skipped helper (D9 standing rule on harness honesty, `tools/sop-consistency-check.js:611-625`).
+
+### 4.11 Handoffs, the journal stream and the remaining endpoints
+
+- **FR-083** The office serves one owner-facing read endpoint per concern — `GET /api/agency/capacity` (host, provider quota, token plan, model hierarchy), `/tokens` (today's spend against the budget), `/activity` (the journal), `/savings`, `/models` and `/health` — and each returns a computed payload without a board write (`server.js:2558-2663`, `server.js:3217-3273`).
+- **FR-084** `GET /api/agency/activity/stream` is a read-only server-sent event stream over the activity journal; it never mutates the board (`server.js:2665-2691`, `activity-journal.js:43-54`).
+- **FR-085** An interoffice handoff moves only along the recorded edges `requested → proposed → delivered → {accepted, rework_requested, rejected}`, and `rework_requested` may return to `proposed` or `delivered` (`agency.js:900-922`, `agency.js:972-985`).
+- **FR-086** `POST /api/agency/project/:id/handoff` records a handoff step on the project record, and a handoff aimed at an office this office does not know is refused (`server.js:3090-3097`, `agency.js:964-968`).
+- **FR-087** The acceptance-criteria endpoint merges into the existing checklist when the body carries `merge: true`, so a repeated proposal cannot clear a criterion that was already verified (`server.js:3078-3088`, `agency.js:1138-1153`).
+- **FR-088** A single escalation is closed over `POST /api/agency/escalation/:id/resolve`; the resolution stamps `resolvedAt` server-side and leaves the task's status and blocked reason alone (`server.js:2886-2902`, `agency.js:1594-1623`).
+- **FR-089** `POST /api/client/report` sends the owner digest to the owner channel and requires the `client` scope (`server.js:3335-3341`).
 
 ---
 
@@ -280,8 +297,8 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-N01** The office is billed per token and tracks spend per role against a 4,000,000 token/day budget, and a role that exceeds its budget is refused further work until the next local day (`AGENTS.md:48-51`).
 - **FR-N02** Structured output is filtered at the source, and a whole document is never fetched to read one field (`AGENTS.md:56-57`).
 - **FR-N03** A file's size is checked before it is read into context (`AGENTS.md:60-61`).
-- **FR-N04** Anything bulky passes through the caveman compression tools rather than into context, and the compression is reversible (`AGENTS.md:58-59`).
-- **FR-N05** A GET on the office API computes and returns and does not persist (`agency.js:2222-2224`, `agency.js:2086-2089`, `server.js:2713-2717`).
+- **FR-N04** Anything bulky passes through the caveman compression tools rather than into context, and the compression is reversible (`AGENTS.md:57-58`).
+- **FR-N05** A GET on the office API computes and returns and does not persist (`agency.js:2222-2224`, `agency.js:2086-2089`, `server.js:2706-2720`).
 - **FR-N06** A write persists only through `save()`, which writes a temporary file and renames it over the real one (`agency.js:664-690`).
 - **FR-N07** Every code change is committed locally before the task leaves `in_progress` (`AGENTS.md:173-175`).
 - **FR-N08** A deliverable of kind `code` carries the commit SHA in `ref`, and the engine refuses a code deliverable without one (`AGENTS.md:176-178`, `agency.js:1541-1548`).
@@ -293,9 +310,9 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-N14** No output of the office, its work or a role's work may describe it as certified, compliant or audit-ready (D8.1, `agency-decisions.md:247-265`, `AGENTS.md:166-168`).
 - **FR-N15** The office's own code is under version control, and a file found outside version control is the more urgent problem (`AGENTS.md:185-187`).
 - **FR-N16** The DevOps/SRE role owns the recoverability check on the Deployment gate, and a project whose delivered code cannot be restored does not pass `security_signoff` (`AGENTS.md:188-190`).
-- **FR-N17** A caller that is refused a check receives the refusal code in the office's error envelope with a message (`server.js:3038-3043`).
-- **FR-N18** A change to what a client sees is not accepted until it is verified in a real browser through the playwright MCP server (`AGENTS.md:99-107`).
-- **FR-N19** Work that is about the office is dispatched to the office and driven to a verified fix, and filing a task and reporting it as handled is not handling it (D10.2, D10.3, `agency-decisions.md:639-652`, `AGENTS.md:39-46`).
+- **FR-N17** A caller that is refused a check receives the refusal code in the office's error envelope with a message (`server.js:355-358`, `server.js:3041-3046`).
+- **FR-N18** A change to what a client sees is not accepted until it is verified in a real browser through the playwright MCP server; the repeatable sweep on a headless host is `node tools/ui_verify.js`, and the setup and acceptance path are written down in `docs/ui-verification.md` (`AGENTS.md:99-107`, `docs/ui-verification.md`).
+- **FR-N19** Work that is about the office is dispatched to the office and driven to a verified fix, and filing a task and reporting it as handled is not handling it (D10.2, D10.3, `agency-decisions.md:639-652`, `AGENTS.md:38-45`).
 
 ---
 
@@ -308,13 +325,13 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 | FR-003 | A write merges another writer's seven collections. | `agency.js:633-662` |
 | FR-004 | An unparseable state file is kept, not overwritten. | `agency.js:529-534` |
 | FR-005 | A project is created `registered` with an empty checklist. | `agency.js:1005-1029` |
-| FR-006 | An HTTP project creation needs a name and a goal. | `server.js:2944-2948` |
+| FR-006 | An HTTP project creation needs a name and a goal. | `server.js:2944-2951` |
 | FR-007 | An unknown interoffice partner is refused. | `agency.js:1030-1036` |
 | FR-008 | A sprint needs an existing project. | `agency.js:1293-1295` |
 | FR-009 | No active sprint before planning (P1). | `agency.js:1297-1299` |
 | FR-010 | Opening a sprint completes the incumbent one. | `agency.js:1301-1307` |
 | FR-011 | Closing a sprint requires it to be active and records why. | `agency.js:1332-1345` |
-| FR-012 | Only the orchestrator or the client closes a sprint. | `server.js:2917-2926` |
+| FR-012 | Only the orchestrator or the client closes a sprint. | `server.js:2920-2928` |
 | FR-013 | A task's sprint must belong to its project. | `agency.js:1360-1367` |
 | FR-014 | The task status vocabulary has exactly seven values. | `agency.js:355` |
 | FR-015 | An unknown status is refused, never stored. | `agency.js:754-757` |
@@ -357,11 +374,11 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 | FR-052 | Only PO or client may accept a project (P8). | `project-pipeline.js:58` |
 | FR-053 | The acceptor must differ from every evidence producer (P7). | `project-pipeline.js:181-185` |
 | FR-054 | Request-changes goes to `planning` and clears the verdicts. | `agency.js:1093-1101` |
-| FR-055 | Seven stage endpoints drive the stage machine. | `server.js:3045-3184` |
-| FR-056 | Only `client` may ratify. | `server.js:3159-3168` |
-| FR-057 | A change request returns the project to `planning`. | `server.js:3151-3153` |
-| FR-058 | A cancelled project records its reason. | `server.js:3171-3181` |
-| FR-059 | Project detail and project list are served. | `server.js:2958-2979` |
+| FR-055 | Seven stage endpoints drive the stage machine. | `server.js:3048-3187` |
+| FR-056 | Only `client` may ratify. | `server.js:3162-3171` |
+| FR-057 | A change request returns the project to `planning`. | `server.js:3154-3156` |
+| FR-058 | A cancelled project records its reason. | `server.js:3173-3187` |
+| FR-059 | Project detail and project list are served. | `server.js:2961-2982` |
 | FR-060 | Every role has a daily token cap; the orchestrator lead is exempt. | `agency.js:148-166` |
 | FR-061 | An exhausted role blocks its task, journals and escalates. | `agency.js:1409-1424` |
 | FR-062 | Escalation level derives from blocked duration, path PO → Orchestrator → Client. | `agency.js:1928-1936` |
@@ -372,16 +389,16 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 | FR-067 | Thirteen journal event types are named. | `activity-journal.js:25-39` |
 | FR-068 | A failing journal write does not stop the office. | `activity-journal.js:61-63` |
 | FR-069 | Board activity holds 200 entries; `state()` exposes 50. | `agency.js:699-704` |
-| FR-070 | `/api/client/decision` raises and delivers a decision. | `server.js:3358-3366` |
+| FR-070 | `/api/client/decision` raises and delivers a decision. | `server.js:3361-3368` |
 | FR-071 | A decision carries bounded question, context and options. | `agency.js:2480-2509` |
 | FR-072 | Only a pending decision is answerable, with attribution. | `agency.js:2512-2517` |
-| FR-073 | The answer's attribution comes from the authenticated caller. | `server.js:3372-3378`, D9.4 |
+| FR-073 | The answer's attribution comes from the authenticated caller. | `server.js:3375-3381`, D9.4 |
 | FR-074 | Answering a decision releases the task that raised it. | `agency.js:2526-2535` |
-| FR-075 | `/api/client/notify` sends bounded plain text to the owner channel. | `server.js:3340-3351` |
-| FR-076 | The engine serves the whole vocabulary. | `agency.js:2645-2704` |
+| FR-075 | `/api/client/notify` sends bounded plain text to the owner channel. | `server.js:3343-3354` |
+| FR-076 | The engine serves the whole vocabulary. | `agency.js:2645-2704`, `server.js:2699-2704` |
 | FR-077 | The console holds no vocabulary of its own. | D9 standing rule |
-| FR-078 | `GET /api/agency/state` serves the board read model; standup GET computes, POST records. | `agency.js:2221-2242` |
-| FR-079 | The timeline orders projects and marks role contention. | `server.js:2981-3029` |
+| FR-078 | `GET /api/agency/state` serves the board read model; standup GET computes, POST records. | `agency.js:2221-2242`, `server.js:2706-2726` |
+| FR-079 | The timeline orders projects and marks role contention. | `server.js:2984-3032` |
 | FR-080 | The console observes; the engine commands. | D9.1 |
 | FR-081 | A GET computes and does not persist. | D9.6 |
 | FR-082 | No harness under `tools/` reports a skipped check. | `tools/sop-consistency-check.js:611-624` |
