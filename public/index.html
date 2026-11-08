@@ -278,12 +278,13 @@
   @media (max-width:680px) {
     header { padding:0 10px; }
     .workforce-label { display:none; }
-    /* The status is a sentence, not a label: on a phone it wraps onto two
-       lines instead of hiding its end behind an ellipsis. */
+    /* The status is a sentence, not a label: on a phone it is one line that
+       ends in an ellipsis, not two lines that push the header about. */
     .head-meta { gap:8px; }
     .head-meta .workforce, .head-meta .workforce b {
-      white-space:normal; overflow:visible; text-overflow:clip; line-height:1.15;
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.15;
     }
+    .head-meta .workforce { max-width:104px; }
     .vnav-btn { font-size:10px; padding:4px 9px; }
     header .brand .wordmark { display:none; }
     .scene-wrap { min-height:40vh; }

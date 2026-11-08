@@ -141,6 +141,20 @@ function shortName(name, max) {
   return `${s.slice(0, Math.max(1, max - 1))}…`;
 }
 
+/**
+ * A project's tag on the core.
+ *
+ * A project carries a sentence for a name ("ADR-0007 §5: the failure alert
+ * reaches the Organization Administrator in the product"). The tag is the
+ * part before the first colon — the reference the office itself uses — and
+ * the full name stays in the panels.
+ */
+function projectTag(name) {
+  const s = String(name || '').trim();
+  const head = s.split(':')[0].trim();
+  return shortName(head || s, 16);
+}
+
 function timeAgo(ts) {
   const t = num(ts, 0);
   if (!t) return '—';
@@ -886,7 +900,7 @@ class CommandCore {
       transparent: true, depthWrite: false, depthTest: false,
     }));
     sprite.scale.set(8.4, 2.1, 1);
-    sprite.position.set(0, 9.4, 0);
+    sprite.position.set(0, 10.2, 0);
     this.core.add(sprite);
     this.coreLabel = sprite;
   }
@@ -964,10 +978,10 @@ class CommandCore {
     g.add(cap);
 
     const label = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: labelTexture(shortName(project.name, 20), project.stage || '', project.source.kind === 'human' ? '#38e0ff' : '#a78bfa'),
+      map: labelTexture(projectTag(project.name), project.stage || '', project.source.kind === 'human' ? '#38e0ff' : '#a78bfa'),
       transparent: true, depthWrite: false, depthTest: false,
     }));
-    label.scale.set(4.6, 1.15, 1);
+    label.scale.set(3.6, 0.9, 1);
     g.add(label);
 
     g.userData.__pick = { type: 'project', id: project.id };
@@ -977,7 +991,7 @@ class CommandCore {
     g.userData.label = label;
 
     const angle = (index / Math.max(total, 1)) * Math.PI * 2 + 0.35;
-    const radius = 15.2;
+    const radius = 12.8;
     g.position.set(Math.cos(angle) * radius, 0.6, Math.sin(angle) * radius);
     g.userData.baseAngle = angle;
     g.userData.radius = radius;
@@ -1006,8 +1020,8 @@ class CommandCore {
       map: labelTexture(shortName(office.label, 14), office.kind === 'owner' ? 'HUMAN ORIGINATOR' : 'VIRTUAL OFFICE'),
       transparent: true, depthWrite: false, depthTest: false,
     }));
-    label.scale.set(4.6, 1.15, 1);
-    label.position.y = 1.2;
+    label.scale.set(3.8, 0.95, 1);
+    label.position.y = 0.9;
     g.add(label);
 
     g.userData.__pick = { type: 'office', id: office.id };
@@ -1148,7 +1162,7 @@ class CommandCore {
       node.userData.project = project;
       node.userData.label.visible = !this.compact;
       node.userData.baseAngle = (i / Math.max(shown.length, 1)) * Math.PI * 2 + 0.35;
-      node.userData.radius = 15.2;
+      node.userData.radius = 12.8;
       const h = 0.6 + clamp(project.progress, 0, 1) * 3.4;
       node.userData.pillar.scale.y = Math.max(h, 0.05);
       node.userData.pillar.position.y = Math.max(h, 0.05) / 2;
@@ -1419,9 +1433,9 @@ class CommandCore {
     this.renderer.setSize(w, h);
     // The world is scaled, not the camera: on a narrow screen the whole
     // organisation shrinks into the frame instead of running off its edges.
-    const scale = this.camera.aspect < 0.85 ? 0.58 : this.camera.aspect < 1.35 ? 0.78 : 1;
+    const scale = this.camera.aspect < 0.85 ? 0.68 : this.camera.aspect < 1.35 ? 0.78 : 1;
     this.world.scale.setScalar(scale);
-    const dist = this.camera.aspect < 0.85 ? 34 : this.camera.aspect < 1.35 ? 31 : 27;
+    const dist = this.camera.aspect < 0.85 ? 31 : this.camera.aspect < 1.35 ? 31 : 27;
     /*
      * A small scene cannot carry names.
      *
@@ -1435,7 +1449,7 @@ class CommandCore {
       this.compact = compact;
       // The core's own name is the one label a small scene keeps, smaller.
       this.coreLabel.scale.set(compact ? 5.4 : 8.4, compact ? 1.35 : 2.1, 1);
-      this.coreLabel.position.set(0, compact ? 7.8 : 9.4, 0);
+      this.coreLabel.position.set(0, compact ? 7.8 : 10.2, 0);
       this.applyFocus();
     }
     if (!this.framed) {
@@ -1535,7 +1549,7 @@ class CommandCore {
       node.position.z = Math.sin(node.userData.baseAngle) * node.userData.radius;
       node.userData.label.position.set(
         Math.cos(node.userData.baseAngle) * 1.4,
-        1.2,
+        0.9,
         Math.sin(node.userData.baseAngle) * 1.4
       );
       node.userData.body.rotation.y += dt * 0.5;
