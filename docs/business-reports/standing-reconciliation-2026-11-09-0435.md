@@ -1,0 +1,2 @@
+Standing reconciliation 2026-11-09: clear. NAV 942086.5926397454; cash 803751.6636221852; gross 425638.52843045443; net 138334.92901756018. Three open positions: XOM buy 0.045813480147741524 units, value 137543.38333311654; NVDA buy 0.042757690342175206 units, value 144443.34539089078; GLD sell 0.021305066894913596 units, value 143651.79970644714. Their values sum to gross and imply net; cash = NAV - net. Unfilled orders: 0. Account summary matches positions; no mismatch.
+Source: /home/stocks/state/business-snapshot.json
