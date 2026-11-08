@@ -58,10 +58,10 @@
     color:#cfe2ff; border-radius:9px; padding:5px 10px; cursor:pointer;
     font:600 10px Inter,system-ui,sans-serif; letter-spacing:0.06em; backdrop-filter:blur(6px);
     transition:border-color .15s, color .15s; }
-  .jv-ctlbtn:hover { border-color:var(--accent); color:#fff; }
+  .jv-ctlbtn:hover { border-color:var(--accent); color:var(--jv-text); }
   @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
 
-  .scene-wrap { position:relative; background:linear-gradient(180deg,#0b1224,#0a0f1e);
+  .scene-wrap { position:relative; background:linear-gradient(180deg,var(--jv-deep),var(--jv-deep));
     border:1px solid var(--border); border-radius:12px; overflow:hidden; min-height:0; }
   #scene { width:100%; height:100%; display:block; }
   .overlay { position:absolute; top:10px; left:10px; display:flex; gap:8px; z-index:2; flex-wrap:wrap; }
@@ -104,7 +104,7 @@
   .feed .agent { color:var(--accent); font-weight:600; }
   .feed .action { color:var(--text); }
   .popup { position:fixed; top:60px; right:12px; width:min(360px,calc(100vw - 24px)); max-height:min(80vh,calc(100dvh - 60px),calc(100vh - 60px)); background:linear-gradient(180deg, rgba(8,16,33,0.92), rgba(6,12,26,0.88)); border:1px solid var(--jv-line-strong); border-radius:14px; padding:12px; overflow:auto; z-index:100; display:none; backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); box-shadow:0 22px 54px rgba(0,0,0,0.55), 0 0 28px rgba(56,224,255,0.18), inset 0 1px 0 rgba(255,255,255,0.05); }
-  .popup.active { display:block; animation:fadeIn .2s ease; }
+  .popup.active { display:grid; gap:8px; animation:fadeIn .2s ease; }
   @keyframes fadeIn { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:translateY(0)} }
   .popup .agent { background:var(--panel2); border:1px solid var(--border); border-radius:8px; padding:6px; margin-bottom:4px; }
   .popup h3 { font-size:10px; text-transform:uppercase; letter-spacing:.16em; color:var(--muted); border-bottom:1px solid var(--border); padding:8px 0; margin-bottom:6px; }
@@ -251,8 +251,8 @@
   .bar-fill { height:100%; background:linear-gradient(90deg,var(--jv-blue),var(--jv-cyan)); border-radius:99px;
     box-shadow:0 0 10px rgba(56,224,255,0.5); transition:width 0.45s ease; }
   .bar-fill.ok, .bar-fill.is-good { background:linear-gradient(90deg,#10b981,#34d399); box-shadow:0 0 10px rgba(52,211,153,0.45); }
-  .bar-fill.warn, .bar-fill.is-warn { background:linear-gradient(90deg,#f59e0b,#fbbf24); box-shadow:0 0 10px rgba(251,191,36,0.45); }
-  .bar-fill.danger, .bar-fill.is-bad { background:linear-gradient(90deg,#ef4444,#fb7185); box-shadow:0 0 10px rgba(251,113,133,0.45); }
+  .bar-fill.warn, .bar-fill.is-warn { background:linear-gradient(90deg,var(--jv-warn),var(--jv-warn)); box-shadow:0 0 10px rgba(251,191,36,0.45); }
+  .bar-fill.danger, .bar-fill.is-bad { background:linear-gradient(90deg,var(--jv-danger),var(--jv-rose)); box-shadow:0 0 10px rgba(251,113,133,0.45); }
   .dot { width:8px; height:8px; border-radius:50%; display:inline-block; flex-shrink:0; }
   .dot-ok { background:var(--ok); }
   .dot-warn { background:var(--warn); }
@@ -349,7 +349,7 @@
     color:var(--jv-text); border-radius:999px; padding:2px 10px; cursor:pointer; font:12px Inter,system-ui,sans-serif; }
   .inspect-head { display:flex; gap:10px; align-items:center; margin-bottom:10px; }
   .inspect-avatar { width:40px; height:40px; border-radius:12px; display:grid;
-    place-items:center; font:700 13px Inter,system-ui,sans-serif; color:#fff; flex:0 0 auto;
+    place-items:center; font:700 13px Inter,system-ui,sans-serif; color:var(--jv-text); flex:0 0 auto;
     background:var(--jv-deep); border:1px solid var(--jv-line-strong); }
   .inspect-name { font:700 16px Inter,system-ui,sans-serif; letter-spacing:.02em; }
   .inspect-role { color:var(--jv-muted); font-size:12px; }
@@ -397,7 +397,13 @@
   </header>
 
   <div class="views">
-    <section class="view is-hidden" id="view-dashboard" aria-label="Dashboard">
+    <!-- The command centre: JARVIS, the projects it runs, the agents that run
+         them and the offices it works with. The module builds it from the
+         office's own live state — see public/jarvis.js. -->
+    <section class="view view-office jv-host" id="view-office" aria-label="Command Center">
+      <div id="jarvisConsole"></div>
+    </section>
+    <section class="view is-hidden jv-scope" id="view-dashboard" aria-label="Dashboard">
       <div class="dash">
         <header class="dash-head">
           <span class="dash-eyebrow">Capacity monitor</span>
@@ -414,36 +420,30 @@
         </div>
         <div class="dash-error" id="capError" role="alert" aria-live="polite" hidden></div>
         <div class="dash-grid" id="capGrid">
-          <section class="card span2" aria-labelledby="capHealthTitle">
-            <h3 id="capHealthTitle">Office health <span class="card-note">autonomy &amp; engine</span></h3>
-            <div class="body" id="capHealth"></div>
+          <section class="cpanel span2" aria-labelledby="capHealthTitle">
+            <header><span id="capHealthTitle">Office health</span><span class="jv-hint" id="capHealthTitle-note">autonomy &amp; engine</span></header>
+            <div class="jv-body" id="capHealth"></div>
           </section>
-          <section class="card" aria-labelledby="capHostTitle">
-            <h3 id="capHostTitle">Host <span class="card-note" id="capPressure"></span></h3>
-            <div class="body" id="capHost"></div>
+          <section class="cpanel" aria-labelledby="capHostTitle">
+            <header><span id="capHostTitle">Host</span><span class="jv-hint" id="capPressure"></span></header>
+            <div class="jv-body" id="capHost"></div>
           </section>
-          <section class="card" aria-labelledby="capHierTitle">
-            <h3 id="capHierTitle">Model hierarchy <span class="card-note" id="capServing"></span></h3>
-            <div class="body" id="capHierarchy"></div>
+          <section class="cpanel" aria-labelledby="capHierTitle">
+            <header><span id="capHierTitle">Model hierarchy</span><span class="jv-hint" id="capServing"></span></header>
+            <div class="jv-body" id="capHierarchy"></div>
           </section>
-          <section class="card" aria-labelledby="capPlanTitle">
-            <h3 id="capPlanTitle">Token plan <span class="card-note" id="capPlanNote"></span></h3>
-            <div class="body" id="capPlan"></div>
+          <section class="cpanel" aria-labelledby="capPlanTitle">
+            <header><span id="capPlanTitle">Token plan</span><span class="jv-hint" id="capPlanNote"></span></header>
+            <div class="jv-body" id="capPlan"></div>
           </section>
-          <section class="card" aria-labelledby="capQuotaTitle">
-            <h3 id="capQuotaTitle">Quota rotation <span class="card-note" id="capQuotaNote"></span></h3>
-            <div class="body" id="capQuota"></div>
+          <section class="cpanel" aria-labelledby="capQuotaTitle">
+            <header><span id="capQuotaTitle">Quota rotation</span><span class="jv-hint" id="capQuotaNote"></span></header>
+            <div class="jv-body" id="capQuota"></div>
           </section>
         </div>
       </div>
     </section>
 
-    <!-- The command centre: JARVIS, the projects it runs, the agents that run
-         them and the offices it works with. The module builds it from the
-         office's own live state — see public/jarvis.js. -->
-    <section class="view view-office jv-host" id="view-office" aria-label="Command Center">
-      <div id="jarvisConsole"></div>
-    </section>
   </div>
 
 </div>
@@ -1187,7 +1187,7 @@ function renderBoard(agency) {
   box.appendChild(head);
 
   if (!agency) {
-    box.appendChild(el('div', 'muted-note', 'Loading agency data…'));
+    box.appendChild(el('div', 'jv-note', 'Loading agency data…'));
     return;
   }
   const scoped = sprint ? tasks.filter((t) => t.sprintId === sprint.id) : tasks;
@@ -1199,7 +1199,7 @@ function renderBoard(agency) {
   }
   const order = phases.filter((p) => groups.has(p)).concat([...groups.keys()].filter((p) => !phases.includes(p)));
   if (!order.length) {
-    box.appendChild(el('div', 'muted-note', 'No tasks in this sprint'));
+    box.appendChild(el('div', 'jv-note', 'No tasks in this sprint'));
     return;
   }
   const nameOf = (id) => (roster.find((r) => r.id === id) || {}).name || 'Unassigned';
@@ -1209,7 +1209,7 @@ function renderBoard(agency) {
       const row = el('div', 'task');
       const taskHead = el('div', 't-head');
       taskHead.appendChild(el('span', 't-title', t.title || 'Untitled task'));
-      taskHead.appendChild(el('span', `pill pill-${toneFor(t.status)}`, t.status || 'unknown'));
+      taskHead.appendChild(el('span', `jv-chip pill pill-${toneFor(t.status)}`, t.status || 'unknown'));
       row.appendChild(taskHead);
       const meta = el('div', 't-meta');
       meta.appendChild(el('span', null, nameOf(t.ownerId)));
@@ -1323,7 +1323,7 @@ function escRow(e, agency, isResolved) {
     actions.appendChild(btn);
     row.appendChild(actions);
     const err = escErrors.get(e.id);
-    if (err) row.appendChild(el('div', 'muted-note', err));
+    if (err) row.appendChild(el('div', 'jv-note', err));
   }
   return row;
 }
@@ -1368,7 +1368,7 @@ function renderEscalations(agency) {
   if (!box) return;
   box.innerHTML = '';
   if (!agency) {
-    box.appendChild(el('div', 'muted-note', 'Loading agency data…'));
+    box.appendChild(el('div', 'jv-note', 'Loading agency data…'));
     if (badge) badge.textContent = '';
     return;
   }
@@ -1384,7 +1384,7 @@ function renderEscalations(agency) {
 
   if (badge) badge.textContent = `${open.length} open`;
 
-  if (!open.length) box.appendChild(el('div', 'muted-note esc-note-ok', 'No open escalations'));
+  if (!open.length) box.appendChild(el('div', 'jv-note is-ok', 'No open escalations'));
   for (const e of open) box.appendChild(escRow(e, agency, false));
 
   if (resolved.length) {
@@ -1393,7 +1393,7 @@ function renderEscalations(agency) {
     details.appendChild(el('summary', 'esc-summary', `Resolved (${resolved.length})`));
     for (const e of shown) details.appendChild(escRow(e, agency, true));
     if (resolved.length > shown.length) {
-      details.appendChild(el('div', 'muted-note', `${resolved.length - shown.length} more resolved escalation(s) not shown`));
+      details.appendChild(el('div', 'jv-note', `${resolved.length - shown.length} more resolved escalation(s) not shown`));
     }
     box.appendChild(details);
   }
@@ -1410,7 +1410,7 @@ function renderWorkload(agency) {
   top.innerHTML = `Overall utilization <b>${esc(pctOf(metrics.utilization && metrics.utilization.percent))}</b>`;
   box.appendChild(top);
   if (!roster.length) {
-    box.appendChild(el('div', 'muted-note', agency ? 'No roster data' : 'Loading agency data…'));
+    box.appendChild(el('div', 'jv-note', agency ? 'No roster data' : 'Loading agency data…'));
     return;
   }
   const sorted = roster.slice().sort((a, b) => num(b.utilization) - num(a.utilization));
@@ -1471,7 +1471,7 @@ function renderTokenBudget() {
   const wrap = el('div', 'token-budget');
   const tokens = liveTokens;
   if (!tokens || !tokens.usage || !tokens.usage.ok) {
-    wrap.appendChild(el('div', 'muted-note', 'Token usage unavailable'));
+    wrap.appendChild(el('div', 'jv-note', 'Token usage unavailable'));
     return wrap;
   }
   const budget = tokens.budget || 0;
@@ -1494,7 +1494,7 @@ function renderTokenBudget() {
   wrap.appendChild(head);
 
   if (saved && saved.rtk.byCommand && saved.rtk.byCommand.length) {
-    wrap.appendChild(el('div', 'muted-note', 'Best savings'));
+    wrap.appendChild(el('div', 'jv-note', 'Best savings'));
     for (const c of saved.rtk.byCommand.slice(0, 4)) {
       const row = el('div', 'token-row');
       row.appendChild(el('span', 'token-role', c.command));
@@ -1533,7 +1533,7 @@ function renderTokenBudget() {
   // Each role carries its own 2M daily budget. A role at its limit is
   // refused work, so the spend per role is what to watch.
   if (roleRows.length) {
-    wrap.appendChild(el('div', 'muted-note', `Office spend today by role (limit ${compact(roleBudget)} each)`));
+    wrap.appendChild(el('div', 'jv-note', `Office spend today by role (limit ${compact(roleBudget)} each)`));
     for (const r of roleRows.slice(0, 6)) {
       const used = r.todayAutopilotTokens || 0;
       const row = el('div', 'token-row');
@@ -1549,7 +1549,7 @@ function renderTokenBudget() {
       wrap.appendChild(row);
     }
   } else {
-    wrap.appendChild(el('div', 'muted-note', 'No office spend recorded today'));
+    wrap.appendChild(el('div', 'jv-note', 'No office spend recorded today'));
   }
   return wrap;
 }
@@ -1565,12 +1565,12 @@ function renderOwnerChannel() {
   if (stateEl) stateEl.textContent = cs ? (cs.configured ? 'connected' : 'not connected') : '';
 
   if (!cs) {
-    box.appendChild(el('div', 'muted-note', 'Owner channel unavailable'));
+    box.appendChild(el('div', 'jv-note', 'Owner channel unavailable'));
     return;
   }
 
   if (!cs.configured) {
-    box.appendChild(el('div', 'muted-note', 'Connect a notification channel to receive decisions and status reports.'));
+    box.appendChild(el('div', 'jv-note', 'Connect a notification channel to receive decisions and status reports.'));
     const input = el('input');
     input.placeholder = 'Paste bot token (from @BotFather)';
     input.style.cssText = 'background:var(--jv-deep);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px;font-size:10px;width:100%;margin-top:4px;';
@@ -1590,16 +1590,16 @@ function renderOwnerChannel() {
     return;
   }
 
-  const line = el('div', 'muted-note', `Connected${cs.username ? ' as @' + cs.username : ''} · chat ${cs.chatId} · daily report ${cs.reportHour}:00`);
+  const line = el('div', 'jv-note', `Connected${cs.username ? ' as @' + cs.username : ''} · chat ${cs.chatId} · daily report ${cs.reportHour}:00`);
   box.appendChild(line);
 
   const pending = cs.pendingDecisions || [];
   if (pending.length) {
-    box.appendChild(el('div', 'muted-note', `${pending.length} decision(s) waiting on you`));
+    box.appendChild(el('div', 'jv-note', `${pending.length} decision(s) waiting on you`));
     for (const d of pending.slice(0, 5)) {
       const card = el('div', 'decision');
       card.appendChild(el('div', 'decision-q', d.question));
-      if (d.context) card.appendChild(el('div', 'muted-note', d.context));
+      if (d.context) card.appendChild(el('div', 'jv-note', d.context));
       const opts = el('div', 'decision-opts');
       for (const o of d.options || []) {
         const b = el('button', 'decision-opt', o.label);
@@ -1615,7 +1615,7 @@ function renderOwnerChannel() {
       box.appendChild(card);
     }
   } else {
-    box.appendChild(el('div', 'muted-note', 'No decisions waiting on you.'));
+    box.appendChild(el('div', 'jv-note', 'No decisions waiting on you.'));
   }
 }
 
@@ -1661,7 +1661,7 @@ function updatePopup() {
   // a caller-supplied title is data, never markup.
   const entries = liveActivity.slice(-40).reverse();
   if (!entries.length) {
-    feedDiv.appendChild(el('div', 'muted-note', 'The office has not recorded any activity yet.'));
+    feedDiv.appendChild(el('div', 'jv-note', 'The office has not recorded any activity yet.'));
   }
   for (const e of entries) {
     const line = document.createElement('div');
@@ -1676,7 +1676,7 @@ function updatePopup() {
     feedDiv.appendChild(line);
   }
   if (feedLines.length && !liveBoard) {
-    feedDiv.appendChild(el('div', 'muted-note', 'Local actions'));
+    feedDiv.appendChild(el('div', 'jv-note', 'Local actions'));
     for (const item of feedLines.slice(0, 8)) {
       const clone = document.createElement('div');
       clone.className='line';
@@ -1810,12 +1810,12 @@ function capLeftTone(pct) {
 }
 /** A labelled bar: name left, value right, fill underneath. */
 function capBar(label, valueText, percent, tone) {
-  const row = el('div', 'bar-row');
-  const head = el('div', 'bar-head');
-  head.appendChild(el('span', 'bar-label', label));
-  head.appendChild(el('span', 'bar-value', valueText));
-  const bar = el('div', 'bar');
-  const fill = el('div', tone ? `bar-fill ${tone}` : 'bar-fill');
+  const row = el('div', 'jv-meter');
+  const head = el('div', 'jv-meter-head');
+  head.appendChild(el('span', 'jv-name', label));
+  head.appendChild(el('span', 'jv-num', valueText));
+  const bar = el('div', tone ? `jv-bar is-${tone}` : 'jv-bar');
+  const fill = el('i');
   fill.style.width = `${Math.max(0, Math.min(100, num(percent, 0)))}%`;
   bar.appendChild(fill);
   row.appendChild(head);
@@ -1824,14 +1824,16 @@ function capBar(label, valueText, percent, tone) {
 }
 /** A small pill badge. */
 function capPill(text, tone) {
-  return el('span', tone ? `pill pill-${tone}` : 'pill', text);
+  const toneCls = (tone === 'ok' || tone === 'warn' || tone === 'danger' || tone === 'accent')
+    ? ` t-${tone}` : '';
+  return el('span', `jv-chip${toneCls}`, text);
 }
 /** A stat tile: label, value, sub-line. */
 function capTile(label, value, sub) {
-  const t = el('div', 'tile');
-  t.appendChild(el('div', 'tile-label', label));
-  t.appendChild(el('div', 'tile-value', value));
-  t.appendChild(el('div', 'tile-sub', sub || ''));
+  const t = el('div', 'jv-tile');
+  t.appendChild(el('div', 'jv-label', label));
+  t.appendChild(el('div', 'jv-value', value));
+  t.appendChild(el('div', 'jv-sub', sub || ''));
   return t;
 }
 
@@ -1841,8 +1843,8 @@ function renderCapHealth(d) {
   if (!box) return;
   box.textContent = '';
   const advice = Array.isArray(d.advice) ? d.advice : [];
-  for (const line of advice) box.appendChild(el('div', 'advice', capText(line)));
-  if (!advice.length) box.appendChild(el('div', 'note', 'No advice from the engine.'));
+  for (const line of advice) box.appendChild(el('div', 'jv-note', capText(line)));
+  if (!advice.length) box.appendChild(el('div', 'jv-note', 'No advice from the engine.'));
 
   const a = (d.autonomy && typeof d.autonomy === 'object') ? d.autonomy : {};
   const alive = a.enabled !== false && !a.stopped;
@@ -1871,9 +1873,9 @@ function renderCapHealth(d) {
       if (bits.length) parts.push('limit ' + bits.join(' '));
     }
     if (refusal.at) parts.push(capClock(refusal.at));
-    if (parts.length) box.appendChild(el('div', 'note note-warn', `Last refusal: ${parts.join(' · ')}`));
+    if (parts.length) box.appendChild(el('div', 'jv-note is-warn', `Last refusal: ${parts.join(' · ')}`));
   } else if (refusal) {
-    box.appendChild(el('div', 'note note-warn', `Last refusal: ${capText(refusal)}`));
+    box.appendChild(el('div', 'jv-note is-warn', `Last refusal: ${capText(refusal)}`));
   }
 }
 
@@ -1940,7 +1942,7 @@ function renderCapHierarchy(d) {
     box.appendChild(el('div', 'note note-danger',
       'No model can serve right now — the office queues its work until a provider frees up.'));
   }
-  if (!tiers.length) box.appendChild(el('div', 'note', 'No tiers reported.'));
+  if (!tiers.length) box.appendChild(el('div', 'jv-note', 'No tiers reported.'));
   for (const tier of tiers) {
     const t = (tier && typeof tier === 'object') ? tier : {};
     const isServing = !!serving && capText(t.tier) === serving;
@@ -1951,9 +1953,9 @@ function renderCapHierarchy(d) {
     meta.appendChild(capPill(`${num(t.usable)} / ${num(t.total)} usable`, num(t.usable) > 0 ? 'ok' : 'danger'));
     head.appendChild(meta);
     block.appendChild(head);
-    if (isServing) block.appendChild(el('div', 'note note-ok', 'This tier is serving the office right now.'));
+    if (isServing) block.appendChild(el('div', 'jv-note is-ok', 'This tier is serving the office right now.'));
     const rows = models.filter((m) => m && typeof m === 'object' && capText(m.tier) === capText(t.tier));
-    if (!rows.length) block.appendChild(el('div', 'note', 'No models in this tier.'));
+    if (!rows.length) block.appendChild(el('div', 'jv-note', 'No models in this tier.'));
     for (const m of rows) block.appendChild(capModelRow(m));
     box.appendChild(block);
   }
@@ -1985,10 +1987,10 @@ function renderCapPlan(d) {
 
   const roles = Array.isArray(p.roles) ? p.roles : [];
   if (!roles.length) {
-    box.appendChild(el('div', 'note', 'No per-role budget reported.'));
+    box.appendChild(el('div', 'jv-note', 'No per-role budget reported.'));
     return;
   }
-  box.appendChild(el('div', 'note', 'Per-role budget'));
+  box.appendChild(el('div', 'jv-note', 'Per-role budget'));
   for (const r of roles) {
     const role = (r && typeof r === 'object') ? r : {};
     const pct = num(role.usedPercent, 0);
@@ -2022,24 +2024,24 @@ function renderCapQuota(d) {
   if (!box) return;
   box.textContent = '';
   if (q.ok === false) {
-    box.appendChild(el('div', 'note note-danger', `Quota unavailable: ${capText(q.error) || 'the provider did not answer'}`));
+    box.appendChild(el('div', 'jv-note is-bad', `Quota unavailable: ${capText(q.error) || 'the provider did not answer'}`));
     return;
   }
   const windows = Array.isArray(q.windows) ? q.windows : [];
   if (!windows.length) {
-    box.appendChild(el('div', 'note', 'No quota windows reported.'));
+    box.appendChild(el('div', 'jv-note', 'No quota windows reported.'));
     return;
   }
   for (const entry of windows) {
     if (entry && typeof entry === 'object' && typeof entry.model === 'string' && entry.model) {
-      box.appendChild(el('div', 'note', entry.model));
+      box.appendChild(el('div', 'jv-note', entry.model));
     }
     for (const w of capWindowsOf(entry)) {
       const pct = num(w.win.remainingPercent, 0);
       const row = capBar(capText(w.win.label) || w.key, `resets in ${capSpan(w.win.resetsInMs)}`, pct, capLeftTone(pct));
       box.appendChild(row);
       if (num(w.win.totalCount) > 0) {
-        box.appendChild(el('div', 'note', `${num(w.win.usageCount)} of ${num(w.win.totalCount)} used in this window`));
+        box.appendChild(el('div', 'jv-note', `${num(w.win.usageCount)} of ${num(w.win.totalCount)} used in this window`));
       }
     }
   }
@@ -2148,29 +2150,49 @@ if (typeof ResizeObserver === 'function') {
 
 </script>
 
-<div id="menu-popup" class="popup">
-  <h3>Orchestrator</h3>
-  <div style="display:grid;gap:6px;margin-bottom:10px;">
-    <input id="goal-input" class="jv-input" placeholder="Goal (eg: Build HRIS product)" />
-    <textarea id="goal-desc" class="jv-textarea" rows="3" placeholder="Starter context / description"></textarea>
-    <button onclick="startGoalFromMenu()" class="jv-btn-primary">Start Orchestration</button>
-  </div>
-  <h3>Team <span id="popup-team-count" style="font-size:10px;color:var(--muted);"></span></h3>
-  <div id="popup-agents"></div>
-  <h3>Run Status</h3>
-  <div id="popup-run" style="margin-bottom:8px;"></div>
-  <h3>Sprint Board</h3>
-  <div id="popup-board" style="margin-bottom:8px;"></div>
-  <h3>Escalations <span id="popup-escalation-count" style="font-size:10px;color:var(--muted);"></span></h3>
-  <div id="popup-escalations" style="margin-bottom:8px;"></div>
-  <h3>Workload &amp; Resources</h3>
-  <div id="popup-workload" style="margin-bottom:8px;"></div>
-  <h3>Delivery Metrics</h3>
-  <div id="popup-metrics" style="margin-bottom:8px;"></div>
-  <h3>Owner Channel <span id="popup-client-state" style="font-size:10px;color:var(--muted);"></span></h3>
-  <div id="popup-client" style="margin-bottom:8px;"></div>
-  <h3>Activity Feed</h3>
-  <div class="feed" id="popup-feed"></div>
+<div id="menu-popup" class="popup jv-scope">
+  <section class="cpanel">
+    <header><span>Orchestrator</span><span class="jv-hint">goal</span></header>
+    <div class="jv-body">
+      <div style="display:grid;gap:6px;">
+        <input id="goal-input" class="jv-input" placeholder="Goal (eg: Build HRIS product)" />
+        <textarea id="goal-desc" class="jv-textarea" rows="3" placeholder="Starter context / description"></textarea>
+        <button onclick="startGoalFromMenu()" class="jv-btn-primary">Start Orchestration</button>
+      </div>
+    </div>
+  </section>
+  <section class="cpanel">
+    <header><span>Team</span><span class="jv-hint" id="popup-team-count"></span></header>
+    <div class="jv-body" id="popup-agents"></div>
+  </section>
+  <section class="cpanel">
+    <header><span>Run Status</span><span class="jv-hint">live</span></header>
+    <div class="jv-body" id="popup-run"></div>
+  </section>
+  <section class="cpanel">
+    <header><span>Sprint Board</span><span class="jv-hint">board</span></header>
+    <div class="jv-body" id="popup-board"></div>
+  </section>
+  <section class="cpanel">
+    <header><span>Escalations</span><span class="jv-hint" id="popup-escalation-count"></span></header>
+    <div class="jv-body" id="popup-escalations"></div>
+  </section>
+  <section class="cpanel">
+    <header><span>Workload &amp; Resources</span><span class="jv-hint">capacity</span></header>
+    <div class="jv-body" id="popup-workload"></div>
+  </section>
+  <section class="cpanel">
+    <header><span>Delivery Metrics</span><span class="jv-hint">metrics</span></header>
+    <div class="jv-body" id="popup-metrics"></div>
+  </section>
+  <section class="cpanel">
+    <header><span>Owner Channel</span><span class="jv-hint" id="popup-client-state"></span></header>
+    <div class="jv-body" id="popup-client"></div>
+  </section>
+  <section class="cpanel">
+    <header><span>Activity Feed</span><span class="jv-hint">feed</span></header>
+    <div class="jv-body feed" id="popup-feed"></div>
+  </section>
 </div>
 
 </body>
