@@ -1,0 +1,1 @@
+{"id": "JPM-mean_reversion-entry1-5-period10", "name": "JPM 10-bar mean reversion 1.5 sigma", "market": "equities", "symbols": ["JPM"], "type": "mean_reversion", "params": {"period": 10, "entry": 1.5}, "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-11-09.md"}
