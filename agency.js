@@ -84,6 +84,26 @@ const SITE = readSiteProfile();
 
 const PHASES = ['Planning', 'Analysis', 'Design', 'Development', 'Review', 'Deployment', 'Operations'];
 
+/**
+ * The phase→role table (decision D5).
+ *
+ * Roster order used to decide who owns a task, which meant the first
+ * capability in the catalogue always won: `orch` covers every phase, so
+ * every task created without an explicit role became `orchestrator_lead` —
+ * a manager nobody can assign to, and a task that could never be staffed.
+ * The table says what the office expects of each phase; the roster says
+ * who is here; the two are independent now.
+ */
+const PHASE_ROLE = {
+  Planning: 'product_owner_product_manager',
+  Analysis: 'business_enablement',
+  Design: 'ui_ux_designer',
+  Development: 'software_engineer',
+  Review: 'quality_assurance',
+  Deployment: 'devops_sre',
+  Operations: 'it_support_service_desk',
+};
+
 /** Approval gates: a task cannot enter the phase until its gate is approved. */
 const GATES = {
   Development: {
@@ -541,12 +561,40 @@ function load() {
 }
 
 /**
+ * Repair the roles the old derivation wrote (D5).
+ *
+ * A task whose role no agent could ever hold — a manager's role, or a role
+ * that does not work the task's phase — could never be staffed; it sat in
+ * the backlog or blocked for want of an owner. Those tasks are re-derived
+ * from the phase→role table. Closed work keeps the role it was delivered
+ * under: that is the record of who did the work.
+ */
+function migrateRoleDerivation(d) {
+  const notes = [];
+  for (const t of d.tasks || []) {
+    if (t.status === 'done' || t.status === 'cancelled') continue;
+    if (ROSTER.some((a) => agentEligibleForTask(a, t))) continue;
+    const role = defaultRoleForPhase(t.phase);
+    if (!role || role === t.role) continue;
+    const from = t.role;
+    t.role = role;
+    // The owner no longer holds the role the task carries (F-20).
+    if (t.ownerId && !agentEligibleForTask(agentById(t.ownerId), t)) {
+      t.ownerId = null;
+      if (t.status === 'ready' || t.status === 'in_progress') t.status = 'backlog';
+    }
+    notes.push(`task ${t.id}: role ${from} → ${role}`);
+  }
+  return notes;
+}
+
+/**
  * Bring a state file written before the pipeline model onto the pipeline model.
  *
- * Runs once, at load, on records the old office wrote: projects carrying the
- * old hardcoded `active` status and tasks closed before the deliverable field
- * existed. Everything downstream then reads a valid model without each caller
- * having to know about the old shape.
+ * Runs once, at load, on records the old office wrote: projects carrying
+ * the old hardcoded `active` status and tasks closed before the deliverable
+ * field existed. Everything downstream then reads a valid model without each
+ * caller having to know about the old shape.
  */
 function migrateLegacyState(d) {
   const notes = [];
@@ -558,6 +606,7 @@ function migrateLegacyState(d) {
     const r = pipeline.migrateTask(t);
     if (r.changed) notes.push(`task ${t.id}: ${r.notes.join(', ')}`);
   }
+  notes.push(...migrateRoleDerivation(d));
   if (notes.length) {
     console.log(`[agency] migrated ${notes.length} legacy record(s) onto the pipeline model`);
     for (const n of notes.slice(0, 20)) console.log(`  ${n}`);
@@ -765,6 +814,42 @@ function validEstimate(hours) {
 /** A role is valid when the roster has it and someone works the phase (F-14). */
 function roleEligibleForPhase(matrixRole, phase) {
   return ROSTER.some((a) => a.matrixRole === matrixRole && a.phases.includes(phase));
+}
+
+/**
+ * A role the office can staff: somebody on the roster, not a manager, with a
+ * subagent to do the work (F-20). A manager holds a task, it never works one.
+ */
+function roleStaffable(matrixRole) {
+  const a = agentByRole(matrixRole);
+  return !!a && !a.manager && !!a.subagent;
+}
+
+/**
+ * The default role for a phase (D5).
+ *
+ * The table names the role the office expects. A site that staffs a
+ * different set of capabilities falls back to the first staffed role that
+ * can work the phase, so no task is ever created for a role nobody holds.
+ */
+function defaultRoleForPhase(phase) {
+  const preferred = PHASE_ROLE[phase];
+  if (preferred && roleStaffable(preferred) && roleEligibleForPhase(preferred, phase)) return preferred;
+  const alt = ROSTER.find((a) => !a.manager && a.subagent && a.phases.includes(phase));
+  return alt ? alt.matrixRole : preferred || null;
+}
+
+/**
+ * The role a task carries in a phase (D5).
+ *
+ * The current role is preserved when it can serve the phase — a task moving
+ * from Design to Development stays with the Database Engineer. Only a role
+ * that cannot work the phase, or that no agent could ever hold, is
+ * re-derived from the table.
+ */
+function roleForPhase(phase, currentRole) {
+  if (currentRole && roleStaffable(currentRole) && roleEligibleForPhase(currentRole, phase)) return currentRole;
+  return defaultRoleForPhase(phase);
 }
 
 /**
@@ -1355,7 +1440,7 @@ function createTask({ title, projectId, sprintId, phase, role, estimateHours, ow
     if (!ROSTER.some((a) => a.matrixRole === role)) return { ok: false, reason: 'invalid_role' };
     if (!roleEligibleForPhase(role, ph)) return { ok: false, reason: 'role_not_eligible' };
   }
-  const matrixRole = role || (ROSTER.find((a) => a.phases.includes(ph)) || {}).matrixRole || 'business_enablement';
+  const matrixRole = role || defaultRoleForPhase(ph) || 'business_enablement';
   let sprint = null;
   if (sprintId) {
     sprint = d.sprints.find((s) => s.id === sprintId);
@@ -1568,7 +1653,7 @@ function advanceTask(taskId, caller = null) {
   }
 
   t.phase = nextPhase;
-  t.role = (ROSTER.find((a) => a.phases.includes(nextPhase) && !a.manager && a.subagent) || {}).matrixRole || t.role;
+  t.role = roleForPhase(nextPhase, t.role) || t.role;
   t.status = 'ready';
   t.startedAt = t.startedAt || Date.now();
   t.blockedReason = null;
@@ -2408,17 +2493,17 @@ function updateTask(taskId, patch, caller) {
   if (typeof patch.phase === 'string' && PHASES.includes(patch.phase)) {
     t.phase = patch.phase;
     if (!explicitRole) {
-      t.role = (ROSTER.find((a) => a.phases.includes(patch.phase) && !a.manager && a.subagent) || {}).matrixRole || t.role;
+      t.role = roleForPhase(patch.phase, t.role) || t.role;
     }
   }
   if (explicitRole) {
     t.role = explicitRole;
-    if (explicitRole !== previousRole) {
-      // The previous owner no longer carries the task's role (F-20), so the
-      // task returns to the unassigned pool for an eligible owner.
-      t.ownerId = null;
-      if (t.status !== 'done' && t.status !== 'cancelled') t.status = 'backlog';
-    }
+  }
+  // A changed role means the previous owner no longer carries the task's role
+  // (F-20), so the task returns to the unassigned pool for an eligible owner.
+  if (t.role !== previousRole) {
+    t.ownerId = null;
+    if (t.status !== 'done' && t.status !== 'cancelled') t.status = 'backlog';
   }
   save();
   return { ok: true, task: t };
@@ -2705,11 +2790,15 @@ function vocabulary() {
 
 module.exports = {
   PHASES,
+  PHASE_ROLE,
   STATUSES,
   GATES,
   ESCALATION_PATH,
   ROSTER,
   CAPABILITIES,
+  defaultRoleForPhase,
+  roleForPhase,
+  roleStaffable,
   ROLE_TOKEN_BUDGET,
   getRoleTokenBudget: () => roleTokenBudget,
   setRoleTokenBudget,

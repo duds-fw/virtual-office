@@ -244,8 +244,27 @@ function isolatedStateEnv(defaultDir, env = process.env) {
   };
 }
 
+/**
+ * Point the office's modules at a state directory of this harness's choosing.
+ *
+ * `prepareState` honours `AGENCY_STATE_DIR` when the environment names one,
+ * because the service sets it to the office's own state. A harness that runs
+ * inside the service's environment therefore has to say which directory it
+ * means *before* it calls `prepareState`, or it prepares the office's state
+ * instead of its own. That decision belongs here, where the environment
+ * variable is already owned: no other module needs to read it.
+ *
+ * Must run before any office module loads — the modules resolve the state
+ * directory once, when they load.
+ */
+function useStateDir(dir) {
+  process.env.AGENCY_STATE_DIR = path.resolve(dir);
+  return process.env.AGENCY_STATE_DIR;
+}
+
 module.exports = {
   prepareState,
+  useStateDir,
   resolveStateDir,
   liveStateDirs,
   isScratch,
