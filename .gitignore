@@ -2,6 +2,9 @@
 # Never commit it: it changes on every tick and would drown real history in noise.
 state/
 
+# The autopilot's kill switch: a flag on the host, not a fact about the code.
+.autonomy_stop
+
 # Credentials and local secrets.
 state/client.json
 *.env
