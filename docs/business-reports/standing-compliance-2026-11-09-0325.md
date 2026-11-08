@@ -1,0 +1,2 @@
+Standing compliance 2026-11-09 03:25. Kill switch: off. Limits: NAV IDR942,086.59, cash IDR803,751.66, leverage 0.452/2 max, drawdown 5.79%/25% max, open positions 3/6 max, trades today 0/20 max. Open positions: XOM buy 0.0458 units; NVDA buy 0.0428; GLD sell 0.0213. Orders: 12 filled, all risk approvals with no warnings or exceptions. Live trading, real capital, external publishing remain off.
+Source: /home/stocks/state/business-snapshot.json
