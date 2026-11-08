@@ -1054,6 +1054,10 @@ window.officeStatus = () => {
       working: s.working,
       hudLiftPx: s.hudLiftPx,
       frames: s.frames,
+      // Whether the 3D layer is running, is still loading, or is unavailable —
+      // and why it is unavailable, when it is.
+      renderer: s.renderer || 'pending',
+      error: s.sceneError || null,
       // How many links the last frame had to re-anchor to their nodes.
       linkUpdates: s.linkUpdates || 0,
     },
@@ -1074,6 +1078,10 @@ window.officeStatus = () => {
       open: v.openStatuses || [],
       working: v.workingStatus || null,
       taskStatusGroups: v.taskStatusGroups || {},
+      // A project that left the pipeline is not on a stage: the console
+      // names it with the engine's own word for it, so the word has to
+      // travel with the vocabulary.
+      projectStatusGroups: v.projectStatusGroups || {},
     },
     // The projects the console is running, and the task each one is on.
     projects: (v.projects || []).map((p) => ({

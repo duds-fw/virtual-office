@@ -19,8 +19,17 @@
  *      everywhere it shows, and it is never mixed with engine activity.
  * ========================================================================= */
 
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+/*
+ * Three.js is loaded on demand, never at module load.
+ *
+ * A static import is a hard dependency: if the CDN cannot be reached the
+ * browser cannot evaluate this module at all, and the office view is a blank
+ * page rather than a degraded console. The console is worth more than the
+ * scene, so the scene is asked for only after the DOM is up — and the answer
+ * may be "no".
+ */
+let THREE = null;
+let OrbitControls = null;
 
 /* ------------------------------------------------------------------ palette */
 
@@ -597,6 +606,27 @@ const EVENT_TONE = {
 };
 
 /* ============================================================== the scene */
+
+/**
+ * Can this browser draw with WebGL?
+ *
+ * The check is done on a throwaway canvas, before the renderer is built, so
+ * a browser without WebGL takes the DOM-only path instead of failing inside
+ * the renderer. The probe context is released again: a browser only hands out
+ * a few of them.
+ */
+function webglAvailable() {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    if (!gl) return false;
+    const lose = gl.getExtension && gl.getExtension('WEBGL_lose_context');
+    if (lose && lose.loseContext) lose.loseContext();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 function labelTexture(title, sub, accentCss) {
   const W = 512;
@@ -1435,6 +1465,29 @@ class CommandCore {
 /* ============================================================== the console */
 
 /**
+ * The console's stand-in for the scene.
+ *
+ * It has exactly the surface the console uses — the same calls, the same
+ * fields — so every call site keeps working while the 3D layer is still
+ * loading, and keeps working if it never arrives.
+ */
+function createStubCore() {
+  return {
+    frames: 0,
+    linkUpdates: 0,
+    paused: false,
+    onPick: null,
+    update() {},
+    setFocus() {},
+    setHudLift() {},
+    resize() {},
+    start() {},
+    stop() {},
+    locate() { return null; },
+  };
+}
+
+/**
  * Install the command centre.
  *
  * `deps` carries the console's own access to the office: the live board, the
@@ -1665,14 +1718,28 @@ export function installJarvisConsole(host, deps) {
     locked: false,
   };
 
-  const core = new CommandCore(sceneHost);
-  core.onPick = (pick) => {
-    if (!pick) {
-      select(null);
-      return;
-    }
-    select(pick);
-  };
+  /*
+   * The 3D layer's own state.
+   *
+   * `pending` until the library answers, `webgl` when the scene runs, `dom`
+   * when the console runs without it. The console publishes this so a browser
+   * check can tell a working scene from a degraded one.
+   */
+  const sceneState = { renderer: 'pending', error: null };
+
+  /*
+   * The scene is a stand-in until the real one exists.
+   *
+   * The console is mounted first and the 3D layer is asked for afterwards, so
+   * a browser that cannot load Three.js still shows the panels, the roster
+   * and the HUD. Until the library answers, the console talks to the stub:
+   * the same surface, nothing behind it.
+   */
+  let core = createStubCore();
+
+  function onPick(pick) {
+    select(pick || null);
+  }
 
   /* --------------------------------------------------------- rendering */
 
@@ -1917,6 +1984,17 @@ export function installJarvisConsole(host, deps) {
         ? 'Office API: the office refused this browser — the key panel is open'
         : 'Office API: unreachable';
     body.appendChild(connRow);
+
+    /*
+     * The 3D layer's own state, in the panel that reads the runtime.
+     *
+     * A console without a scene is degraded, not broken: the panels, the
+     * roster and the HUD are still the office's own numbers, and the scene is
+     * the one thing that is missing.
+     */
+    if (sceneState.renderer === 'dom') {
+      body.appendChild(h('div', 'jv-note is-warn', `3D layer unavailable — DOM-only console. ${sceneState.error || ''}`));
+    }
 
     if (!cap) {
       body.appendChild(h('div', 'jv-note', 'The capacity read model has not arrived yet.'));
@@ -2427,6 +2505,9 @@ export function installJarvisConsole(host, deps) {
         working: m ? m.workforce.working : 0,
         hudLiftPx: state.hudLiftPx,
         frames: core.frames || 0,
+        /* Whether the 3D layer is running, is still loading, or is absent. */
+        renderer: sceneState.renderer,
+        sceneError: sceneState.error,
         /* What the console can and cannot read, and how many links the last
            frame had to re-anchor to their nodes. */
         boardReachable: m ? !!m.boardReachable : false,
@@ -2456,7 +2537,101 @@ export function installJarvisConsole(host, deps) {
     element: scope,
   };
 
+  /* ------------------------------------------------------- the 3D layer */
+
+  /*
+   * The 3D layer is optional, and it is asked for last.
+   *
+   * Three.js comes from a CDN and the renderer needs WebGL. Either can be
+   * missing, and neither is a reason for the office view to be empty: the
+   * panels, the roster and the HUD stay up, and the console says plainly
+   * that the scene is not there.
+   */
+  function degrade(reason) {
+    sceneState.renderer = 'dom';
+    sceneState.error = reason;
+    sceneHost.dataset.sceneMode = 'dom';
+    if (!sceneHost.querySelector('.jv-note')) {
+      const note = h('div', 'jv-note is-warn', `3D layer unavailable — the console is running DOM-only. ${reason}`);
+      note.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:70%;text-align:center;';
+      sceneHost.appendChild(note);
+    }
+    // The panels are redrawn so the runtime panel says what the scene's
+    // absence means, without waiting for the next board read.
+    if (state.model) renderAll();
+    // A warning, never an error: the console is up and serving, only the
+    // scene is missing. The office's browser sweep fails a screen on an
+    // error, and a degraded console is not a failed screen.
+    console.warn(`[jarvis] the 3D layer is unavailable — the console is running DOM-only: ${reason}`);
+  }
+
+  async function loadScene() {
+    /*
+     * A reader (or a browser check) can ask for the DOM-only console and see
+     * the console without the scene.
+     */
+    if (/(^|[?&])scene=dom(&|$)/.test(window.location.search)) {
+      degrade('the 3D layer was switched off for this view');
+      return;
+    }
+
+    /*
+     * The renderer is asked for last, and the cheapest question comes first.
+     *
+     * A browser without WebGL cannot draw the scene whatever the library
+     * does, so that is asked before the library is fetched: the console
+     * degrades at once instead of waiting for a CDN it cannot use.
+     */
+    if (!webglAvailable()) {
+      degrade('WebGL is not available in this browser');
+      return;
+    }
+
+    let three = null;
+    let controls = null;
+    try {
+      three = await import('three');
+      ({ OrbitControls: controls } = await import('three/addons/controls/OrbitControls.js'));
+    } catch (_) {
+      degrade('the 3D library could not be loaded');
+      return;
+    }
+
+    try {
+      THREE = three;
+      OrbitControls = controls;
+      const real = new CommandCore(sceneHost);
+      real.onPick = onPick;
+      core = real;
+
+      /*
+       * The console's state is handed over to the scene.
+       *
+       * The reader may have focused something, moved the HUD, paused the
+       * scene or opened the office view while the library was loading. The
+       * scene starts where the console already stands, and if the office view
+       * is already on screen its frame loop starts now — otherwise the scene
+       * would never draw a frame and the console would look dead.
+       */
+      if (state.model) real.update(state.model);
+      real.setFocus(state.focus);
+      real.setHudLift(state.hudLiftPx);
+      real.paused = state.paused;
+      if (state.active) {
+        real.resize();
+        real.start();
+      }
+
+      sceneState.renderer = 'webgl';
+      sceneState.error = null;
+      sceneHost.dataset.sceneMode = 'webgl';
+    } catch (err) {
+      degrade(`the 3D renderer could not be created: ${err && err.message ? err.message : 'unknown error'}`);
+    }
+  }
+
   refresh();
+  loadScene().catch((err) => degrade(`the 3D layer failed to start: ${err && err.message ? err.message : 'unknown error'}`));
   return api;
 }
 
