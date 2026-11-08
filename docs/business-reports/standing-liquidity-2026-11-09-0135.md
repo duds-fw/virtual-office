@@ -1,0 +1,3 @@
+# Standing liquidity — 2026-11-09 01:35
+
+No new spread or liquidity changes: CL and GC remain non-tradable (CL: last bar 2026-11-03, 6 days old, 31.0% of expected sessions missing; GC: no cached series). The other 26 of 28 instruments are tradable; market data age 1–3 days. Desk idle today (0 trades; 8 strategy decisions skipped: 5 already at target, 3 below notional floor). Account NAV 942,086.59 IDR, cash 803,751.66, 3 open positions, leverage 0.452, drawdown 5.79%.
