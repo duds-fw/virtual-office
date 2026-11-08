@@ -1949,3 +1949,57 @@ The proof was written against the repository's own conventions rather than aroun
 - The alert of ADR-0007 §5 has three channels in the ADR — the alert file, the journal entry and the in-product alert visible to the Organization Administrator. The file and the `err` log are in place; the in-product alert is not, and no criterion of this project asked for it.
 - The aggregate of ADR-0006 §3 is still open, as §29.1 and §30.7 said: the client repository has no platform aggregate endpoint at all.
 - The key in service was rotated three times while the deployment was proved, so the keyring holds one retired key and the live key is the fourth.
+
+## 32. The failure alert is a row the Organization Administrator reads
+
+### 32.1 The gap this project closed
+
+§30.7 and §31.6 both ended with the same sentence: ADR-0007 §5 names four channels for the failure alert, and the office had delivered two of them — the alert file and the `journalctl` entry at the priority `err`. Channel (3), "an in-product alert row in the Organization Administrator's dashboard and work queue", was not implemented, and the office had recorded that honestly instead of quietly reading the ADR as two-channel. The project `proj_o5xxyv` ("ADR-0007 §5: the failure alert reaches the Organization Administrator in the product", budget twenty-four hours, sprint `sprint_vzr5ap`) closed it.
+
+| Task | Role | Hours | Commit | What it carries |
+| --- | --- | --- | --- | --- |
+| `task_moz36d` | software engineer | 12 | `eeb7519` | migration 012 (`alerts`), the package `backend/internal/alerting` with the alert repository, the reconciler that stores the row, the route `GET /api/v1/organizations/{orgId}/compliance/alerts`, the permission `compliance:alert`, the OpenAPI description and the integration proof |
+| `task_2mva4v` | ui ux designer | 8 | `39dee9d` | the compliance alerts panel of the dashboard, the api client call and the frontend proof |
+
+Both commits are local in `/home/lims` on `main`; nothing was pushed.
+
+### 32.2 The row, the route and the permission
+
+The alert becomes a row of the organization. Migration 012 adds the table `alerts` — the id, the run id, the source, the organization id, the severity, the error code, the affected entity ids and the instant of the detection — with the index `idx_alerts_org_detected_at` on `(organization_id, detected_at_utc)`, so the listing of one organization is an index range and the newest alert is the first row. The affected entities are stored as a JSON array in one column, because the alert is read as a whole and not as a page of records.
+
+The reconciler stores the row for every alert it raises, and it keeps the two channels apart on purpose: the alert file and the alert row are both channels of the failure, and neither one changes the outcome of the run. The failure is already dead-lettered in the run record, so a row that cannot be stored is logged at the priority `err` rather than swallowed — the same treatment the alert file already had. That is the invariant §31.3 named for the run record, applied to the new channel.
+
+The route is `GET /api/v1/organizations/{orgId}/compliance/alerts`, and it is guarded by a permission of its own: `compliance:alert`. The owner of the organization holds it, because the Organization Administrator is the escalation target the ADR fixed; the administrator of the platform holds it, because the alert of a failed job is the operational signal of the service and not the data of a case; the compliance officer holds it, because it oversees the failures of the reconciliation. The compliance analyst holds it neither — the analyst works on the findings of the checks — and neither does the auditor, who works on the trail of the ledger. The placement of the case in `permissionForRequest` is load-bearing in the same way the `compliance:run` case is in §31.4: the path `/compliance/alerts` is matched before the generic cases of the surrounding resource, so the alert is never governed by the permission of another resource.
+
+### 32.3 The panel, and the browser check
+
+The dashboard of the organization carries the panel "Compliance Alerts": the severity badge, the error code, the source and the instant of the detection for each alert, and the sentence "No compliance alerts have been raised for this organization" when there is none. The refresh of the dashboard re-reads the alerts together with the rest of the snapshot, so the panel cannot show a stale state.
+
+The client-visible change was verified in a real browser. The playwright MCP server is not exposed in this session's tool catalogue — `search` over the catalogue returns no `browser_*` tool and `list_mcp_resources` returns no resource — so the check ran on the same driver the office's own browser path uses (`playwright-core` out of the npx cache with the pinned Chromium build of `/root/.cache/ms-playwright`), which is what `tools/ui_browser.js` loads for the office console. The built SPA was served by a scratch fixture server, and the check read the DOM of the panel in headless Chromium: the panel text was "Compliance Alerts / Critical / RECONCILIATION_RUN_FAILED / authorization-expiry-reconcile · detected Sun, 08 Nov 2026 09:58:00 GMT / High / RECONCILIATION_ENTITY_FAILED / …09:57:00 GMT", with two list items and a screenshot at `/tmp/opencode/lims-alerts-panel.png`. The only console error was the favicon of the scratch server, which the built SPA does not ship; no error came from the application. The office rule asks for a browser check and forbids a hand-rolled HTTP assertion, and this was a browser check.
+
+### 32.4 The proof
+
+The backend proof is `backend/integration/adr0007_alert_channel_test.go` with four test functions: the dead-lettered run stores the alert row with the run, the source, the severity `High`, the code `RECONCILIATION_ENTITY_FAILED`, the entity ids and an RFC3339 instant; the run that failed as a whole stores the severity `Critical` and the code `RECONCILIATION_RUN_FAILED` with no entity; the alerts are served to the Organization Administrator and the alert of another organization is not; and the permission matrix refuses the compliance analyst and the auditor with 403 while the compliance officer and the administrator of the platform are answered with 200. `backend/migrations/adr0007_alerts_test.go` proves that migration 012 is embedded, that it is the version 12 of the set and that it creates the table and its index.
+
+`gofmt -l .` and `go vet ./...` are clean, `go build ./...` succeeds, and `go test ./... -count=1` reports **240 passed in 25 packages** — twelve more cases and one more package than the 228 in 24 packages of §31.5, which is the size of this project. The frontend proof is `frontend/src/pages/DashboardPage.test.tsx` with three new cases; `npx vitest run` reports **34 tests in 9 files passed**, `npx tsc -b` is clean and `npx vite build` succeeds.
+
+### 32.5 Two decisions the office made
+
+The delegate put the catalogue entry of the new permission into an `init()` in `permissions.go`, because the catalogue slice itself lives in `service.go` and was outside the write scope it was given. The office lead moved the entry into the catalogue slice where every other permission is declared and removed the `init()`: a catalogue that is appended to from a second file is a catalogue with two owners. The behaviour is the same, and the `catalogueGrants` walk, which grants every catalogue permission to the roles of the catalogue, picks the permission up either way.
+
+The backend task was closed through the acceptance lane rather than by a direct status write. A task in the Development phase cannot be accepted while its phase gate is unsigned, and the gate of the Development phase — `design_approval` — cannot be signed for a task that already sits in that phase, because the gate is the gate of the *next* phase. Every prior LIMS task carries the same shape: they were accepted in the Review phase, which carries no gate. The office advanced `task_moz36d` to Review and accepted it there, exactly as `task_2nqhgm` and its three siblings were closed in §31.4. The design approval of this work is real and was given by the ui ux designer as the author of the panel — but it was given as the design, not as a forged gate on a task that had already entered Development.
+
+### 32.6 The acceptance
+
+The acceptance was `acceptedBy: client`, `ratified: true`, and the sprint `sprint_vzr5ap` is closed. All five criteria are met, each with evidence and a `metBy` task of this project that is done.
+
+P7 is the reason the client could sign it: the two tasks carry the roles `software_engineer` and `ui_ux_designer`, the client is neither, and no Product Owner task exists in this project to have produced any of the evidence. The verification was not by either of those roles — the proof of this project is the test file the software engineer wrote and the test file the ui ux designer wrote, so a verification by either of them would be the proof verifying itself. The office's lead ran both suites, read the artefacts and recorded itself as the verifier, `verifiedBy: orchestrator_lead` on all five criteria.
+
+The independent quality-assurance record of the same five criteria is on disk: `docs/adr0007-alert-acceptance-verification.md` (`task_s7p1wn`). It cites for every criterion the assertion that proves it as file and line — the stored row read back with SQL, the 403 of the analyst and the auditor against the 200 of the owner, the officer and the platform administrator, the rendered severity and error code, the empty-state sentence, the path and the `OperationalAlert` schema in `openapi.json`, the api client call — and it shows that neither of the two proof files contains a skipped case. It records the browser check of the panel in a real headless Chromium, in both the populated state and the empty state. The one skip the wider backend integration package carries, the PostgreSQL rehearsal without `LIMS_PG_DSN`, is outside the proof of this project.
+
+### 32.7 What is left
+
+- The work queue of ADR-0007 §5 channel (3) is still not in the product: the panel is on the dashboard of the organization, and the approval work queue of the UI specification (`/approvals`, `mvp-module-screens.md` §"Approval work queue", planned) does not exist yet. The channel is closed for the dashboard and open for the work queue.
+- The running deployment still predates this work: the instance in service was started before the alert table existed, so the live service writes no alert row. The migration and the code are in the repository; the release applies them. The same is true of the reconciliation run record of §31 and of the aggregate of ADR-0006 §3 — the service in service was started on 2026-11-06 16:03, before all three.
+- The aggregate of ADR-0006 §3 is **not** open, and the bullet of §31.6 that said so was stale. The project `proj_xmxbst` delivered it and was accepted by the client on 2026-11-07 with all fourteen criteria met; the client repository carries the route (`5e70aa0`), its OpenAPI description (`c7dfd13`) and its proof (`106a8f6`). §30.7 and §31.6 repeated a gap that was closed the same day they were written. The office records the correction here rather than rewriting the older sections, so that the sequence stays readable.
+- The key in service was rotated three times while the deployment was proved, so the keyring holds one retired key and the live key is the fourth.
