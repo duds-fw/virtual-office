@@ -333,6 +333,20 @@ const WORKING_STATUS = 'in_progress';
 /** The statuses that end a task's life: it will not be worked on again. */
 const CLOSED_STATUSES = ['done', 'cancelled'];
 
+/*
+ * The single-status roles the console counts by.
+ *
+ * The engine names them so that a rename on the engine side moves the
+ * panels with it (D9): the console asks the vocabulary which status is
+ * "done", which is "cancelled", which is "blocked", which is "review" and
+ * which is "ready", and never writes one of those words itself.
+ */
+const DONE_STATUS = 'done';
+const CANCELLED_STATUS = 'cancelled';
+const BLOCKED_STATUS = 'blocked';
+const REVIEW_STATUS = 'review';
+const READY_STATUS = 'ready';
+
 /**
  * The complete status vocabulary (F-13). A task may only ever hold one of
  * these; anything else is refused at the boundary instead of being stored.
@@ -2644,6 +2658,13 @@ function vocabulary() {
       open: OPEN_STATUSES.slice(),
       working: WORKING_STATUS,
       closed: CLOSED_STATUSES.slice(),
+      // The single-status roles the console counts by. The engine names
+      // them, so a rename on the engine side moves the panels with it (D9).
+      done: [DONE_STATUS],
+      cancelled: [CANCELLED_STATUS],
+      blocked: [BLOCKED_STATUS],
+      review: [REVIEW_STATUS],
+      ready: [READY_STATUS],
     },
     // The company's departments, in the order the engine lists them. A site
     // without departments is a phase-room office; a site with them is a

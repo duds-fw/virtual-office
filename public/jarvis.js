@@ -154,8 +154,59 @@ function buildModel(input) {
   const stages = (vocabulary && vocabulary.projectStages) || [];
   const statuses = (vocabulary && vocabulary.taskStatuses) || [];
   const statusTones = (vocabulary && vocabulary.taskStatusTones) || {};
-  const openStatuses = (vocabulary && vocabulary.taskStatusGroups && vocabulary.taskStatusGroups.open) || [];
-  const workingStatus = (vocabulary && vocabulary.taskStatusGroups && vocabulary.taskStatusGroups.working) || null;
+  const projectStatuses = (vocabulary && vocabulary.projectStatuses) || [];
+
+  /*
+   * The status vocabulary, read from the engine (D9).
+   *
+   * The console writes no status name of its own: it asks the engine which
+   * statuses are open, which one is being worked on, which ones are closed,
+   * and which single status fills each role the panels count by. A status
+   * renamed on the engine side moves the panels with it.
+   */
+  const taskStatusGroups = (vocabulary && vocabulary.taskStatusGroups) || {};
+  const groups = taskStatusGroups || {};
+  const openStatuses = groups.open || [];
+  const workingStatus = groups.working || null;
+  const closedStatuses = groups.closed || [];
+  const doneStatuses = groups.done || [];
+  const cancelledStatuses = groups.cancelled || [];
+  const blockedStatuses = groups.blocked || [];
+  const reviewStatuses = groups.review || [];
+  const readyStatuses = groups.ready || [];
+
+  /*
+   * The project statuses, derived the same way.
+   *
+   * The last stage is the terminal one; the statuses the stage order does
+   * not name are the ones a project can be cancelled into.
+   */
+  const projectDoneStatuses = stages.length ? [stages[stages.length - 1]] : [];
+  const projectCancelledStatuses = projectStatuses.filter((s) => !stages.includes(s));
+  const projectClosedStatuses = [...projectDoneStatuses, ...projectCancelledStatuses];
+
+  /**
+   * Where a stage sits in the engine's order, by its name.
+   *
+   * The console never addresses a stage by number: a stage the vocabulary
+   * does not publish is simply not found, and matches nothing.
+   */
+  const stageIndex = (name) => stages.indexOf(name);
+  const atStage = (p, name) => {
+    const i = stageIndex(name);
+    return i >= 0 && p.stageIndex === i;
+  };
+
+  /*
+   * Reachability: two facts, not one.
+   *
+   * The board is the office's read model; the journal is its record of what
+   * it did. Either can be missing while the other is there, so the console is
+   * told which one it cannot read — and is never told that a missing journal
+   * means a missing board.
+   */
+  const boardReachable = input.boardReachable == null ? !!board : !!input.boardReachable;
+  const journalReachable = input.journalReachable == null ? !!activity : !!input.journalReachable;
 
   const projects = Array.isArray(board && board.projects) ? board.projects : [];
   const tasks = Array.isArray(board && board.tasks) ? board.tasks : [];
@@ -176,10 +227,10 @@ function buildModel(input) {
   /* --- projects ------------------------------------------------------- */
   const projectList = projects.map((p) => {
     const own = tasksByProject.get(p.id) || [];
-    const done = own.filter((t) => t.status === 'done').length;
+    const done = own.filter((t) => doneStatuses.includes(t.status)).length;
     const criteria = Array.isArray(p.acceptanceCriteria) ? p.acceptanceCriteria : [];
     const met = criteria.filter((c) => c.met === true).length;
-    const stageIndex = stages.indexOf(p.status);
+    const pStageIndex = stages.indexOf(p.status);
     const stageCount = stages.length;
     const source = p.client === OWNER_CLIENT
       ? { kind: 'human', label: 'Owner (human)', entity: 'Human request' }
@@ -193,9 +244,9 @@ function buildModel(input) {
 
     const openTasks = own.filter((t) => openStatuses.includes(t.status));
     const working = own.filter((t) => t.status === workingStatus).length;
-    const blocked = own.filter((t) => t.status === 'blocked').length;
-    const review = own.filter((t) => t.status === 'review').length;
-    const ready = own.filter((t) => t.status === 'ready').length;
+    const blocked = own.filter((t) => blockedStatuses.includes(t.status)).length;
+    const review = own.filter((t) => reviewStatuses.includes(t.status)).length;
+    const ready = own.filter((t) => readyStatuses.includes(t.status)).length;
 
     const deliverables = own
       .filter((t) => t.deliverable)
@@ -206,7 +257,7 @@ function buildModel(input) {
         status: t.status,
       }));
 
-    const hoursSpent = own.filter((t) => t.status === 'done').reduce((n, t) => n + num(t.estimateHours), 0);
+    const hoursSpent = own.filter((t) => doneStatuses.includes(t.status)).reduce((n, t) => n + num(t.estimateHours), 0);
     const risks = [];
     if (blocked) risks.push({ kind: 'bad', text: `${blocked} blocked task${blocked === 1 ? '' : 's'}` });
     if (p.budgetHours && hoursSpent > p.budgetHours) {
@@ -219,10 +270,22 @@ function buildModel(input) {
       risks.push({ kind: 'warn', text: `Awaiting ${p.handoff.to} (${p.handoff.state})` });
     }
 
-    const stageProgress = stageCount > 1 && stageIndex >= 0
-      ? clamp(stageIndex / (stageCount - 1), 0, 1)
+    const stageProgress = stageCount > 1 && pStageIndex >= 0
+      ? clamp(pStageIndex / (stageCount - 1), 0, 1)
       : 0;
     const taskProgress = own.length ? done / own.length : 0;
+
+    /*
+     * The task this project is doing right now.
+     *
+     * The work in flight comes first — a task being worked on is the one the
+     * project is on — and after it the first open task the engine returned,
+     * in the engine's own order. A project with nothing open has no current
+     * task, and the card says so rather than inventing one.
+     */
+    const currentTask = own.find((t) => t.status === workingStatus)
+      || own.find((t) => openStatuses.includes(t.status))
+      || null;
 
     return {
       id: p.id,
@@ -231,13 +294,16 @@ function buildModel(input) {
       client: p.client || OWNER_CLIENT,
       source,
       status: p.status,
-      stage: stages[stageIndex] || p.status,
-      stageIndex,
+      stage: stages[pStageIndex] || p.status,
+      stageIndex: pStageIndex,
       stageCount,
       stageProgress,
       taskProgress,
       progress: own.length ? taskProgress : stageProgress,
-      active: !['done', 'cancelled'].includes(p.status),
+      active: !projectClosedStatuses.includes(p.status),
+      currentTask: currentTask ? (currentTask.title || currentTask.id) : null,
+      currentTaskId: currentTask ? currentTask.id : null,
+      currentTaskStatus: currentTask ? currentTask.status : null,
       tasksTotal: own.length,
       tasksDone: done,
       tasksOpen: openTasks.length,
@@ -280,8 +346,14 @@ function buildModel(input) {
     const load = num(r.loadHours, 0);
     const capacity = num(r.capacityHours, 0);
     let status = r.manager ? 'manager' : (load > 0 ? 'working' : 'idle');
-    if (!r.manager && current && current.status === 'blocked') status = 'blocked';
-    else if (!r.manager && current && current.status === 'review') status = 'review';
+    /*
+     * The roster wears the engine's own status word.
+     *
+     * An agent whose current task is blocked or in review shows that status
+     * exactly as the engine wrote it, so the console renames nothing.
+     */
+    if (!r.manager && current && blockedStatuses.includes(current.status)) status = current.status;
+    else if (!r.manager && current && reviewStatuses.includes(current.status)) status = current.status;
     return {
       id: r.id,
       name: r.name || r.id,
