@@ -27,6 +27,15 @@
  * does the destroying. The service's environment is a fact the harness must
  * survive, not a promise it may rely on.
  *
+ * The owner's credential has the same shape of problem, and the same answer.
+ * A harness that *starts* an office must never write over the office's live
+ * owner secret, so its own secret is written to scratch. A harness that
+ * *talks to* the running office needs the credential the running office
+ * holds, so it must read the office's own file. `prepareState` offers that
+ * choice as `options.keepLiveOwnerSecret`, and it is the only place in the
+ * office allowed to touch AGENCY_OWNER_SECRET_FILE, so the choice lives here
+ * rather than in each harness.
+ *
  * It deliberately does not require `site-paths.js`: that module resolves the
  * state directory once, at load time, and caches it. A harness that loaded it
  * before overriding `AGENCY_STATE_DIR` would hand the office's live state
@@ -150,8 +159,24 @@ function resolveStateDir(requested, liveDirs) {
  *
  * Must run before any office module is required: the office's modules
  * resolve the state directory once, when they load.
+ *
+ * `options.keepLiveOwnerSecret` decides where the owner's credential is
+ * read from, and it exists because two harnesses need opposite things:
+ *
+ *   - a harness that starts an office must never write over the office's
+ *     live owner secret file, so the owner secret is pointed at scratch
+ *     (the default);
+ *   - a harness that talks to the running office must use the credential
+ *     the running office holds, so AGENCY_OWNER_SECRET_FILE is left exactly
+ *     as the environment has it — and when the environment has none, the
+ *     variable stays unset and office-paths.js falls back to
+ *     ~/.config/virtual-office/owner.secret, which is the file the running
+ *     office itself wrote.
+ *
+ * Nothing else changes either way: the state directory is still emptied and
+ * recreated in scratch, and AGENCY_CREDENTIALS_FILE still points at scratch.
  */
-function prepareState(defaultDir, liveDirs) {
+function prepareState(defaultDir, liveDirs, options = {}) {
   const requested = process.env.AGENCY_STATE_DIR || defaultDir;
   let dir;
   try {
@@ -170,8 +195,12 @@ function prepareState(defaultDir, liveDirs) {
   process.env.AGENCY_CREDENTIALS_FILE = path.join(dir, 'credentials.json');
   // The owner secret belongs to the same store. A harness that starts an
   // office on a first start writes a new owner secret there; pointing it at
-  // scratch keeps that write out of the office's live secret file.
-  process.env.AGENCY_OWNER_SECRET_FILE = path.join(dir, 'owner.secret');
+  // scratch keeps that write out of the office's live secret file. A harness
+  // that talks to the running office asks instead to keep the live secret
+  // file, because the credential it needs is the one the office holds.
+  if (!options.keepLiveOwnerSecret) {
+    process.env.AGENCY_OWNER_SECRET_FILE = path.join(dir, 'owner.secret');
+  }
   return dir;
 }
 
