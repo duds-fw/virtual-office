@@ -1,0 +1,3 @@
+Standing compliance 2026-11-09 04:15. Risk: kill switch OFF; trades today 0; drawdown 5.79% (limit 25%); leverage 0.45 (limit 2); gross exposure 45.18% (limit 100%); open positions 3 (limit 6); max position 20%. All 14 orders filled with zero risk-approval warnings. Open positions: XOM long 137543.38 IDR (uPnL -17840.14), NVDA long 144443.35 (-13326.41), GLD short 143651.80 (+218.57). Account NAV 942086.59, cash 803751.66. Decisions: 8 skipped (3 below notional floor, 5 already at target); promotions: none. Live trading, real capital, and external publishing remain off.
+
+Source: /home/stocks/state/business-snapshot.json
