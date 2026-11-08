@@ -92,6 +92,25 @@
   #deck-pulse { background:rgba(15,23,42,.55); border:1px solid var(--border); border-radius:10px; padding:6px 8px; }
   .pulse-row { display:flex; justify-content:space-between; gap:8px; font-size:10px; color:var(--muted); padding:2px 0; }
   .pulse-row b { color:var(--text); font-weight:600; overflow-wrap:anywhere; text-align:right; }
+  @media (max-width:820px) {
+    /*
+     * The game HUD gets out of the picture on a phone.
+     *
+     * On a wide screen the bar at the foot of the scene is the full HUD: the
+     * level, the focus pips, the streak and the objectives. On a phone it
+     * would take a third of the scene away from the office it is meant to
+     * frame, so only the line that matters stays — the level, the bar and the
+     * way into the deck, where the rest of it is.
+     */
+    .shift-bar { padding:5px 8px calc(5px + env(safe-area-inset-bottom, 0px)); gap:4px; }
+    .shift-focus, .shift-streak, .shift-objs { display:none; }
+    .shift-lvl b { font-size:11px; }
+    .shift-lvl span { font-size:8px; }
+    .shift-xp { height:12px; flex:1 1 80px; min-width:70px; }
+    .shift-metric { font-size:9px; }
+    .shift-metric b { font-size:11px; }
+    .shift-deck-btn { padding:4px 10px; font-size:10px; }
+  }
   @media (max-width:680px) {
     .popup.deck { left:8px; right:8px; width:auto; }
     .shift-bar { padding:6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }

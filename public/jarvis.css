@@ -945,7 +945,21 @@
      panel hands its height back and the roster scrolls in a bounded box. */
   .jv-scope #jvPanelWorkforce .jv-body { grid-template-rows: auto auto; overflow: visible; }
   .jv-scope #jvPanelWorkforce .roster-panel { max-height: 260px; }
-  .jv-scope .jv-tabs { display: flex; order: -1; position: sticky; top: 0; z-index: 6; }
+  .jv-scope .jv-tabs {
+    display: flex;
+    order: -1;
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    gap: 5px;
+    padding: 6px 8px;
+    overscroll-behavior-x: contain;
+    /* The strip is wider than a phone: it scrolls sideways, and the fade at
+       the edge says so instead of cutting a word in half. */
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 20px), transparent 100%);
+  }
+  .jv-scope .jv-tabs button { padding: 4px 9px; font-size: 9.5px; }
   .jv-scope .cmd-center .inspector-card {
     left: 8px;
     right: 8px;
@@ -960,15 +974,26 @@
   .jv-scope .jv-core-hud .jv-core-detail { display: none; }
   .jv-scope .jv-core-hud .jv-core-name { font-size: 10px; letter-spacing: 0.2em; }
   .jv-scope .jv-band { top: 8px; left: 8px; right: 8px; gap: 6px; }
-  /* The controls have to fit beside the core readout on a phone: they become
-     a two-by-two cluster rather than running over it. */
-  .jv-scope .jv-band-top .ctlbar {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
-    min-width: 128px;
+  /*
+   * On a phone the band is a column, never a row: the readout takes its own
+   * line, the four controls take the line under it, and the engine's numbers
+   * take the line under that. Nothing can land on top of anything else.
+   */
+  .jv-scope .jv-band-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
   }
-  .jv-scope .jv-ctlbtn { padding: 5px 7px; font-size: 10px; }
+  .jv-scope .jv-band-top .jv-core-hud { width: 100%; }
+  .jv-scope .jv-band-top .ctlbar {
+    margin-left: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    min-width: 0;
+  }
+  .jv-scope .jv-band .overlay { font-size: 9.5px; gap: 6px; }
+  .jv-scope .jv-ctlbtn { padding: 5px 4px; font-size: 9.5px; letter-spacing: 0.02em; }
 }
 
 @media (max-width: 680px) {

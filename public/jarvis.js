@@ -729,6 +729,8 @@ class CommandCore {
     this.officeNodes = new Map();
     this.links = new Map();
     this.packets = [];
+    /* A small scene carries no names beyond the one the reader chose. */
+    this.compact = false;
     /* How many links the last frame re-anchored to their nodes. */
     this.linkUpdates = 0;
     this.pickables = [];
@@ -1144,6 +1146,7 @@ class CommandCore {
         this.pickables.push(node);
       }
       node.userData.project = project;
+      node.userData.label.visible = !this.compact;
       node.userData.baseAngle = (i / Math.max(shown.length, 1)) * Math.PI * 2 + 0.35;
       node.userData.radius = 15.2;
       const h = 0.6 + clamp(project.progress, 0, 1) * 3.4;
@@ -1171,6 +1174,7 @@ class CommandCore {
         this.pickables.push(node);
       }
       node.userData.office = office;
+      node.userData.label.visible = !this.compact;
       node.userData.baseAngle = (i / Math.max(offices.length, 1)) * Math.PI * 2 - 0.6;
       node.userData.radius = 20.4;
     });
@@ -1305,7 +1309,7 @@ class CommandCore {
     const rank = (a) => (a.status === 'working' ? 0 : review.includes(a.status) ? 1 : blocked.includes(a.status) ? 2 : 3);
 
     const named = new Set();
-    if (!focus) {
+    if (!focus && !this.compact) {
       const busy = this.model && this.model.agents ? this.model.agents : [];
       busy
         .filter((a) => this.agentBusy(a, groups))
@@ -1418,6 +1422,22 @@ class CommandCore {
     const scale = this.camera.aspect < 0.85 ? 0.58 : this.camera.aspect < 1.35 ? 0.78 : 1;
     this.world.scale.setScalar(scale);
     const dist = this.camera.aspect < 0.85 ? 34 : this.camera.aspect < 1.35 ? 31 : 27;
+    /*
+     * A small scene cannot carry names.
+     *
+     * The same sprite that reads as a label on a wide screen is a smear on a
+     * phone: the picture is a fifth of the width, so the office's rings and
+     * its work have to stay legible and the names step aside. A compact scene
+     * keeps the names of what the reader has chosen and nothing else.
+     */
+    const compact = w < 560 || this.camera.aspect < 0.8;
+    if (compact !== this.compact) {
+      this.compact = compact;
+      // The core's own name is the one label a small scene keeps, smaller.
+      this.coreLabel.scale.set(compact ? 5.4 : 8.4, compact ? 1.35 : 2.1, 1);
+      this.coreLabel.position.set(0, compact ? 7.8 : 9.4, 0);
+      this.applyFocus();
+    }
     if (!this.framed) {
       this.camera.position.set(0, dist * 0.48, dist);
       this.controls.target.set(0, 1.6, 0);
