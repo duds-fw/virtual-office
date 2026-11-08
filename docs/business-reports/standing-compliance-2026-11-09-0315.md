@@ -1,0 +1,2 @@
+Standing compliance (2026-11-09). Kill switch: false (not engaged). Limits: NAV 942,086.59 IDR; leverage 0.4518 (<2); gross 425,638.53 (45.18% of NAV <100%); drawdown 5.79% (<25%); open positions 3 (<6); trades today 0 (<20); largest position ~14.60% of NAV (<20%). Open positions: XOM, NVDA, GLD. Orders: 14 filled; all riskApproval.warnings empty. Exceptions: none. Live trading, real capital, and external publishing remain off.
+Source: /home/stocks/state/business-snapshot.json
