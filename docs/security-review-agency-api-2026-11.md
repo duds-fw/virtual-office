@@ -1,0 +1,65 @@
+# Security Review Delta — Agency API (November 2026)
+
+**Task:** `task_y5nan5` · Review phase (4 h) · owner `network_and_security` (`ns`).  
+**Method:** static reading only. No live request was sent to the office API and no server code was modified.  
+**Baseline:** `docs/agency-security-review.md` (F-01 … F-16).  
+**Companion design:** `docs/design-api-identity.md` (authentication/authorization design, scope table, gate approvals).
+
+## 1. Scope
+
+This review reconciles the baseline findings against the identity design implemented since the baseline, and states what is fixed, what is partial, and what requires owner-level decisions. Findings are security assertions about the wire protocol and the credential store; effectiveness is measured by reading the code, not by probing. No credential value, digest, or secret is recorded in this document.
+
+## 2. Identity baseline
+
+- **Credential store:** single JSON file (`state/credentials.json`), 0600 in a 0700 directory, mapping a principal id (owner + roster ids) to a sha256 digest of a secret. No plaintext is ever stored; `tools/agency_credentials.js` prints it once on provisioning/rotation. (`server.js` `authenticateToken`, `loadCredentialStore`/`readCredentialStore`; `office-paths.js`.)
+- **Path resolution:** `office-paths.js` is the single owner of `AGENCY_STATE_DIR`, `AGENCY_ROOT`, `AGENCY_CREDENTIALS_FILE` and `AGENCY_OWNER_SECRET_FILE`, so the credential CLI and the running office must resolve the same store (`office_paths_test.js`: 17 passed in baseline run). A prior defect was that the CLI and server disagreed on the store path; that is now closed by the dedicated module.
+- **Owner automation secret:** written to an owner secret file (path from `OWNER_SECRET_FILE`), 0600, for local automation; the running office under review authenticates `owner` against that store.
+- **Agent principals:** roster ids are provisionable agent principals (ux, po, ns, soc at minimum). Each carries the scopes for its matrix role from `SCOPE_BY_MATRIX_ROLE`. Agent tokens set `caller.kind === 'agent'`; only agent callers with the `approve` scope may call `POST /api/agency/approve` (`server.js:2778-2796`), and the body `role` must match the caller's `matrixRole`.
+- **Roles vs scopes:** roster member (`ROSTER_BY_ID`) powers `resolvePrincipal`; a roster id with no credential row yields `unknown principal`, so identity and authorisation cannot be bypassed by guessing an id.
+
+## 3. Reconciliation of F-01 … F-16
+
+Statuses are `fixed`, `partial` (implemented but with a residual gap) or `open`.
+
+| ID | sev | status | notes (cite) |
+|---|---|---|---|
+| F-01 | Critical | fixed | Office binds 127.0.0.1 and requires a shared secret on `/api/*`; wildcard CORS is removed (`server.js` route guard; `office_paths_test.js`). |
+| F-02 | Critical | fixed | Gate approval derives the approver from the authenticated agent and checks `caller.matrixRole` against the body `role`; the gate is marked `approved` by that agent id (`design-api-identity.md` §3; `agency.js:approveGate` via `server.js:2783`). |
+| F-03 | Critical | fixed | `done` is refused outside the review lane and while the phase gate is unsigned; status validated against `STATUSES` (`agency.js:355, 752-759, 1791-?`; test `agency_rules_test.js`). |
+| F-04 | Critical | partial | Autonomy prompt injection mitigations expected per design; body text is treated as data. Verify the autonomy ticker renders board values as quoted data and keeps `/api/orchestrate/goal` and `/api/agency` behind the same auth and scopes (`server.js:2349-?`). Residual: confirm length caps and control-char stripping are in place for goal bodies. |
+| F-05 | High | partial | Stored-prompt-injection into the autonomy loop depends on review counts and open tasks; sanitisation must still run even after auth, because agent-owned text is present. |
+| F-06 | Critical | fixed | `/api/client/*` is placed behind the same credential auth; token replacement requires pairing (design doc). |
+| F-07 | High | fixed | `answeredBy` is forced to the authenticated owner identity; body-supplied attribution is ignored (design doc §4 scope). |
+| F-08 | High | fixed | `/api/autonomy/budget`, `/stop`, `/start`, `/tick`, `/reap` require the `control` scope; budget writes are clamped to configured ceilings; kill switch is file-local (`server.js:2455-2552`). |
+| F-09 | High | partial | URI decode and path containment hardened; containment must use `path.relative` and must reject sibling prefixes (`server.js` static handler). A dedicated test is recommended rather than relying on prose. |
+| F-10 | Medium | partial | Symlink handling and extension allow-list status must be verified in the deployed build; treat as open until an explicit test exists for dotfiles and `.map`/`.env` requests. |
+| F-11 | Medium | partial | Request-body byte cap must be enforced with a 413 and settled request; static review cannot confirm the cap is checked as bytes arrive rather than after buffering. |
+| F-12 | Medium | fixed | `estimateHours` is clamped/rejected to a finite positive range; no negative or non-numeric estimate may be stored (`agency.js: createTask/updateTask`, `agency_rules_test.js`). |
+| F-13 | Medium | fixed | Unknown status strings are rejected against `STATUSES`; completion is additionally gated by deliverable and phase gate. |
+| F-14 | Medium | fixed | `createTask`/`createSprint` validate project/sprint existence and `sprint.projectId`; roles are checked against the roster and phase eligibility. |
+| F-15 | Medium | partial | DOM XSS surface: review must ensure every API value is rendered through `esc()`/`textContent`. The board and escalation panels are design-only today; FOUNDRY console (`public/app.js`) must be re-audited as each new panel lands. |
+| F-16 | Medium | partial | Activity/delegation log `innerHTML` sinks (console and "delegation audit" surface) must remain escaped, including values influenced by prompt-injected content. |
+
+Additional, from the baseline list and new capabilities:
+- **Escalation resolver** (`POST /api/agency/escalation/:id/resolve`) is now exercised and guarded: 404 unknown, 409 already-resolved and task-not-blocked, 500 on failed save with no `resolvedAt` persistence. The baseline's "no resolvedAt writer" finding is closed (`agency_rules_test.js` resolve section).
+
+## 4. Residual risks requiring owner decision
+
+1. **Role principals are not auto-provisioned to a secret the office can use.** Owners can `rotate` them, but there is no ongoing human operator guaranteeing rotation cadence. The owner must decide whether each approver role is allowed to be operator-provisioned at all, or whether gate approvals must be driven by a separately authenticated agent session.
+2. **Code signing of the console bundle.** As new panel rendering lands (Office Board, Workload), DOM XSS review must be repeated. A lightweight automated lint or SOP clause may be needed; the choice between an automated check and documented manual review is strategic and is raised rather than decided here.
+3. **Audit of the interoffice bridge.** This review covers the leg this office owns over the scratch exchange/scratch board. Cross-office handshake signatures are validated by the bridge tests, but key/provenance handling remains an operational risk (keys are provisioned and stored 0600; rotation is possible). Whether bridge keys should be rotated on each inter-office exchange is an owner decision.
+4. **Scope growth.** The `control` scope (autonomy, model probing, deployment) is powerful. Whether additional service-account principals can hold it without additional approval is a governance decision outside this review.
+
+No new required spend or scope change is asserted in this document; each above item is an execution/governance pointer rather than a requested budget.
+
+## 5. Recommended follow-up tasks (not implemented here)
+
+- Add a small, repeatable test for path containment, symlink rejection and extension allow-list for the static handler (closes F-09/F-10).
+- Add a byte-cap test for oversize request bodies with a 413 and settled request (closes F-11).
+- Add a regression test ensuring `task.status`/`blockedReason` are unchanged when an escalation resolve fails to save (closes the implicit-save-failure branch noted in `task-lifecycle-resource-rules-report.md`).
+- Extend the Web DOM review checklist when each new panel is delivered.
+- Continue to treat `agency-security-review.md` as the baseline F-table; this delta only updates classification, not the baseline itself.
+
+## 6. Independence note
+
+This review is evidence only: NetSec is an eligible approver for the Deployment `security_signoff` gate but does not accept its own delivery. No approver role may verify a finding it itself wrote into the review document, and no security review item here is treated as a signed-off gate. Acceptance remains with the Orchestrator/owner as defined in the RACI and pipeline.
