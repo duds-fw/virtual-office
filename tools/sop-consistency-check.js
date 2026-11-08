@@ -647,6 +647,11 @@ check('server.js tick prompt uses the site port, not a fixed one',
   /http:\/\/127\.0\.0\.1:\$\{PORT\}/.test(serverSrc));
 check('server.js tick prompt uses the site owner secret file', serverSrc.includes('OWNER_SECRET_FILE'));
 check('server.js tick prompt names the office root', serverSrc.includes('OFFICE_ROOT'));
+// A check that no tick runs proves nothing. The queue path is the office's
+// promise that owed work is parked and never dropped, so the tick must run
+// the check that proves it.
+check('server.js tick prompt names the queue check',
+  serverSrc.includes('tools/queue_check.js') && serverSrc.includes('queue_check.js'));
 // The office root must come from configuration, never from a hardcoded path:
 // either the site profile (site-paths.js), an explicit AGENCY_ROOT override,
 // or the office's single path owner (office-paths.js).
