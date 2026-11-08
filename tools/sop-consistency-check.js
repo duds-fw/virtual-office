@@ -557,7 +557,9 @@ const tokenSavingsSrc = fs.readFileSync(path.join(ROOT, 'token-savings.js'), 'ut
 // mention this checkout's own modules is a copy of somebody else's.
 const graphFile = path.join(ROOT, 'graphify-out', 'graph.json');
 if (!fs.existsSync(graphFile)) {
-  console.log('  SKIP  knowledge graph is not built (run: graphify update .)');
+  fail++;
+  failures.push('knowledge graph is built :: graphify-out/graph.json not found');
+  console.log('  FAIL  knowledge graph is built :: graphify-out/graph.json not found');
 } else {
   const graphSrc = fs.readFileSync(graphFile, 'utf8');
   const ownModules = fs.readdirSync(ROOT)
@@ -598,6 +600,28 @@ check('AGENTS.md does not call the ratified procedure a draft',
   !/## Procedure \(draft/.test(agentsMd));
 check('AGENTS.md records the periodic review commitment',
   /periodically/i.test(agentsMd));
+
+// Harness honesty: an unrun check is a failed check, never a skipped one.
+check('AGENTS.md states that an unrun check is a failed check',
+  /check it did not run as a failed check/i.test(agentsMd));
+check('AGENTS.md names SKIP as the forbidden report for an unrun check',
+  /never a SKIP/i.test(agentsMd));
+
+// Mechanical guard: no harness under tools/ may print a SKIP label or count
+// skipped checks.
+const skipViolations = [];
+for (const f of fs.readdirSync(path.join(ROOT, 'tools')).filter((x) => x.endsWith('.js') && x !== 'sop-consistency-check.js')) {
+  const src = fs.readFileSync(path.join(ROOT, 'tools', f), 'utf8');
+  const reasons = [];
+  if (/SKIP  /.test(src)) reasons.push('prints a SKIP label');
+  if (/\bskip\+\+|\bskipped\+\+/.test(src)) reasons.push('increments a skip counter');
+  if (/\b(?:let|var|const)\s+skip\w*\s*=\s*0\b/.test(src)) reasons.push('declares a skip counter');
+  if (/\bskipped\s*\(|function\s+skipped\b/.test(src)) reasons.push('defines or calls a skipped() helper');
+  if (/console\.log\([^)]*\$\{skip[^}]*\}[^)]*(?:skip|SKIP)/.test(src)) reasons.push('logs a skip count');
+  if (reasons.length) skipViolations.push(`${f}: ${[...new Set(reasons)].join(', ')}`);
+}
+check('no harness under tools/ reports a skipped check', skipViolations.length === 0,
+  skipViolations.join('; '));
 
 // Capacity reservation at assignment (SOP-13.5). The engine reserves an
 // owner's capacity when a task is staffed, so a task that already has an

@@ -38,12 +38,10 @@ const ui = require(path.join(ROOT, 'tools', 'ui_browser.js'));
 
 let pass = 0;
 let fail = 0;
-let skip = 0;
 function check(label, cond, detail) {
   if (cond) { pass++; console.log(`  PASS  ${label}`); }
   else { fail++; console.log(`  FAIL  ${label}${detail ? ' :: ' + detail : ''}`); }
 }
-function skipped(label, why) { skip++; console.log(`  SKIP  ${label} :: ${why}`); }
 
 function getJson(url, timeoutMs = 5000, headers = null) {
   return new Promise((resolve) => {
@@ -193,30 +191,36 @@ function isolatedOwnerToken() {
     !/delegations:/.test(src));
 
   const PORT = await freePort();
-  const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(PORT),
-      HOST: '127.0.0.1',
-      AGENCY_STATE_DIR: STATE,
-      // The isolated office must write its own owner secret. Left unset it
-      // would overwrite the live office's secret file and invalidate the
-      // credential the running office answers to.
-      AGENCY_OWNER_SECRET_FILE: path.join(STATE, 'owner.secret'),
-    },
-    stdio: 'ignore',
-  });
+  let child = null;
   let childUp = false;
-  for (let i = 0; i < 40 && !childUp; i++) {
-    await new Promise((r) => setTimeout(r, 250));
-    // The console page is exempt from the credential check; the API is not, so
-    // a 401 there would say nothing about whether the office is up.
-    const probe = await getJson(`http://127.0.0.1:${PORT}/`, 1500);
-    if (probe.status === 200) childUp = true;
+  // AGENCY_JOURNAL_TEST_NO_ISOLATED_OFFICE=1 keeps the isolated office from
+  // starting, so the checks that need it must report FAIL rather than SKIP.
+  if (process.env.AGENCY_JOURNAL_TEST_NO_ISOLATED_OFFICE !== '1') {
+    child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        PORT: String(PORT),
+        HOST: '127.0.0.1',
+        AGENCY_STATE_DIR: STATE,
+        // The isolated office must write its own owner secret. Left unset it
+        // would overwrite the live office's secret file and invalidate the
+        // credential the running office answers to.
+        AGENCY_OWNER_SECRET_FILE: path.join(STATE, 'owner.secret'),
+      },
+      stdio: 'ignore',
+    });
+    for (let i = 0; i < 40 && !childUp; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      // The console page is exempt from the credential check; the API is not, so
+      // a 401 there would say nothing about whether the office is up.
+      const probe = await getJson(`http://127.0.0.1:${PORT}/`, 1500);
+      if (probe.status === 200) childUp = true;
+    }
   }
   if (!childUp) {
-    skipped('the endpoint serves the journal', 'the office did not come up');
+    fail++;
+    console.log('  FAIL  the endpoint serves the journal :: the isolated office did not come up');
   } else {
     const token = isolatedOwnerToken();
     const res = await getJson(`http://127.0.0.1:${PORT}/api/agency/activity`, 5000,
@@ -273,7 +277,7 @@ function isolatedOwnerToken() {
   }
   if (child) child.kill('SIGTERM');
 
-  console.log(`\n${pass} passed, ${fail} failed${skip ? `, ${skip} skipped` : ''}`);
+  console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
 

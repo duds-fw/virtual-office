@@ -106,6 +106,11 @@ and will overwrite your edit.
   definitions; the setup and the acceptance path are in
   `docs/ui-verification.md`.
 
+- **A harness reports a check it did not run as a failed check.** A missing
+  prerequisite — an office that cannot be reached, a credential that cannot be
+  read, no chromium — is a FAIL, never a SKIP, so a green run always means the
+  property was proved.
+
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
 Delivery → Acceptance → Done**. The full design is `docs/design-project-pipeline.md`
