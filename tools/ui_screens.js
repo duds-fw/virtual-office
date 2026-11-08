@@ -21,13 +21,28 @@
  *     children — the element has at least one child, which is how a panel
  *       that the console fills from the API announces that it has content;
  *     text — the element has non-empty text;
- *     text-in — the element's text is one of the given values.
+ *     text-in — the element's text is one of the given values;
+ *     visible — the element is on screen. It is for a card that only an
+ *       action of the screen opens: it is markup before that action and
+ *       content after it.
  *   A condition must name content the app actually fills: a selector that
  *   matches static markup is ready before the data arrives, and the screen
  *   is then read too early.
  * checks: what must hold of those measurements. ops are truthy, falsy, eq,
  * neq, gte and in.
  */
+/**
+ * The operational states the command core can be in.
+ *
+ * The core reads its state from the office engine, so the states are the
+ * engine's own: the check names them rather than counting on one of them, and
+ * a state the console invents fails the screen.
+ */
+const JARVIS_STATES = [
+  'Idle', 'Offline', 'Receiving', 'Analyzing', 'Planning', 'Allocating',
+  'Executing', 'Monitoring', 'Reviewing', 'Delivering', 'Completed', 'Exception',
+];
+
 const SCREENS = {
   dashboard: {
     label: 'Dashboard',
@@ -96,6 +111,79 @@ const SCREENS = {
       { label: 'the roster is populated', measure: 'rosterKids', op: 'gte', value: 1 },
       { label: 'the site is named', measure: 'siteNameLen', op: 'gte', value: 1 },
       { label: 'the office stands clear of the HUD', measure: 'hudLiftPx', op: 'gte', value: 1 },
+    ],
+  },
+
+  jarvis: {
+    label: 'Command centre',
+    enter: [{ kind: 'view', view: 'office' }],
+    // The six panels are filled from the office's own read models, so each of
+    // them announces its content before the screen is read.
+    ready: [
+      { selector: '#jvPanelOps-body', kind: 'children' },
+      { selector: '#jvPanelPipeline-body', kind: 'children' },
+      { selector: '#jvPanelNetwork-body', kind: 'children' },
+      { selector: '#jvPanelInfra-body', kind: 'children' },
+      { selector: '#jvPanelLog-body', kind: 'children' },
+      { selector: '#agentList', kind: 'children' },
+    ],
+    settle: 1200,
+    measures: [
+      { id: 'scopeVisible', kind: 'visible', selector: '.jv-scope' },
+      { id: 'opsKids', kind: 'children', selector: '#jvPanelOps-body' },
+      { id: 'pipelineKids', kind: 'children', selector: '#jvPanelPipeline-body' },
+      { id: 'networkKids', kind: 'children', selector: '#jvPanelNetwork-body' },
+      { id: 'infraKids', kind: 'children', selector: '#jvPanelInfra-body' },
+      { id: 'logKids', kind: 'children', selector: '#jvPanelLog-body' },
+      { id: 'rosterKids', kind: 'children', selector: '#agentList' },
+      { id: 'rosterVisible', kind: 'visible', selector: '#rosterPanel' },
+      { id: 'phaseText', kind: 'textValue', selector: '#phase' },
+      { id: 'coreState', kind: 'textValue', selector: '.jv-core-state' },
+      { id: 'throughputIsCount', kind: 'js', expr: '/^[0-9]+$/.test((document.getElementById("throughput") || {}).textContent || "")' },
+      { id: 'simBadgeVisible', kind: 'visible', selector: '.jv-simbadge' },
+    ],
+    checks: [
+      { label: 'the command centre is on screen', measure: 'scopeVisible', op: 'truthy' },
+      { label: 'the project operations panel is filled', measure: 'opsKids', op: 'gte', value: 1 },
+      { label: 'the pipeline panel is filled', measure: 'pipelineKids', op: 'gte', value: 1 },
+      { label: 'the organisational network panel is filled', measure: 'networkKids', op: 'gte', value: 1 },
+      { label: 'the infrastructure panel is filled', measure: 'infraKids', op: 'gte', value: 1 },
+      { label: 'the intelligence log is filled', measure: 'logKids', op: 'gte', value: 1 },
+      { label: 'the workforce roster is filled', measure: 'rosterKids', op: 'gte', value: 1 },
+      { label: 'the roster is on screen', measure: 'rosterVisible', op: 'truthy' },
+      { label: 'the core names its operational state', measure: 'phaseText', op: 'in', value: JARVIS_STATES },
+      { label: 'the core readout agrees with the HUD', measure: 'coreState', op: 'in', value: JARVIS_STATES },
+      { label: 'the throughput is a count', measure: 'throughputIsCount', op: 'truthy' },
+      { label: 'the simulation badge is hidden in normal mode', measure: 'simBadgeVisible', op: 'falsy' },
+    ],
+  },
+
+  'jarvis-project': {
+    label: 'Project detail',
+    enter: [{ kind: 'view', view: 'office' }, { kind: 'project' }],
+    // The card is opened by the step, and its detail is filled from the board.
+    ready: [
+      { selector: '#inspector', kind: 'visible' },
+      { selector: '#inspectorDetail .jv-stage-list', kind: 'children' },
+    ],
+    settle: 900,
+    measures: [
+      { id: 'cardVisible', kind: 'visible', selector: '#inspector' },
+      { id: 'nameLen', kind: 'text', selector: '#inspectorName' },
+      { id: 'detailLen', kind: 'text', selector: '#inspectorDetail' },
+      { id: 'stageRows', kind: 'count', selector: '#inspectorDetail .jv-stage' },
+      { id: 'focusChipVisible', kind: 'visible', selector: '.jv-focus-chip' },
+      { id: 'focusIsProject', kind: 'js', expr: '(function () { var s = window.officeStatus(); var f = s && s.focused; return !!(f && f.type === "project"); })()' },
+      { id: 'keyMatches', kind: 'js', expr: '(function () { var s = window.officeStatus(); var f = s && s.focused; var k = document.getElementById("inspectorKey"); return !!(f && f.type === "project" && k && k.textContent.trim() === f.id); })()' },
+    ],
+    checks: [
+      { label: 'the project card is open', measure: 'cardVisible', op: 'truthy' },
+      { label: 'the card names the project', measure: 'nameLen', op: 'gte', value: 1 },
+      { label: 'the card carries the project detail', measure: 'detailLen', op: 'gte', value: 1 },
+      { label: 'the lifecycle is laid out', measure: 'stageRows', op: 'gte', value: 3 },
+      { label: 'the focus chip names the focus', measure: 'focusChipVisible', op: 'truthy' },
+      { label: 'the console holds a project focus', measure: 'focusIsProject', op: 'truthy' },
+      { label: 'the card shows the focused project', measure: 'keyMatches', op: 'truthy' },
     ],
   },
 
@@ -211,6 +299,37 @@ const SCREENS = {
       { label: 'the client panel has content', measure: 'clientLen', op: 'gte', value: 1 },
     ],
   },
+
+  /*
+   * The last screen of the sweep, and on purpose.
+   *
+   * The simulation replaces the board the console reads, so it has to run
+   * after every screen that reads the real one. What it proves is the promise
+   * the console makes: while the fiction is on, the reader is told.
+   */
+  'jarvis-sim': {
+    label: 'Simulation mode',
+    enter: [{ kind: 'view', view: 'office' }, { kind: 'sim' }],
+    ready: [
+      { selector: '.jv-simbadge', kind: 'visible' },
+      { selector: '#jvPanelLog-body .jv-logline', kind: 'children' },
+    ],
+    settle: 900,
+    measures: [
+      { id: 'badgeVisible', kind: 'visible', selector: '.jv-simbadge' },
+      { id: 'badgeText', kind: 'textValue', selector: '.jv-simbadge' },
+      { id: 'simFlag', kind: 'js', expr: '!!(window.officeStatus() && window.officeStatus().simulated)' },
+      { id: 'logMarksSim', kind: 'js', expr: 'Array.prototype.some.call(document.querySelectorAll("#jvPanelLog-body .jv-logline"), function (l) { return /SIM/.test(l.textContent || ""); })' },
+      { id: 'opsRows', kind: 'count', selector: '#jvPanelOps-body .jv-row' },
+    ],
+    checks: [
+      { label: 'the simulation badge is on screen', measure: 'badgeVisible', op: 'truthy' },
+      { label: 'the badge names the mode', measure: 'badgeText', op: 'in', value: ['Simulation'] },
+      { label: 'the console reports itself as simulating', measure: 'simFlag', op: 'truthy' },
+      { label: 'the log marks the simulated entries', measure: 'logMarksSim', op: 'truthy' },
+      { label: 'the command centre still draws its projects', measure: 'opsRows', op: 'gte', value: 1 },
+    ],
+  },
 };
 
 /**
@@ -231,6 +350,8 @@ function readyOk(conditions) {
     } else if (c.kind === 'text-in') {
       const t = (el.textContent || '').trim();
       if (!Array.isArray(c.value) || !c.value.includes(t)) return false;
+    } else if (c.kind === 'visible') {
+      if (!el.getClientRects().length) return false;
     } else {
       return false;
     }
@@ -317,6 +438,15 @@ function enter(step) {
     if (typeof window.inspectAgent === 'function') window.inspectAgent();
   } else if (step.kind === 'deck') {
     if (typeof window.shiftToggleDeck === 'function') window.shiftToggleDeck(true);
+  } else if (step.kind === 'project') {
+    // The console opens the detail card of one project.
+    if (typeof window.focusProject === 'function') window.focusProject(step.id);
+  } else if (step.kind === 'sim') {
+    // The simulation is switched on, and only if it is not on already: the
+    // screens are read in one page, so the step has to be repeatable.
+    const scope = document.querySelector('.jv-scope');
+    const btn = document.getElementById('jarvisSim');
+    if (btn && scope && !scope.classList.contains('is-simulating')) btn.click();
   }
 }
 
