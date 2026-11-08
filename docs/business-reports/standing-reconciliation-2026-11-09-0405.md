@@ -1,0 +1,3 @@
+Standing reconciliation 2026-11-09. NAV 942086.59 IDR; cash 803751.66 IDR. Reconciliation clear: cash + net (138334.93) = NAV (942086.59); gross exposure 425638.53 matches 3 open positions (XOM 137543.38, NVDA 144443.35, GLD 143651.80). Realized PnL -23689.54, fees 3275.90, drawdown 5.79%. Unfilled orders: 0 (all filled). Capital 1,000,000 IDR; leverage 0.45.
+
+Source: /home/stocks/state/business-snapshot.json

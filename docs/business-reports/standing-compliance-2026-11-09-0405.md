@@ -1,0 +1,2 @@
+Compliance snapshot 2026-11-09: kill switch false; all limits compliant (NAV 942086.5926397454 IDR, gross 425638.52843045443, leverage 0.45180403983651524, drawdown 0.057913407360254555, 3/6 positions, 0/20 daily trades). Open positions: XOM 0.045813480147741524, NVDA 0.042757690342175206, GLD sell 0.021305066894913596. Orders: 14 filled, 0 risk warnings; 3 decisions skipped below notional floor. Live trading, real capital, external publishing remain off.
+Source: /home/stocks/state/business-snapshot.json
