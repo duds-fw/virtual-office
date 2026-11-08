@@ -811,16 +811,16 @@ function shiftRenderDeck() {
     for (const c of list) {
       if (c.kind === 'dispatch') {
         const opts = c.options.map((a) => '<option value="' + esc(a.id) + '">' + esc(a.name) + ' (' + (a.freeHours || 0) + 'h)</option>').join('');
-        html += '<div class="cmd"><div class="cmd-text">' + esc(c.title) + '<small>' + esc(c.sub) + '</small></div>' +
-          '<div class="cmd-side"><select data-shift-dispatch="' + esc(c.id) + '">' + opts + '</select>' +
+        html += '<div class="deck-cmd"><div class="deck-cmd-text">' + esc(c.title) + '<small>' + esc(c.sub) + '</small></div>' +
+          '<div class="deck-cmd-side"><select data-shift-dispatch="' + esc(c.id) + '">' + opts + '</select>' +
           '<button type="button" data-shift-cmd="dispatch" data-id="' + esc(c.id) + '">Send</button></div></div>';
       } else if (c.buttons) {
         const btns = c.buttons.map((b) => '<button type="button" data-shift-cmd="' + b.kind + '" data-id="' + esc(b.id) + '"' +
           (b.disabled ? ' disabled' : '') + '>' + esc(b.label) + '</button>').join('');
-        html += '<div class="cmd"><div class="cmd-text">' + esc(c.title) + '<small>' + esc(c.sub) + '</small></div>' +
-          '<div class="cmd-side">' + btns + '</div></div>';
+        html += '<div class="deck-cmd"><div class="deck-cmd-text">' + esc(c.title) + '<small>' + esc(c.sub) + '</small></div>' +
+          '<div class="deck-cmd-side">' + btns + '</div></div>';
       } else {
-        html += '<div class="cmd"><div class="cmd-text">' + esc(c.title) + '<small>' + esc(c.sub) + '</small></div>' +
+        html += '<div class="deck-cmd"><div class="deck-cmd-text">' + esc(c.title) + '<small>' + esc(c.sub) + '</small></div>' +
           '<button type="button" data-shift-cmd="' + c.kind + '" data-id="' + esc(c.id) + '"' + (c.ok ? '' : ' disabled') + '>+' + c.xp + ' XP</button></div>';
       }
     }
@@ -861,7 +861,7 @@ function shiftRenderShift() {
       ' · multiplier x' + shiftMult() + ' · <span id="deckClock">clock —</span></div>' +
       '<div class="do-bar"><div class="do-fill" style="width:' + (total ? Math.round((done / total) * 100) : 0) + '%"></div></div></div>';
   }
-  html += '<div class="cmd"><div class="cmd-text">' +
+  html += '<div class="deck-cmd"><div class="deck-cmd-text">' +
     (result ? 'Start the next shift' : 'End and grade this shift') +
     '<small>' + (result ? 'a fresh set of objectives, drawn from the board' : 'bank the grade now, or let the clock close it') + '</small></div>' +
     '<button type="button" id="deck-shift-btn">' + (result ? 'Next shift' : 'End shift') + '</button></div>';
