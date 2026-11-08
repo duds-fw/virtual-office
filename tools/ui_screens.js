@@ -146,6 +146,19 @@ const SCREENS = {
       { id: 'frames', kind: 'js', expr: 'window.officeStatus().scene.frames || 0' },
       { id: 'throughputIsCount', kind: 'js', expr: '/^[0-9]+$/.test((document.getElementById("throughput") || {}).textContent || "")' },
       { id: 'simBadgeVisible', kind: 'visible', selector: '.jv-simbadge' },
+      // The console's own vocabulary, read from the page. These are the
+      // facts the six closed findings are about: two reachabilities, the
+      // engine's status vocabulary, the engine's stages, the project's own
+      // current task, the links that follow their nodes and the renderer
+      // the console settled for.
+      { id: 'reachabilitySplit', kind: 'js', expr: '(function () { var r = window.officeStatus().reachability; return !!(r && typeof r.board === "boolean" && typeof r.journal === "boolean"); })()' },
+      { id: 'journalMessage', kind: 'js', expr: '(function () { var s = window.officeStatus(); var j = !!(s.reachability && s.reachability.journal); var t = (document.getElementById("jvPanelLog-body") || {}).textContent || ""; var says = /journal is unreachable/i.test(t); return says === !j; })()' },
+      { id: 'boardMessage', kind: 'js', expr: '(function () { var s = window.officeStatus(); var b = !!(s.reachability && s.reachability.board); var t = (document.getElementById("jvPanelLog-body") || {}).textContent || ""; var says = /board is unreachable/i.test(t); return says === !b; })()' },
+      { id: 'closedIsEngine', kind: 'js', expr: '(function () { var v = window.officeStatus().vocabulary || {}; var c = v.closed || []; var g = (v.taskStatusGroups || {}).closed || []; if (c.length !== g.length) return false; var seen = {}; for (var i = 0; i < c.length; i++) { if (seen[c[i]]) return false; seen[c[i]] = true; if (g.indexOf(c[i]) === -1) return false; } var st = v.statuses || []; for (var j = 0; j < c.length; j++) { if (st.indexOf(c[j]) === -1) return false; } return true; })()' },
+      { id: 'stagesAreEngine', kind: 'js', expr: '(function () { var s = window.officeStatus(); var v = s.vocabulary || {}; var stages = v.stages || []; if (stages.length < 3) return false; /* A project is either on one of the engine\'s stages or it left the pipeline, and then the console names it with the engine\'s own word for that. Both words come from the engine. */ var places = stages.slice(); var groups = v.projectStatusGroups || {}; (groups.cancelled || []).forEach(function (n) { places.push(n); }); var ps = s.projects || []; for (var i = 0; i < ps.length; i++) { if (places.indexOf(ps[i].stage) === -1) return false; } return true; })()' },
+      { id: 'projectPublishesTask', kind: 'js', expr: '(function () { var ps = window.officeStatus().projects || []; for (var i = 0; i < ps.length; i++) { var p = ps[i]; if (!p || !Object.prototype.hasOwnProperty.call(p, "currentTask")) return false; var t = p.currentTask; if (t !== null && !(typeof t === "string" && t.length > 0)) return false; } return true; })()' },
+      { id: 'linkUpdates', kind: 'js', expr: '(function () { var sc = window.officeStatus().scene || {}; return Number(sc.linkUpdates) || 0; })()' },
+      { id: 'rendererKnown', kind: 'js', expr: '(function () { var sc = window.officeStatus().scene || {}; return ["webgl", "dom", "pending"].indexOf(sc.renderer) !== -1; })()' },
     ],
     checks: [
       { label: 'the command centre is on screen', measure: 'scopeVisible', op: 'truthy' },
@@ -162,6 +175,15 @@ const SCREENS = {
       { label: 'the 3D scene has actually drawn frames', measure: 'frames', op: 'gte', value: 1 },
       { label: 'the throughput is a count', measure: 'throughputIsCount', op: 'truthy' },
       { label: 'the simulation badge is hidden in normal mode', measure: 'simBadgeVisible', op: 'falsy' },
+      // The six closed findings, read off the console's own published state.
+      { label: 'reachability is reported for the board and the journal separately', measure: 'reachabilitySplit', op: 'truthy' },
+      { label: 'the journal is called unreachable only when the journal is unreachable', measure: 'journalMessage', op: 'truthy' },
+      { label: 'the board is called unreachable only when the board is unreachable', measure: 'boardMessage', op: 'truthy' },
+      { label: 'the closed statuses are the engine\'s own', measure: 'closedIsEngine', op: 'truthy' },
+      { label: 'the projects stand on the engine\'s stages', measure: 'stagesAreEngine', op: 'truthy' },
+      { label: 'every project publishes its current task', measure: 'projectPublishesTask', op: 'truthy' },
+      { label: 'the links follow their nodes', measure: 'linkUpdates', op: 'gte', value: 1 },
+      { label: 'the console names the renderer it has', measure: 'rendererKnown', op: 'truthy' },
     ],
   },
 
@@ -182,6 +204,10 @@ const SCREENS = {
       { id: 'focusChipVisible', kind: 'visible', selector: '.jv-focus-chip' },
       { id: 'focusIsProject', kind: 'js', expr: '(function () { var s = window.officeStatus(); var f = s && s.focused; return !!(f && f.type === "project"); })()' },
       { id: 'keyMatches', kind: 'js', expr: '(function () { var s = window.officeStatus(); var f = s && s.focused; var k = document.getElementById("inspectorKey"); return !!(f && f.type === "project" && k && k.textContent.trim() === f.id); })()' },
+      // The lifecycle card lays out one row per stage, each row naming its
+      // stage. The card must lay out the engine's stages — the same set, the
+      // same number of them — and not a list of its own.
+      { id: 'cardStagesAreEngine', kind: 'js', expr: '(function () { var s = window.officeStatus(); var stages = ((s.vocabulary || {}).stages) || []; if (!stages.length) return false; var rows = document.querySelectorAll("#inspectorDetail .jv-stage"); var names = []; for (var i = 0; i < rows.length; i++) { var b = rows[i].querySelector("b"); var n = ((b ? b.textContent : rows[i].textContent) || "").trim(); if (n && names.indexOf(n) === -1) names.push(n); } if (names.length !== stages.length) return false; for (var j = 0; j < stages.length; j++) { if (names.indexOf(stages[j]) === -1) return false; } return true; })()' },
     ],
     checks: [
       { label: 'the project card is open', measure: 'cardVisible', op: 'truthy' },
@@ -191,6 +217,7 @@ const SCREENS = {
       { label: 'the focus chip names the focus', measure: 'focusChipVisible', op: 'truthy' },
       { label: 'the console holds a project focus', measure: 'focusIsProject', op: 'truthy' },
       { label: 'the card shows the focused project', measure: 'keyMatches', op: 'truthy' },
+      { label: 'the lifecycle card lays out the engine\'s stages', measure: 'cardStagesAreEngine', op: 'truthy' },
     ],
   },
 
