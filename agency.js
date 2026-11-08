@@ -1868,11 +1868,21 @@ function approveGate(taskId, gateId, caller) {
 
   const idx = PHASES.indexOf(t.phase);
   if (idx === -1) return { ok: false, reason: 'bad_phase', task: t };
-  const nextPhase = idx >= 0 && idx < PHASES.length - 1 ? PHASES[idx + 1] : null;
-  if (!nextPhase) return { ok: false, reason: 'no_next_phase', task: t };
-  const phaseGate = GATES[nextPhase] || null;
-  if (!phaseGate) return { ok: false, reason: 'no_gate_for_phase', task: t };
-  if (phaseGate.id !== gateId) return { ok: false, reason: 'gate_not_next_phase', task: t };
+  // A task may already sit in a gated phase (created there directly, or
+  // advanced into it without the gate having been signed). In that case the
+  // gate that still needs signing is the one of the phase the task is in,
+  // not the one of the following phase.
+  let gatedPhase = null;
+  if (GATES[t.phase] && GATES[t.phase].id === gateId) {
+    gatedPhase = t.phase;
+  } else {
+    const nextPhase = idx >= 0 && idx < PHASES.length - 1 ? PHASES[idx + 1] : null;
+    if (nextPhase && GATES[nextPhase] && GATES[nextPhase].id === gateId) {
+      gatedPhase = nextPhase;
+    }
+  }
+  if (!gatedPhase) return { ok: false, reason: 'no_gate_for_phase', task: t };
+  const phaseGate = GATES[gatedPhase];
   if (t.gates && t.gates[gate.id] === 'approved') {
     return { ok: false, reason: 'gate_already_approved', task: t };
   }

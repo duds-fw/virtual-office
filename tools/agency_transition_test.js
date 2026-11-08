@@ -369,6 +369,27 @@ console.log('--- D3: the review lane has one way in and two ways out ---');
   check('D3 a task in a gated phase is accepted once the gate is signed off',
     walkedVerdict.ok === true && walkedVerdict.task.status === 'done', JSON.stringify(walkedVerdict.errors));
 
+  // A task that already sits in a gated phase carries that phase's gate: the
+  // gate to sign belongs to the phase the task is in, not only to the next
+  // one. Without this, a task created directly in a gated phase could never
+  // be signed off and could never leave the phase.
+  const inGate = mk('D3 gate of the phase the task is in', 'Development', 'software_engineer');
+  must(inGate && inGate.id, 'the task in the gated phase must be created');
+  const designSigned = agency.approveGate(inGate.id, 'design_approval', 'ui_ux_designer');
+  check('D3 the gate of the phase the task is in can be signed off',
+    designSigned.ok === true && designSigned.task.gates.design_approval === 'approved',
+    JSON.stringify(designSigned.errors));
+  const wrongApprover = mk('D3 gate refused for the wrong role', 'Development', 'software_engineer');
+  const refusedApprover = agency.approveGate(wrongApprover.id, 'design_approval', 'software_engineer');
+  check('D3 a role outside the gate approvers is refused',
+    refusedApprover.ok === false && refusedApprover.reason === 'role_not_approver',
+    JSON.stringify(refusedApprover.errors));
+  const otherPhase = mk('D3 gate of an unrelated phase', 'Review', 'quality_assurance');
+  const noSuchGate = agency.approveGate(otherPhase.id, 'design_approval', 'ui_ux_designer');
+  check('D3 a gate of neither the current nor the next phase is refused',
+    noSuchGate.ok === false && noSuchGate.reason === 'no_gate_for_phase',
+    JSON.stringify(noSuchGate.errors));
+
   // The PATCH route obeys the same table as the status route.
   const patched = mk('D3 patch route', 'Planning', 'product_owner_product_manager');
   must(patched && patched.id, 'the patch task must be created');
