@@ -1,0 +1,3 @@
+Standing reconciliation 2026-11-09. CLEAR: positions sum to gross (425638.53=gross); NAV=cash+net (803751.66+138334.93=942086.59). NAV 942086.59; cash 803751.66; gross 425638.53; net 138334.93; lev 0.452; realizedPnL -23689.54; fees 3275.90. Open positions (3): XOM buy 137543.38; NVDA buy 144443.35; GLD sell 143651.80. Unrealised: -17840.14, -13326.41, +218.57. Unfilled orders: none (all 14 filled).
+
+Source: /home/stocks/state/business-snapshot.json
