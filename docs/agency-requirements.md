@@ -1,7 +1,8 @@
 # Agency Requirements Map — Virtual Office
 
-Owner: Business Enablement (`business_enablement`) · Task: `task_bdfshk` ·
-Companion: `docs/agency-data-model.md`
+Owner: Business Enablement (`business_enablement`) · Task: `task_f8d9fk` ·
+Companion: `docs/agency-data-model.md` · Re-verified against the code on
+2026-11-09
 
 This document states what the Virtual Office requires of itself, as a numbered
 set of falsifiable requirements, each traceable to a line of code or to a
@@ -88,12 +89,13 @@ trading company (`agency.js:238-242`, D11.2, `agency-decisions.md:680-688`).
 | `dba` | `database_administrator` | Owns database operations and release | Deployment, Operations | 20 | `agency.js:232` |
 | `sd` | `it_support_service_desk` | Owns operational support and the service desk | Operations | 24 | `agency.js:233` |
 
-Two actors are named by the code but are not on this roster: `client` — the
-owner, at level 3 of the escalation path and as the ratifying role — and the
-extra task-level acceptor `orchestrator_lead` (`agency.js:135-139`,
-`agency.js:148`). A roster that cannot work a phase, cannot approve a gate or
-has nobody able to accept is refused at load, not discovered mid-sprint
-(`agency.js:302-333`).
+One actor role is named by the code that no roster entry holds: `client` — the
+owner, at level 3 of the escalation path and as the ratifying role
+(`agency.js:135-139`). The roster staffs `orchestrator_lead` as `orch`, and the
+task-level acceptor list adds it to the client's and the Product Owner's
+(`agency.js:148`, `project-pipeline.js:58`). A roster that cannot work a phase,
+cannot approve a gate or has nobody able to accept is refused at load, not
+discovered mid-sprint (`agency.js:302-333`).
 
 ---
 
@@ -156,7 +158,10 @@ order: `PHASE_ROLE` names the role the office expects for each phase
 (`agency.js:97-105`), `defaultRoleForPhase` reads it and falls back to the
 first staffed role that can work the phase when the preferred role is not
 staffed (`agency.js:835-840`), and `roleForPhase` keeps the task's current
-role whenever that role can serve the target phase (`agency.js:850-853`).
+role whenever that role can serve the target phase (`agency.js:850-853`). A
+task written before the table existed is repaired once, at load:
+`migrateRoleDerivation` re-derives the roles no agent could ever hold and
+releases the owner (`agency.js:572-589`; FR-083).
 
 A task closes in one of two ways: `advanceTask` reaching the last phase with a
 deliverable (`agency.js:1610-1643`), or an acceptor closing a task sitting in
@@ -200,7 +205,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-021** The executor of a task may not accept that task (`agency.js:1756-1758`, `agency.js:1786-1788`).
 - **FR-022** A task's `acceptanceStatus` verdict other than `pending` requires an acceptor who is not the executor (`agency.js:2379-2398`).
 - **FR-023** A task's phase advances one phase at a time, and a patch that changes the phase is refused unless it names the next phase and that phase's gate is approved (`agency.js:1602-1664`, `agency.js:2356-2366`).
-- **FR-024** On a phase advance the task's role is re-derived from the phase→role table for the new phase, the status becomes `ready` and the owner is cleared (`agency.js:1655-1660`).
+- **FR-024** On a phase advance the task's role is re-derived from the phase→role table for the new phase, the status becomes `ready` and the owner is cleared; the same change applied through `updateTask` returns the task to `backlog` instead (`agency.js:1655-1660`, `agency.js:2492-2507`).
 - **FR-025** A task created with an unknown phase takes the phase `Planning`, and a task created with a role that is not in the roster or is not eligible for the phase is refused (`agency.js:1438-1442`).
 - **FR-026** An estimate is a finite number of hours between 0.25 and 200, defaulting to 8, and a task's points are `max(1, round(hours / 4))` (`agency.js:408-409`, `agency.js:799-801`, `agency.js:1453-1464`).
 - **FR-027** A blocked task records why it is blocked, and the reason is cleared on any other status (`agency.js:1921-1927`).
@@ -215,7 +220,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-033** An assignment is refused with `insufficient_capacity` when the owner's load plus the task's estimate exceeds their capacity, and the task is blocked with an escalation raised (`agency.js:1526-1535`).
 - **FR-034** Backlog dispatch staffs the oldest unowned task first to an eligible role that has the free hours, and a task with no eligible staff stays in the backlog (`agency.js:1562-1590`).
 - **FR-035** `metrics()` reports utilisation as load over capacity and names the agents whose load exceeds their capacity (`agency.js:2246-2251`).
-- **FR-036** `updateTask` may change a task's owner and its estimate without re-checking capacity (`agency.js:2330-2510`).
+- **FR-036** `updateTask` may change a task's estimate, title, description, sprint and phase without re-checking the owner's capacity, and it cannot set a new owner: where the role changes it clears the owner and returns the task to `backlog` (`agency.js:2484-2507`).
 - **FR-037** A role's load is counted across every project the office runs, because load sums every task the owner holds (`agency.js:903-908`).
 
 ### 4.5 Approval gates
