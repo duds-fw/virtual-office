@@ -19,6 +19,8 @@
  * message, not thirty.
  */
 
+const { escapeHtml } = require('./owner-message');
+
 const DEFAULT_QUIET_MS = 30 * 60 * 1000;   // a flap inside this window is not news
 
 function createAvailability({ send, quietMs = DEFAULT_QUIET_MS, now = () => Date.now(), log = () => {} } = {}) {
@@ -41,7 +43,7 @@ function createAvailability({ send, quietMs = DEFAULT_QUIET_MS, now = () => Date
       const delivered = await deliver([
         '<b>The office has stopped working.</b>',
         '',
-        reason,
+        escapeHtml(reason),
         '',
         `Queued work: ${queued} item(s) — nothing is lost, it resumes automatically when a provider frees up.`,
         'The board, metrics and budget keep running.',
@@ -56,7 +58,7 @@ function createAvailability({ send, quietMs = DEFAULT_QUIET_MS, now = () => Date
     const delivered = await deliver([
       '<b>The office is working again.</b>',
       '',
-      reason,
+      escapeHtml(reason),
       '',
       `Queued work: ${queued} item(s) remaining.`,
     ].join('\n'));

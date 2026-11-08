@@ -15,6 +15,9 @@
 
 const fs = require('fs');
 const path = require('path');
+// The Telegram HTML dialect of this channel: escape board values, repair and
+// clip every body. The module knows nothing about the board.
+const { escapeHtml, sanitizeHtml, clipHtml } = require('./owner-message');
 
 const STATE_DIR = path.join(__dirname, 'state');
 const CONFIG_FILE = path.join(STATE_DIR, 'client.json');
@@ -104,14 +107,30 @@ async function api(path, body) {
   return { ok: res.ok, status: res.status, payload };
 }
 
-/** Send plain text to the owner. */
+/**
+ * The body of a message, ready for Telegram.
+ *
+ * HTML mode escapes, repairs and clips — a body Telegram rejects is a
+ * message the owner never receives, so the repair happens here rather than
+ * at every composition site. Plain mode (parse_mode: null) is left exactly
+ * as it is: the owner must see 'a & b', not 'a &amp; b'.
+ */
+function messageBody(text, opts = {}) {
+  const plain = opts.parse_mode === null;
+  const raw = String(text == null ? '' : text);
+  return {
+    text: plain ? raw.slice(0, 4000) : clipHtml(sanitizeHtml(raw), 4000),
+    parse_mode: plain ? undefined : (opts.parse_mode || 'HTML'),
+  };
+}
+
+/** Send a message to the owner. */
 async function send(text, opts = {}) {
   loadConfig();
   if (!config.botToken || !config.chatId) return { ok: false, error: 'not_configured' };
   const body = {
     chat_id: config.chatId,
-    text: String(text).slice(0, 4000),
-    parse_mode: opts.parse_mode || 'HTML',
+    ...messageBody(text, opts),
     disable_web_page_preview: true,
   };
   // opts.buttons is already a 2-D array of rows — do not wrap it again.
@@ -130,21 +149,29 @@ function keyboard(rows) {
   return rows.map((row) => row.map((b) => ({ text: b.label, callback_data: b.data })));
 }
 
+/**
+ * The body of a decision request.
+ * Pure: every board value is escaped, so the text is safe to send as HTML.
+ */
+function decisionRequestBody(decision, context = {}) {
+  const body = [
+    `<b>Decision needed — ${escapeHtml(decision.requestedBy || 'the office')}</b>`,
+    '',
+    escapeHtml(decision.question),
+  ];
+  if (decision.context) body.push('', `<i>${escapeHtml(decision.context)}</i>`);
+  if (context.taskTitle) body.push('', `Task: ${escapeHtml(context.taskTitle)}`);
+  body.push('', `id <code>${escapeHtml(decision.id)}</code> · severity ${escapeHtml(decision.severity || 'strategic')}`);
+  return body.join('\n');
+}
+
 /** A strategic decision request, formatted for the owner with tappable options. */
 async function sendDecisionRequest(decision, context = {}) {
   const rows = [];
   for (const opt of decision.options || []) {
     rows.push([{ label: opt.label, data: `decide:${decision.id}:${opt.id}` }]);
   }
-  const body = [
-    `<b>Decision needed — ${decision.requestedBy || 'the office'}</b>`,
-    '',
-    decision.question,
-  ];
-  if (decision.context) body.push('', `<i>${decision.context}</i>`);
-  if (context.taskTitle) body.push('', `Task: ${context.taskTitle}`);
-  body.push('', `id <code>${decision.id}</code> · severity ${decision.severity || 'strategic'}`);
-  return send(body.join('\n'), { buttons: rows.length ? keyboard(rows) : null });
+  return send(decisionRequestBody(decision, context), { buttons: rows.length ? keyboard(rows) : null });
 }
 
 /** Remove (or replace) the inline keyboard of a message the office has already handled, so a stale button cannot be re-pressed. */
@@ -164,18 +191,26 @@ async function editMessageReplyMarkup(chatId, messageId, replyMarkup) {
   return { ok: true };
 }
 
-/** A blocker that has reached the top of the escalation ladder. */
-async function sendEscalation(escalation, context = {}) {
+/**
+ * The body of an escalation notice.
+ * Pure: every board value is escaped, so the text is safe to send as HTML.
+ */
+function escalationBody(escalation, context = {}) {
   const body = [
-    `<b>Escalation L${escalation.level} — ${escalation.owner}</b>`,
+    `<b>Escalation L${escapeHtml(escalation.level)} — ${escapeHtml(escalation.owner)}</b>`,
     '',
-    escalation.taskTitle,
-    escalation.reason ? `Reason: ${escalation.reason}` : '',
-    context.blockedSince ? `Blocked since: ${new Date(context.blockedSince).toLocaleString()}` : '',
+    escapeHtml(escalation.taskTitle),
+    escalation.reason ? `Reason: ${escapeHtml(escalation.reason)}` : '',
+    context.blockedSince ? `Blocked since: ${escapeHtml(new Date(context.blockedSince).toLocaleString())}` : '',
     '',
     'Reply with /status for the full picture.',
   ].filter(Boolean);
-  return send(body.join('\n'));
+  return body.join('\n');
+}
+
+/** A blocker that has reached the top of the escalation ladder. */
+async function sendEscalation(escalation, context = {}) {
+  return send(escalationBody(escalation, context));
 }
 
 /**
@@ -300,6 +335,9 @@ module.exports = {
   setChatId,
   updateSettings,
   send,
+  messageBody,
+  decisionRequestBody,
+  escalationBody,
   editMessageReplyMarkup,
   sendDecisionRequest,
   sendEscalation,

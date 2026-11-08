@@ -14,6 +14,10 @@
  */
 
 const agency = require('./agency');
+// Board values are escaped where they enter a message body — and only there.
+// The helpers below (authorityItems, budgetReport, queuedWork) return plain
+// text, because other code reads them.
+const { escapeHtml } = require('./owner-message');
 
 const SEV = { DECISION: 'decision', AUTHORITY: 'authority', DIGEST: 'digest', INFO: 'info' };
 
@@ -139,7 +143,7 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
   const donePoints = (metrics.velocity || []).reduce((n, v) => n + (v.completedPoints || 0), 0);
   const trend = metrics.velocity && metrics.velocity.length > 1 ? metrics.velocity : [];
   const onTrack = cs.totalTasks ? (cs.doneTasks / cs.totalTasks) >= 0.5 : true;
-  lines.push(`<b>${cs.name || 'No active sprint'}</b> — ${cs.doneTasks || 0}/${cs.totalTasks || 0} done, ${cs.openTasks || 0} open, ${cs.daysRemaining ?? '?'}d left`);
+  lines.push(`<b>${escapeHtml(cs.name || 'No active sprint')}</b> — ${cs.doneTasks || 0}/${cs.totalTasks || 0} done, ${cs.openTasks || 0} open, ${cs.daysRemaining ?? '?'}d left`);
   lines.push(`${onTrack ? '🟢 on track' : '🟡 behind'} · ${donePoints}/${totalPoints} points · ${pct(metrics.utilization?.percent)} utilised · SLA ${pct(metrics.sla?.compliance)} · lead time ${metrics.leadTime?.avgHours || 0}h`);
   if (trend.length > 1) {
     lines.push(`Velocity by sprint: ${trend.map((v) => `${v.completedPoints}/${v.committedPoints}`).join(' → ')}`);
@@ -149,7 +153,7 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
   // 2. What needs me?
   if (decisions && decisions.length) {
     lines.push(`<b>🔴 ${decisions.length} decision(s) need you</b>`);
-    for (const d of decisions) lines.push(`• <code>${d.id}</code> ${d.question}`);
+    for (const d of decisions) lines.push(`• <code>${escapeHtml(d.id)}</code> ${escapeHtml(d.question)}`);
     lines.push('');
   } else {
     lines.push('<b>🟢 Nothing needs your decision.</b>');
@@ -159,7 +163,7 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
   // 3. What shipped
   if (shippedToday.length) {
     lines.push(`<b>Shipped since yesterday (${shippedToday.length})</b>`);
-    for (const t of shippedToday.slice(0, 6)) lines.push(`• ${t.title}`);
+    for (const t of shippedToday.slice(0, 6)) lines.push(`• ${escapeHtml(t.title)}`);
     lines.push('');
   }
 
@@ -168,7 +172,7 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
     lines.push(`<b>In progress (${inProgress.length})</b>`);
     for (const t of inProgress.slice(0, 6)) {
       const owner = t.ownerId ? (agency.ROSTER.find((a) => a.id === t.ownerId) || {}).name : 'unassigned';
-      lines.push(`• ${t.title} <i>— ${owner}</i>`);
+      lines.push(`• ${escapeHtml(t.title)} <i>— ${escapeHtml(owner)}</i>`);
     }
     lines.push('');
   }
@@ -176,7 +180,7 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
   // 5. What's stuck
   if (blocked.length) {
     lines.push(`<b>⛔ Blocked (${blocked.length})</b>`);
-    for (const t of blocked.slice(0, 5)) lines.push(`• ${t.title} — ${t.blockedReason || 'no reason given'}`);
+    for (const t of blocked.slice(0, 5)) lines.push(`• ${escapeHtml(t.title)} — ${escapeHtml(t.blockedReason || 'no reason given')}`);
     lines.push('');
   }
 
@@ -186,15 +190,15 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
   if (parked.length) {
     lines.push(`<b>⏸ Paused — no AI capacity (${parked.length})</b>`);
     for (const p of parked) {
-      for (const t of p.tasks) lines.push(`• ${t.title} <i>— on hold</i>`);
-      lines.push(`  <i>${p.reason}. It restarts by itself — nothing needed from you.</i>`);
+      for (const t of p.tasks) lines.push(`• ${escapeHtml(t.title)} <i>— on hold</i>`);
+      lines.push(`  <i>${escapeHtml(p.reason)}. It restarts by itself — nothing needed from you.</i>`);
     }
     lines.push('');
   }
 
   // 6. Ready but not started — utilisation problem
   if (ready.length) {
-    lines.push(`<b>Ready but not started (${ready.length})</b> — ${ready.slice(0, 4).map((t) => t.title).join('; ')}`);
+    lines.push(`<b>Ready but not started (${ready.length})</b> — ${ready.slice(0, 4).map((t) => escapeHtml(t.title)).join('; ')}`);
     lines.push('');
   }
 
@@ -206,14 +210,14 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
     .filter((r) => r.matrixRole !== 'orchestrator_lead' && (r.todayAutopilotTokens || 0) > 0)
     .slice(0, 4);
   if (hot.length && roleBudget) {
-    lines.push('Per role: ' + hot.map((r) => `${r.name || r.matrixRole} ${compact(r.todayAutopilotTokens)}`).join(' · '));
+    lines.push('Per role: ' + hot.map((r) => `${escapeHtml(r.name || r.matrixRole)} ${compact(r.todayAutopilotTokens)}`).join(' · '));
   }
 
   // 8. What the optimisation layer saved
   if (savings && savings.ok) {
     lines.push(`<b>Token optimisation saved ${savings.totalSavedLabel}</b> — rtk ${savings.rtk.tokensSavedLabel} (${savings.rtk.percent}% of ${savings.rtk.commands} commands) · caveman ${savings.caveman.tokensSavedLabel}`);
     const top = (savings.rtk.byCommand || [])[0];
-    if (top) lines.push(`Best: <code>${top.command}</code> saved ${top.saved} tokens`);
+    if (top) lines.push(`Best: <code>${escapeHtml(top.command)}</code> saved ${top.saved} tokens`);
   }
 
   // 9. What the office learned and is now doing differently
@@ -221,7 +225,7 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
     lines.push('');
     lines.push(`<b>Learned and applied (${lessons.length})</b>`);
     for (const l of lessons.slice(0, 4)) {
-      lines.push(`• ${l.change}${l.appliesTo && l.appliesTo !== 'all' ? ` <i>(${l.appliesTo})</i>` : ''}`);
+      lines.push(`• ${escapeHtml(l.change)}${l.appliesTo && l.appliesTo !== 'all' ? ` <i>(${escapeHtml(l.appliesTo)})</i>` : ''}`);
     }
   }
 
@@ -234,9 +238,9 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
     lines.push('');
     lines.push(`<b>📋 Budget report (${budgetItems.length})</b> — for your decision, not yet spent`);
     for (const b of budgetItems.slice(0, 5)) {
-      lines.push(`• <b>${b.projectName}</b>: ${b.spent}h of ${b.budget}h used · ${b.overrun > 0 ? `<b>needs ${b.overrun}h more</b>` : `${b.remaining}h remaining`}`);
-      if (b.reason) lines.push(`  <i>${b.reason}</i>`);
-      if (b.options && b.options.length) lines.push(`  Options: ${b.options.join(' | ')}`);
+      lines.push(`• <b>${escapeHtml(b.projectName)}</b>: ${b.spent}h of ${b.budget}h used · ${b.overrun > 0 ? `<b>needs ${b.overrun}h more</b>` : `${b.remaining}h remaining`}`);
+      if (b.reason) lines.push(`  <i>${escapeHtml(b.reason)}</i>`);
+      if (b.options && b.options.length) lines.push(`  Options: ${b.options.map((o) => escapeHtml(o)).join(' | ')}`);
     }
   }
 
@@ -299,11 +303,11 @@ function budgetReport(state) {
 /** A single message for one authority item. */
 function authorityMessage(item) {
   const lines = [
-    `<b>🟠 ${item.title}</b>`,
+    `<b>🟠 ${escapeHtml(item.title)}</b>`,
     '',
-    item.detail,
+    escapeHtml(item.detail),
     '',
-    `<i>${item.needs}</i>`,
+    `<i>${escapeHtml(item.needs)}</i>`,
   ];
   return lines.join('\n');
 }

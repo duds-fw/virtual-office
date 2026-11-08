@@ -37,6 +37,9 @@ const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
 
 const agency = require('./agency');
 const client = require('./client');
+// The Telegram HTML dialect of the owner channel: board values that reach the
+// owner are escaped, so one '&' in a task title cannot silence the channel.
+const { escapeHtml } = require('./owner-message');
 const router = require('./model-router');
 const workQueue = require('./work-queue');
 const briefing = require('./briefing');
@@ -1905,17 +1908,17 @@ async function handleClientCommand(cmd) {
         await reply([
           `<b>Decision ${result.decision.id} recorded</b>`,
           '',
-          `You chose: <b>${result.decision.answer}</b>`,
+          `You chose: <b>${escapeHtml(result.decision.answer)}</b>`,
           '',
           '<b>What this changed:</b>',
-          ...(result.effects || []).map((e) => `• ${e}`),
+          ...(result.effects || []).map((e) => `• ${escapeHtml(e)}`),
           '',
           'The office continues from here.',
         ].join('\n'));
       } else if (result.reason === 'already_answered') {
         if (cmd.messageId != null) await client.editMessageReplyMarkup(cmd.chatId, cmd.messageId, null);
         const prior = (agency.listDecisions() || []).find((d) => d.id === parts[1]);
-        const detail = prior ? `Earlier answer: <b>${prior.answer}</b> (by ${prior.answeredBy || 'the office'})` : 'Nothing changed.';
+        const detail = prior ? `Earlier answer: <b>${escapeHtml(prior.answer)}</b> (by ${prior.answeredBy || 'the office'})` : 'Nothing changed.';
         await reply([
           'That decision was already recorded.',
           detail,
@@ -1979,10 +1982,10 @@ async function handleClientCommand(cmd) {
         await reply([
           `<b>Decision ${id} recorded</b>`,
           '',
-          `You chose: <b>${result.decision.answer}</b>`,
+          `You chose: <b>${escapeHtml(result.decision.answer)}</b>`,
           '',
           '<b>What this changed:</b>',
-          ...(result.effects || []).map((e) => `• ${e}`),
+          ...(result.effects || []).map((e) => `• ${escapeHtml(e)}`),
         ].join('\n'));
       } else await reply(`Could not record that decision (${result.reason}).`);
       return;
@@ -3346,7 +3349,7 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: false, error: { code: 'text_required', message: 'text is required' } }));
       }
-      const sent = await client.send(text.slice(0, 4000));
+      const sent = await client.send(text.slice(0, 4000), { parse_mode: null });
       res.writeHead(sent.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: sent.ok, error: sent.error, messageID: sent.messageID }));
     } catch (e) {
