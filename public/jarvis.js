@@ -418,37 +418,44 @@ function buildModel(input) {
     total: projectList.length,
     active: projectList.filter((p) => p.active).length,
     pending: projectList.filter((p) => p.active && p.tasksTotal === 0).length,
-    completed: projectList.filter((p) => p.status === 'done').length,
+    completed: projectList.filter((p) => projectDoneStatuses.includes(p.status)).length,
     blocked: projectList.filter((p) => p.tasksBlocked > 0).length,
-    failed: projectList.filter((p) => p.status === 'cancelled').length,
+    failed: projectList.filter((p) => projectCancelledStatuses.includes(p.status)).length,
     pendingReview: projectList.filter((p) => p.tasksReview > 0).length,
   };
 
   const openEscalations = escalations.filter((e) => !e.resolvedAt);
   counts.escalations = openEscalations.length;
 
+  /*
+   * The pipeline, counted by the engine's stage names.
+   *
+   * A stage is addressed by what the engine calls it, never by how many
+   * stages precede it: a stage the vocabulary does not publish matches
+   * nothing, and the row is empty rather than wrong.
+   */
   const pipeline = [
-    { key: 'incoming', label: 'Incoming', unit: 'projects', value: projectList.filter((p) => p.stageIndex === 0 && p.criteriaTotal === 0).length },
-    { key: 'assessment', label: 'Assessment', unit: 'projects', value: projectList.filter((p) => p.stageIndex === 0 && p.criteriaTotal > 0).length },
-    { key: 'planning', label: 'Planning', unit: 'projects', value: projectList.filter((p) => p.stageIndex === 1 || p.stageIndex === 2).length },
-    { key: 'ready', label: 'Ready', unit: 'tasks', value: tasks.filter((t) => t.status === 'ready').length },
+    { key: 'incoming', label: 'Incoming', unit: 'projects', value: projectList.filter((p) => atStage(p, 'registered') && p.criteriaTotal === 0).length },
+    { key: 'assessment', label: 'Assessment', unit: 'projects', value: projectList.filter((p) => atStage(p, 'registered') && p.criteriaTotal > 0).length },
+    { key: 'planning', label: 'Planning', unit: 'projects', value: projectList.filter((p) => atStage(p, 'triaged') || atStage(p, 'planning')).length },
+    { key: 'ready', label: 'Ready', unit: 'tasks', value: tasks.filter((t) => readyStatuses.includes(t.status)).length },
     { key: 'executing', label: 'Executing', unit: 'tasks', value: tasks.filter((t) => t.status === workingStatus).length },
-    { key: 'reviewing', label: 'Reviewing', unit: 'tasks', value: tasks.filter((t) => t.status === 'review').length },
-    { key: 'delivering', label: 'Delivering', unit: 'projects', value: projectList.filter((p) => p.stageIndex === 3).length },
+    { key: 'reviewing', label: 'Reviewing', unit: 'tasks', value: tasks.filter((t) => reviewStatuses.includes(t.status)).length },
+    { key: 'delivering', label: 'Delivering', unit: 'projects', value: projectList.filter((p) => atStage(p, 'delivering')).length },
     { key: 'completed', label: 'Completed', unit: 'projects', value: projectList.filter((p) => p.stageIndex === stages.length - 1).length },
   ];
 
   /* --- JARVIS's operational state ------------------------------------- */
-  const blockedTasks = tasks.filter((t) => t.status === 'blocked').length;
+  const blockedTasks = tasks.filter((t) => blockedStatuses.includes(t.status)).length;
   const workingTasks = tasks.filter((t) => t.status === workingStatus).length;
-  const reviewTasks = tasks.filter((t) => t.status === 'review').length;
-  const readyTasks = tasks.filter((t) => t.status === 'ready').length;
-  const delivering = projectList.filter((p) => p.stageIndex === 3);
+  const reviewTasks = tasks.filter((t) => reviewStatuses.includes(t.status)).length;
+  const readyTasks = tasks.filter((t) => readyStatuses.includes(t.status)).length;
+  const delivering = projectList.filter((p) => atStage(p, 'delivering'));
   const consolidating = delivering.filter((p) => p.tasksTotal > 0 && p.tasksDone === p.tasksTotal);
   const fresh = projectList.find((p) => p.fresh);
   const justClosed = projectList.find((p) => p.closedRecently);
-  const planning = projectList.filter((p) => p.stageIndex === 1 || p.stageIndex === 2).length;
-  const assessing = projectList.filter((p) => p.stageIndex === 0).length;
+  const planning = projectList.filter((p) => atStage(p, 'triaged') || atStage(p, 'planning')).length;
+  const assessing = projectList.filter((p) => atStage(p, 'registered')).length;
 
   let jarvis = { key: 'idle', label: 'Idle', detail: 'No active project — waiting for incoming work.', tone: 'muted' };
   if (locked && !simulated) {
@@ -469,7 +476,7 @@ function buildModel(input) {
       detail: `${blockedTasks} blocked task${blockedTasks === 1 ? '' : 's'} · ${openEscalations.length} open escalation${openEscalations.length === 1 ? '' : 's'}`,
       tone: 'danger',
     };
-  } else if (reviewTasks || projectList.some((p) => p.stageIndex === 4)) {
+  } else if (reviewTasks || projectList.some((p) => atStage(p, 'acceptance'))) {
     jarvis = { key: 'reviewing', label: 'Reviewing', detail: `${reviewTasks} task${reviewTasks === 1 ? '' : 's'} awaiting a verdict.`, tone: 'violet' };
   } else if (consolidating.length) {
     jarvis = { key: 'delivering', label: 'Delivering', detail: `${consolidating.length} project${consolidating.length === 1 ? '' : 's'} consolidating deliverables.`, tone: 'violet' };
@@ -498,7 +505,7 @@ function buildModel(input) {
     total: agentList.length,
     working: agentList.filter((a) => a.status === 'working').length,
     available: agentList.filter((a) => a.status === 'idle').length,
-    busy: agentList.filter((a) => a.status === 'working' || a.status === 'review' || a.status === 'blocked').length,
+    busy: agentList.filter((a) => a.status === 'working' || reviewStatuses.includes(a.status) || blockedStatuses.includes(a.status)).length,
     managers: agentList.filter((a) => a.manager).length,
     load: agentList.reduce((n, a) => n + a.loadHours, 0),
     capacity: agentList.reduce((n, a) => n + a.capacityHours, 0),
@@ -515,6 +522,9 @@ function buildModel(input) {
 
   return {
     connected: !!connected,
+    boardReachable,
+    journalReachable,
+    linkUpdates: 0,
     locked: !!locked,
     simulated: !!simulated,
     projects: projectList,
@@ -534,6 +544,17 @@ function buildModel(input) {
     stages,
     statuses,
     statusTones,
+    /* The vocabulary the console counts by, as the engine published it. */
+    taskStatusGroups,
+    openStatuses,
+    closedStatuses,
+    workingStatus,
+    /* The same, for the project's own statuses. */
+    projectStatusGroups: {
+      done: projectDoneStatuses,
+      cancelled: projectCancelledStatuses,
+      closed: projectClosedStatuses,
+    },
   };
 }
 
@@ -663,6 +684,8 @@ class CommandCore {
     this.officeNodes = new Map();
     this.links = new Map();
     this.packets = [];
+    /* How many links the last frame re-anchored to their nodes. */
+    this.linkUpdates = 0;
     this.pickables = [];
     this.focus = null;
 
@@ -963,7 +986,47 @@ class CommandCore {
     });
   }
 
-  setLink(key, from, to, color, opacity) {
+  /**
+   * Is this agent engaged?
+   *
+   * "Busy" is the engine's word for it: the agent is working, or the task it
+   * holds sits in a review or a blocked status. The console asks the engine's
+   * published groups for those names rather than naming statuses of its own.
+   */
+  agentBusy(agent, groups) {
+    const review = (groups && groups.review) || [];
+    const blocked = (groups && groups.blocked) || [];
+    return agent.status === 'working' || review.includes(agent.status) || blocked.includes(agent.status);
+  }
+
+  /**
+   * Draw one link between the two nodes it joins.
+   *
+   * The endpoints are read from the nodes themselves, so a link is always
+   * drawn between where its nodes are right now.
+   */
+  anchorLink(entry) {
+    const from = entry.fromNode.position;
+    const to = entry.toNode.position;
+    const arr = entry.line.geometry.attributes.position.array;
+    arr[0] = from.x; arr[1] = from.y; arr[2] = from.z;
+    arr[3] = to.x; arr[4] = to.y; arr[5] = to.z;
+    entry.line.geometry.attributes.position.needsUpdate = true;
+    entry.line.geometry.computeBoundingSphere();
+  }
+
+  /** Re-anchor every link and report how many were moved. */
+  anchorLinks() {
+    let count = 0;
+    for (const entry of this.links.values()) {
+      if (!entry.fromNode || !entry.toNode) continue;
+      this.anchorLink(entry);
+      count += 1;
+    }
+    return count;
+  }
+
+  setLink(key, fromNode, toNode, color, opacity) {
     let entry = this.links.get(key);
     if (!entry) {
       const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
@@ -973,15 +1036,11 @@ class CommandCore {
       entry = { line, color, opacity };
       this.links.set(key, entry);
     }
-    const arr = entry.line.geometry.attributes.position.array;
-    arr[0] = from.x; arr[1] = from.y; arr[2] = from.z;
-    arr[3] = to.x; arr[4] = to.y; arr[5] = to.z;
-    entry.line.geometry.attributes.position.needsUpdate = true;
-    entry.line.geometry.computeBoundingSphere();
+    entry.fromNode = fromNode;
+    entry.toNode = toNode;
+    this.anchorLink(entry);
     entry.line.material.color.setHex(color);
     entry.line.material.opacity = opacity;
-    entry.from = from.clone();
-    entry.to = to.clone();
     return entry;
   }
 
@@ -998,6 +1057,7 @@ class CommandCore {
 
   update(model) {
     this.model = model;
+    const groups = (model && model.taskStatusGroups) || {};
 
     /* agents */
     const agents = model.agents;
@@ -1017,7 +1077,7 @@ class CommandCore {
       node.userData.label.material.needsUpdate = true;
       node.userData.baseAngle = (i / Math.max(agents.length, 1)) * Math.PI * 2 - Math.PI / 2;
       node.userData.radius = 9.4;
-      const busy = agent.status === 'working' || agent.status === 'review';
+      const busy = this.agentBusy(agent, groups);
       node.userData.cage.material.opacity = busy ? 0.7 : 0.28;
       node.userData.halo.material.opacity = busy ? 0.9 : 0.4;
       node.userData.body.material.opacity = busy ? 1 : 0.62;
@@ -1082,14 +1142,14 @@ class CommandCore {
 
     /* links: core → agent, core → project, project → agent, office → project */
     const wanted = new Set();
-    const corePos = this.core.position;
+    const coreNode = this.core;
     for (const agent of agents) {
       const node = this.agentNodes.get(agent.id);
       if (!node) continue;
       const key = `agent:${agent.id}`;
       wanted.add(key);
-      const busy = agent.status === 'working' || agent.status === 'review';
-      this.setLink(key, corePos, node.position, busy ? CAT_COLOR[agent.category] : 0x24466e, busy ? 0.5 : 0.16);
+      const busy = this.agentBusy(agent, groups);
+      this.setLink(key, coreNode, node, busy ? CAT_COLOR[agent.category] : 0x24466e, busy ? 0.5 : 0.16);
     }
     for (const project of shown) {
       const node = this.projectNodes.get(project.id);
@@ -1097,13 +1157,13 @@ class CommandCore {
       const key = `project:${project.id}`;
       wanted.add(key);
       const color = project.source.kind === 'human' ? 0x38e0ff : 0xa78bfa;
-      this.setLink(key, corePos, node.position, color, project.active ? 0.34 : 0.12);
+      this.setLink(key, coreNode, node, color, project.active ? 0.34 : 0.12);
       for (const agentId of project.assigned) {
         const agentNode = this.agentNodes.get(agentId);
         if (!agentNode) continue;
         const akey = `assign:${project.id}:${agentId}`;
         wanted.add(akey);
-        this.setLink(akey, node.position, agentNode.position, 0x7dd3fc, 0.3);
+        this.setLink(akey, node, agentNode, 0x7dd3fc, 0.3);
       }
     }
     for (const office of offices) {
@@ -1111,7 +1171,7 @@ class CommandCore {
       if (!node) continue;
       const key = `office:${office.id}`;
       wanted.add(key);
-      this.setLink(key, corePos, node.position, office.kind === 'owner' ? 0x38e0ff : 0xa78bfa, 0.22);
+      this.setLink(key, coreNode, node, office.kind === 'owner' ? 0x38e0ff : 0xa78bfa, 0.22);
     }
     for (const key of [...this.links.keys()]) if (!wanted.has(key)) this.dropLink(key);
 
@@ -1123,10 +1183,11 @@ class CommandCore {
 
   updatePackets(model) {
     const live = [];
+    const groups = (model && model.taskStatusGroups) || {};
     for (const agent of model.agents) {
       const node = this.agentNodes.get(agent.id);
       if (!node) continue;
-      const busy = agent.status === 'working' || agent.status === 'review';
+      const busy = this.agentBusy(agent, groups);
       if (!busy) continue;
       live.push({
         key: `agent:${agent.id}`,
@@ -1344,6 +1405,17 @@ class CommandCore {
       node.position.z = Math.sin(node.userData.baseAngle) * node.userData.radius;
       node.userData.body.rotation.y += dt * 0.5;
     }
+
+    /*
+     * The links follow the nodes.
+     *
+     * The nodes orbit every frame; a link whose endpoints were fixed when the
+     * board was read would be drawn between places its nodes have already
+     * left. Every link is re-anchored to where its nodes are now.
+     */
+    const anchored = this.anchorLinks();
+    this.linkUpdates = anchored;
+    if (this.model) this.model.linkUpdates = anchored;
 
     for (const p of this.packets) {
       p.t += dt * 0.42;
@@ -1647,7 +1719,10 @@ export function installJarvisConsole(host, deps) {
     tiles.appendChild(tile('Pending', c.pending, 'awaiting breakdown', c.pending ? 'warn' : null));
     tiles.appendChild(tile('Completed', c.completed, 'delivered', 'good'));
     tiles.appendChild(tile('Blocked', c.blocked, 'with blockers', c.blocked ? 'bad' : null));
-    tiles.appendChild(tile('Failed', c.failed, 'cancelled', c.failed ? 'bad' : null));
+    // The caption is the engine's own name for the cancelled status, so the
+    // tile says what the office calls it.
+    const cancelledName = ((model.projectStatusGroups || {}).cancelled || [])[0];
+    tiles.appendChild(tile('Failed', c.failed, cancelledName, c.failed ? 'bad' : null));
     body.appendChild(tiles);
 
     const active = model.projects.filter((p) => p.active).slice(0, 8);
@@ -1882,19 +1957,44 @@ export function installJarvisConsole(host, deps) {
     const metrics = model.metrics || {};
     const sprint = metrics.currentSprint || {};
     body.appendChild(h('div', 'jv-group-label', 'Execution statistics'));
+    /*
+     * The tiles count by the engine's own groups: a task is open when its
+     * status is not a closed one, done when the engine says it is done, and
+     * blocked when the engine says it is blocked.
+     */
+    const groups = model.taskStatusGroups || {};
+    const doneStatuses = groups.done || [];
+    const blockedStatuses = groups.blocked || [];
+    const closedStatuses = model.closedStatuses || [];
     const stats = h('div', 'jv-tiles');
-    stats.appendChild(tile('Open tasks', String(model.tasks.filter((t) => (model.statuses || []).includes(t.status) && !['done', 'cancelled'].includes(t.status)).length), 'in flight', null));
-    stats.appendChild(tile('Done', String(model.tasks.filter((t) => t.status === 'done').length), 'all time', 'good'));
+    stats.appendChild(tile('Open tasks', String(model.tasks.filter((t) => (model.statuses || []).includes(t.status) && !closedStatuses.includes(t.status)).length), 'in flight', null));
+    stats.appendChild(tile('Done', String(model.tasks.filter((t) => doneStatuses.includes(t.status)).length), 'all time', 'good'));
     stats.appendChild(tile('Sprint', String(sprint.doneTasks || 0), `of ${sprint.totalTasks || 0} tasks`, null));
-    stats.appendChild(tile('Blocked', String(model.tasks.filter((t) => t.status === 'blocked').length), 'tasks', model.tasks.some((t) => t.status === 'blocked') ? 'bad' : null));
+    stats.appendChild(tile('Blocked', String(model.tasks.filter((t) => blockedStatuses.includes(t.status)).length), 'tasks', model.tasks.some((t) => blockedStatuses.includes(t.status)) ? 'bad' : null));
     body.appendChild(stats);
   }
 
   function renderLog(model) {
     const body = panelLog.body;
     clear(body);
+    /*
+     * The journal and the board are two different reads.
+     *
+     * A journal that cannot be read says so in its own words, and it never
+     * claims the board is missing: the board has its own message, because a
+     * missing board and a missing journal are different facts. A journal that
+     * cannot be read is not drawn from what was read last time either — the
+     * console shows no journal it cannot vouch for.
+     */
+    if (!model.boardReachable) {
+      body.appendChild(h('div', 'jv-note is-bad', 'The board is unreachable — the office has published no board to this console.'));
+    }
+    if (!model.journalReachable) {
+      body.appendChild(h('div', 'jv-note is-bad', 'The journal is unreachable.'));
+      return;
+    }
     if (!model.log.length) {
-      body.appendChild(h('div', 'jv-note', model.connected ? 'The journal has no entries yet.' : 'The journal is unreachable.'));
+      body.appendChild(h('div', 'jv-note', 'The journal has no entries yet.'));
       return;
     }
     const log = h('div', 'jv-log');
@@ -2034,10 +2134,19 @@ export function installJarvisConsole(host, deps) {
       if (!project.tasks.length) {
         inspectDetail.appendChild(h('div', 'jv-note', 'No task has been broken out of this project yet.'));
       }
+      // The chip is toned by the engine's groups, so a status the engine
+      // renamed still reads as the state it is.
+      const groups = model.taskStatusGroups || {};
+      const blockedStatuses = groups.blocked || [];
+      const doneStatuses = groups.done || [];
+      const workingStatus = groups.working || null;
       for (const task of project.tasks.slice(0, 10)) {
-        const t = h('div', `jv-task${task.status === 'blocked' ? ' is-blocked' : ''}`);
+        const isBlocked = blockedStatuses.includes(task.status);
+        const isDone = doneStatuses.includes(task.status);
+        const isWorking = !!workingStatus && task.status === workingStatus;
+        const t = h('div', `jv-task${isBlocked ? ' is-blocked' : ''}`);
         t.appendChild(h('div', 't-title', task.title));
-        t.appendChild(chip(task.status, task.status === 'blocked' ? 'bad' : task.status === 'done' ? 'ok' : task.status === 'in_progress' ? 'accent' : null));
+        t.appendChild(chip(task.status, isBlocked ? 'bad' : isDone ? 'ok' : isWorking ? 'accent' : null));
         const owner = task.ownerId && model.agentById.get(task.ownerId);
         t.appendChild(h('div', 't-meta', `${owner ? owner.name : 'unassigned'} · ${task.phase || 'no phase'}${task.deliverable ? ` · deliverable: ${task.deliverable}` : ''}`));
         inspectDetail.appendChild(t);
@@ -2207,16 +2316,33 @@ export function installJarvisConsole(host, deps) {
     const liveConnected = deps.getConnected
       ? !!deps.getConnected()
       : !!(board && (board.projects || board.tasks || board.roster));
+    /*
+     * Reachability, resolved once per read.
+     *
+     * The board is the office's read model and the journal is its record of
+     * what it did; either can be missing while the other is there. The
+     * caller may know better than this layer — the page that fetched the
+     * journal knows whether the fetch answered — so it is asked first.
+     */
+    const boardReachable = !!(board && (board.projects || board.tasks || board.roster));
+    const journalReachable = deps.getJournalReachable
+      ? !!deps.getJournalReachable()
+      : !!(activity && Array.isArray(activity));
     const model = buildModel({
-      board: state.simulating ? simulationBoard(board) : board,
+      board: state.simulating ? simulationBoard(board, vocabulary) : board,
       activity: state.simulating ? simulationActivity(activity) : activity,
       vocabulary,
       capacity,
       connected: liveConnected || state.simulating,
       locked: state.locked,
       simulated: state.simulating,
+      boardReachable,
+      journalReachable,
     });
     model.boardAt = boardAt;
+    // How many links the last frame re-anchored to their nodes. The scene
+    // keeps the live count; the model carries it to whoever reads it.
+    model.linkUpdates = core.linkUpdates || 0;
     return model;
   }
 
@@ -2301,6 +2427,11 @@ export function installJarvisConsole(host, deps) {
         working: m ? m.workforce.working : 0,
         hudLiftPx: state.hudLiftPx,
         frames: core.frames || 0,
+        /* What the console can and cannot read, and how many links the last
+           frame had to re-anchor to their nodes. */
+        boardReachable: m ? !!m.boardReachable : false,
+        journalReachable: m ? !!m.journalReachable : false,
+        linkUpdates: (m && m.linkUpdates) || core.linkUpdates || 0,
       };
     },
     inspectAgent(id) {
@@ -2339,9 +2470,19 @@ export function installJarvisConsole(host, deps) {
  * blocked task and an escalation — and it is labelled as such everywhere it
  * appears.
  */
-function simulationBoard(real) {
+function simulationBoard(real, vocabulary) {
   const base = real && Array.isArray(real.projects) ? real.projects : [];
   const now = Date.now();
+  /*
+   * The drill speaks the engine's vocabulary.
+   *
+   * A simulated task wears a status the engine published, so the fiction is
+   * drawn with the office's own words and the console invents none.
+   */
+  const groups = (vocabulary && vocabulary.taskStatusGroups) || {};
+  const doneStatus = (groups.done || [])[0] || '';
+  const workingStatus = groups.working || '';
+  const readyStatus = (groups.ready || [])[0] || '';
   const demo = {
     id: 'sim_demo',
     name: 'SIMULATION · Autonomous delivery drill',
@@ -2359,10 +2500,10 @@ function simulationBoard(real) {
     handoff: null,
   };
   const tasks = [
-    { id: 'sim_t1', projectId: 'sim_demo', title: 'Decompose the brief into work', status: 'done', ownerId: 'orch', phase: 'Planning', estimateHours: 3, deliverable: 'Work breakdown structure' },
-    { id: 'sim_t2', projectId: 'sim_demo', title: 'Build the first slice', status: 'in_progress', ownerId: 'se', phase: 'Development', estimateHours: 8 },
-    { id: 'sim_t3', projectId: 'sim_demo', title: 'Research the constraints', status: 'in_progress', ownerId: 'be', phase: 'Analysis', estimateHours: 5 },
-    { id: 'sim_t4', projectId: 'sim_demo', title: 'Validate the result', status: 'ready', ownerId: 'qa', phase: 'Review', estimateHours: 4 },
+    { id: 'sim_t1', projectId: 'sim_demo', title: 'Decompose the brief into work', status: doneStatus, ownerId: 'orch', phase: 'Planning', estimateHours: 3, deliverable: 'Work breakdown structure' },
+    { id: 'sim_t2', projectId: 'sim_demo', title: 'Build the first slice', status: workingStatus, ownerId: 'se', phase: 'Development', estimateHours: 8 },
+    { id: 'sim_t3', projectId: 'sim_demo', title: 'Research the constraints', status: workingStatus, ownerId: 'be', phase: 'Analysis', estimateHours: 5 },
+    { id: 'sim_t4', projectId: 'sim_demo', title: 'Validate the result', status: readyStatus, ownerId: 'qa', phase: 'Review', estimateHours: 4 },
   ];
   const roster = Array.isArray(real && real.roster) ? real.roster.map((r) => ({ ...r })) : [];
   const byId = new Map(roster.map((r) => [r.id, r]));

@@ -670,6 +670,14 @@ let liveRun = null;
 let liveAgency = null;
 /** The last board the office gave us. Null means: no board, no truth. */
 let liveBoard = null;
+/**
+ * Whether the journal could be read.
+ *
+ * This is the journal's own fact, kept apart from the board's: a journal that
+ * could not be fetched must not be reported as a missing board, and a
+ * missing board must not be reported as a missing journal.
+ */
+let liveJournalReachable = false;
 /** The last capacity read model the engine gave us. */
 let liveCapacity = null;
 /* The Harbor Shift layer, installed at the foot of this module. */
@@ -702,6 +710,7 @@ jarvis = installJarvisConsole(document.getElementById('jarvisConsole'), {
   getVocabulary: () => VOCAB,
   getCapacity: () => liveCapacity,
   getConnected: () => liveConnected,
+  getJournalReachable: () => liveJournalReachable,
 });
 
 /** The console owns the HUD, so the site is named once the console is up. */
@@ -767,13 +776,23 @@ function applyLiveBoard(agency) {
  */
 async function syncActivity() {
   let entries = null;
+  let reachable = false;
   try {
     const res = await apiFetch('/api/agency/activity', { cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       entries = Array.isArray(data.entries) ? data.entries : [];
+      reachable = true;
     }
   } catch (_) { /* the journal is not reachable right now */ }
+  /*
+   * The journal's reachability is its own fact.
+   *
+   * This page is the one that fetched the journal, so it is the one that
+   * knows whether the fetch answered. The console asks it rather than
+   * guessing from the board.
+   */
+  liveJournalReachable = reachable;
   if (entries !== null) {
     liveActivity = entries;
     if (jarvis) {
@@ -784,6 +803,11 @@ async function syncActivity() {
       try { shiftApi.onActivity(); }
       catch (e) { console.error('[shift] the shift deck failed to draw the journal:', e); }
     }
+  } else if (jarvis) {
+    // The journal could not be read: the console has to be told, or it would
+    // keep showing the last journal it saw as if it were live.
+    try { jarvis.onActivity(); }
+    catch (e) { console.error('[jarvis] the command centre failed to draw the journal:', e); }
   }
 }
 
@@ -1013,6 +1037,9 @@ window.startGoalFromMenu = startGoalFromMenu;
 window.officeStatus = () => {
   const s = jarvis ? jarvis.status() : { state: 'booting', label: '—', working: 0, agents: 0, hudLiftPx: 0 };
   const people = jarvis ? jarvis.agents() : [];
+  // The command centre's own model: the vocabulary it counts by and the
+  // projects it is running. This page asks the console; it fetches nothing.
+  const v = (jarvis && jarvis.model()) || {};
   return {
     live: !!liveBoard,
     phase: (document.getElementById('phase') || {}).textContent || '',
@@ -1027,11 +1054,34 @@ window.officeStatus = () => {
       working: s.working,
       hudLiftPx: s.hudLiftPx,
       frames: s.frames,
+      // How many links the last frame had to re-anchor to their nodes.
+      linkUpdates: s.linkUpdates || 0,
     },
     // What the console is looking at right now, and whether it is live or
     // simulated. A browser check asserts on these to tell the two apart.
     focused: s.focused || null,
     simulated: !!s.simulated,
+    // What the console can read, and what it cannot.
+    reachability: {
+      board: !!s.boardReachable,
+      journal: !!s.journalReachable,
+    },
+    // The vocabulary the console counts by, as the engine published it.
+    vocabulary: {
+      statuses: v.statuses || [],
+      stages: v.stages || [],
+      closed: v.closedStatuses || [],
+      open: v.openStatuses || [],
+      working: v.workingStatus || null,
+      taskStatusGroups: v.taskStatusGroups || {},
+    },
+    // The projects the console is running, and the task each one is on.
+    projects: (v.projects || []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      stage: p.stage,
+      currentTask: p.currentTask || null,
+    })),
   };
 };
 
