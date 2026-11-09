@@ -84,3 +84,28 @@ Lifecycle and resource rules re-checked against `agency.js` and `project-pipelin
 - **Gates:** design_approval (ui_ux_designer, product_owner_product_manager); security_signoff (network_and_security, security_operations_soc).
 - **Acceptance:** QA marks met/unmet; PO/client accept; producer may not accept (P7/P8).
 - **Token budget:** per-role budget refusal recorded with reason; refused task blocked.
+
+## Re-verification 2026-11-09 (task_bfq6ik)
+
+- **Owner/task:** task_bfq6ik, Review stage, 8h, quality_assurance delegate tester.
+- **D3 status vocabulary** (agency.js:175 `STATUSES`): backlog, ready, in_progress, review, blocked, done, cancelled; `review` remains in `OPEN_STATUSES` so reviewed work still holds capacity.
+- **Review-lane two exits** (agency.js evaluateStatusTransition, ~1790-1860): one way in via `in_progress:review` (`executor_submits`); two exits via `review:done` (`acceptor_accepts`) and `review:in_progress` (`changes_requested`); any other move is rejected as `invalid_transition`.
+- **Acceptor rule (D3, P7/P8):** acceptors are client, orchestrator_lead and product_owner_product_manager; QA verifies but does not decide; the executor may never accept its own work.
+- **Resource: load** (agency.js:903 `loadFor`): committed hours equal the sum of `estimateHours` across tasks owned by the agent whose status is in ready/in_progress/review.
+- **Resource: assign** (agency.js:1488 `assignTask`): a commit above `capacityHours` is refused, the task is blocked with reason `insufficient_capacity`, and an escalation is recorded.
+- **Token-budget gate** (agency.js `assignTask`): an exhausted role blocks the task with reason `role_token_budget_exhausted` before assignment.
+- **Gates** (agency.js:110-117 `GATES`): design_approval approvers ui_ux_designer and product_owner_product_manager; security_signoff approvers network_and_security and security_operations_soc; unsigned gates block phase entry.
+- **Project pipeline** (project-pipeline.js:17-85): registered -> triaged -> planning -> delivering -> acceptance -> done -> cancelled; stage order is enforced (P9); acceptance criteria are typed falsifiable checklist items (P2).
+- **Project acceptance (P7/P8):** product_owner_product_manager or client accepts; the deliverer may not accept its own delivery; the owner ratifies only when scope, budget or accepted risk changes.
+- **Status-transition single gate** (agency.js validateStatusTransition): shared by the status route and PATCH, backed by `STATUS_TRANSITIONS` with only the three legal review-lane edges.
+- **Free-hours view** (agency.js:1592 `freeHours`): derived as `capacityHours - loadFor`, floored at zero.
+- **Gate approval** (agency.js:1942 `approveGate`): a wrong approver role returns `role_not_approver`.
+- **Project status legality** (project-pipeline.js:46 `isLegalTransition`): no skip or backward move is legal except acceptance to planning for rework.
+- **Test evidence:** `tools/agency_rules_test.js`, `tools/agency_transition_test.js`, `tools/project_pipeline_test.js`.
+- **Scope:** documentation only; no code changes; no shell commands run.
+- **Verification commands the orchestrator will run:**
+  - `node tools/agency_rules_test.js`
+  - `node tools/agency_transition_test.js`
+  - `node tools/project_pipeline_test.js`
+- **Invariant count:** P1-P9 plus D3 re-checked; no counterexample raised.
+- No drift found; lifecycle and resource rules remain consistent with the board code.
