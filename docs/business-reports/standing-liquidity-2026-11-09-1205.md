@@ -1,0 +1,1 @@
+Standing liquidity report 2026-11-09 12:05: universe 28 instruments, 26 tradable; CL and GC show gaps (CL 6-day stale, 31% missing; GC no cached series). Account: 3 positions, leverage 0.45, NAV 942,086 IDR, 14 filled orders vs 14 fills, trades today 0. Risk monitor: within limits, kill switch off.

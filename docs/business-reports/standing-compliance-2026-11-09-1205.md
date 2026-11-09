@@ -1,0 +1,1 @@
+Standing compliance check — 2026-11-09 12:05: reconciliation 14 filled orders vs 14 fills (100%), zero risk refusals, promoted strategy trace present, 8 skipped (5 already at target, 3 below notional floor); risk.tradesToday reports 0 against per-order counters, flagging a data gap; this desk is a paper/simulation trading desk, not a licensed broker and makes no fiduciary claims.
