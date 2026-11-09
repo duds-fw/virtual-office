@@ -376,6 +376,10 @@ function projectProgress(project, tasksById) {
  * work in flight", which is exactly what `delivering` means in the pipeline.
  * `active` is a derived alias from here on, never a stored value.
  *
+ * A status the office does not recognise is normalised to `registered` so the
+ * stage machine can read the record, and the original is kept in
+ * `legacyStatus` — never discarded, always named in the note.
+ *
  * Returns { changed, notes } so the caller can log what it repaired.
  */
 function migrateProject(project) {
@@ -387,8 +391,17 @@ function migrateProject(project) {
     notes.push(`status active -> delivering`);
   }
   if (!isProjectStatus(project.status)) {
+    // An unrecognised status is normalised so the stage machine can read the
+    // record, but the original is kept: a value the office does not
+    // understand is never discarded. It is preserved in `legacyStatus` and
+    // named in the note, so the repair is visible rather than silent.
+    const original = project.status;
+    const known = original !== undefined && original !== null;
     project.status = 'registered';
-    notes.push(`unknown status ${project.status} -> registered`);
+    if (known && project.legacyStatus === undefined) project.legacyStatus = original;
+    notes.push(known
+      ? `unknown status ${original} -> registered (original kept as legacyStatus)`
+      : `missing status -> registered`);
   }
   if (!Array.isArray(project.acceptanceCriteria)) {
     project.acceptanceCriteria = [];

@@ -362,8 +362,21 @@ console.log('--- migration from the pre-pipeline model ---');
     legacy.acceptedAt === null && legacy.ratified === false);
 
   const unknown = { id: 'proj_y', status: 'shipped' };
-  pipeline.migrateProject(unknown);
+  const ru = pipeline.migrateProject(unknown);
   check('an unknown status becomes registered', unknown.status === 'registered', unknown.status);
+  check('an unknown status is not discarded: the original is kept as legacyStatus',
+    unknown.legacyStatus === 'shipped', unknown.legacyStatus);
+  check('the migration note names the original status, not the replacement',
+    ru.notes.some((n) => n.includes('shipped') && !/registered -> registered/.test(n)),
+    JSON.stringify(ru.notes));
+
+  const missing = { id: 'proj_no_status' };
+  const rm = pipeline.migrateProject(missing);
+  check('a project with no status becomes registered', missing.status === 'registered', missing.status);
+  check('a missing status is not recorded as a legacy status',
+    missing.legacyStatus === undefined, missing.legacyStatus);
+  check('the migration note says the status was missing',
+    rm.notes.some((n) => /missing status/.test(n)), JSON.stringify(rm.notes));
 
   const clean = { id: 'proj_z', status: 'planning', acceptanceCriteria: [] };
   const rc = pipeline.migrateProject(clean);

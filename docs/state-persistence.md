@@ -1,5 +1,7 @@
 # State persistence contract
 
+Task: `task_eje4du` — Re-verified against the code for task_eje4du on 2026-11-09.
+
 `agency.js` is the only writer of the office's live board. The board is a single
 JSON file on disk (`state/agency.json`) and the same object is cached in this
 process's memory. Every mutation in the office goes through `load()` then
@@ -8,8 +10,9 @@ before changing the code.
 
 Source: `virtual-office/agency.js` (persist section lines 441, 443, 482, 527,
 599, 682, 713), `virtual-office/office-paths.js`, `virtual-office/tools/test-state.js`,
-`virtual-office/tools/agency_state_test.js`, `virtual-office/project-pipeline.js`
-(migration lines 381-435).
+`virtual-office/tools/agency_state_test.js`, `virtual-office/tools/agency_state_merge_test.js`,
+`virtual-office/tools/office_paths_test.js`, `virtual-office/project-pipeline.js`
+(migration lines 385-448).
 
 ## 1. Storage topology and path resolution
 
@@ -40,8 +43,10 @@ Consequence: every module that needs the state path must load `office-paths.js`
 *after* the environment is set. Test harnesses set `AGENCY_STATE_DIR` before
 `require('agency.js')` (`test-state.js` comments, lines 39-43, 160-161). Setting
 the variable later has no effect — the value was already cached (line 29-31).
-The default environment (no overrides) resolves to `<office root>/state/agency.json`
-(`office_paths_test.js`, checked at lines 61-74).
+The default environment resolves `STATE_DIR` to `<office root>/state`
+(`office_paths_test.js:67-69`) and the credential store to
+`<office root>/state/credentials.json` (`office_paths_test.js:63-65`); the
+board itself is `agency.json` inside that directory (`agency.js:22`).
 
 ## 2. Load behaviour and caching/invalidation
 
@@ -117,11 +122,16 @@ rename.
 - On any thrown error: logs `[agency] save failed:`, best-effort
   `unlinkSync(tmp)` (ignored if missing), returns `false` (lines 734-738).
 
+The merge happens **before** the write and inside the same `try`: the external
+records are in `db` before the tmp file is serialised, so the file that is
+renamed over the target already carries both writers' work.
+
 `mergeSavedState(parsed)` (`agency.js:682-711`) is a *union*, not a
 deep merge:
 
 - Collections in scope: `projects`, `sprints`, `tasks`, `escalations`,
-  `decisions`, `standups`, `activity` (line 684).
+  `decisions`, `standups`, `activity` (line 684). Every other key of the file
+  (`createdAt`) is not merged.
 - For each collection, if the on-disk array is empty, skip it — so a disk
   that has none does not delete the in-memory additions (lines 686-687). This
   is what gives AC1 its non-clobber guarantee.
@@ -143,41 +153,49 @@ first `load()`, and only persists when it actually changed something
 re-derives an unstaffable role on not-yet-closed tasks (closed/cancelled tasks
 keep the role they were delivered under).
 
-Project migration (`project-pipeline.js:381-406`):
+Project migration (`project-pipeline.js:385-419`):
 
-- `status === 'active'` is rewritten to `delivering` with a note (lines 385-387).
+- `status === 'active'` is rewritten to `delivering` with a note (lines 389-391).
   `active` is a derived alias after this; it is never a stored value.
-- Any status failing `isProjectStatus` (i.e. not in `PROJECT_STATUSES`) is
-  overwritten with `registered` (lines 389-392). **This is a lossy rule.** The
-  original status is not retained in the record, and the note is built *after*
-  the overwrite, so it reads `unknown status registered -> registered`
-  (line 391) instead of naming what was there. This violates the office's
-  standing rule that an unrecognised value must be preserved and surfaced rather
-  than silently downgraded. It is documented here as a known defect, not fixed
-  (no production change was made for this task).
+- Any status failing `isProjectStatus` (i.e. not in `PROJECT_STATUSES`,
+  `project-pipeline.js:18-26, 64-66`) is normalised to `registered`
+  (lines 393-405). The **original value is preserved**, not discarded: it is
+  written to `project.legacyStatus` (line 401) and named in the note
+  (`unknown status <original> -> registered (original kept as legacyStatus)`,
+  line 403). A project with no `status` at all gets the note
+  `missing status -> registered` (line 404) and no `legacyStatus`, because
+  there was no value to keep. The record still ends up on a valid status, so
+  the stage machine can read it, and the value the office did not understand is
+  still in the record and in the migration log.
+  - `legacyStatus` — type `string | null`; default `null`; the field is
+    *absent* on a project that never carried an unrecognised status, and a
+    reader treats an absent field as `null`. It is never repurposed: it means
+    "the status this project had before the migration", and nothing else.
 - Missing arrays/fields are backfilled with defaults: `acceptanceCriteria`
   becomes `[]`; `delivery`, `dueAt`, `triagedAt`, `acceptedAt`, `closedAt`,
   `acceptedBy`, `handoff` become `null`; `ratified` becomes `false`
-  (lines 393-403).
+  (lines 406-416).
 
-Task migration (`project-pipeline.js:416-435`):
+Task migration (`project-pipeline.js:429-448`):
 
-- `acceptanceStatus` is backfilled to `'pending'` when absent (lines 419-422).
+- `acceptanceStatus` is backfilled to `'pending'` when absent (lines 432-435).
 - A task that is `done` but has no `deliverable` (P3 introduced the field)
   keeps `done` and gains a synthetic deliverable `{ kind: 'record',
   summary: 'Closed before the deliverable field existed; no deliverable was
   recorded at the time.', ref: null, url: null, at, migrated: true }`
-  (lines 423-431). An invented deliverable would be a false claim about the
+  (lines 436-446). An invented deliverable would be a false claim about the
   work; the synthetic one states honestly that none was recorded.
 
 Idempotency: a second run sees `delivering` (recognised), `registered`
 (recognised), present fields, and a deliverable, so it produces no notes and
 does not persist (`migrated` is also process-local, so a fresh process re-runs
-the migration on first read but reaches the same result). Reversibility: the
-original unknown status is gone (see the defect above); `active` cannot be
-reconstructed because it was an alias; field defaults cannot be distinguished
-from genuinely empty ones. Restoring the pre-migration file from backup is the
-rollback.
+the migration on first read but reaches the same result). `legacyStatus` is
+only written when it is still absent, so a re-run never overwrites the
+preserved original. Reversibility: the unknown status can be put back —
+`status = legacyStatus` restores it and the field can be dropped — whereas
+`active` cannot be reconstructed (it was an alias) and field defaults cannot
+be distinguished from genuinely empty ones. Restoring the pre-migration file
+from backup remains the full rollback.
 
 ## 5. Concurrency model and AC summary (AC1-AC3)
 
@@ -198,7 +216,9 @@ them:
   before the rename (lines 719-728), plus `mergeSavedState` skipping empty
   collections and appending by id (lines 686-701). Test: lines 125-143,
   asserting the external task survives both `agency.createTask` and the
-  subsequent file on disk.
+  subsequent file on disk. `tools/agency_state_merge_test.js` covers the same
+  property from the other side: a save after an external write keeps both
+  records and duplicates neither (lines 35-110).
 - **AC2 — visibility.** The changed file is visible to the next `agency.state()`
   call of the long-lived instance. Satisfied by the stat mismatch forcing a
   fresh read in `load()` (lines 527-548), refreshing `db` in place so the
@@ -249,10 +269,14 @@ Tests must never touch the live office state. The harness machinery is
 - `isolatedStateEnv(defaultDir, env)` (lines 221-245) — for a tool that *spawns*
   an office instead of running in-process. Returns `{dir, env}` with a fresh
   scratch state dir, copies every file from the live state directory *except*
-  `credentials.json` and `owner.secret` (lines 229-231), so the spawned office
-  provisions its own credentials and can never write the live ones.
+  `credentials.json` and `owner.secret` (lines 228-233; the two names are
+  skipped at line 232), so the spawned office provisions its own credentials and
+  can never write the live ones.
 - `agency_state_test.js` calls `prepareState('/tmp/agency-state-test')` at line
   33 and only then `require('agency.js')` at line 35 — the canonical ordering.
+- `agency_state_merge_test.js` follows the same ordering:
+  `prepareState('/tmp/agency-merge-test')` at line 22, `require('agency.js')` at
+  line 24.
 
 Result: scratch state is confined to `/tmp`, the office live state is read-only to
 harnesses, and any unsafe request degrades to the harness default with a
@@ -264,7 +288,7 @@ logged warning rather than destroying data.
   write/rename, logs `[agency] save failed:` and returns `false`
   (`agency.js:734-738`). Callers that cannot tolerate a half-applied change
   (e.g. escalation resolution) are expected to undo it instead of pretending
-  success (`agency.js:621-623`). The in-memory `db` still holds the change even
+  success (`agency.js:1717-1725`). The in-memory `db` still holds the change even
   when the write failed, so the next `save()` retries against whatever is on
   disk.
 - **Unreadable state file keeps the in-memory state.** If a `db` already exists,
@@ -284,11 +308,22 @@ logged warning rather than destroying data.
   parsed during a save, the error is logged and the in-memory state is written
   anyway (lines 725-728). That write can then clobber the unreadable content of
   the other writer, so this is a recovery path, not normal operation.
-- **Legacy migration downgrades unknown statuses.** As documented in
-  section 4, an unrecognised project status becomes `registered` with the original
-  value lost. This is the most significant data-integrity exposure in this
-  contract and needs a fix that preserves and surfaces the original (per the
-  Database Engineer's standing rule); the current code does not do that.
+- **An unrecognised project status is normalised, never discarded.** A status
+  the stage machine does not know becomes `registered` so every consumer reads
+  a valid model, and the original is kept in `project.legacyStatus` and named
+  in the migration note (`project-pipeline.js:393-405`). This was a lossy
+  rule before 2026-11-09 (the original was dropped and the note read
+  `unknown status registered -> registered`); it is now reversible — set
+  `status` back to `legacyStatus` — and the value is visible in the record and
+  in the `[agency] migrated …` log.
+- **A file that omits a collection leaves it undefined in memory.**
+  `refreshDb` (`agency.js:508-512`) deletes every key of the cached object and
+  then assigns the parsed file's keys, so a file that carries `tasks` but not
+  `standups` leaves `db.standups` undefined until something writes to it. Every
+  writer of this file (`defaultDb`, `agency.js:464-473`) emits all seven
+  collections, and `load()` rejects a candidate without a `tasks` array
+  (`agency.js:535`), so this only reaches the office through a foreign writer
+  that omits a collection.
 - **No fsync.** The tmp file is not fsynced before rename. A power loss or
   kernel panic between `writeFileSync` and `renameSync` could leave the previous
   file (acceptable) or the new file half-written on some filesystems. Not covered
@@ -325,18 +360,22 @@ logged warning rather than destroying data.
   only by identity (section 3).
 - Keep migration reversible by keeping a backup of `agency.json` before a
   migration-bearing upgrade. The in-place migration persists by calling `save()`
-  (`agency.js:565`) and there is no down-migration in code.
+  (`agency.js:614`) and there is no down-migration in code.
 
 ## Verification
 
 This document was produced by reading the cited source. In keeping with the
 task constraint (no shell commands were run during authoring), the tests were
-not executed here. The expected acceptance commands are:
+not executed here. The acceptance commands are:
 
 - `node tools/agency_state_test.js` — 15 assertions (AC1, AC2, AC3 plus harness
   state-dir guard), reporting `N passed, 0 failed`.
-- `node tools/office_paths_test.js` — path-resolution cases in child processes.
+- `node tools/office_paths_test.js` — 17 path-resolution assertions, each
+  environment case evaluated in a child process.
+- `node tools/agency_state_merge_test.js` — 18 assertions covering the merge
+  before the write (the other writer's task and the office's own task both
+  survive, neither is duplicated) and the daily-watch re-booking.
 
-Both rely on `tools/test-state.js` placing scratch state under `/tmp`, so they
-must be run with the service's environment intact; the harnesses handle that case
-automatically by falling back to (and reporting) their scratch default.
+All three rely on `tools/test-state.js` placing scratch state under `/tmp`, so
+they must be run with the service's environment intact; the harnesses handle
+that case automatically by falling back to (and reporting) their scratch default.

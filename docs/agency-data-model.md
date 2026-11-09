@@ -2,13 +2,11 @@
 
 Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_t20q3l`
 
-Re-verified against the code for task_t20q3l on 2026-11-09.
-
-Every claim below was read out of the code in this pass: `agency.js`,
-`project-pipeline.js`, `capacity.js`, `office-paths.js`,
-`activity-journal.js`, and `docs/design-project-pipeline.md` for the design
-doc. References are `file:line`. Disagreements between the code and the design
-doc are named in §6.
+Re-verification date: 2026-11-09 · The board was re-seeded, so every claim
+below was re-read from `agency.js`, `project-pipeline.js`, `capacity.js`,
+`office-paths.js`, `activity-journal.js` and `docs/design-project-pipeline.md`.
+References are `file:line`; code/design disagreements are in §6, and what this
+pass changed is in §7.
 
 ## 1. Persistence envelope
 
@@ -32,11 +30,12 @@ The office keeps its book in one JSON document: `state/agency.json`
 - **Seed:** with no file at all, `defaultDb()` (`agency.js:443-474`) is
   written with one project, one 14-day sprint and the Sprint 1 backlog
   (`seedSprintOne`, `agency.js:619-667`). The seeded project carries the
-  legacy status `active` (`agency.js:450`); the migration repairs it on the
-  next process start (§6, item 13).
+  legacy status `active` (`agency.js:450`) and no pipeline fields; the seed
+  path skips the migration, which runs only when a file is parsed
+  (`agency.js:543-546, 556-559`). See §6, item 13.
 - **Migration:** once per process, `migrateLegacyState` (`agency.js:599-616`)
   moves old records onto the pipeline vocabulary
-  (`project-pipeline.js:381-435`).
+  (`project-pipeline.js:385-448`).
 
 **Top-level keys of the state document.** Seeded: `projects`, `sprints`,
 `tasks`, `escalations`, `decisions`, `standups`, `activity`, `createdAt`
@@ -45,7 +44,7 @@ merged: `agentSessions` (`agency.js:910-928`) and `lessons`
 (`agency.js:2658-2663`). The activity journal is a **separate** file,
 `state/activity.jsonl`: one JSON line per event, never rewritten
 (`activity-journal.js:22, 56-70`). `agency.json` is working state; the
-journal is the permanent record (`activity-journal.js:9-11`).
+journal is the permanent record (`activity-journal.js:9-10`).
 
 ## 2. Entities
 
@@ -58,11 +57,11 @@ Created by `createProject` (`agency.js:1090-1126`), moved by
 |---|---|---|---|
 | `id` | string | `createProject` | `proj_` + 6 base36 chars; unique key (`agency.js:1093`) |
 | `name`, `goal`, `client` | string | `createProject` | free text; name defaults to `Untitled project`, client to `internal` (`agency.js:1094-1096`); a goal is not an acceptance criterion (`design-project-pipeline.md:172-173`) |
-| `status` | enum(7) | `createProject`, `transitionProject` | `registered, triaged, planning, delivering, acceptance, done, cancelled` (`project-pipeline.js:18-26`); `active` is derived, never stored (`project-pipeline.js:29, 64-71`) |
+| `status` | enum(7) | `createProject`, `transitionProject` | `registered, triaged, planning, delivering, acceptance, done, cancelled` (`project-pipeline.js:18-26`); `active` is derived, never stored (`project-pipeline.js:29, 64-71`) — except in the seeded project, which is written with `active` and repaired on the next start (§6, item 13) |
 | `acceptanceCriteria[]` | object[] | `setAcceptanceCriteria`, `mergeAcceptanceCriteria`, `verifyCriterion` | each criterion is `{id, text, met, metBy[], evidence}` (`project-pipeline.js:165-173`), plus `verifiedAt`/`verifiedBy` once it is marked met (`agency.js:1315-1321`); non-empty with falsifiable text before leaving `triaged` (P2, `project-pipeline.js:138-154, 273-276`); `met:true` needs evidence (`agency.js:1278-1293`); `metBy[]` may only name this project's tasks (`agency.js:1295-1310`) |
 | `delivery` | object \| null | `transitionProject` on entering `acceptance` | stored verbatim from the caller; the engine assembles nothing (`agency.js:1164-1166`) |
-| `budgetHours`, `dueAt` | number | `createProject` | budget defaults to 480, overrun computed against spent hours (`project-pipeline.js:361-362`); `dueAt` null = no deadline (`agency.js:1104`) |
-| `triagedAt`, `acceptedAt`, `closedAt`, `createdAt` | ms \| null | `createProject`, `transitionProject` | stamped on entry to `triaged`, on `done` and on `cancelled` (`agency.js:1105, 1163, 1167-1175`) |
+| `budgetHours`, `dueAt` | number | `createProject` | budget defaults to 480 (`agency.js:1103`), overrun computed against spent hours (`project-pipeline.js:361-362`); `dueAt` null = no deadline (`agency.js:1104`) |
+| `triagedAt`, `acceptedAt`, `closedAt`, `createdAt` | ms \| null | `createProject`, `transitionProject` | stamped on entry to `triaged`, on `done` and on `cancelled` (`agency.js:1105, 1110, 1163, 1167-1175`) |
 | `acceptedBy`, `ratified` | matrixRole \| null, boolean | `transitionProject` | `acceptedBy` is the role that closed the project; `ratified` is true when that role was `client` (`agency.js:1170-1171`) |
 | `handoff` | object \| null | `newHandoff`, `recordHandoff` | `to` must be a known partner office (`agency.js:1010, 1051-1052, 1117`); the record carries `to, state, partnerProjectId, proposalMessageId, sentAt, deliveryMessageId, deliveredAt, decision, decidedAt, decidedBy, note, evidence, verdictSentAt, createdAt` (`agency.js:1011-1026`); `state` ∈ `requested, proposed, delivered, accepted, rework_requested, rejected` (`agency.js:985-992`) and moves only along `HANDOFF_TRANSITIONS` (`agency.js:1000-1007, 1061-1070`) |
 
@@ -100,7 +99,7 @@ Created by `createTask` (`agency.js:1434-1482`), patched by `updateTask`
 | `ownerId`, `createdBy` | string \| null | `assignTask`, `updateTask`, `advanceTask`, `createTask` | `ownerId` is a roster id, null = unstaffed; `advanceTask` clears it (`agency.js:1660`); changing `role` clears it and returns the task to `backlog` (`agency.js:2504-2507`) |
 | `status` | enum(7) | `createTask`, `setTaskStatus`, `updateTask`, `advanceTask` | `backlog, ready, in_progress, review, blocked, done, cancelled` (`agency.js:375`); an unknown status is refused, never stored (`agency.js:804-806, 1882`) |
 | `gates` | object | `approveGate` | `<gateId>: 'approved'`, `<gateId>_by`, `<gateId>_byAgent`, `<gateId>_at` (`agency.js:1987-1990`) |
-| `deliverable`, `attachments[]` | object, object[] | `updateTask`, migration | `deliverable` is `{kind, summary, ref, url, at}`; `summary` is required before close and `kind === 'code'` additionally requires `ref` (P3, `agency.js:1611-1633, 2402-2425`); the migration backfilled for a pre-P3 close adds `migrated: true` (`project-pipeline.js:423-433`); an attachment is `{kind, name, summary, at}` (`agency.js:2454`): max 8, kind ∈ `screenshot, file`, name matches `ATTACHMENT_NAME_RE`, summary ≤ 280 chars (`agency.js:129-132, 2434-2455`) |
+| `deliverable`, `attachments[]` | object, object[] | `updateTask` (and `migration` for `deliverable`) | `deliverable` is `{kind, summary, ref, url, at}`; `summary` is required before close and `kind === 'code'` additionally requires `ref` (P3, `agency.js:1611-1633, 2402-2425`); the migration backfilled for a pre-P3 close adds `migrated: true` (`project-pipeline.js:423-433`); an attachment is `{kind, name, summary, at}` (`agency.js:2454`): max 8, kind ∈ `screenshot, file`, name matches `ATTACHMENT_NAME_RE`, summary ≤ 280 chars (`agency.js:129-132, 2434-2455`) |
 | `acceptanceStatus`, `blockedReason` | enum, string \| null | `updateTask`, `applyStatusTransition`, `setTaskStatus` | `acceptanceStatus` ∈ `pending, accepted, changes_requested`, and a verdict other than `pending` needs an acceptor who is not the executor (`agency.js:2379-2398`); `blockedReason` is set when blocked and cleared on any other status (`agency.js:1921-1928`) |
 | `createdAt`, `startedAt`, `completedAt`, `dueAt` | ms \| null | `createTask`, `setTaskStatus`, `advanceTask` | `startedAt` on entry to `in_progress` (`agency.js:1894`); `completedAt` on close (`agency.js:1635, 1862`); `dueAt` = sprint end (`agency.js:1473`) |
 | `defect`, `decisionId` | boolean, string | **no writer** | `defect` is read by `metrics` (`agency.js:2229`), `decisionId` by `answerDecision` (`agency.js:2628`); nothing sets either, so `metrics().defects.count` is always 0 |
@@ -111,10 +110,10 @@ Two gates exist, keyed by the phase they guard (`agency.js:108-119`):
 `Development` → `design_approval` (approvers `ui_ux_designer`,
 `product_owner_product_manager`); `Deployment` → `security_signoff`
 (approvers `network_and_security`, `security_operations_soc`).
-`approveGate` (`agency.js:1942-2002`) requires: a caller of kind `agent`
-holding the `approve` scope (`agency.js:1944-1947`); a known gate id
-(`agency.js:1950-1952`); the gate to belong to the task's current phase or
-the next one (`agency.js:1954-1977`); the gate not already approved
+`approveGate` (`agency.js:1942-2002`) requires: an agent caller holding the
+`approve` scope (`agency.js:1944-1947`); a known gate id
+(`agency.js:1950-1952`); a gate belonging to the task's current phase or the
+next one (`agency.js:1954-1977`); the gate not already approved
 (`agency.js:1978-1981`); and the caller's matrix role in `approverRoles`
 (`agency.js:1982-1984`).
 
@@ -190,8 +189,8 @@ Not part of the seeded envelope; created on first write, by `setAgentSession`
 
 **Statuses:** `backlog, ready, in_progress, review, blocked, done, cancelled`
 (`agency.js:375`). `review` is open work and still holds capacity
-(`agency.js:348`); closed statuses are `done` and `cancelled`
-(`agency.js:354`). A status outside the vocabulary is refused at the boundary
+(`agency.js:348`); closed statuses are `done` and `cancelled` (`agency.js:354`).
+A status outside the vocabulary is refused at the boundary
 (`agency.js:804-806, 1882, 2466`).
 
 | move | who | what must be true |
@@ -200,11 +199,11 @@ Not part of the seeded envelope; created on first write, by `setAgentSession`
 | `backlog → ready` | the office | assignment succeeded: an eligible agent with enough free hours (`agency.js:1526-1547`) |
 | `→ in_progress` | any caller with a matrix role | status is known (`agency.js:1882`); `startedAt` stamped (`agency.js:1894`) |
 | `→ review` | the executor, or an acceptor | current status is `in_progress`, else `invalid_transition` (`agency.js:1840-1847`) |
-| `review → done` | an acceptor who is not the executor | caller is `client`, `orchestrator_lead` or `product_owner_product_manager` (`agency.js:148, 1749-1753`); the executor may not accept its own work (`agency.js:1786-1788`); the phase gate is approved (`agency.js:1793-1802`); a deliverable with `summary` exists and a `code` deliverable carries `ref` (`agency.js:1803-1816`) |
+| `review → done` | an acceptor who is not the executor | caller is `client`, `orchestrator_lead` or `product_owner_product_manager`, or a console/owner caller (`agency.js:148-149, 1749-1753`); the executor may not accept its own work (`agency.js:1786-1788`); the phase gate is approved (`agency.js:1793-1802`); a deliverable with `summary` exists and a `code` deliverable carries `ref` (`agency.js:1803-1816`) |
 | `review → in_progress` | an acceptor who is not the executor | changes requested (`agency.js:1819-1838`) |
 | `→ done` from any other status | nobody | refused with `completion_requires_advance` — completion outside the lane is `advanceTask`'s job (`agency.js:1769-1778`) |
 | `→ blocked` | any caller | `blockedReason` recorded and an escalation raised (`agency.js:1921-1923`) |
-| `→ cancelled` | any caller | the task is not `in_progress` or `review` (`agency.js:2517-2519`) |
+| `→ cancelled` | any caller | a status write to `cancelled` is refused from `review` (`agency.js:1819-1827`); the cancel route refuses a task in `in_progress` or `review` (`agency.js:2517-2519`) |
 | any other status write | any caller with a matrix role | accepted as a plain status write (`agency.js:1849`); a caller with no matrix role is refused (`agency.js:1879-1880, 1934-1940`) |
 
 `cancelTask` removes the task and its escalations from the store entirely
@@ -221,10 +220,10 @@ be signed or the task is blocked and refused with `gate_pending`
 `status` becomes `ready`, `startedAt` is stamped if unset, `blockedReason` is
 cleared and `ownerId` is nulled (`agency.js:1655-1660`). Role re-derivation
 uses the D5 phase table (`roleForPhase`, `agency.js:850`): the current role is
-kept while it is staffable (`roleStaffable`, 823) and works the phase, and only
-otherwise is the role re-derived from `PHASE_ROLE` (`agency.js:97`,
-`defaultRoleForPhase` 835). The same transition table governs a status write
-through `PATCH` (`agency.js:2464-2471`), so the two routes cannot diverge.
+kept while it is staffable (`roleStaffable`, 823) and works the phase, else it
+comes from `PHASE_ROLE` (`agency.js:97`, `defaultRoleForPhase` 835). The same
+transition table governs a status write through `PATCH`
+(`agency.js:2464-2471`), so the two routes cannot diverge.
 
 ## 4. The project pipeline
 
@@ -237,7 +236,7 @@ through `PATCH` (`agency.js:2464-2471`), so the two routes cannot diverge.
 | 1 | Registration | the project exists, created as `registered` (`agency.js:1097`) | any role — no actor check on this edge (`project-pipeline.js:256-336`; the acting-role checks begin at `:285`) |
 | 2 | Triage | project registered | any role (`project-pipeline.js:256-336`) |
 | 3 | Planning | the checklist is non-empty and every criterion text is falsifiable (P2, `project-pipeline.js:273-276`) | any role; no active sprint while `registered`/`triaged` (P1, `project-pipeline.js:232-240, 280-281`) |
-| 4 | Delivery | sprint open, tasks worked | any role (`project-pipeline.js:256-336`) |
+| 4 | Delivery | sprint open, tasks worked — **not checked in code**; the `delivering` edge only runs the P1 sprint check, which passes for any status past `triaged` (`project-pipeline.js:280-281`) | any role (`project-pipeline.js:256-336`) |
 | 5 | Acceptance | the acceptance lane | `product_owner_product_manager` or `client` (P8, `project-pipeline.js:58, 285-288`); the accepting role must differ from every role that produced a `metBy` task (P7, `project-pipeline.js:290-302`) |
 | 6 | Done | every criterion met, every referenced task done | same authorisation as acceptance (`project-pipeline.js:306-324`) |
 
@@ -261,7 +260,7 @@ a deliverable naming what it produced (P3, `agency.js:1610-1633`), and a
 **Where the hours come from.** The roster is not persisted: `CAPABILITIES`
 (`agency.js:216-243`) is the catalogue, `DEFAULT_ROSTER` (`agency.js:249-252`)
 is who the tech office staffs, `buildRoster` (`agency.js:263-291`) assembles
-the roster for this site in catalogue order, and `validateRoster`
+it for this site in catalogue order, and `validateRoster`
 (`agency.js:302-333`) refuses a roster that cannot work a phase, cannot
 approve a gate, or has no acceptor. `capacityHours` is a property of the
 capability, the same for every site that staffs it (`agency.js:216-243`):
@@ -291,8 +290,8 @@ across all sprints and all projects.
 status is one of `OPEN_STATUSES` — `ready`, `in_progress`, `review`
 (`agency.js:348, 903-908`); `blocked`, `backlog`, `done` and `cancelled` tasks
 count zero hours (`agency.js:906`). `loadFor(agentId)` sums `estimateHours`
-over those tasks (`agency.js:903-908`), `workload()` reports the same number
-per roster entry (`agency.js:935-960`), and `freeHours` is
+over those tasks (`agency.js:903-908`), `workload()` reports the same per
+roster entry (`agency.js:935-960`), and `freeHours` is
 `max(0, capacityHours - loadHours)` (`agency.js:1592-1596`).
 
 **The staffing rule** (`agentEligibleForTask`, `agency.js:860-868`): the
@@ -302,7 +301,7 @@ subagent to do the work. An explicitly chosen owner is held to the same rule
 as auto-assignment (`agency.js:1512-1519`).
 
 - **Fully booked:** `loadHours + estimateHours > capacityHours`. Assignment is
-  refused with `insufficient_capacity`; the task is set to `blocked` with a
+  refused with `insufficient_capacity`; the task is blocked with a
   `blockedReason` and an escalation is raised (`agency.js:1526-1535`).
 - **Committed load:** `loadHours / capacityHours`, reported as `utilization`
   (`agency.js:948`) and aggregated office-wide in `metrics().utilization`
@@ -317,8 +316,8 @@ as auto-assignment (`agency.js:1512-1519`).
   owner but contributes zero hours (`agency.js:906`), so the workload panel
   under-reports a blocked queue.
 - **Scope of the count.** `loadFor` filters on owner and status only, so a
-  role's hours are counted across every sprint and every project the office
-  runs (`agency.js:903-908`).
+  role's hours count across every sprint and project the office runs
+  (`agency.js:903-908`).
 
 **The other limit: tokens.** Each matrix role has a daily token cap, default
 4,000,000, settable at runtime (`agency.js:168-176`); the orchestrator lead is
@@ -353,7 +352,7 @@ Each item was found while writing this document. "Design doc" means
    `kind` string and stores `{kind, summary, ref, url, at}` — no `evidence`
    field (`agency.js:2418-2424`).
 4. **Evidence rule direction.** The design doc requires evidence when a
-   criterion is **not** met (`design-project-pipeline.md:166`); the code
+   criterion is **not** met (`design-project-pipeline.md:165-166`); the code
    requires it when it **is** met, and not when unmet (`agency.js:1278-1293`).
 5. **P3 is stricter in code.** The design doc states P3 as "deliverable.summary
    is set" (`design-project-pipeline.md:214`); the code also requires `ref`
@@ -368,21 +367,21 @@ Each item was found while writing this document. "Design doc" means
    the engine stores the caller's `opts.delivery` verbatim and assembles
    nothing (`agency.js:1164-1166`).
 8. **Capacity scope.** The design doc says capacity is per *role*, shared
-   across projects (`design-project-pipeline.md:268`); the engine's comment
+   across projects (`design-project-pipeline.md:267-268`); the engine's comment
    calls `capacityHours` "per sprint (2 weeks)" (`agency.js:335`); the
    implementation sums load across every sprint and project
    (`agency.js:903-908`).
-9. **Planning role derivation (resolved by D5).** The default derivation took
+9. **Planning role derivation (resolved by D5).** The pre-fix derivation took
    the first roster entry that works the phase **including managers**
-   (the pre-fix derivation, now at `agency.js:1443`), so a task created without
-   an explicit role got `orchestrator_lead` — a manager, which the staffing
-   rule excludes (`agency.js:860-868`) — and no eligible agent existed
-   (`agency.js:1522`). The default now comes from the D5 phase table
-   `PHASE_ROLE` (`agency.js:97`) via `defaultRoleForPhase` (835), which never
-   returns a manager, and `roleForPhase` (850) keeps a still-valid current
-   role. A one-shot migration (`migrateRoleDerivation`, `agency.js:572-589`)
-   re-derives stored roles that no agent can hold, skipping `done` and
-   `cancelled` tasks and clearing an owner that no longer qualifies.
+   (`agency.js:87-96`; its old call site is now `agency.js:1443`), so a task
+   created without a role got `orchestrator_lead` — a manager, excluded by the
+   staffing rule (`agency.js:860-868`) — and no eligible agent existed
+   (`agency.js:1522`). The default now comes from `PHASE_ROLE`
+   (`agency.js:97`) via `defaultRoleForPhase` (835), which never returns a
+   manager, and `roleForPhase` (850) keeps a still-valid current role. A
+   one-shot migration (`migrateRoleDerivation`, `agency.js:572-589`) re-derives
+   stored roles no agent can hold, skipping `done` and `cancelled` tasks and
+   clearing an owner that no longer qualifies.
 10. **Unmerged collections.** `mergeSavedState` merges only seven collections
     (`agency.js:684`); `agentSessions` and `lessons` live in the same file but
     a concurrent writer's copies are overwritten by the next `save()`
@@ -392,20 +391,51 @@ Each item was found while writing this document. "Design doc" means
     `t.defect` (`agency.js:2229`) and `answerDecision` reads `t.decisionId`
     (`agency.js:2628`), but no code path sets either, so
     `metrics().defects.count` is always 0.
-12. **The previous version of this document was wrong on five points**, and
-    those claims were removed rather than carried over: `resolvedAt` **is**
-    written (`agency.js:1671-1672, 1706`); a status outside the vocabulary
-    **is** refused (`agency.js:1882`); a read **does not** write — `state()`
-    serves the pure computed standup (`agency.js:2325`); the sprint↔project
-    binding **is** enforced (`agency.js:1449`); and a sprint **can** be closed
+12. **The previous version of this document was wrong on five points**, removed
+    rather than carried over: `resolvedAt` **is** written
+    (`agency.js:1671-1672, 1706`); a status outside the vocabulary **is**
+    refused (`agency.js:1882`); a read **does not** write — `state()` serves
+    the pure computed standup (`agency.js:2325`); the sprint↔project binding
+    **is** enforced (`agency.js:1449`); and a sprint **can** be closed
     (`closeSprint`, `agency.js:1417-1430`).
-13. **The seed writes a status the pipeline says is never stored.**
-    `defaultDb()` seeds the project with the legacy status `active`
-    (`agency.js:450`), while the pipeline vocabulary treats `active` as a
-    derived alias that must never be a stored value
-    (`project-pipeline.js:17-29, 62-71`). The migration repairs it on the
-    next process start — `migrateProject` maps `active` to `delivering`
-    (`project-pipeline.js:385-388`), reached through `migrateLegacyState`
-    (`agency.js:599-616`). So a freshly seeded office shows `delivering`, not
-    `active`, from the first board read onward — the seeded value is never
-    what a reader sees.
+13. **The seeded project is a legacy record.** `defaultDb()` writes it with
+    the old hardcoded `status: 'active'` and without `acceptanceCriteria`,
+    `delivery`, `handoff` or the timestamp fields (`agency.js:443-453`). The
+    seed path sets `migrated = true` before writing, so `migrateLegacyState`
+    never runs against it (`agency.js:543-546, 556-559`); the repair happens
+    on the **next** process start, when the file is parsed and migrated
+    (`project-pipeline.js:381-406`). Until then the seeded project is not a
+    legal pipeline status and cannot be transitioned
+    (`project-pipeline.js:64-66, 258-260`).
+
+## 7. Re-verification 2026-11-09
+
+- **Persistence envelope** re-read end to end (`agency.js:443-616, 682-739`,
+  `office-paths.js:46-52`): path, `STATE_DIR` rule, atomic write, merge and
+  migration all still match the code. **No drift found.**
+- **Entity fields** (project, sprint, task, standup, activity, escalation,
+  decision, agent session) re-read against their writers: all match.
+  **No drift found**, except the corrections below.
+- **Corrected:** the `→ cancelled` row cited only `cancelTask`'s refusal
+  (`agency.js:2517-2519`); the transition table's own refusal from `review`
+  (`agency.js:1819-1827`) is now stated too.
+- **Corrected:** `budgetHours`' 480 default and `createdAt` had no reference
+  in §2.1; `agency.js:1103` and `agency.js:1110` were added.
+- **Corrected:** §6 item 9 pointed at `agency.js:1443` for the *pre-fix* role
+  derivation; that derivation is the comment at `agency.js:87-96`.
+- **Corrected:** two design-doc references were off by a line —
+  `design-project-pipeline.md:166` → `:165-166` (item 4), `:268` → `:267-268`
+  (item 8).
+- **Corrected:** §4's Delivery row claimed an entry condition no code checks;
+  the row now says so and cites the only guard (`project-pipeline.js:280-281`).
+- **Added:** §6 item 13 — the seeded project carries the legacy `active`
+  status and is migrated only on the next process start.
+- **Added:** §1's seed bullet points at the same finding.
+- **Task lifecycle and vocabulary** re-read: `STATUSES`, `STATUS_TRANSITIONS`,
+  `checkStatusTransition`, `applyStatusTransition`, `advanceTask` and
+  `approveGate` are unchanged. **No drift found.**
+- **Capacity model** re-read: capability table, roster builders, staffing rule,
+  token budget and `capacity.js` read models are unchanged.
+  **No drift found.**
+- **Not verified:** the HTTP-layer, console and autopilot-tick claims are
+  outside the six files read, so they are carried over unverified.
