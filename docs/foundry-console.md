@@ -13,7 +13,7 @@ are gone.
 | `public/app.js` | The product: router, the twelve screens, the components (orb, network, lifecycle band, donut, chart), polling, and the auth gate. |
 | `public/app.css` | The design system the mockups draw: breakpoints at 1180 / 900 / 560 px, `.fd-desktop-only` and `.fd-mobile-only`. |
 | `public/model.js` | The honest model: one view of the office's state, in the engine's own vocabulary (`doneStatuses`, `blockedStatuses`, `readyStatuses`, …). |
-| `public/shift-layer.js` / `.css` | Harbor Shift. Off by default; loaded lazily from Settings. |
+| `public/shift-layer.js` / `.css` | Harbor Shift. Off by default; loaded lazily from Settings. It measures this office's live board and journal — see `docs/shift-layer-on-this-office.md`. |
 | `public/manifest.webmanifest`, `public/sw.js` | The PWA. The service worker is network-first and never caches `/api/`. |
 
 `model.js` is the only place that reads the API and turns it into what a screen
@@ -37,6 +37,9 @@ paths read that definition:
 
 - the repeatable sweep: `node tools/ui_verify.js` — every screen, desktop and
   phone, with the browser console watched for errors;
+- the feature harnesses: `tools/ui_degraded_check.js` (the console with the
+  GPU gone), `tools/ui_shift_gate_check.js` and `tools/ui_shift_check.js`
+  (the Harbor Shift layer this console ships);
 - the MCP path: `tools/ui_verify.js` writes `.playwright-mcp/owner-console.js`,
   which the Playwright MCP server runs; the script carries a console session
   cookie, never the owner credential.
