@@ -383,3 +383,19 @@ Panel spec re-checked against cited code (public/index.html, public/app.js, publ
   - node tools/agency_rules_test.js
   - node tools/project_pipeline_test.js
 - No drift found; design consistent with code.
+
+## Re-verification 2026-11-09 (task_xe6e8f)
+
+- Re-checked board/workload panel spec against public/* and agency/server code; no drift found; documentation only, no implementation shipped.
+- Verification commands:
+  - node tools/agency_rules_test.js
+  - node tools/project_pipeline_test.js
+- No drift found; design consistent with code.
+
+## Re-verification 2026-11-09 (task_272evn)
+
+- Re-checked board/workload panel spec against public/* and agency/server code; no drift found; documentation only, no implementation shipped.
+- Verification commands:
+  - node tools/agency_rules_test.js
+  - node tools/project_pipeline_test.js
+- No drift found; design consistent with code.
