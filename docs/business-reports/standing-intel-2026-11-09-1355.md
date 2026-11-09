@@ -1,0 +1,1 @@
+2026-11-09 13:55: biggest movers were NVDA +2.78% on the day and XLE -12.0% (XOM -11.4%) over five days; FX was flat. Standing positions are long XOM and NVDA, short GLD, NAV IDR 942,087, cash IDR 803,752, drawdown 5.8%, leverage 0.45. One change: XLE and IWM were exited, reducing open positions to three and making their signals skipped at the notional floor.
