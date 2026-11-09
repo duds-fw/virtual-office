@@ -1134,6 +1134,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '- `node ' + OFFICE_ROOT + '/tools/bridge_test.js` — the interoffice bridge: the leg this office owns, over a scratch exchange and a scratch board.',
         '- `node ' + OFFICE_ROOT + '/tools/office_paths_test.js` — the office has one owner of its paths: the credential CLI and the running office must resolve the same credential store.',
         '- `node ' + OFFICE_ROOT + '/tools/queue_check.js` — the office queue path: a tick that no provider can serve is parked as owed work instead of being dropped, and a served tick pays the debt.',
+        '- `node ' + OFFICE_ROOT + '/tools/metrics_scope_test.js` — the metrics route answers about the project it was asked for: a request naming a known project gets that project, a request naming an unknown project is refused with 404, and a request without projectId keeps the default active project.',
         '- A UI change is verified in a real browser through the playwright MCP server (node ' + OFFICE_ROOT + '/tools/ui_verify.js runs the sweep); a hand-rolled HTTP assertion is not a browser check.',
         '',
         'DELEGATION RULES (the office runs unattended — nobody is there to answer a question):',
@@ -2832,6 +2833,21 @@ async function handleRequest(req, res) {
   }
 
   if (pathname === '/api/agency/metrics' && req.method === 'GET') {
+    // The report is about the project it was asked about (P6). A request that
+    // names a project gets that project's numbers; a request that names none
+    // keeps the default active project. A request that names a project the
+    // office does not know is refused: answering it with another project's
+    // numbers is the bug this route existed to have (G-01).
+    const projectId = parsed.searchParams.get('projectId');
+    if (projectId) {
+      const listed = agency.listProjects ? agency.listProjects() : { ok: true, projects: [] };
+      const known = Array.isArray(listed.projects) && listed.projects.some((p) => p.id === projectId);
+      if (!known) {
+        return sendError(res, 404, 'project_not_found', `unknown project ${projectId}`);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify(agency.metrics(projectId)));
+    }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     return res.end(JSON.stringify(agency.metrics()));
   }
