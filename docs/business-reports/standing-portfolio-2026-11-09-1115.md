@@ -1,0 +1,3 @@
+# Standing portfolio — 2026-11-09 11:15
+
+NAV 942,086.59 IDR, cash 85.3%, gross exposure 425,638.53 IDR (45.2% of NAV), leverage 0.45x, realized PnL -23,689.54 IDR, drawdown 5.79%; unrealized PnL XOM -17,840.14 IDR, NVDA -13,326.41 IDR, GLD +218.57 IDR. Risk: equity drawdown from trend positions with sub-0.5 OOS Sharpe. Opportunity: JPM 10-bar mean reversion shows strong held-out Sharpe (1.63). No new entries today—reduce-only while positions sit at target and notional floor blocks IWM/JPM.
