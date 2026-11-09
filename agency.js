@@ -428,6 +428,24 @@ let db = null;
  */
 let loadedStat = null;
 
+/**
+ * The state as this process last read it from disk or last wrote to it.
+ *
+ * The state file is shared, so a second writer can change a record this
+ * process already holds — and then this process writes its own change over
+ * the same file. A merge that only ADDS the other writer's new records
+ * cannot see that: a record present in both copies is skipped, and the stale
+ * in-memory copy wins. This snapshot is the third side of that merge — the
+ * state as both sides last agreed on it. From it a merge can tell which
+ * fields this process changed, which fields the other writer changed, and
+ * therefore which of the two versions of a record must survive.
+ *
+ * It is a deep copy: the in-memory board keeps moving after the snapshot is
+ * taken, and the merge must compare against the state as it was, not as it
+ * is now.
+ */
+let baseState = null;
+
 // ---------------------------------------------------------------- persistence
 
 function defaultDb() {
@@ -541,6 +559,12 @@ function load() {
   if (parsed) {
     db = db ? refreshDb(parsed) : parsed;
     loadedStat = stat;
+    // The state as it stands on disk is the base of every later merge: it is
+    // the version this process and every other writer last agreed on. The
+    // copy is taken before the migration below touches the board, so a repair
+    // this process makes reads as its own change and not as the other
+    // writer's.
+    baseState = snapshotBase();
     // Every state the office reads is brought onto the pipeline model — the
     // seed, a file parsed for the first time, and a file another writer has
     // changed since the last read. A record that enters the office later can
@@ -694,27 +718,139 @@ function seedSprintOne() {
 }
 
 /**
- * Persist the state file. Returns false when the write failed, so a caller
- * whose change must not be half-applied (an escalation resolve) can undo it
- * instead of pretending the state was stored.
+ * A copy of a value that no later mutation of the original can reach.
  *
- * The write stays atomic: the state goes to a temporary file which is then
- * renamed over the real one, so a reader never sees half a board.
+ * The base snapshot has to be a copy: the in-memory board keeps moving after
+ * the snapshot is taken, and a merge that compares against the board as it is
+ * now cannot tell what this process changed from what another writer changed.
+ */
+function deepCopy(value) {
+  if (value === null || typeof value !== 'object') return value;
+  return JSON.parse(JSON.stringify(value));
+}
+
+/**
+ * The collections that are merged with another writer's copy of the state.
  *
- * The file's size and mtime are taken from the temporary file before the
- * rename. A rename keeps the inode — and therefore its size and mtime — so
- * this is the fingerprint of what was just written, and it does not depend on
- * what another process may have written to the target in the meantime.
+ * One list, so the merge and the base snapshot cannot disagree about what
+ * they cover.
+ */
+const MERGE_COLLECTIONS = ['projects', 'sprints', 'tasks', 'escalations', 'decisions', 'standups', 'activity'];
+
+/**
+ * A snapshot of the merged collections, for the next merge to compare against.
+ *
+ * The snapshot is taken after every read and after every write, so it always
+ * holds the state the two writers last agreed on. A field that differs from
+ * it is a field this process changed since then.
+ */
+function snapshotBase() {
+  const snapshot = {};
+  for (const key of MERGE_COLLECTIONS) {
+    if (Array.isArray(db[key])) snapshot[key] = deepCopy(db[key]);
+  }
+  return snapshot;
+}
+
+/**
+ * A canonical text form of a value, for comparing two values for equality.
+ *
+ * Two values are equal when they are the same value, not when they happen to
+ * be written the same way: two records that differ only in the order of
+ * their keys are the same record. `JSON.stringify` alone would call them
+ * different, and a merge that believes that would overwrite a record the
+ * other writer never touched.
+ */
+function canonicalJson(value) {
+  if (value === undefined) return 'undefined';
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
+  return '{' + Object.keys(value).sort().map((k) => JSON.stringify(k) + ':' + canonicalJson(value[k])).join(',') + '}';
+}
+
+/** True when two values are the same value, whatever order their keys are in. */
+function sameValue(a, b) {
+  return canonicalJson(a) === canonicalJson(b);
+}
+
+/**
+ * Resolve one record that both this process and the other writer hold.
+ *
+ * The base is the record as the two sides last agreed on it. From it the
+ * merge can tell which side changed what:
+ *
+ *   - a field this process did not change belongs to the other writer, and
+ *     the other writer's version of it is kept;
+ *   - a field this process changed is kept, whether or not the other writer
+ *     changed it too — and the other writer's changes to the OTHER fields of
+ *     the same record still survive, which is the whole point of comparing
+ *     field by field rather than record by record.
+ *
+ * A field that is present on one side and absent on the other counts as
+ * changed by the side that has it: a field the other writer removed stays
+ * removed, and a field this process removed is not written back.
+ *
+ * A record the base does not hold has no agreed state, so every field of it
+ * counts as changed by the side that has it.
+ */
+function mergeRecord(ours, theirs, base) {
+  const merged = {};
+  const keys = new Set([
+    ...Object.keys(ours || {}),
+    ...Object.keys(theirs || {}),
+    ...Object.keys(base || {}),
+  ]);
+  const has = (record, key) => !!record && Object.prototype.hasOwnProperty.call(record, key);
+  for (const key of keys) {
+    const ourHas = has(ours, key);
+    const theirHas = has(theirs, key);
+    const baseHas = has(base, key);
+    const weChanged = ourHas !== baseHas || (ourHas && !sameValue(ours[key], base[key]));
+    // A field this process left alone belongs to the other writer — including
+    // a field the other writer removed, which stays removed.
+    const chosen = weChanged ? (ourHas ? ours[key] : undefined) : (theirHas ? theirs[key] : undefined);
+    if (chosen !== undefined) merged[key] = chosen;
+  }
+  return merged;
+}
+
+/**
+ * Write a merged record over the record this process holds, in place.
+ *
+ * In place, because the board hands out live references: a caller that read a
+ * task before the merge keeps looking at the same task afterwards.
+ */
+function applyMerged(target, merged) {
+  for (const key of Object.keys(target)) {
+    if (!Object.prototype.hasOwnProperty.call(merged, key)) delete target[key];
+  }
+  Object.assign(target, merged);
+}
+
+/**
+ * Merge the state another writer left on disk into the state this process
+ * holds.
+ *
+ * The file is shared, so another writer can change a record this process
+ * already holds. Adding only the records this process does not have is not
+ * enough: a record both sides hold has to be resolved against the base, or
+ * this process's stale copy of it overwrites the other writer's work. The
+ * resolution is per field, so a change to one field of a task survives a
+ * concurrent change to another field of the same task.
  */
 function mergeSavedState(parsed) {
   if (!parsed || typeof parsed !== 'object' || !db) return;
-  const collections = ['projects', 'sprints', 'tasks', 'escalations', 'decisions', 'standups', 'activity'];
+  const collections = MERGE_COLLECTIONS;
   for (const key of collections) {
     const diskArr = Array.isArray(parsed[key]) ? parsed[key] : [];
     if (diskArr.length === 0) continue;
     if (!Array.isArray(db[key])) db[key] = [];
     const hasId = (entry) => entry && typeof entry === 'object' && Object.prototype.hasOwnProperty.call(entry, 'id') && entry.id !== undefined && entry.id !== null;
-    const seenIds = new Set(db[key].filter(hasId).map((entry) => entry.id));
+    const oursById = new Map();
+    for (const entry of db[key]) if (hasId(entry)) oursById.set(entry.id, entry);
+    const baseById = new Map();
+    const baseArr = baseState && Array.isArray(baseState[key]) ? baseState[key] : [];
+    for (const entry of baseArr) if (hasId(entry)) baseById.set(entry.id, entry);
     const seenText = new Set(db[key].filter((entry) => !hasId(entry)).map((entry) => JSON.stringify(entry)));
     for (const entry of diskArr) {
       if (!entry || typeof entry !== 'object') {
@@ -722,9 +858,12 @@ function mergeSavedState(parsed) {
         continue;
       }
       if (hasId(entry)) {
-        if (!seenIds.has(entry.id)) {
+        const ours = oursById.get(entry.id);
+        if (!ours) {
           db[key].push(entry);
-          seenIds.add(entry.id);
+          oursById.set(entry.id, entry);
+        } else {
+          applyMerged(ours, mergeRecord(ours, entry, baseById.get(entry.id)));
         }
       } else {
         const text = JSON.stringify(entry);
@@ -737,6 +876,19 @@ function mergeSavedState(parsed) {
   }
 }
 
+/**
+ * Persist the state file. Returns false when the write failed, so a caller
+ * whose change must not be half-applied (an escalation resolve) can undo it
+ * instead of pretending the state was stored.
+ *
+ * The write stays atomic: the state goes to a temporary file which is then
+ * renamed over the real one, so a reader never sees half a board.
+ *
+ * The file's size and mtime are taken from the temporary file before the
+ * rename. A rename keeps the inode — and therefore its size and mtime — so
+ * this is the fingerprint of what was just written, and it does not depend on
+ * what another process may have written to the target in the meantime.
+ */
 function save() {
   if (!db) return false;
   try {
@@ -757,6 +909,11 @@ function save() {
     const st = fs.statSync(tmp);
     fs.renameSync(tmp, FILE);
     loadedStat = { size: st.size, mtimeMs: st.mtimeMs };
+    // What is on disk now is what the two writers last agreed on, so it is
+    // the base the next merge compares against. Without this the base would
+    // stay at the state read before this write, and the next merge would
+    // read this process's own last write as a change by another writer.
+    baseState = snapshotBase();
     return true;
   } catch (e) {
     console.error('[agency] save failed:', e.message);

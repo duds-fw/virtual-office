@@ -9,6 +9,10 @@
  *   AC (c) ensureDailyTokenWatch() books the day's watch when the board has
  *          no task with the marker but the marker file claims the day was
  *          handled, and does not book a second one when the board carries it.
+ *   AC (d) a save after another writer CHANGED an existing task keeps the
+ *          other writer's change — the merge used to add records and drop
+ *          every modification, so a task another office instance had already
+ *          accepted came back as untouched work.
  *
  * Runs against an isolated state directory, so it never touches live office
  * data.
@@ -140,6 +144,81 @@ console.log('--- (b) a save with no interference ---');
   check('the office\'s task is written', onDisk.tasks.some((t) => t.id === soloId));
   const copies = onDisk.tasks.filter((t) => t.id === soloId);
   check('the task is not duplicated', copies.length === 1, `found ${copies.length}`);
+}
+
+console.log('--- (d) a save after another writer changed an existing task ---');
+{
+  const d = agency.state();
+  const target = d.tasks.find((t) => t.id);
+  check('the board has a task to change', !!target, String(d.tasks.length));
+
+  // The other writer moves the task to done and accepts it, on disk.
+  const OTHER = `
+const fs = require('fs');
+const file = process.env.AGENCY_STATE_FILE;
+const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+const t = raw.tasks.find(x => x.id === process.env.TARGET_ID);
+t.status = 'done';
+t.acceptanceStatus = 'accepted';
+t.completedAt = 1700000000000;
+t.deliverable = { kind: 'code', summary: 'accepted by another office instance', ref: 'abc1234' };
+const tmp = file + '.tmp';
+fs.writeFileSync(tmp, JSON.stringify(raw, null, 2));
+fs.renameSync(tmp, file);
+`;
+  execFileSync(process.execPath, ['-e', OTHER], {
+    env: { ...process.env, AGENCY_STATE_FILE: FILE, TARGET_ID: target.id },
+    encoding: 'utf8',
+  });
+
+  // The office's own board is stale: it renames the task and saves.
+  target.title = 'renamed by this office instance';
+  const ok = agency.save();
+  check('save succeeds', ok === true);
+
+  const onDisk = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  const after = onDisk.tasks.find((t) => t.id === target.id);
+  check('the other writer\'s status survives the save', after.status === 'done', String(after.status));
+  check('the other writer\'s acceptance survives the save',
+    after.acceptanceStatus === 'accepted', String(after.acceptanceStatus));
+  check('the other writer\'s deliverable survives the save',
+    !!after.deliverable && after.deliverable.ref === 'abc1234', JSON.stringify(after.deliverable));
+  check('the office\'s own change to the same task survives too',
+    after.title === 'renamed by this office instance', String(after.title));
+  check('the task is not duplicated',
+    onDisk.tasks.filter((t) => t.id === target.id).length === 1);
+}
+
+console.log('--- (e) two writers changing different fields of one task ---');
+{
+  const d = agency.state();
+  const target = d.tasks.find((t) => t.id);
+
+  // The other writer changes one field of the task on disk.
+  const OTHER = `
+const fs = require('fs');
+const file = process.env.AGENCY_STATE_FILE;
+const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+const t = raw.tasks.find(x => x.id === process.env.TARGET_ID);
+t.ownerId = 'qa';
+const tmp = file + '.tmp';
+fs.writeFileSync(tmp, JSON.stringify(raw, null, 2));
+fs.renameSync(tmp, file);
+`;
+  execFileSync(process.execPath, ['-e', OTHER], {
+    env: { ...process.env, AGENCY_STATE_FILE: FILE, TARGET_ID: target.id },
+    encoding: 'utf8',
+  });
+
+  // The office changes a different field of the same task.
+  target.estimateHours = 9;
+  const ok = agency.save();
+  check('save succeeds', ok === true);
+
+  const onDisk = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  const after = onDisk.tasks.find((t) => t.id === target.id);
+  check('the other writer\'s field survives', after.ownerId === 'qa', String(after.ownerId));
+  check('the office\'s field survives too', after.estimateHours === 9, String(after.estimateHours));
 }
 
 console.log('--- (c) the daily watch is re-booked when its task vanishes ---');
