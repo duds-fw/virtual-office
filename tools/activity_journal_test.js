@@ -58,6 +58,27 @@ function getJson(url, timeoutMs = 5000, headers = null) {
 const entriesOf = (type) => journal.read().filter((e) => e.type === type);
 
 /**
+ * The interpolations of a journal entry's text into markup that skip esc().
+ *
+ * The console may only put journal text into the page through esc(): an
+ * interpolation of a `.text` property that is not wrapped in esc() is the
+ * shape an injection takes. A property named `text` in an object literal
+ * (`{ text: '…' }`) is not an interpolation and is left alone.
+ */
+function unescapedTextInterpolations(src) {
+  const out = [];
+  const re = /\$\{([^}]*)\}/g;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const expr = m[1];
+    if (!/\.text\b/.test(expr)) continue;
+    if (/\besc\s*\(/.test(expr)) continue;
+    out.push(m[0].trim().slice(0, 80));
+  }
+  return out;
+}
+
+/**
  * A port nothing is listening on.
  *
  * The office under test must get a port of its own. A fixed port can already
@@ -254,13 +275,20 @@ function isolatedOwnerToken() {
     try { JSON.parse(JSON.stringify(payloadEntry)); return true; } catch (e) { return false; }
   })());
 
-  // The console source, read here as text. It is not the browser helper the
-  // module above holds: that one is `ui`, this one is the page.
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+  // The console source, read here as text. The console is not the retired
+  // page any more: the shell is public/index.html and the console itself is
+  // the module the shell loads, public/app.js. It is not the browser helper
+  // the module above holds: that one is `ui`, this one is the console.
+  const consoleSrc = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
+  const unescaped = unescapedTextInterpolations(consoleSrc);
+  const rawJournalText = /\$\{\s*l\.text\b/.test(consoleSrc);
   check('the console never puts journal text into markup',
-    !/innerHTML\s*=\s*`[^`]*\$\{[^}]*\b(e|entry|ev)\.(text|who)\b/.test(uiSrc));
+    unescaped.length === 0 && !rawJournalText,
+    unescaped.length ? unescaped.join(' | ') : (rawJournalText ? '${l.text}' : 'public/app.js'));
   check('the console sets journal text as text',
-    /el\('span', 'action', e\.text/.test(uiSrc));
+    /fd-activity-text/.test(consoleSrc)
+    && /fd-activity-text[^>]*>\s*\$\{\s*esc\(\s*l\.text\s*\)\s*\}/.test(consoleSrc),
+    'public/app.js');
 
   const browser = await browserProof(PAYLOAD, `http://127.0.0.1:${PORT}`, isolatedOwnerToken());
   if (!browser) {
@@ -315,16 +343,23 @@ async function browserProof(payload, baseUrl, token) {
       baseUrl,
       token,
       onPage: (p) => {
-        // The console fills its feed from the journal, but only once its own
-        // live check says OpenCode is connected: syncOpenCodeLive() calls
-        // syncActivity() only then. The check is mocked as connected so the
-        // console's load-time sync reaches the journal below and renders it.
-        // The route is registered before page.goto, so the console's first
-        // fetch is covered.
+        // The console draws its feed from the journal, and it reads the
+        // journal only after it has booted and after its own live check says
+        // OpenCode is connected. The board is mocked empty: the proof is
+        // about the console's rendering of journal text and about nothing
+        // else. The routes are registered before page.goto, so the console's
+        // first fetch is covered.
         p.route('**/api/opencode/live', (route) => route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ connected: true, activeRun: null }),
+          body: JSON.stringify({
+            connected: true,
+            activeRun: null,
+            agency: {
+              projects: [], tasks: [], roster: [], escalations: [],
+              activity: [], metrics: {},
+            },
+          }),
         }));
         p.route('**/api/agency/activity', (route) => route.fulfill({
           status: 200,
@@ -336,31 +371,33 @@ async function browserProof(payload, baseUrl, token) {
     const errors = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
     page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
+    // The activity log is a screen of its own now — the hash route
+    // `#/activity` — so the proof goes there rather than to a view of the
+    // retired console.
     await page.evaluate(() => {
-      try { document.querySelectorAll('.vnav-btn').forEach((b) => { if (b.dataset.view === 'office') b.click(); }); } catch (e) {}
+      try { location.hash = '#/activity'; } catch (e) {}
     }).catch(() => {});
     // The console renders the feed when it has read the journal, and the
-    // console reads the journal only after it has booted (it reloads itself
-    // once the office's vocabulary arrives) and after its live check says
-    // OpenCode is connected. How long that takes is the console's business,
-    // not this harness's: wait for the feed to carry the payload, and give up
-    // only when the console has clearly stopped trying.
+    // console reads the journal only after it has booted. How long that takes
+    // is the console's business, not this harness's: wait for the feed to
+    // carry the payload, and give up only when the console has clearly
+    // stopped trying.
     const deadline = Date.now() + 40000;
     let seen = false;
     while (Date.now() < deadline) {
       const text = await page.evaluate(() => {
-        const feed = document.getElementById('popup-feed');
+        const feed = document.querySelector('#fdContent .fd-activity-text');
         return feed ? feed.textContent : '';
       }).catch(() => '');
-      if (text.includes('<script>window.__pwned=1</script>')) { seen = true; break; }
+      if (text.includes(payload)) { seen = true; break; }
       await page.waitForTimeout(500);
     }
     const out = await page.evaluate(() => {
-      const feed = document.getElementById('popup-feed');
+      const feed = document.querySelector('#fdContent .fd-activity-text');
       const text = feed ? feed.textContent : '';
       return {
         shown: text.includes('<script>window.__pwned=1</script>'),
-        elements: document.querySelectorAll('#popup-feed script, #popup-feed img').length,
+        elements: document.querySelectorAll('#fdContent script, #fdContent img').length,
         executed: !!(window.__pwned),
       };
     });

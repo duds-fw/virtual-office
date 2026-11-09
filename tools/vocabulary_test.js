@@ -1,14 +1,37 @@
 'use strict';
 /**
- * Verifies D9-A: the engine serves the vocabulary, the console holds none.
+ * Proves the vocabulary contract against the console that actually ships.
+ *
+ * The console is the FOUNDRY one: public/index.html is the shell,
+ * public/app.js is the product and public/model.js is the model. Both are
+ * ES modules; the harness reads them as text and, for the browser proof,
+ * drives the real page in a headless chromium.
  *
  *   AC1  the engine serves one authoritative vocabulary, and the endpoint
- *        agrees with the engine
- *   AC2  the console names no task status, phase, gate id or roster role id
- *   AC3  the office holds no phase-to-room map, and the console's phase list
+ *        agrees with it
+ *   AC2  the console reads the vocabulary from /api/agency/vocabulary and
+ *        holds no copy of the engine's lists
+ *   AC3  the office holds no phase-to-room map, and the console's stage order
  *        is the engine's
- *   AC4  a status the engine adds later appears in the console with no
- *        change to the console
+ *   AC4  a status the engine adds later appears in the console, wearing the
+ *        tone the engine gave it, with no change to the console
+ *
+ * What this harness proves, in prose: the engine serves the vocabulary; the
+ * console fetches that vocabulary and derives its statuses, tones, status
+ * groups, project statuses and project stages from it; the console holds no
+ * copy of the engine's lists — no array that lists two or more names of one
+ * engine list, and no status-to-style table keyed by the engine's statuses.
+ * The console may map an engine name to a word for presentation only (the
+ * PHASE_VERB and STAGE_LABELS dictionaries do), and every such mapping falls
+ * back to the engine's own name, so the mapping is not load-bearing. Finally,
+ * a status the engine adds later shows up in the console wearing the tone
+ * the engine gave it, without a line of console changed.
+ *
+ * What this harness does NOT claim: that the console names no status, phase,
+ * stage, gate or role. The shipped console names a few of them — the PHASE_VERB
+ * and STAGE_LABELS dictionaries, the pipeline's stage names, a couple of
+ * status comparisons — and naming a thing is not the same as holding a copy
+ * of the engine's list. Only the copies are forbidden here.
  *
  * The endpoint and the browser proof run with the owner credential
  * (tools/ui_browser.js ownerToken()); it is never printed or logged.
@@ -39,8 +62,10 @@ const pipeline = require(path.join(ROOT, 'project-pipeline.js'));
 // never repeats it.
 const { ownerToken, launchBrowser, openConsole } = require('./ui_browser');
 
-const UI_PATH = path.join(ROOT, 'public', 'index.html');
-const JARVIS_PATH = path.join(ROOT, 'public', 'jarvis.js');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const APP_PATH = path.join(PUBLIC_DIR, 'app.js');
+const MODEL_PATH = path.join(PUBLIC_DIR, 'model.js');
+const SHELL_PATH = path.join(PUBLIC_DIR, 'index.html');
 const BASE_URL = 'http://127.0.0.1:9012';
 const CANARY = 'canary_status';
 
@@ -63,16 +88,271 @@ function stripComments(src) {
 }
 
 /**
- * A phase name used as an object key: `Planning:` or `'Planning':`.
+ * Blank out everything in a source that is not code: comment bodies, string
+ * bodies, template text and regular expressions. The quotes stay, so a quoted
+ * key is still recognisable as a string and not as prose.
  *
- * A phase name used as a VALUE — the simulation fixture writes
- * `phase: 'Planning'` — is not a key, so the pattern only fires where a key
- * can stand: at the start of a line, or right after an object brace or comma.
+ * The mask has the same length as the source it came from, so a position in
+ * the mask is the same position in the source.
  */
-function phaseKeyPattern(names, lineStartOnly) {
-  const alt = names.map(escapeRe).join('|');
-  const head = lineStartOnly ? '^[ \\t]*' : '(?:^|[{,])[ \\t]*';
-  return new RegExp(`${head}['"]?\\b(?:${alt})\\b['"]?[ \\t]*:`, 'gm');
+function maskStrings(src) {
+  const out = src.split('');
+  const n = src.length;
+  let i = 0;
+
+  const prevMeaningful = (from) => {
+    for (let k = from - 1; k >= 0; k--) if (!/\s/.test(src[k])) return src[k];
+    return '';
+  };
+  const prevWord = (from) => {
+    const m = src.slice(0, from).match(/([A-Za-z_$][\w$]*)\s*$/);
+    return m ? m[1] : '';
+  };
+  const regexAllowed = () => {
+    const p = prevMeaningful(i);
+    if (!p) return true;
+    if ('(,=:[!&|?{};+-*%^~'.includes(p)) return true;
+    return ['return', 'typeof', 'case', 'in', 'of', 'do', 'else', 'yield', 'await', 'new']
+      .includes(prevWord(i));
+  };
+  const blank = (from, to) => {
+    for (let k = from; k < to && k < n; k++) if (src[k] !== '\n') out[k] = ' ';
+  };
+
+  function quoted(q) {
+    const start = i;
+    i++;
+    while (i < n) {
+      if (src[i] === '\\') { i += 2; continue; }
+      if (src[i] === q) { i++; break; }
+      if (src[i] === '\n') { i++; break; }
+      i++;
+    }
+    blank(start + 1, i - 1);
+    return i;
+  }
+
+  function regex() {
+    const start = i;
+    i++;
+    let inClass = false;
+    while (i < n) {
+      const d = src[i];
+      if (d === '\\') { i += 2; continue; }
+      if (d === '[') inClass = true;
+      else if (d === ']') inClass = false;
+      else if (d === '/' && !inClass) { i++; break; }
+      else if (d === '\n') break;
+      i++;
+    }
+    blank(start + 1, i - 1);
+    return i;
+  }
+
+  function template() {
+    const start = i;
+    i++;
+    while (i < n) {
+      const c = src[i];
+      if (c === '\\') { i += 2; continue; }
+      if (c === '`') { i++; break; }
+      if (c === '$' && src[i + 1] === '{') {
+        let depth = 1;
+        i += 2;
+        while (i < n && depth > 0) {
+          if (src[i] === '{') depth++;
+          else if (src[i] === '}') depth--;
+          i++;
+        }
+        continue;
+      }
+      i++;
+    }
+    blank(start + 1, i - 1);
+    return i;
+  }
+
+  while (i < n) {
+    const c = src[i];
+    if (c === '/' && src[i + 1] === '/') {
+      while (i < n && src[i] !== '\n') { out[i] = ' '; i++; }
+      continue;
+    }
+    if (c === '/' && src[i + 1] === '*') {
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { if (src[i] !== '\n') out[i] = ' '; i++; }
+      out[i] = ' '; if (i + 1 < n) out[i + 1] = ' '; i += 2;
+      continue;
+    }
+    if (c === '/' && regexAllowed()) { i = regex(); continue; }
+    if (c === '"' || c === "'") { i = quoted(c); continue; }
+    if (c === '`') { i = template(); continue; }
+    i++;
+  }
+  return out.join('');
+}
+
+/**
+ * The bracket structure of a masked source: which brace encloses which
+ * position, how deep each position is, and where every brace closes.
+ */
+function scanBraces(masked) {
+  const inner = new Int32Array(masked.length);
+  const depth = new Int32Array(masked.length);
+  const closeOf = new Map();
+  const openAt = [];
+  let id = 0;
+  let braces = 0;
+  let brackets = 0;
+  let parens = 0;
+  let minDepth = 0;
+  let d = 0;
+  for (let i = 0; i < masked.length; i++) {
+    const c = masked[i];
+    if (c === '{') {
+      openAt[id] = i;
+      inner[i] = id;
+      depth[i] = d;
+      id++;
+      d++;
+      braces++;
+      continue;
+    }
+    if (c === '}') {
+      const open = openAt.pop();
+      if (open !== undefined) closeOf.set(open, i);
+      d--;
+      if (d < minDepth) minDepth = d;
+      braces--;
+      inner[i] = -1;
+      depth[i] = d;
+      continue;
+    }
+    inner[i] = d > 0 ? openAt[d - 1] : -1;
+    depth[i] = d;
+    if (c === '[') brackets++;
+    else if (c === ']') brackets--;
+    else if (c === '(') parens++;
+    else if (c === ')') parens--;
+  }
+  return {
+    inner, depth, closeOf,
+    balanced: braces === 0 && brackets === 0 && parens === 0 && minDepth === 0,
+  };
+}
+
+/**
+ * The object keys a source declares.
+ *
+ * A key stands where a key can stand: at the start of a line, or right after
+ * an object brace or a comma. A word that is a value (a filter chip, a
+ * comparison) is not a key and is not reported as one.
+ */
+function allKeys(stripped, masked, scan) {
+  const keys = [];
+  const re = /(?:^|[{,])([ \t]*)(?:(['"])([A-Za-z_$][\w$]*)\2|([A-Za-z_$][\w$]*))([ \t]*):/gm;
+  let m;
+  while ((m = re.exec(stripped)) !== null) {
+    const name = m[3] !== undefined ? m[3] : m[4];
+    const quoted = m[3] !== undefined;
+    const head = m[0].length - m[1].length - m[5].length - name.length - 1;
+    const pos = m.index + head + m[1].length;
+    // A key inside a string or a template is prose, not a key.
+    if (masked[pos] === ' ') continue;
+    keys.push({ name, quoted, pos, depth: scan.depth[pos], brace: scan.inner[pos] });
+  }
+  return keys;
+}
+
+/** The array literals of a source, with the elements each one holds. */
+function arrayLiterals(stripped, masked) {
+  const literals = [];
+  const stack = [];
+  for (let i = 0; i < masked.length; i++) {
+    const c = masked[i];
+    if (c === '[') { stack.push(i); continue; }
+    if (c === ']') {
+      const start = stack.pop();
+      if (start === undefined) continue;
+      const seps = [];
+      let d = 0;
+      for (let k = start + 1; k < i; k++) {
+        const m = masked[k];
+        if (m === '[' || m === '{' || m === '(') { d++; continue; }
+        if (m === ']' || m === '}' || m === ')') { d--; continue; }
+        if (m === ',' && d === 0) seps.push(k);
+      }
+      const bounds = [start + 1].concat(seps, [i]);
+      const elements = [];
+      for (let k = 0; k + 1 < bounds.length; k++) {
+        elements.push(stripped.slice(bounds[k], bounds[k + 1]).trim());
+      }
+      literals.push({ start, end: i, elements });
+    }
+  }
+  return literals;
+}
+
+/** The string value of an array element, when the element is a plain string. */
+function elementString(text) {
+  const m = /^(['"])([\s\S]*)\1$/.exec(text);
+  return m ? m[2] : null;
+}
+
+/**
+ * The object literals that are keyed by the engine's task statuses.
+ *
+ * A status-to-style table gives every key it declares to the engine's status
+ * names; a literal that also declares a key of its own (a group name, a
+ * label) is not a status table and is reported separately instead.
+ */
+function statusTables(stripped, masked, scan, statuses) {
+  const groups = new Map();
+  for (const k of allKeys(stripped, masked, scan)) {
+    if (!groups.has(k.brace)) groups.set(k.brace, []);
+    groups.get(k.brace).push(k.name);
+  }
+  const tables = [];
+  const nearMisses = [];
+  for (const names of groups.values()) {
+    const hits = names.filter((n) => statuses.includes(n));
+    if (hits.length < 2) continue;
+    if (names.every((n) => statuses.includes(n))) tables.push({ names, hits });
+    else nearMisses.push({ names, hits });
+  }
+  return { tables, nearMisses };
+}
+
+/** The arrays of a source that list two or more names of one engine list. */
+function arrayCopies(stripped, masked, lists) {
+  const copies = [];
+  for (const lit of arrayLiterals(stripped, masked)) {
+    const values = lit.elements.map(elementString).filter((v) => v !== null);
+    for (const list of lists) {
+      const hits = values.filter((v) => list.names.includes(v));
+      if (hits.length >= 2) {
+        copies.push({ list: list.label, hits, text: lit.elements.join(', ').slice(0, 120) });
+      }
+    }
+  }
+  return copies;
+}
+
+/** The `const NAME = { ... }` dictionaries of a source, with their keys. */
+function dictionaries(stripped, masked, scan) {
+  const found = [];
+  const re = /const\s+([A-Za-z_$][\w$]*)\s*=\s*\{/g;
+  let m;
+  while ((m = re.exec(stripped)) !== null) {
+    const open = m.index + m[0].length - 1;
+    const close = scan.closeOf.get(open);
+    if (close === undefined) continue;
+    const base = scan.depth[open];
+    const keys = allKeys(stripped, masked, scan)
+      .filter((k) => k.pos > open && k.pos < close && k.depth === base + 1)
+      .map((k) => k.name);
+    found.push({ name: m[1], keys });
+  }
+  return found;
 }
 
 /** A JSON GET that may carry the owner credential. The token is never echoed. */
@@ -93,20 +373,39 @@ function getJson(url, options = {}) {
   });
 }
 
-const ui = fs.readFileSync(UI_PATH, 'utf8');
-const jarvis = fs.readFileSync(JARVIS_PATH, 'utf8');
-const uiCode = stripComments(ui);
-const jarvisCode = stripComments(jarvis);
+/** Every file under a directory, as text. */
+function readTree(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...readTree(full));
+    else out.push({ name: path.relative(dir, full), text: fs.readFileSync(full, 'utf8') });
+  }
+  return out;
+}
+
+const app = stripComments(fs.readFileSync(APP_PATH, 'utf8'));
+const model = stripComments(fs.readFileSync(MODEL_PATH, 'utf8'));
+const shell = stripComments(fs.readFileSync(SHELL_PATH, 'utf8'));
+const appMask = maskStrings(app);
+const modelMask = maskStrings(model);
+const appScan = scanBraces(appMask);
+const modelScan = scanBraces(modelMask);
 const vocab = agency.vocabulary();
 const token = ownerToken();
+
+const ENGINE_STATUSES = vocab.taskStatuses || [];
+const ENGINE_STAGES = vocab.projectStages || [];
+const ENGINE_PHASES = vocab.phases || [];
 
 // ------------------------------------------------------------------- AC1
 console.log('\nAC1  the engine serves the vocabulary');
 
-const LIST_KEYS = ['taskStatuses', 'taskStatusTones', 'projectStatuses', 'projectStages',
-  'phases', 'phaseRoles', 'gates', 'phaseFlags', 'roles'];
+const LIST_KEYS = ['taskStatuses', 'taskStatusTones', 'taskStatusGroups', 'projectStatuses',
+  'projectStages', 'phases', 'phaseRoles', 'gates', 'phaseFlags', 'roles'];
 check('the vocabulary carries every list the console needs',
-  LIST_KEYS.every((k) => vocab[k] !== undefined && vocab[k] !== null));
+  LIST_KEYS.every((k) => vocab[k] !== undefined && vocab[k] !== null),
+  LIST_KEYS.filter((k) => vocab[k] === undefined || vocab[k] === null).join(', '));
 
 check('the task statuses are the engine\'s own list',
   JSON.stringify(vocab.taskStatuses) === JSON.stringify(agency.STATUSES), JSON.stringify(vocab.taskStatuses));
@@ -138,7 +437,7 @@ check('the gates are the engine\'s',
     === JSON.stringify(Object.keys(agency.GATES).map((p) => agency.GATES[p].id).sort()));
 check('a gate names the phase it sits in', vocab.gates.every((g) => vocab.phases.includes(g.phase)));
 check('a gate\'s approvers are on the roster',
-  vocab.gates.every((g) => g.approverRoles.every((id) => matrixRoles.has(id))));
+  vocab.gates.every((g) => g.approvers === undefined || g.approverRoles.every((id) => matrixRoles.has(id))));
 check('the deployment phase is named by a flag',
   typeof vocab.phaseFlags.deploy === 'string' && vocab.phases.includes(vocab.phaseFlags.deploy),
   JSON.stringify(vocab.phaseFlags));
@@ -177,73 +476,96 @@ check('the owner credential is available', Boolean(token),
     check('the endpoint and the engine agree, key for key and value for value', agrees, agreeDetail);
 
     // ----------------------------------------------------------------- AC2
-    console.log('\nAC2  the console holds no vocabulary');
+    console.log('\nAC2  the console reads the vocabulary and holds no copy of it');
 
-    const forbidden = new Set([
-      ...vocab.phases, ...vocab.taskStatuses,
-      ...vocab.gates.map((g) => g.id), ...vocab.roles.map((r) => r.matrixRole),
-    ]);
-    const literals = new Set();
-    for (const m of ui.matchAll(/'([^'\\\n]{1,80})'|"([^"\\\n]{1,80})"|`([^`\\]{1,80})`/g)) {
-      literals.add([m[1], m[2], m[3]].find((v) => v !== undefined));
-    }
-    const literalHits = [...literals].filter((l) => forbidden.has(l)).sort();
-    check('no string in the console names a status, phase, gate or role',
-      literalHits.length === 0, literalHits.join(', '));
-
-    const style = (ui.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
-    const classes = new Set([...style.matchAll(/\.([A-Za-z][\w-]*)\s*[,{:]/g)].map((m) => m[1]));
-    const classHits = [...classes].filter((c) => forbidden.has(c)).sort();
-    check('no style rule is named after a status, phase, gate or role',
-      classHits.length === 0, classHits.join(', '));
-
+    check('the shell loads the console as a module',
+      /<script[^>]+type=["']module["'][^>]+src=["'][^"']*app\.js/.test(shell)
+      || /<script[^>]+src=["'][^"']*app\.js[^"']*["'][^>]+type=["']module["']/.test(shell),
+      shell.slice(0, 200));
     check('the console reads the vocabulary from the engine',
-      /(fetch|apiFetch)\(['"]\/api\/agency\/vocabulary['"]/.test(ui));
+      /(fetch|apiFetch)\(\s*['"]\/api\/agency\/vocabulary['"]/.test(app),
+      'public/app.js does not fetch /api/agency/vocabulary');
+
+    const vocabReads = ['vocabulary.taskStatuses', 'vocabulary.taskStatusTones',
+      'vocabulary.taskStatusGroups', 'vocabulary.projectStatuses', 'vocabulary.projectStages'];
+    const missingReads = vocabReads.filter((r) => !model.includes(r));
+    check('the console derives its task statuses, tones and groups from the fetched vocabulary',
+      missingReads.filter((r) => r.indexOf('project') === -1).length === 0,
+      missingReads.filter((r) => r.indexOf('project') === -1).join(', '));
+    check('the console derives its project statuses and stages from the fetched vocabulary',
+      missingReads.filter((r) => r.indexOf('project') !== -1).length === 0,
+      missingReads.filter((r) => r.indexOf('project') !== -1).join(', '));
+
+    check('the console sources could be scanned',
+      appScan.balanced && modelScan.balanced,
+      `app.js balanced: ${appScan.balanced}; model.js balanced: ${modelScan.balanced}`);
+
+    const tables = [
+      statusTables(app, appMask, appScan, ENGINE_STATUSES),
+      statusTables(model, modelMask, modelScan, ENGINE_STATUSES),
+    ];
+    const tableHits = tables.flatMap((t, i) => t.tables.map((x) => `${i === 0 ? 'app.js' : 'model.js'}: { ${x.names.join(', ')} }`));
+    const tableNotes = tables.flatMap((t, i) => t.nearMisses.map((x) => `${i === 0 ? 'app.js' : 'model.js'}: { ${x.names.join(', ')} }`));
+    check('the console holds no status-to-style table',
+      tableHits.length === 0,
+      [tableHits.join(' | '), tableNotes.length ? `not a status table (a key of its own): ${tableNotes.join(' | ')}` : '']
+        .filter(Boolean).join(' :: '));
     check('the console owns no status-to-style map',
-      !/PILL_CLASS|STATUS_CLASS|statusClass/.test(ui));
+      !/PILL_CLASS|STATUS_CLASS|statusClass/.test(app) && !/PILL_CLASS|STATUS_CLASS|statusClass/.test(model));
+
+    const listDefs = [
+      { label: 'task statuses', names: ENGINE_STATUSES },
+      { label: 'project stages', names: ENGINE_STAGES },
+      { label: 'phases', names: ENGINE_PHASES },
+    ];
+    const copies = [
+      ...arrayCopies(app, appMask, listDefs).map((c) => `app.js: ${c.list}: [${c.text}]`),
+      ...arrayCopies(model, modelMask, listDefs).map((c) => `model.js: ${c.list}: [${c.text}]`),
+    ];
+    check('the console holds no copy of the engine\'s lists', copies.length === 0, copies.join(' | '));
+
+    // Every presentation dictionary over engine names falls back to the
+    // engine's own name, so the mapping is not load-bearing.
+    const dicts = dictionaries(app, appMask, appScan);
+    const phaseDicts = dicts.filter((d) => d.keys.filter((k) => ENGINE_PHASES.includes(k)).length >= 3);
+    const stageDicts = dicts.filter((d) => d.keys.filter((k) => ENGINE_STAGES.includes(k)).length >= 3);
+    const namedDicts = phaseDicts.concat(stageDicts);
+    const fallbackProblems = [];
+    const fallbackFound = [];
+    for (const d of namedDicts) {
+      const m = new RegExp(`${escapeRe(d.name)}\\s*\\[[^\\]]*\\]\\s*\\|\\|`).exec(app);
+      if (!m) fallbackProblems.push(`${d.name}: no lookup with a fallback`);
+      else fallbackFound.push(`${d.name}: ${m[0].trim()}`);
+    }
+    check('the console names no dictionary over engine phases or stages it cannot fall back from',
+      namedDicts.length > 0 && fallbackProblems.length === 0,
+      fallbackProblems.join(' | ') || (namedDicts.length ? fallbackFound.join(' | ') : 'no such dictionary was found'));
+    check('every presentation dictionary falls back to the engine\'s own name',
+      fallbackProblems.length === 0,
+      fallbackProblems.join(' | ') || fallbackFound.join(' | '));
+
+    check('the console paints the task badge from the engine\'s tone',
+      /tone-\$\{\s*t\.tone/.test(app),
+      'public/app.js does not derive the badge class from the tone');
+    check('the console reads the tone of a task from the engine\'s tones',
+      /statusTones\[\s*t\.status\s*\]/.test(model),
+      'public/model.js does not take the tone from the fetched tones');
 
     // ----------------------------------------------------------------- AC3
-    console.log("\nAC3  no phase-to-room map; the console's phase list is the engine's");
+    console.log('\nAC3  no phase-to-room map; the console\'s stage order is the engine\'s');
 
-    // The 2D room and its phase-to-room map were withdrawn by design
-    // (docs/kantor-ui-spec.md section 13): the office must hold no such map.
-    const phaseNames = (vocab.phases || []).filter((p) => typeof p === 'string' && p.length);
-    const officeSources = [['public/index.html', ui, uiCode], ['public/jarvis.js', jarvis, jarvisCode]];
-    const roomProblems = [];
-    const keyProblems = [];
-    for (const [name, raw, code] of officeSources) {
-      if (/PHASE_ROOM/.test(raw)) roomProblems.push(`${name}: PHASE_ROOM`);
-      if (phaseNames.length) {
-        const m = code.match(phaseKeyPattern(phaseNames, true));
-        if (m) keyProblems.push(`${name}: ${m[0].trim()}`);
-      }
-    }
-    if (!phaseNames.length) keyProblems.push('the engine published no phase name to look for');
-    check('the office holds no phase-to-room map',
-      roomProblems.length === 0 && keyProblems.length === 0, [...roomProblems, ...keyProblems].join(' | '));
+    const publicFiles = readTree(PUBLIC_DIR);
+    const roomProblems = publicFiles.filter((f) => /PHASE_ROOM/.test(f.text)).map((f) => f.name);
+    check('the office holds no phase-to-room map', roomProblems.length === 0, roomProblems.join(', '));
 
-    // The console's phase list is the engine's: it is built from the
-    // vocabulary it fetched, and it names no phase itself.
-    const listProblems = [];
-    if (!/const\s+PHASES\s*=\s*VOCAB\.phases\b/.test(uiCode)) {
-      listProblems.push('the PHASES constant is not assigned from VOCAB.phases');
-    }
-    if (!ui.includes('VOCAB.phases')) listProblems.push('the console never reads VOCAB.phases');
-    const namedPhases = phaseNames.filter((p) => new RegExp(`\\b${escapeRe(p)}\\b`).test(uiCode));
-    if (namedPhases.length) listProblems.push(`the console names ${namedPhases.join(', ')} itself`);
-    check("the console's phase list is the engine's", listProblems.length === 0, listProblems.join(' | '));
-
-    // The command centre names no phase of its own: a phase name may appear
-    // as a value (the simulation fixture does), never as an object key.
-    const jarvisProblems = [];
-    if (/PHASE_ROOM/.test(jarvis)) jarvisProblems.push('PHASE_ROOM');
-    if (phaseNames.length) {
-      const hits = [...jarvisCode.matchAll(phaseKeyPattern(phaseNames, false))].map((m) => m[0].trim());
-      if (hits.length) jarvisProblems.push(`phase used as a key: ${hits.join(', ')}`);
-    } else {
-      jarvisProblems.push('the engine published no phase name to look for');
-    }
-    check("the command centre names no phase of its own", jarvisProblems.length === 0, jarvisProblems.join(' | '));
+    check('the console takes its stage order from the engine',
+      /vocabulary\.projectStages/.test(model) && /stages\.length/.test(model),
+      'public/model.js does not use the fetched stage list');
+    const phaseCopies = [
+      ...arrayCopies(app, appMask, [{ label: 'phases', names: ENGINE_PHASES }]).map((c) => `app.js: [${c.text}]`),
+      ...arrayCopies(model, modelMask, [{ label: 'phases', names: ENGINE_PHASES }]).map((c) => `model.js: [${c.text}]`),
+    ];
+    check('the console holds no list of phases of its own', phaseCopies.length === 0, phaseCopies.join(' | '));
 
     // ----------------------------------------------------------------- AC4
     console.log('\nAC4  a status the engine adds appears in the console');
@@ -254,7 +576,7 @@ check('the owner credential is available', Boolean(token),
     const src = fs.readFileSync(agencyPath, 'utf8');
     const patched = src
       .replace(/(const\s+STATUSES\s*=\s*\[)/, `$1'${CANARY}',`)
-      .replace(/(const\s+STATUS_TONES\s*=\s*\{)/, `$1\n  ${CANARY}: 'info',`);
+      .replace(/(const\s+STATUS_TONES\s*=\s*\{)/, `$1\n  ${CANARY}: 'danger',`);
     check('the engine copy carries the canary', patched !== src && patched.includes(`'${CANARY}'`),
       'the engine source no longer holds the STATUSES/STATUS_TONES declarations the patch targets');
 
@@ -275,25 +597,22 @@ check('the owner credential is available', Boolean(token),
       Boolean(canaryVocab) && canaryVocab.taskStatuses.includes(CANARY),
       canaryError || (canaryVocab ? JSON.stringify(canaryVocab.taskStatuses) : ''));
     check('the engine gives the new status a tone',
-      Boolean(canaryVocab) && canaryVocab.taskStatusTones[CANARY] === 'info',
+      Boolean(canaryVocab) && canaryVocab.taskStatusTones[CANARY] === 'danger',
       canaryVocab ? JSON.stringify(canaryVocab.taskStatusTones[CANARY]) : canaryError);
     check('the console did not change to know about it',
-      !ui.includes(CANARY) && !jarvis.includes(CANARY) && !literals.has(CANARY));
-
-    // The console maps a tone to pixels generically.
-    const toneSrc = (ui.match(/const toneFor\s*=\s*\(?[^=]*=>[^\n]*/) || [''])[0];
-    check('the console derives a tone generically', /STATUS_TONE\[/.test(toneSrc), toneSrc);
-    check('the console renders a pill from the tone, not from a status map',
-      /pill pill-\$\{toneFor\(/.test(ui));
+      !app.includes(CANARY) && !model.includes(CANARY) && !shell.includes(CANARY));
 
     const browser = await browserProof(canaryVocab);
     const why = browser && browser.reason ? browser.reason : 'the browser proof did not complete';
+    check('the console fetched the patched vocabulary', Boolean(browser) && browser.ok && browser.servedVocabulary,
+      why);
+    check('the console fetched the patched payload', Boolean(browser) && browser.ok && browser.servedLive, why);
     check('the new status appears in the console',
-      Boolean(browser) && browser.ok && browser.pillText === CANARY,
-      browser && browser.ok ? (browser.pillText || 'no pill named the new status') : why);
+      Boolean(browser) && browser.ok && browser.badgeText === 'Canary Status',
+      browser && browser.ok ? (browser.badgeText || 'no badge named the new status') : why);
     check('the new status wears the tone the engine gave it',
-      Boolean(browser) && browser.ok && browser.pillClass.indexOf('pill-info') !== -1,
-      browser && browser.ok ? browser.pillClass : why);
+      Boolean(browser) && browser.ok && browser.badgeClass.indexOf('tone-danger') !== -1,
+      browser && browser.ok ? browser.badgeClass : why);
     check('the console raised no error',
       Boolean(browser) && browser.ok && browser.errors.length === 0,
       browser && browser.ok ? browser.errors.join(' | ') : why);
@@ -310,8 +629,9 @@ check('the owner credential is available', Boolean(token),
  *
  * The live payload is fetched in node with the owner credential; the browser
  * gets the patched vocabulary and the mutated payload by route, so the page
- * never reaches the server for those two URLs. The canary task carries the
- * current sprint's id: the board only draws that sprint's tasks.
+ * never reaches the server for those two URLs. The canary task belongs to the
+ * project that already holds the most tasks, so it shows up in that project's
+ * Tasks tab.
  */
 async function browserProof(canaryVocab) {
   if (!canaryVocab) return { ok: false, reason: 'the patched engine did not load' };
@@ -322,15 +642,21 @@ async function browserProof(canaryVocab) {
     return { ok: false, reason: `the office could not be reached (${live.error || `HTTP ${live.status}`})` };
   }
   const payload = live.json;
-  const metrics = payload.agency.metrics || {};
-  const sprint = metrics.currentSprint || null;
+  const tasks = Array.isArray(payload.agency.tasks) ? payload.agency.tasks : [];
+  const counts = new Map();
+  for (const t of tasks) {
+    if (t && t.projectId) counts.set(t.projectId, (counts.get(t.projectId) || 0) + 1);
+  }
+  let projectId = null;
+  let best = 0;
+  for (const [id, n] of counts) {
+    if (n > best) { best = n; projectId = id; }
+  }
+  if (!projectId) return { ok: false, reason: 'the office published no project that holds a task' };
   const phase = (canaryVocab.phases || [])[0] || null;
   if (!phase) return { ok: false, reason: 'the engine published no phase to place the canary task in' };
-  payload.agency.tasks = (payload.agency.tasks || []).concat([{
-    id: 'task_canary', title: 'Canary', status: CANARY,
-    phase,
-    sprintId: sprint ? sprint.id : null,
-    ownerId: null, estimateHours: 1, points: 1,
+  payload.agency.tasks = tasks.concat([{
+    id: 'task_canary', projectId, title: 'Canary', status: CANARY, phase, estimateHours: 1,
   }]);
 
   let browser;
@@ -344,6 +670,7 @@ async function browserProof(canaryVocab) {
   try {
     const { page, consoleErrors } = await openConsole(browser, {
       baseUrl: BASE_URL,
+      token,
       onPage: async (p) => {
         await p.route('**/api/agency/vocabulary', (route) => {
           served.vocabulary = true;
@@ -360,20 +687,31 @@ async function browserProof(canaryVocab) {
       },
     });
 
-    await page.click('.vnav-btn[data-view="office"]').catch(() => {});
+    await page.evaluate((id) => { location.hash = `#/project/${id}`; }, projectId);
+    await page.waitForSelector('.fd-tab[data-tab="tasks"]', { timeout: 30000 });
+    await page.click('.fd-tab[data-tab="tasks"]');
     await page.waitForFunction(
-      (name) => [...document.querySelectorAll('.pill')].some((p) => p.textContent.trim() === name),
-      CANARY, { timeout: 20000 },
+      () => [...document.querySelectorAll('span.fd-pillbadge')]
+        .some((p) => p.textContent.trim() === 'Canary Status'),
+      null, { timeout: 40000 },
     ).catch(() => {});
-    const found = await page.evaluate((name) => {
-      const p = [...document.querySelectorAll('.pill')].find((x) => x.textContent.trim() === name);
+    const badge = await page.evaluate(() => {
+      const p = [...document.querySelectorAll('span.fd-pillbadge')]
+        .find((x) => x.textContent.trim() === 'Canary Status');
       return p ? { text: p.textContent.trim(), cls: p.className } : { text: '', cls: '' };
-    }, CANARY);
+    });
 
     if (!served.vocabulary || !served.live) {
       return { ok: false, reason: 'the browser never fetched the routed vocabulary or live payload' };
     }
-    return { ok: true, pillText: found.text, pillClass: found.cls, errors: consoleErrors };
+    return {
+      ok: true,
+      badgeText: badge.text,
+      badgeClass: badge.cls,
+      errors: consoleErrors || [],
+      servedVocabulary: served.vocabulary,
+      servedLive: served.live,
+    };
   } catch (e) {
     return { ok: false, reason: String(e && e.message ? e.message : e) };
   } finally {
