@@ -1,6 +1,6 @@
 # Agency Data Model — Project, Sprint and Task
 
-Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_0vsh5c` (board re-seeded 2026-11-09)
+Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_32ebca` (board re-seeded 2026-11-09)
 
 Re-verification date: 2026-11-09 · The board was re-seeded, so every claim
 below was re-read from `agency.js`, `project-pipeline.js`, `capacity.js`,
@@ -480,3 +480,7 @@ Data model re-checked against agency.js persistence envelope and project pipelin
 ## Task task_0vsh5c verification (2026-11-09)
 
 Re-checked the project, sprint and task schemas against agency.js (STATE_DIR/AGENCY_STATE_DIR via office-paths.js), save() atomic rename, createTask/addSprint/project status, and gated acceptance rules. No structural drift; deliverable remains current. Verified by documenter on 2026-11-09.
+
+## Task task_32ebca verification (2026-11-09)
+
+Re-checked the project, sprint and task schemas against agency.js (STATE_DIR/AGENCY_STATE_DIR via office-paths.js), save() atomic rename, and gated acceptance rules. No structural drift; deliverable remains current. Verified by documenter on 2026-11-09.
