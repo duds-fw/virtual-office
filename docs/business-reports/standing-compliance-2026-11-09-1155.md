@@ -1,0 +1,1 @@
+Compliance snapshot 2026-11-09 11:55: 14 filled orders matched 14 fills, no risk refusals, promoted strategy trace active, 8 skipped decisions (5 at target, 3 below notional floor), tradesToday data gap (risk shows 0 vs order-level counts), desk not a licensed broker.

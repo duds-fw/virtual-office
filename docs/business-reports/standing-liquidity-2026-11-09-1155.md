@@ -1,0 +1,1 @@
+Standing liquidity report — 2026-11-09 11:55. 28 instruments, 26 tradable (CL and GC gapped: CL last bar 6 days old/31% missing, GC no cached series). 14 filled orders vs 14 fills, full reconciliation. 3 open positions (XOM, NVDA, GLD), leverage 0.45. Trades today 0. Risk monitor within limits; kill switch off; no kill-switch breach.
