@@ -84,6 +84,41 @@ console.log('--- deployment gate (security sign-off) ---');
   check('advance into Deployment after sign-off', ok.ok === true && ok.phase === 'Deployment', JSON.stringify(ok));
 }
 
+console.log('--- gate on a phase the project ladder does not carry ---');
+{
+  // A site may run two lifecycles at once: a trading company walks
+  // research-to-execution while its engineers walk planning-to-operations.
+  // A task may be created in a site phase the project's ladder does not
+  // carry; the ladder then says nothing about what comes next, so the
+  // phase's own gate is the gate that holds the work and it can be signed.
+  const board = agency.load();
+  const project = board.projects[0];
+  const ladder = project.phases.slice();
+  project.phases = ['Research', 'Thesis', 'Validation', 'Risk Approval', 'Execution', 'Promotion', 'Monitoring', 'Review'];
+  agency.save();
+
+  const t = agency.createTask({ title: 'Out-of-ladder phase test', phase: 'Development', role: 'database_engineer', estimateHours: 4 });
+  check('a task can be created in a phase outside the project ladder',
+    !!t && t.ok !== false && t.phase === 'Development', JSON.stringify(t && t.id));
+
+  const foreign = agency.approveGate(t.id, 'risk_approval', 'risk_manager');
+  check('a gate of another phase cannot be signed on an out-of-ladder phase',
+    foreign.ok === false && foreign.reason === 'gate_not_for_phase', JSON.stringify(foreign));
+
+  const wrong = agency.approveGate(t.id, 'design_approval', 'devops_sre');
+  check('the wrong role cannot sign an out-of-ladder phase gate',
+    wrong.ok === false && wrong.reason === 'role_not_approver', JSON.stringify(wrong));
+
+  const right = agency.approveGate(t.id, 'design_approval', 'ui_ux_designer');
+  check('the phase own gate can be signed on an out-of-ladder phase', right.ok === true, JSON.stringify(right));
+
+  const again = agency.approveGate(t.id, 'design_approval', 'ui_ux_designer');
+  check('a gate is signed once', again.ok === false && again.reason === 'gate_already_approved', JSON.stringify(again));
+
+  project.phases = ladder;
+  agency.save();
+}
+
 console.log('--- resource management ---');
 {
   const t1 = agency.createTask({ title: 'Load 1', phase: 'Development', role: 'software_engineer', estimateHours: 16 });
