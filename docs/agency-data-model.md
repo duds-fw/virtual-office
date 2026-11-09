@@ -131,7 +131,8 @@ Created by `createTask` (`agency.js:1654-1702`), patched by `updateTask`
 | `deliverable`, `attachments[]` | object, object[] | `updateTask` (and `migration` for `deliverable`) | `deliverable` is `{kind, summary, ref, url, at}`; `summary` is required before close and `kind === 'code'` additionally requires `ref` (P3, `agency.js:1831-1853, 2622-2609`); the migration backfilled for a pre-P3 close adds `migrated: true` (`project-pipeline.js:436-446`); an attachment is `{kind, name, summary, at}` (`agency.js:2674`): max 8, kind ∈ `screenshot, file`, name matches `ATTACHMENT_NAME_RE`, summary ≤ 280 chars (`agency.js:129-132, 2654-2639`) |
 | `acceptanceStatus`, `blockedReason` | enum, string \| null | `updateTask`, `applyStatusTransition`, `setTaskStatus` | `acceptanceStatus` ∈ `pending, accepted, changes_requested`, and a verdict other than `pending` needs an acceptor who is not the executor (`agency.js:2599-2618`); `blockedReason` is set when blocked and cleared on any other status (`agency.js:2141-2148`) |
 | `createdAt`, `startedAt`, `completedAt`, `dueAt` | ms \| null | `createTask`, `setTaskStatus`, `advanceTask` | `startedAt` on entry to `in_progress` (`agency.js:2114`); `completedAt` on close (`agency.js:1855, 2082`); `dueAt` = sprint end (`agency.js:1693`) |
-| `defect`, `decisionId` | boolean, string | **no writer** | `defect` is read by `metrics` (`agency.js:2449`), `decisionId` by `answerDecision` (`agency.js:2848`); nothing sets either, so `metrics().defects.count` is always 0 |
+| `defect`, `defectAt` | boolean, ms | `markDefect` | written when the review lane sends the work back — the `changes_requested` move of `applyStatusTransition` (`agency.js:2215-2230`) and the PATCH route that sets `acceptanceStatus` to `changes_requested` (`agency.js:2862-2866`); the flag is sticky, a later acceptance does not clear it. `metrics` counts it (`agency.js:2593, 2633`) |
+| `decisionId` | string | **no writer** | read by `answerDecision` (`agency.js:2999`); nothing sets it, so the effect report of an answered decision never names a task |
 
 ### 2.4 Task gates — `task.gates`
 
@@ -424,10 +425,13 @@ Each item was found while writing this document. "Design doc" means
     `agency.js:1031-1041`). Regression cases:
     `tools/agency_state_merge_test.js`, "another writer's lesson" and
     "another writer's agent session".
-11. **`defect` and `decisionId` are read but never written.** `metrics` counts
-    `t.defect` (`agency.js:2449`) and `answerDecision` reads `t.decisionId`
-    (`agency.js:2848`), but no code path sets either, so
-    `metrics().defects.count` is always 0.
+11. **`decisionId` is read but never written.** `answerDecision` reads
+    `t.decisionId` (`agency.js:2999`) to name the tasks a decision touched, but
+    no code path sets it, so the effect report of an answered decision never
+    names a task. `defect` used to be in this list and was fixed on
+    2026-11-10: it is written when the review lane sends the work back
+    (`markDefect`, `agency.js:2204-2209`), and `metrics` reports the count and
+    the rate per sprint (`agency.js:2567-2578, 2608, 2633`).
 12. **The previous version of this document was wrong on five points**, removed
     rather than carried over: `resolvedAt` **is** written
     (`agency.js:1891-1892, 1926`); a status outside the vocabulary **is**
@@ -701,8 +705,9 @@ Task `task_2q3tj3` — verified entity fields and references against `agency.js`
   (`agency.js:108-119`, `1942-1984`); the P3 deliverable rules in both the
   advance path and the acceptance path (`agency.js:1831-1853`, `1803-1813`);
   the capacity and load model (`agency.js:1123-1128`, `1526-1535`, `1562-1590`);
-  the `defect`/`decisionId` fields that still have no writer
-  (`agency.js:2449`, `2628`). **No further drift found.**
+  the `decisionId` field that still has no writer (`agency.js:2999`); the
+  `defect` half of that pair was closed on 2026-11-10 (`markDefect`,
+  `agency.js:2204`). **No further drift found.**
 - Verification commands:
   - node tools/agency_rules_test.js
   - node tools/agency_transition_test.js

@@ -2195,6 +2195,18 @@ function checkStatusTransition(t, next, c, prospectiveDeliverable) {
 }
 
 /**
+ * Record that the review lane sent the work back.
+ *
+ * A rejected delivery is a defect, and the flag is sticky: reworking the
+ * delivery and having it accepted later does not erase the fact that it was
+ * sent back once. `defectAt` is the moment of the most recent rejection.
+ */
+function markDefect(t) {
+  t.defect = true;
+  t.defectAt = Date.now();
+}
+
+/**
  * Apply a status write the transition table allowed.
  *
  * The verdict and the bookkeeping of the lane live here, so the status route
@@ -2210,6 +2222,8 @@ function applyStatusTransition(t, next, move) {
   } else if (move === 'changes_requested') {
     t.acceptanceStatus = 'changes_requested';
     t.blockedReason = null;
+    // The lane sent the delivery back: that is the defect the metrics count.
+    markDefect(t);
   } else if (move === 'executor_submits') {
     t.acceptanceStatus = 'pending';
   } else if (next === 'in_progress') {
@@ -2550,12 +2564,17 @@ function metrics(projectId) {
     .filter((s) => !pid || s.projectId === pid)
     .map((s) => {
     const st = d.tasks.filter((t) => t.sprintId === s.id && t.status === 'done');
+    // Per-sprint defect count: how many of this sprint's finished
+    // deliveries were sent back by the review lane at least once.
+    const sprintDefects = st.filter((t) => t.defect).length;
     return {
       sprintId: s.id,
       name: s.name,
       committedPoints: d.tasks.filter((t) => t.sprintId === s.id).reduce((n, t) => n + t.points, 0),
       completedPoints: st.reduce((n, t) => n + t.points, 0),
       completedHours: st.reduce((n, t) => n + t.estimateHours, 0),
+      defects: sprintDefects,
+      defectRate: st.length ? sprintDefects / st.length : 0,
     };
   });
 
@@ -2586,6 +2605,8 @@ function metrics(projectId) {
       openTasks: sprintTasks.filter((t) => t.status !== 'done').length,
       blockedTasks: sprintTasks.filter((t) => t.status === 'blocked').length,
       inProgressTasks: sprintTasks.filter((t) => t.status === 'in_progress').length,
+      // How many of this sprint's finished deliveries carry the defect flag.
+      defectTasks: sprintTasks.filter((t) => t.status === 'done' && t.defect).length,
     } : null,
     leadTime: { avgHours: avgLeadTime, samples: leadTimes.length },
     utilization: {
@@ -2821,6 +2842,11 @@ function updateTask(taskId, patch, caller) {
   if (nextAttachments) t.attachments = nextAttachments;
   if (patchAcceptanceStatus !== null) {
     t.acceptanceStatus = patchAcceptanceStatus;
+    // A verdict of changes_requested sent straight through this route is the
+    // same event as the review lane sending the work back, so it is a defect
+    // too. An `accepted` verdict never clears the flag: the delivery was
+    // rejected once, and that stays on the record.
+    if (patchAcceptanceStatus === 'changes_requested') markDefect(t);
   }
   if (statusMove) {
     applyStatusTransition(t, patchStatus, statusMove);
