@@ -356,7 +356,16 @@ function denyScope(res, caller, scope) {
   return true;
 }
 
+/**
+ * Answers an error in the office's own shape.
+ *
+ * The writer is safe on an answered response: a request whose body was
+ * already refused (an oversize body is refused where it is detected) must
+ * not be answered twice, and a second writeHead on a sent response throws
+ * ERR_HTTP_HEADERS_SENT. A refused request therefore answers once, here.
+ */
 function sendError(res, status, code, message) {
+  if (!res || res.headersSent || res.writableEnded) return;
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   return res.end(JSON.stringify({ ok: false, error: { code, message } }));
 }
@@ -1603,16 +1612,96 @@ function sopConsistency() {
   }
 }
 
+/**
+ * The request-body trust boundary.
+ *
+ * The cap is counted in BYTES as the bytes arrive, not in characters after the
+ * whole body has been buffered: a body that claims one thing and sends another
+ * must be refused on the bytes that actually crossed the socket. The office
+ * refuses a body over the cap with HTTP 413 and settles the request — the
+ * client reads a status, not a connection reset.
+ */
+const MAX_BODY_BYTES = 1_000_000;
+
+/**
+ * How much of an already-refused upload the office reads and discards.
+ *
+ * The answer is on the wire before the upload ends, so the client is still
+ * sending. Reading and discarding a bounded amount lets that upload finish
+ * instead of turning the answer into a reset, and the bound keeps a refused
+ * request from being an unbounded read.
+ */
+const MAX_DRAIN_BYTES = 8_000_000;
+
+/** The response of the request a body is read for. */
+const RESPONSE_OF = new WeakMap();
+
+/** The error an oversize body raises; the code names the office's answer. */
+function payloadTooLarge(message) {
+  const err = new Error(message);
+  err.code = 'payload_too_large';
+  err.status = 413;
+  return err;
+}
+
+/**
+ * Answers an oversize body with 413 and the office's error shape.
+ *
+ * The answer is written once, and the upload is not torn down before it is
+ * on the wire: the response is flushed first and the socket is left to the
+ * server, so the client reads 413 rather than a reset.
+ */
+function refuseOversizeBody(res, message) {
+  if (!res || res.headersSent || res.writableEnded) return;
+  res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify({ ok: false, error: { code: 'payload_too_large', message } }));
+}
+
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = '';
-    req.on('data', (chunk) => { raw += chunk; if (raw.length > 1_000_000) req.destroy(); });
+    const res = RESPONSE_OF.get(req);
+    const declared = Number(req.headers['content-length']);
+    const overDeclared = Number.isFinite(declared) && declared > MAX_BODY_BYTES;
+
+    let size = 0;
+    let drained = 0;
+    let refused = false;
+    const chunks = [];
+
+    const refuse = (message) => {
+      refused = true;
+      chunks.length = 0;
+      refuseOversizeBody(res, message);
+      reject(payloadTooLarge(message));
+    };
+
+    req.on('data', (chunk) => {
+      if (refused) {
+        // The answer is already sent; the rest of the upload is discarded so
+        // the client can finish it instead of seeing the connection break.
+        drained += chunk.length;
+        if (drained > MAX_DRAIN_BYTES) req.destroy();
+        return;
+      }
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        return refuse(`request body exceeds the ${MAX_BODY_BYTES} byte limit`);
+      }
+      chunks.push(chunk);
+    });
     req.on('end', () => {
-      if (!raw) return resolve({});
-      try { resolve(JSON.parse(raw)); }
+      if (refused) return;
+      if (!chunks.length) return resolve({});
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
       catch (e) { reject(new Error('Invalid JSON body')); }
     });
-    req.on('error', reject);
+    req.on('error', (e) => { if (!refused) reject(e); });
+
+    // A body that declares its size is refused on the declaration, before the
+    // office reads a byte of it.
+    if (overDeclared) {
+      refuse(`declared request body of ${declared} bytes exceeds the ${MAX_BODY_BYTES} byte limit`);
+    }
   });
 }
 
@@ -2346,7 +2435,27 @@ async function fetchLiveData() {
   }
 }
 
-const server = http.createServer(async (req, res) => {
+/**
+ * The office's own HTTP surface.
+ *
+ * The request handler is wrapped so that a failure inside a route can never
+ * become an unhandled rejection: an unhandled rejection takes the office
+ * down, and one oversize request must not be able to stop the office from
+ * answering the next one.
+ */
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((err) => {
+    if (res.writableEnded) return;
+    if (res.headersSent) { try { res.end(); } catch (e) { /* already gone */ } return; }
+    console.error('[api] request failed:', (err && err.stack) || err);
+    sendError(res, 500, 'internal_error', 'internal error');
+  });
+});
+
+async function handleRequest(req, res) {
+  // The body reader needs the response of its request to refuse an oversize
+  // body with a status instead of a broken connection.
+  RESPONSE_OF.set(req, res);
   const parsed = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = parsed.pathname;
 
@@ -3430,7 +3539,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, headers);
     res.end(content);
   });
-});
+}
 
 if (require.main === module) {
   // The credential store is the startup gate: a missing file is a first
