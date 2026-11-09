@@ -1,6 +1,6 @@
 # Office Board & Workload Panels — Design Spec
 
-**Task:** task_o95wom · Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
+**Task:** task_9rrn6i · Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
 **Scope:** specification only. No console, state, or service change ships here; the implementer writes `public/app.js` / `public/app.css` from this document.
 
 ---
@@ -232,10 +232,10 @@ Re-checked panel placement, task ordering, gate cues, workload columns and capac
 
 Re-checked panel placement, task ordering, gate cues, workload columns and capacity thresholds against the board/workload API shape in agency.js and capacity.js. No spec drift; document remains current. Verified by frontend on 2026-11-09.
 
-## Task task_o95wom verification (2026-11-09)
+## Task task_9rrn6i verification (2026-11-09)
 
 Re-checked against `public/app.js` (`screenOrganization()` L1053–1140, `render()` L1493, `syncLive()` L312 / L1854), `public/model.js` (`buildModel()` L184; `m.closedStatuses`/`m.openStatuses`/... L200–209; `m.agents` L374–416; `m.tasks` L245), and `agency.js` vocabulary/gates/departments (L2741, L2746–2751, L2776). Corrections applied this pass:
-- Task id header set to `task_o95wom`.
+- Task id header set to `task_9rrn6i`.
 - Gate fields attributed to `state.vocab.gates` published by `agency.js` `vocabulary()` (L2746–2751), not `app.js`; `state.board.gates` (L2312) is the object form and is not the quoted shape.
 - The gate badge now resolves against the **task's own** gate map (`task.gates[gate.id]`, agency.js L1463/L1986–1990), not an ambient `gates` variable; phase match via `gate.phase === task.phase`.
 - Status/vocabulary groups split into `closedStatuses`/`openStatuses`/`readyStatuses`/`reviewStatuses`/`blockedStatuses`/`workingStatus` from `m.taskStatusGroups`; noted that the board's rendered (non-closed) row count differs from `m.openStatuses`.

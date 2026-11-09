@@ -1,6 +1,6 @@
 # Agency Data Model — Project, Sprint and Task
 
-Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_7lw1em` (board re-seeded 2026-11-09)
+Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_2q3tj3` (board re-seeded 2026-11-09)
 
 Re-verification date: 2026-11-09 · The board was re-seeded, so every claim
 below was re-read from `agency.js`, `project-pipeline.js`, `capacity.js`,
@@ -596,4 +596,4 @@ merge-on-write) re-checked against agency.js; no drift found.
 
 ## 9. Verification pass (2026-11-09)
 
-Task `task_7lw1em` — verified entity fields and references against `agency.js` and `project-pipeline.js`; no further drift found.
+Task `task_2q3tj3` — verified entity fields and references against `agency.js` and `project-pipeline.js`; no further drift found.

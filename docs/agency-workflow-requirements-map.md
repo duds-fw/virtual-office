@@ -1,6 +1,6 @@
 # Agency Workflow & Requirements Map — Virtual Office
 
-Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: `task_d228uu` · Re-verified against the code on 2026-11-09.
+Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: `task_n1717a` · Re-verified against the code on 2026-11-09.
 
 Purpose: map the office's current agency workflow (project stages, task phases) to
 the code and documents that enforce it, and index the functional requirements,
@@ -135,7 +135,7 @@ closed gate cannot sign off unrecoverable code; (5) raise Q1–Q3 and Q5 to the
 owner as scoped `POST /api/client/decision` items before implementing heavier
 guard machinery.
 
-## Verification note (task `task_d228uu`)
+## Verification note (task `task_n1717a`)
 
 Re-verified this map against the current code on 2026-11-09: legal project transitions
 (`project-pipeline.js:37-45`), invariants P1–P9, `GATES` (`agency.js:108-119`),
