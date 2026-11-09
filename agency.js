@@ -443,6 +443,10 @@ let loadedStat = null;
  * It is a deep copy: the in-memory board keeps moving after the snapshot is
  * taken, and the merge must compare against the state as it was, not as it
  * is now.
+ *
+ * It is also what tells a removal from a modification: a record the base
+ * holds and one side no longer has was removed by that side, and the base
+ * is the only place that knows the record was there at all.
  */
 let baseState = null;
 
@@ -837,13 +841,21 @@ function applyMerged(target, merged) {
  * this process's stale copy of it overwrites the other writer's work. The
  * resolution is per field, so a change to one field of a task survives a
  * concurrent change to another field of the same task.
+ *
+ * A removal is resolved the same way, and it wins over a modification of the
+ * same record: a record one side dropped relative to the base is dropped in
+ * the result, whoever else touched it. Without that a cancelled task comes
+ * back as open work, because this process still holds its own stale copy and
+ * writes it over the cancellation.
  */
 function mergeSavedState(parsed) {
   if (!parsed || typeof parsed !== 'object' || !db) return;
   const collections = MERGE_COLLECTIONS;
   for (const key of collections) {
-    const diskArr = Array.isArray(parsed[key]) ? parsed[key] : [];
-    if (diskArr.length === 0) continue;
+    // A collection the disk copy does not carry says nothing about it, so
+    // there is nothing to merge and nothing to resolve.
+    if (!Array.isArray(parsed[key])) continue;
+    const diskArr = parsed[key];
     if (!Array.isArray(db[key])) db[key] = [];
     const hasId = (entry) => entry && typeof entry === 'object' && Object.prototype.hasOwnProperty.call(entry, 'id') && entry.id !== undefined && entry.id !== null;
     const oursById = new Map();
@@ -851,6 +863,28 @@ function mergeSavedState(parsed) {
     const baseById = new Map();
     const baseArr = baseState && Array.isArray(baseState[key]) ? baseState[key] : [];
     for (const entry of baseArr) if (hasId(entry)) baseById.set(entry.id, entry);
+    const diskIds = new Set();
+    for (const entry of diskArr) if (hasId(entry)) diskIds.add(entry.id);
+
+    // The removals, resolved against the base: a record the base holds and
+    // the disk copy does not was removed by the other writer, and a record
+    // the base holds and this process does not was removed here. Both are
+    // dropped — the other writer's removal is not undone by this process's
+    // stale copy of the record, and this process's removal is not undone by
+    // the other writer's copy of it.
+    const removedIds = new Set();
+    for (const id of baseById.keys()) {
+      if (!diskIds.has(id) || !oursById.has(id)) removedIds.add(id);
+    }
+
+    if (removedIds.size > 0) {
+      // A removal cannot be done on the record object, so the collection is
+      // filtered and the filtered array replaces the live one — the board
+      // hands out the array, and the records that survive keep their
+      // identity because they are the same objects, filtered, not rebuilt.
+      db[key] = db[key].filter((entry) => !(hasId(entry) && removedIds.has(entry.id)));
+    }
+
     const seenText = new Set(db[key].filter((entry) => !hasId(entry)).map((entry) => JSON.stringify(entry)));
     for (const entry of diskArr) {
       if (!entry || typeof entry !== 'object') {
@@ -858,6 +892,8 @@ function mergeSavedState(parsed) {
         continue;
       }
       if (hasId(entry)) {
+        // Removed on one side: the record does not come back.
+        if (removedIds.has(entry.id)) continue;
         const ours = oursById.get(entry.id);
         if (!ours) {
           db[key].push(entry);

@@ -13,6 +13,9 @@
  *          other writer's change — the merge used to add records and drop
  *          every modification, so a task another office instance had already
  *          accepted came back as untouched work.
+ *   AC (f) a save after another writer REMOVED a task does not bring the
+ *          removed task back — the merge resolved modifications but not
+ *          removals, so a cancelled task came back as open work.
  *
  * Runs against an isolated state directory, so it never touches live office
  * data.
@@ -219,6 +222,75 @@ fs.renameSync(tmp, file);
   const after = onDisk.tasks.find((t) => t.id === target.id);
   check('the other writer\'s field survives', after.ownerId === 'qa', String(after.ownerId));
   check('the office\'s field survives too', after.estimateHours === 9, String(after.estimateHours));
+}
+
+console.log('--- (f) a save after another writer removed a task ---');
+{
+  const d = agency.state();
+  const target = d.tasks.find((t) => t.id
+    && t.id !== 'task_written_by_another_process_a'
+    && t.id !== 'task_written_by_this_office_a'
+    && t.id !== 'task_written_by_this_office_b');
+  check('the board has a task to remove', !!target, String(d.tasks.length));
+
+  // The other writer cancels the task: it is gone from the file.
+  const OTHER = `
+const fs = require('fs');
+const file = process.env.AGENCY_STATE_FILE;
+const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+raw.tasks = raw.tasks.filter(x => x.id !== process.env.TARGET_ID);
+const tmp = file + '.tmp';
+fs.writeFileSync(tmp, JSON.stringify(raw, null, 2));
+fs.renameSync(tmp, file);
+`;
+  execFileSync(process.execPath, ['-e', OTHER], {
+    env: { ...process.env, AGENCY_STATE_FILE: FILE, TARGET_ID: target.id },
+    encoding: 'utf8',
+  });
+
+  // The office's own board is stale: it still holds the cancelled task, and
+  // it changes that task and adds one of its own before saving.
+  target.title = 'renamed after the other writer cancelled it';
+  const officeId = 'task_written_by_this_office_f';
+  d.tasks.unshift({
+    id: officeId,
+    projectId: d.projects[0] ? d.projects[0].id : null,
+    sprintId: d.sprints && d.sprints[0] ? d.sprints[0].id : null,
+    title: 'booked by this office instance while another writer cancelled a task',
+    phase: 'Development',
+    role: 'software_engineer',
+    estimateHours: 1,
+    points: 1,
+    ownerId: null,
+    status: 'backlog',
+    gates: {},
+    blockedReason: null,
+    createdAt: Date.now(),
+    startedAt: null,
+    completedAt: null,
+    dueAt: null,
+    deliverable: null,
+    acceptanceStatus: 'pending',
+    attachments: [],
+  });
+
+  const ok = agency.save();
+  check('save succeeds', ok === true);
+
+  const onDisk = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  check('the removed task is not back on disk',
+    onDisk.tasks.filter((t) => t.id === target.id).length === 0,
+    String(onDisk.tasks.filter((t) => t.id === target.id).length));
+  check('the office\'s own task is written',
+    onDisk.tasks.some((t) => t.id === officeId));
+  check('the other writer\'s task from case (a) is unaffected',
+    onDisk.tasks.some((t) => t.id === 'task_written_by_another_process_a'));
+  check('the office\'s task from case (a) is unaffected',
+    onDisk.tasks.some((t) => t.id === 'task_written_by_this_office_a'));
+  check('the office\'s task from case (b) is unaffected',
+    onDisk.tasks.some((t) => t.id === 'task_written_by_this_office_b'));
+  check('the office\'s board no longer holds the removed task',
+    !agency.state().tasks.some((t) => t.id === target.id));
 }
 
 console.log('--- (c) the daily watch is re-booked when its task vanishes ---');
