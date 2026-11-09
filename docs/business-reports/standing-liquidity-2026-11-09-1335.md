@@ -1,0 +1,1 @@
+2026-11-09 13:35 Standing liquidity: 28 instruments with 26 tradable; CL/GC gaps; 14 orders versus 14 fills; 3 positions at leverage 0.45; 0 trades today; NAV 942,086 IDR, cash 803,751, gross 425,639, drawdown 5.8%; all risk limits within thresholds; kill switch off.

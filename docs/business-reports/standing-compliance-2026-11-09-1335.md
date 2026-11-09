@@ -1,0 +1,1 @@
+Standing compliance check 2026-11-09 13:35: 14 filled orders matched by 14 fills with zero risk refusals; promoted strategy trace present; 8 entries skipped (5 already at target, 3 below notional floor); risk.tradesToday reports 0 contradicting per-order measured trades — data gap flagged; this office is not a licensed broker and provides no investment advice.
