@@ -1,0 +1,3 @@
+# Standing portfolio — 2026-11-09 11:05
+
+NAV 942,086.59 IDR with 85.3% cash and 45.2% gross exposure; leverage 0.45. Open positions: XOM unrealized -17,840.14, NVDA -13,326.41, GLD +218.57 IDR. Realized PnL -23,689.54; drawdown 5.79%. Risk: NVDA is down 18.6% over 20 days. Opportunity: promoted XOM 10/40 trend strategy returned +34.4%. Action: no new entries; all desk signals skipped (below notional floor or already at target).
