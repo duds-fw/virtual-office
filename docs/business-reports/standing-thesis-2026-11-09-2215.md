@@ -1,0 +1,3 @@
+Standing thesis — 2026-11-09 22:15. The strongest candidate now is IWM mean reversion (entry 1.5, period 10): one of only three strategies passing every gate, leading on risk-adjusted consistency with in-sample Sharpe 1.665, Sortino 2.826, max drawdown 4.37% versus the 25% limit, 67 trades (22 out-of-sample), and OOS Sharpe 1.244 against the 0.5 floor, while holding 20.1% total return. The call changes on one fact: if a further out-of-sample window pushes IWM's OOS Sharpe below the 0.5 gate or realized drawdown above 25%, JPM mean reversion (OOS Sharpe 1.632, rising from 1.011 in-sample) or AAPL trend (22.7% total return, 12.37% drawdown) overtakes it on risk-adjusted or raw return grounds.
+
+Timestamp: 2026-11-09 22:15.
