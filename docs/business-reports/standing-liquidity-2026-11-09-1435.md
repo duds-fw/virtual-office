@@ -1,0 +1,1 @@
+2026-11-09 14:35 Standing liquidity: unchanged — 28 instruments (26 tradable), CL stale/no series and GC no cached series; 14 orders vs 14 fills; 3 open positions, leverage 0.45; trades today 0; NAV 942,086.59 IDR, cash 803,751.66 IDR; risk limits within thresholds; kill switch off. No spread/liquidity change meriting notice.
