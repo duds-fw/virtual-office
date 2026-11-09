@@ -1,0 +1,3 @@
+# Standing thesis — 2026-11-09 09:15
+
+Only 3 of 1107 candidates pass all gates. In-sample rank IWM>AAPL>JPM: IWM sharpe 1.665 (67 trades, 4.37% DD, 20.08% return; OOS sharpe 1.244, 22 trades); AAPL sharpe 1.050 (40 trades, 12.37% DD, 22.67% return; OOS sharpe 1.307, 12 trades); JPM sharpe 1.011 (64 trades, 5.21% DD, 11.07% return; OOS sharpe 1.632, 14 trades). JPM leads held-out OOS. Recommendation: advance IWM/AAPL as primary research-stage candidates, retain JPM as held-out benchmark; paper-trade only, no live capital. Research-stage only.
