@@ -284,3 +284,21 @@ Scope: board read, agent hand-off, safety invariants (P1-P9). No drift found.
 
 ## Re-verification 2026-11-09 (task_2eqm3t)
 Re-checked autonomy-to-agency API wiring against server.js and agency.js (board read, agent hand-off, safety invariants). No drift found.
+
+---
+
+## Task task_nupzmf verification (2026-11-09)
+
+Re-checked the autonomy-to-agency API wiring contract against `server.js` and `agency.js`
+(board read path, board-view construction, capacity discipline, persistence/queue, and
+safety boundaries P1-P9). Every cited line number was re-printed from the current
+source. No drift found; the document remains accurate.
+
+Suites run (all green):
+- `AGENCY_STATE_DIR=/tmp/pipeline-test node tools/project_pipeline_test.js` — 104 passed, 0 failed.
+- `AGENCY_STATE_DIR=/tmp/agency-transition-test node tools/agency_transition_test.js` — 65 passed, 0 failed.
+- `node tools/queue_check.js` — 10 passed, 0 failed.
+- `AGENCY_STATE_DIR=/tmp/autonomy-test node tools/autonomy_budget_test.js` — 60 passed, 0 failed.
+- `node tools/sop-consistency-check.js` — 307 passed, 0 failed.
+
+Deliverable: this documentation update only (no production code changed).
