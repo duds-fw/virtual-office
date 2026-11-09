@@ -1,0 +1,1 @@
+2026-11-09 11:35 compliance: 14 filled orders with 14 recorded fills; all 14 orders carry risk approval with zero warnings or refusals; every executed order traces to a promoted strategy. Skipped 8 decisions: 5 already at target, 3 below the notional floor. Data gap: tradesToday is 0 despite 14 filled orders. The office is not a licensed broker.
