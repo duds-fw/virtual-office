@@ -447,9 +447,16 @@ function defaultDb() {
     name: 'Build the Virtual Office to work like a real agency',
     goal: 'Transform the 3D virtual office into a real agency: projects, sprints, approval gates, standups, client feedback, escalation, metrics, workload and resource management.',
     client: 'internal',
-    status: 'active',
+    // The stage machine has no vocabulary for the old hardcoded `active`:
+    // `active` is a derived alias, never a stored status. The seed therefore
+    // starts in `delivering` — the stage that means "a live project with work
+    // in flight", which is exactly what the seeded sprint and its backlog are.
+    status: 'delivering',
     budgetHours: 480,
     createdAt: now,
+    // The checklist is part of the model (P2). A fresh project has none yet,
+    // but the array exists so the record is readable by the stage machine.
+    acceptanceCriteria: [],
   };
   const sprint = {
     id: 'sprint_1',
@@ -554,8 +561,15 @@ function load() {
   }
   if (failure) console.error('[agency] load failed, reseeding:', failure.message);
   db = defaultDb();
-  migrated = true;
   seedSprintOne();
+  // The seed is state like any other. It is brought onto the pipeline model by
+  // the same owner of the rules that repairs a legacy file, so a fresh board
+  // holds no record the stage machine cannot read — the seeded project carries
+  // its pipeline fields and the seeded tasks carry their own. These records are
+  // new rather than repaired, so nothing is logged as a migration.
+  migrated = true;
+  migrateRecords(db);
+  migrateRoleDerivation(db);
   save();
   return db;
 }
@@ -589,14 +603,13 @@ function migrateRoleDerivation(d) {
 }
 
 /**
- * Bring a state file written before the pipeline model onto the pipeline model.
+ * Bring every record in the state onto the pipeline model.
  *
- * Runs once, at load, on records the old office wrote: projects carrying
- * the old hardcoded `active` status and tasks closed before the deliverable
- * field existed. Everything downstream then reads a valid model without each
- * caller having to know about the old shape.
+ * The project rules live in project-pipeline.js; this is the one place that
+ * applies them to a whole state file, so a legacy file and a fresh seed are
+ * read by the same rules. Returns the notes describing what it repaired.
  */
-function migrateLegacyState(d) {
+function migrateRecords(d) {
   const notes = [];
   for (const p of d.projects || []) {
     const r = pipeline.migrateProject(p);
@@ -606,6 +619,19 @@ function migrateLegacyState(d) {
     const r = pipeline.migrateTask(t);
     if (r.changed) notes.push(`task ${t.id}: ${r.notes.join(', ')}`);
   }
+  return notes;
+}
+
+/**
+ * Bring a state file written before the pipeline model onto the pipeline model.
+ *
+ * Runs once, at load, on records the old office wrote: projects carrying
+ * the old hardcoded `active` status and tasks closed before the deliverable
+ * field existed. Everything downstream then reads a valid model without each
+ * caller having to know about the old shape.
+ */
+function migrateLegacyState(d) {
+  const notes = migrateRecords(d);
   notes.push(...migrateRoleDerivation(d));
   if (notes.length) {
     console.log(`[agency] migrated ${notes.length} legacy record(s) onto the pipeline model`);

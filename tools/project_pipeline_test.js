@@ -396,6 +396,44 @@ console.log('--- migration from the pre-pipeline model ---');
   check('an open task is not given a deliverable', !openTask.deliverable);
 }
 
+// -------------------------------------------------------------- a fresh board
+
+console.log('--- a freshly seeded board ---');
+{
+  // The board this harness reads was seeded by agency.js itself: the scratch
+  // state dir was empty when the module loaded, so load() seeded it. A seed
+  // that stores a status the stage machine does not recognise locks the whole
+  // project out of every transition, so the seed is part of the contract.
+  const seeded = agency.state().projects.find((p) => p.id === 'proj_office_build');
+  check('the board was seeded', !!seeded);
+  check('the seeded project carries a status the stage machine recognises',
+    !!seeded && pipeline.isProjectStatus(seeded.status), seeded && seeded.status);
+  check('the seeded project is not the legacy `active` status',
+    !!seeded && seeded.status !== 'active', seeded && seeded.status);
+  check('the seeded project carries a checklist the model can read',
+    !!seeded && Array.isArray(seeded.acceptanceCriteria));
+  check('the seeded project carries the pipeline fields',
+    !!seeded && seeded.delivery === null && seeded.acceptedAt === null &&
+    seeded.ratified === false && seeded.handoff === null);
+
+  // The seed must leave the stage machine able to move the project on.
+  const move = seeded && pipeline.canTransition(seeded.status, 'acceptance', {
+    project: seeded,
+    actingRole: PO,
+    criteria: seeded.acceptanceCriteria,
+    tasksById: {},
+    sprints: [],
+  });
+  check('the seeded project can make a legal move', !!move && move.ok === true,
+    move && JSON.stringify(move));
+
+  // The seeded tasks must be on the model too.
+  const seededTasks = agency.state().tasks.filter((t) => t.projectId === 'proj_office_build');
+  check('the seed staffed the sprint with tasks', seededTasks.length > 0);
+  check('the seeded tasks carry their pipeline field',
+    seededTasks.every((t) => t.acceptanceStatus === 'pending'));
+}
+
 // ------------------------------------------------------------------- report
 
 console.log(`\n${pass} passed, ${fail} failed`);
