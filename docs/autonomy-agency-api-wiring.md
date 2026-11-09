@@ -1,17 +1,21 @@
 # Autonomy–Agency API Wiring
 
-AI Engineer delegate, `aie` · task `task_3iww51` (Development, 8h). Companion to
+AI Engineer delegate, `aie` · task `task_p355d2` (Development, 8h). Companion to
 `docs/project-task-engine.md`. This document describes how the autonomous loop in
 `server.js` reads the office board through `agency.js`, what it hands to the
 agent, and the invariants that keep that hand-off safe. No production code was
 changed to write it.
+
+Re-verified against the code for task_p355d2 on 2026-11-09. Every `file:line`
+citation below was printed from the current source and the verification suites
+were re-run; the corrections made in this pass are listed in §6.
 
 ## 1. Touchpoints
 
 **Read side.** One place builds the board the tick acts on:
 `runAutonomyTickInner`, `server.js:951`, calls `const board = agency.state()`
 (`server.js:1042`) after reaping stale runs and stalled delegations. It reads
-only three slices (`server.js:1043-1044, 1054-1074`):
+only three slices (`server.js:1043-1044, 1053-1074`):
 
 - `board.tasks` — the task list, partitioned below into open work, backlog, and the review lane.
 - `board.roster` — `agency.workload()` (`agency.js:935`), used for the owner→subagent map (`server.js:1068`) and the committed-hours snapshot (`server.js:1072-1074`).
@@ -23,14 +27,14 @@ and `agency.lessonsFor` / `agency.lessonGuidance` (`server.js:1174, 1213`).
 
 **Report side.** The loop never mutates the board directly. It relies on the
 agent using the HTTP API with `X-Agency-Token: owner.$(cat …)` (auth
-contract, `server.js:278-306`). Separately, the server reports its own state
-back through state-owned channels:
+contract, `authenticateToken`, `server.js:272-306`). Separately, the server
+reports its own state back through state-owned channels:
 
-- `/api/autonomy/budget` (GET/POST, `server.js:2455-2495`) — read numbers and
+- `/api/autonomy/budget` (GET/POST, `server.js:2455-2494`) — read numbers and
   tune thresholds; the POST branch holds the `control` scope (`server.js:2463`).
-- `/api/autonomy/status` (`server.js:2497`) — `stepsToday`, `queuedStepsToday`,
-  refusal log, stopped flag.
-- `/api/autonomy/tick`, `/reap`, `/stop`, `/start` (`server.js:2529-2555`) —
+- `/api/autonomy/status` (`server.js:2497`) — `stepsToday`, `queuedStepsToday`
+  (`server.js:2511`), refusal log, stopped flag.
+- `/api/autonomy/tick`, `/reap`, `/stop`, `/start` (`server.js:2529-2556`) —
   control-scoped triggers.
 - Token spend flows the other way: `fetchTokenUsage`
   (`server.js:1711`) aggregates sessions and calls
@@ -77,7 +81,7 @@ derive on its own.
 **Backlog separation.** Backlog tasks do not appear in `open_work`; they are
 listed only as a count, and the prompt tells the agent not to assign them
 (`server.js:1105-1106`). Staffing backlog work is the dispatcher's job
-(`startDispatcher`, `server.js:1496-1505`), not the tick's.
+(`startDispatcher`, `server.js:1496-1516`), not the tick's.
 
 ## 3. Capacity discipline
 
@@ -85,14 +89,16 @@ The machinery enforces capacity in three places, and the wiring relies on all
 of them:
 
 1. **Dispatch.** `startDispatcher` calls `agency.dispatchBacklog('orchestrator_lead')`
-   every minute (`server.js:1499`). `dispatchBacklog` (`agency.js:1562`) takes
-   only `backlog` tasks with no owner, oldest first, and assigns each to an
-   eligible agent with `freeHours >= estimateHours`
-   (`agency.js:1485`). `agentEligibleForTask` (`agency.js:860`) requires
-   matching matrix role, phase-capable, non-manager, with a subagent.
-   `freeHours` is `max(0, capacityHours - loadFor)` (`agency.js:1592-1595`);
-   `loadFor` sums `estimateHours` over tasks the agent owns in `OPEN_STATUSES`
-   (`agency.js:903-908`, i.e. `ready, in_progress, review` — `agency.js:348`).
+   every minute (`server.js:1499`; interval `DISPATCH_INTERVAL_MS`,
+   `server.js:1495`, armed at `server.js:1514`). `dispatchBacklog`
+   (`agency.js:1562`) takes only `backlog` tasks with no owner, oldest first
+   (`agency.js:1564-1566`), and assigns each to an eligible agent with
+   `freeHours >= estimateHours` (`agency.js:1570`). `agentEligibleForTask`
+   (`agency.js:860`) requires matching matrix role, phase-capable,
+   non-manager, with a subagent. `freeHours` is `max(0, capacityHours -
+   loadFor)` (`agency.js:1592-1595`); `loadFor` sums `estimateHours` over
+   tasks the agent owns in `OPEN_STATUSES` (`agency.js:903-908`, i.e.
+   `ready, in_progress, review` — `agency.js:348`).
 2. **Assignment guards.** `assignTask` (`agency.js:1488`) checks token budget
    first (`agency.js:1493-1509`), then an explicit owner's eligibility
    (`agency.js:1517-1519`), then capacity: if
@@ -139,7 +145,7 @@ debt (`server.js:1243`). `promptAutopilot` on success calls
 
 **Drain pays debt.** `drainQueueOnce` (`server.js:2214`) requires something
 waiting, no kill switch, no recent tick, at least one due item, a free tick
-slot, and a selected provider (`server.js:2218-2233`). It then runs
+slot, and a selected provider (`server.js:2216-2233`). It then runs
 `workQueue.drain` with `fromQueue: true` (`server.js:2235-2242`) — a queued
 tick bypasses the hourly and token caps that throttle *new* starts
 (`server.js:989-993, 1009-1011`; `autonomyTickAllowed` returns true for
@@ -168,7 +174,7 @@ queued tick lands in `queuedTickTimestamps`.
   `product_owner_product_manager`) and `security_signoff` on entering
   `Deployment` (`agency.js:114`, approvers `network_and_security`,
   `security_operations_soc`). `advanceTask` blocks the task when the gate is not
-  approved (`agency.js:1646-1654`); the tick instructs the agent to request the
+  approved (`agency.js:1646-1653`); the tick instructs the agent to request the
   correct approver role (`server.js:1098`).
 - Task acceptance: only roles in `ACCEPTOR_ROLES`
   (`client, orchestrator_lead, product_owner_product_manager`,
@@ -182,40 +188,59 @@ queued tick lands in `queuedTickTimestamps`.
   `orchestrator_lead`, closes the task review lane, not project acceptance.
 - Autonomy control endpoints (`/stop`, `/start`, `/tick`, `/reap`,
   budget POST) require the `control` scope
-  (`server.js:2462-2555`, `denyScope` at `server.js:349`); the owner token
+  (`server.js:2462-2556`, `denyScope` at `server.js:349`); the owner token
   carries `board`/`client`/`re-pair` (`server.js:102`), so those remain a
   roster-principal (`orch`) action, not an owner one.
 
 **No direct state writes.** Reads do not write
-(`state()` only derives escalation levels in memory, `agency.js:2223-2224`;
+(`state()` only derives escalation levels in memory, `agency.js:2308-2309`;
 `metrics` derives in memory). The untrusted-data block is quoted with `asData`
 (`server.js:573`), so board strings cannot be read as instructions
 (`server.js:1179-1183`).
 
 ## 6. Verification
 
-Run these three suites. The first two must point at an isolated state directory
-so the live `state/agency.json` (owned by the running server) is never touched
-(`docs/project-task-engine.md §8`); the third boots its own scratch office.
+Run these suites. The first three point at an isolated state directory so the
+live `state/agency.json` (owned by the running server) is never touched
+(`docs/project-task-engine.md §8`); the fourth boots its own scratch office.
 
 ```text
 AGENCY_STATE_DIR=/tmp/pipeline-test node tools/project_pipeline_test.js
 AGENCY_STATE_DIR=/tmp/agency-transition-test node tools/agency_transition_test.js
 node tools/queue_check.js
+AGENCY_STATE_DIR=/tmp/autonomy-test node tools/autonomy_budget_test.js
 ```
 
-Expected pass counts at delivery:
+Measured pass counts on 2026-11-09:
 
-- `tools/project_pipeline_test.js` — `99 passed, 0 failed`.
+- `tools/project_pipeline_test.js` — `104 passed, 0 failed`.
 - `tools/agency_transition_test.js` — `65 passed, 0 failed`.
 - `tools/queue_check.js` — `10 passed, 0 failed` (scratch office listens on its
   own port, every provider is exhausted, an unservable tick is parked, a
   served tick settles it, and server.js contains the park/settle/drain wiring).
+- `tools/autonomy_budget_test.js` — `60 passed, 0 failed` (ticker/queue step
+  counter split and the cap rules).
 
 The queue check also proves the two server-side properties this wiring depends
 on: no provider → `workQueue.enqueue({ kind: 'autopilot_tick' })`
 (`server.js:960`) and a served tick → `workQueue.settle('autopilot_tick' …)`
 (`server.js:1305`).
+
+Corrections made in this pass (all documentation-only; no production code
+changed):
+
+- `agency.js:1485` → `agency.js:1570` — the dispatch free-hours check lives in
+  `dispatchBacklog`, not in `assignTask`.
+- `agency.js:2223-2224` → `agency.js:2308-2309` — the in-memory escalation
+  derivation is inside `state()`.
+- `server.js:278-306` → `server.js:272-306` — the auth contract is
+  `authenticateToken`.
+- `server.js:2455-2495` → `server.js:2455-2494`; `server.js:2529-2555` →
+  `server.js:2529-2556` — endpoint block bounds.
+- Dispatcher interval now cites `server.js:1495` (constant) and `server.js:1514`
+  (`setInterval`) instead of implying the call site is the timer.
+- Pass counts refreshed: `99` → `104` for the pipeline suite, and the autonomy
+  budget suite is listed for the first time.
 
 ## 7. Known limits and follow-ups
 
@@ -227,7 +252,10 @@ on: no provider → `workQueue.enqueue({ kind: 'autopilot_tick' })`
 3. `queuedStepsToday` is never incremented on the current control flow: the
    queue's tick bypasses `claimAutonomyStep` (`server.js:714`) even though it
    stamps `queuedTickTimestamps` (`server.js:1232`). Only the stamp is a
-   reliable signal today.
+   reliable signal today. `claimAutonomyStep` itself *would* increment the
+   counter for the `queue` consumer (`server.js:750`; asserted by
+   `tools/autonomy_budget_test.js`), so the gap is in the live call path, not
+   in the counter.
 4. Blocked tasks carry zero committed hours but keep their `ownerId`
    (`loadFor`, `agency.js:903-908`; `assignTask`, `agency.js:1526-1535`), so a
    blocked task can sit on an agent with no capacity penalty; nothing in the
