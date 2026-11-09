@@ -1,0 +1,3 @@
+# Standing Portfolio Report — 2026-11-09 09:55
+
+NAV 942,086; cash 803,752; gross 425,639; leverage 0.45; drawdown 5.79%; realized PnL -23,690; 3 opens (XOM -17,840; NVDA -13,326; GLD +219). Risk: longs draw down, promoted trends show weak held-out Sharpe (XLE -0.08, XOM 0.46). Opportunity: IWM MR (1.30) and JPM 10-bar MR (1.63) strong OOS. Action: keep GLD short and longs; defer JPM until volatility stabilizes.
