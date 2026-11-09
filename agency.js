@@ -428,16 +428,6 @@ let db = null;
  */
 let loadedStat = null;
 
-/**
- * Whether the legacy migration has already run in this process.
- *
- * The migration brings records written before the pipeline model onto that
- * model. It is a repair of old data, so it runs once, on the first state this
- * process reads — a later re-read of a changed file must not run it again and
- * rewrite the records a second time.
- */
-let migrated = false;
-
 // ---------------------------------------------------------------- persistence
 
 function defaultDb() {
@@ -527,9 +517,13 @@ function refreshDb(parsed) {
  * cached state is only handed back while the file still looks the way it did
  * when it was last read or written; when it does not, the file is read again.
  *
- * The legacy migration runs on the first state this process reads and never
- * again: a file that changed is read as it is, and the records a previous
- * version wrote are repaired once, not on every re-read.
+ * Every state this process reads is brought onto the pipeline model, seeded,
+ * parsed or re-read after another writer changed it. A record that enters the
+ * office later carries whatever shape its writer gave it, and a legacy record
+ * the stage machine cannot read locks its project out of every transition. So
+ * the migration runs on every read. It is idempotent — it fills missing fields
+ * and maps the old `active` onto `delivering` — and it writes only when it
+ * actually changed something, so a re-read costs a repair and nothing more.
  */
 function load() {
   const stat = stateStat();
@@ -547,10 +541,12 @@ function load() {
   if (parsed) {
     db = db ? refreshDb(parsed) : parsed;
     loadedStat = stat;
-    if (!migrated) {
-      migrated = true;
-      migrateLegacyState(db);
-    }
+    // Every state the office reads is brought onto the pipeline model — the
+    // seed, a file parsed for the first time, and a file another writer has
+    // changed since the last read. A record that enters the office later can
+    // carry the old shape, and a project the stage machine cannot read locks
+    // itself out of every transition, so the repair runs on every read.
+    migrateLegacyState(db);
     return db;
   }
   if (db) {
@@ -567,7 +563,6 @@ function load() {
   // holds no record the stage machine cannot read — the seeded project carries
   // its pipeline fields and the seeded tasks carry their own. These records are
   // new rather than repaired, so nothing is logged as a migration.
-  migrated = true;
   migrateRecords(db);
   migrateRoleDerivation(db);
   save();
@@ -625,10 +620,16 @@ function migrateRecords(d) {
 /**
  * Bring a state file written before the pipeline model onto the pipeline model.
  *
- * Runs once, at load, on records the old office wrote: projects carrying
- * the old hardcoded `active` status and tasks closed before the deliverable
- * field existed. Everything downstream then reads a valid model without each
- * caller having to know about the old shape.
+ * Runs on every state the office reads — the seed, a file parsed for the
+ * first time, and a file another writer has changed since the last read — on
+ * records the old office wrote: projects carrying the old hardcoded `active`
+ * status and tasks closed before the deliverable field existed. Everything
+ * downstream then reads a valid model without each caller having to know
+ * about the old shape.
+ *
+ * The repair is idempotent, and the file is written only when the repair
+ * changed something: a re-read that finds nothing to fix costs a read and no
+ * write.
  */
 function migrateLegacyState(d) {
   const notes = migrateRecords(d);

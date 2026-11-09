@@ -434,6 +434,52 @@ console.log('--- a freshly seeded board ---');
     seededTasks.every((t) => t.acceptanceStatus === 'pending'));
 }
 
+// ------------------------------------------------- a record that enters later
+
+console.log('--- a record that enters the office later ---');
+{
+  // The office holds its state in memory and re-reads the file when another
+  // writer changes it. A record that arrives in that file carries whatever
+  // shape its writer gave it, so the office must bring it onto the pipeline
+  // model when it reads it — not only on the first read of the process.
+  //
+  // The file is the harness's own scratch state (`STATE`), never the office's
+  // live book: test-state.js already refused any directory that is live.
+  const FILE = path.join(STATE, 'agency.json');
+  const onDisk = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  onDisk.projects.push({
+    id: 'proj_legacy',
+    name: 'Legacy',
+    goal: 'g',
+    status: 'active',
+    budgetHours: 10,
+    createdAt: Date.now(),
+  });
+  fs.writeFileSync(FILE, JSON.stringify(onDisk, null, 2));
+
+  // The office notices the change by size and mtime, reads the file again and
+  // repairs the record it finds there.
+  const repaired = agency.state().projects.find((p) => p.id === 'proj_legacy');
+  check('the record that entered later is on the board', !!repaired);
+  check('the late record carries a status the stage machine recognises',
+    !!repaired && pipeline.isProjectStatus(repaired.status), repaired && repaired.status);
+  check('the late record is not the legacy `active` status',
+    !!repaired && repaired.status !== 'active', repaired && repaired.status);
+  check('the late record carries a checklist the model can read',
+    !!repaired && Array.isArray(repaired.acceptanceCriteria));
+}
+
+console.log('--- the seeded project on the runtime path ---');
+{
+  // The same symptom, proved through the runtime rather than through the
+  // rules: a project whose status the stage machine cannot read is refused
+  // every transition with `illegal_project_transition`. The seeded project
+  // starts in `delivering`, so the PO may move it on.
+  const move = agency.transitionProject('proj_office_build', 'acceptance', { actingRole: PO });
+  check('the seeded project moves to acceptance on the runtime path',
+    move.ok === true, JSON.stringify(move && { reason: move.reason, errors: move.errors }));
+}
+
 // ------------------------------------------------------------------- report
 
 console.log(`\n${pass} passed, ${fail} failed`);
