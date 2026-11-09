@@ -349,3 +349,13 @@ Panel spec re-checked against cited code (public/index.html, public/app.js, publ
 - Verification commands:
   - `node tools/agency_rules_test.js`
   - `node tools/project_pipeline_test.js`
+
+## Re-verification 2026-11-09 (task_mdbrw8)
+
+- **Scope:** re-read `docs/design-office-board-workload-panels.md` against `public/index.html`, `public/app.js`, `public/model.js`, `public/app.css`, `agency.js`, `server.js`, `tools/ui_screens.js`; spec deliverable only, no code/UI change.
+- **Findings:** no drift. `#fdContent` slot keeps `aria-live="polite"` (index.html L86); `screenOrganization()` still L1053–1140 with the "The workforce" grid at L1094–1108; polls remain 7 s/20 s (app.js L1854–1855); `pct()` remains a whole percent 0–100 clamping (model.js L110–112); task/agent/escalation field names and panel-scoped sums unchanged.
+- **Unchanged contracts:** raw task record in agency.js L1455–1477 (incl. `ownerId → m.agentById`, `gates`, `blockedReason`, `dueAt`, `acceptanceStatus`, `deliverable`); `state.vocab.phases`/`state.vocab.gates`; `ui_screens.js` organization entry still names the grid being removed (ready L157, cards L161, "the workforce is shown" L167) per AC15; no new routes/fetches.
+- **Verification commands:**
+  - `node tools/agency_rules_test.js`
+  - `node tools/project_pipeline_test.js`
+- No drift found; design consistent with code.
