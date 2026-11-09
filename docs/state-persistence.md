@@ -52,21 +52,20 @@ marker (`daily-watch.js:35`, `daily-watch.json`), the credential store
 
 Two modules do *not* take their state directory from `office-paths.js`:
 `client.js:22` and `work-queue.js:14` hardcode `path.join(__dirname, 'state')`,
-so they keep `client.json` and `work-queue.json` in the office root's `state/`
-even when `AGENCY_STATE_DIR` moves the board elsewhere — while `server.js:438`
-reads `client.json` from the `office-paths` `STATE_DIR`, so the two can disagree
-about that one file. Two files read `AGENCY_STATE_DIR` directly by design:
-`foundry-inbox.js:231-234` and `foundry-outbox.js:26-29`, interoffice
-bridges; `tools/office_paths_test.js:147-151` records the exceptions.
+so `client.json` and `work-queue.json` stay in the office root's `state/` even
+when `AGENCY_STATE_DIR` moves the board — while `server.js:438` reads
+`client.json` from the `office-paths` `STATE_DIR`, so the two can disagree about
+that one file. `foundry-inbox.js:231-234` and `foundry-outbox.js:26-29` read
+`AGENCY_STATE_DIR` directly by design — interoffice bridges;
+`tools/office_paths_test.js:147-151` records the exceptions.
 
-Consequence: every module that needs the state path must load `office-paths.js`
-*after* the environment is set — harnesses set `AGENCY_STATE_DIR` before
+Every module that needs the state path must load `office-paths.js` *after* the
+environment is set — harnesses set `AGENCY_STATE_DIR` before
 `require('agency.js')` (`test-state.js:160-161`; caching rule at
-`test-state.js:39-43`). Setting it later has no effect: the value was cached at
-load (`office-paths.js:29-31`). The default resolves `STATE_DIR` to
-`<office root>/state` (`office_paths_test.js:67-69`), credentials to
-`<office root>/state/credentials.json` (`office_paths_test.js:63-65`), and the
-board is `agency.json` inside that directory (`agency.js:22`).
+`test-state.js:39-43`); setting it later has no effect, because the value was
+cached at load (`office-paths.js:29-31`). The default resolves `STATE_DIR` to
+`<office root>/state` (`office_paths_test.js:67-69`) and credentials to
+`<office root>/state/credentials.json` (`office_paths_test.js:63-65`).
 
 ## 2. Load behaviour and caching/invalidation
 
