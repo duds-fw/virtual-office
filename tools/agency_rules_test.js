@@ -435,6 +435,80 @@ console.log('--- escalation ladder ---');
     check('an owner carrying the new role is assigned',
       rcNewOwner.ok === true && rcNewOwner.agentId === 'de', JSON.stringify(rcNewOwner));
   }).then(() => {
+    console.log('--- defect at review rejection ---');
+    const EXECUTOR = { id:'qa', kind:'agent', matrixRole:'quality_assurance', name:'qa', scopes:['board'] };
+    const ACCEPTOR = { id:'orch', kind:'agent', matrixRole:'orchestrator_lead', name:'orch', scopes:['board','approve'] };
+    // The sprint the defective task lands in must already report in the
+    // velocity series, otherwise the velocity assertion has no entry to read.
+    const m0 = agency.metrics();
+    const sprints = agency.state().sprints || [];
+    const cur = m0.currentSprint || {};
+    const sprint = sprints.find((s) => s.projectId && m0.velocity.some((v) => v.sprintId === s.id))
+      || sprints.find((s) => s.id === (cur.id || cur.sprintId))
+      || (cur.id || cur.sprintId ? { id: cur.id || cur.sprintId, projectId: cur.projectId } : {});
+    const taskOpts = { title:'Defect at review', phase:'Review', role:'quality_assurance', estimateHours:4 };
+    if (sprint.id) taskOpts.sprintId = sprint.id;
+    if (sprint.projectId) taskOpts.projectId = sprint.projectId;
+    let t = agency.createTask(taskOpts);
+    if (!t || t.ok === false) {
+      // The seeded sprint would not take the task: open a fresh sprint on the
+      // same project and attach the task there instead.
+      const made = agency.createSprint({ projectId: sprint.projectId, name:'Defect sprint' });
+      const madeId = made && made.id ? made.id : (made && made.sprint && made.sprint.id);
+      t = agency.createTask(Object.assign({}, taskOpts, { sprintId: madeId || sprint.id }));
+    }
+    const stored = agency.state().tasks.find((x) => x.id === t.id);
+    if (stored && !stored.sprintId && sprint.id) {
+      agency.updateTask(t.id, { sprintId: sprint.id }, CALLER);
+    }
+    const assigned = agency.assignTask(t.id, 'qa');
+    check('the task under review is owned by the qa agent',
+      assigned.ok === true && assigned.agentId === 'qa', JSON.stringify(assigned));
+    agency.setTaskStatus(t.id, 'in_progress', null, EXECUTOR);
+    agency.setTaskStatus(t.id, 'review', null, EXECUTOR);
+    // The review lane has two exits: accept, or send back with changes
+    // requested. Only the send-back path may raise a defect.
+    const rejected = agency.setTaskStatus(t.id, 'in_progress', 'needs work', ACCEPTOR);
+    check('the acceptor can send a reviewed task back to in progress',
+      rejected.ok === true, JSON.stringify(rejected));
+    const afterReject = agency.state().tasks.find((x) => x.id === t.id);
+    check('a task sent back from review is recorded as a defect',
+      !!afterReject && afterReject.defect === true, afterReject && String(afterReject.defect));
+    check('the defect carries the moment it was raised',
+      !!afterReject && typeof afterReject.defectAt === 'number' && afterReject.defectAt > 0,
+      afterReject && String(afterReject.defectAt));
+    check('the rejected task is back in progress',
+      !!afterReject && afterReject.status === 'in_progress', afterReject && afterReject.status);
+    // The defect flag is sticky: a task rejected once stays a defect even when
+    // the rework is later accepted.
+    agency.setTaskStatus(t.id, 'review', null, EXECUTOR);
+    agency.updateTask(t.id, { deliverable: { kind:'doc', summary:'Reworked after review', ref:'tools/agency_rules_test.js' } }, CALLER);
+    const accepted = agency.setTaskStatus(t.id, 'done', null, ACCEPTOR);
+    check('the reworked task is accepted and reaches done',
+      accepted.ok === true, JSON.stringify(accepted));
+    const afterAccept = agency.state().tasks.find((x) => x.id === t.id);
+    check('the defect flag survives the later acceptance',
+      !!afterAccept && afterAccept.defect === true, afterAccept && String(afterAccept.defect));
+    // A task that never came back from review is not a defect.
+    const clean = agency.createTask({ title:'Clean review task', phase:'Review', role:'quality_assurance', estimateHours:4 });
+    agency.assignTask(clean.id, 'qa');
+    agency.setTaskStatus(clean.id, 'in_progress', null, EXECUTOR);
+    agency.setTaskStatus(clean.id, 'review', null, EXECUTOR);
+    agency.updateTask(clean.id, { deliverable: { kind:'doc', summary:'Straight through review', ref:'tools/agency_rules_test.js' } }, CALLER);
+    const cleanDone = agency.setTaskStatus(clean.id, 'done', null, ACCEPTOR);
+    const cleanState = agency.state().tasks.find((x) => x.id === clean.id);
+    check('a task that was never rejected carries no defect flag',
+      !!cleanState && !cleanState.defect, `${cleanState && cleanState.defect} :: ${JSON.stringify(cleanDone)}`);
+    // The defect has to reach the metrics, not only the task record.
+    const m1 = agency.metrics();
+    check('the metrics count the defective task',
+      !!m1.defects && m1.defects.count >= 1, JSON.stringify(m1.defects));
+    const taskSprintId = (afterAccept && afterAccept.sprintId)
+      || (m1.currentSprint && (m1.currentSprint.id || m1.currentSprint.sprintId));
+    const entry = m1.velocity.find((v) => v.sprintId === taskSprintId);
+    check('the velocity entry of the sprint reports the defect',
+      !!entry && entry.defects >= 1, JSON.stringify(entry));
+  }).then(() => {
     console.log('--- metrics derive from real task data ---');
     const m = agency.metrics();
     check('lead time has samples', m.leadTime.samples >= 0);
