@@ -1,25 +1,26 @@
 'use strict';
 /**
- * ui_degraded_check.js — the proof that the command centre survives a broken renderer.
+ * ui_degraded_check.js — the proof that the console needs no GPU.
  *
- * The command centre draws the office in a WebGL canvas, and three.js is
- * loaded from a public CDN. If WebGL is unavailable — a machine without a
- * GPU, a container without the right libraries, a headless browser with the
- * context blocked — the whole console used to go down with the renderer: the
- * panels, the roster and the HUD were built by the same module that created
- * the renderer, so one failed context took every panel with it.
+ * The console that ships is a DOM console. There is no canvas, no WebGL and
+ * no scene anywhere in public/ — the retired JARVIS command centre and its
+ * three.js renderer are gone. So the honest degraded promise is not "the
+ * office still draws itself in 3D without a GPU"; it is "the office needs no
+ * GPU at all, and still shows the office when the GPU is gone".
  *
- * The fix is a degraded console: the renderer construction is wrapped, and
- * when it fails the office falls back to a DOM-only scene. This file proves
- * that promise in a real browser. It blocks the WebGL context before the
- * page loads, opens the office, and asserts that:
+ * This file proves that promise in a real browser. It blocks every WebGL
+ * context before the page loads and counts the attempts, opens the console,
+ * and asserts that:
  *
- *   - the command centre is still mounted;
- *   - all five panels still have content (degraded, not empty);
- *   - the console says which renderer it has, and says "dom";
- *   - no frame was drawn, because nothing could draw one;
- *   - and nothing was logged as an error — the degraded path warns, it never
- *     errors.
+ *   - the office is reachable;
+ *   - the console published its status surface;
+ *   - the console mounted its content;
+ *   - the console renders the office without a GPU: the home screen has
+ *     panels, and the status surface says the office is live and connected;
+ *   - the console asked for no GPU context: the blocked getContext counter is
+ *     still zero and the document holds no <canvas> element;
+ *   - and nothing was logged as an error — the console must not reach for a
+ *     renderer it does not need.
  *
  * It does not start or stop the office: the office at http://127.0.0.1:9012
  * must already be running, and this script says so plainly when it is not.
@@ -35,15 +36,6 @@ const http = require('http');
 const { launchBrowser, openConsole } = require('./ui_browser.js');
 
 const BASE_URL = (process.env.OFFICE_BASE_URL || 'http://127.0.0.1:9012').replace(/\/+$/, '');
-
-/** The five panels the command centre fills. */
-const PANELS = [
-  ['operations', '#jvPanelOps-body'],
-  ['pipeline', '#jvPanelPipeline-body'],
-  ['network', '#jvPanelNetwork-body'],
-  ['infrastructure', '#jvPanelInfra-body'],
-  ['log', '#jvPanelLog-body'],
-];
 
 /** The results of the run, in the order they were checked. */
 const results = [];
@@ -91,15 +83,20 @@ async function main() {
     const { page } = await openConsole(browser, {
       baseUrl: BASE_URL,
       onPage: async (p) => {
-        // Block the WebGL context before the page navigates: three.js cannot
-        // create a renderer, so the console has to take its degraded path.
-        // Every other context type still works, so the page is otherwise
-        // ordinary.
+        // Block the GPU before the page navigates and count the attempts.
+        // The console that ships is DOM-only, so the honest assertion is
+        // that it never asks for a context at all — the counter has to stay
+        // at zero. Every other context type still works, so the page is
+        // otherwise ordinary.
         await p.addInitScript(() => {
+          window.__glRequests = 0;
           const original = HTMLCanvasElement.prototype.getContext;
           HTMLCanvasElement.prototype.getContext = function (type) {
             const t = String(type == null ? '' : type).toLowerCase();
-            if (t === 'webgl' || t === 'webgl2' || t === 'experimental-webgl') return null;
+            if (t === 'webgl' || t === 'webgl2' || t === 'experimental-webgl') {
+              window.__glRequests++;
+              return null;
+            }
             return original.apply(this, arguments);
           };
         });
@@ -123,59 +120,62 @@ async function main() {
       published ? 'window.officeStatus() is a function' : 'window.officeStatus never appeared');
     if (!published) return 1;
 
-    // Open the office view.
-    await page.evaluate(() => {
-      const btn = document.querySelector('.vnav-btn[data-view="office"]');
-      if (btn) btn.click();
-    }).catch(() => {});
-    await page.waitForFunction((panels) => {
-      const scope = document.querySelector('.jv-scope');
-      if (!scope) return false;
-      return panels.every((sel) => {
-        const el = document.querySelector(sel);
-        return !!el && el.children.length > 0;
-      });
-    }, PANELS.map((p) => p[1]), { timeout: 20000 }).catch(() => {});
+    // The console mounted its content: the content region exists and holds
+    // at least one rendered child.
+    await page.waitForFunction(() => {
+      const el = document.getElementById('fdContent');
+      return !!(el && el.children.length > 0);
+    }, { timeout: 20000 }).catch(() => {});
+    const mounted = await page.evaluate(() => {
+      const el = document.getElementById('fdContent');
+      return { exists: !!el, children: el ? el.children.length : 0 };
+    }).catch(() => ({ exists: false, children: 0 }));
+    assert('the console mounted its content', mounted.exists && mounted.children >= 1,
+      `#fdContent holds ${mounted.children} child element(s)`);
 
-    // The command centre is mounted.
-    const mounted = await page.evaluate(() => !!document.querySelector('.jv-scope')).catch(() => false);
-    assert('the command centre is mounted without a WebGL context', mounted, '.jv-scope is present');
-
-    // Every panel still has content: degraded, not empty.
-    const panelState = await page.evaluate((panels) => panels.map((sel) => {
-      const el = document.querySelector(sel);
-      return { sel, children: el ? el.children.length : -1 };
-    }), PANELS.map((p) => p[1])).catch(() => []);
-    for (const panel of PANELS) {
-      const row = (panelState || []).find((p) => p.sel === panel[1]);
-      const kids = row ? row.children : -1;
-      assert(`the ${panel[0]} panel still has content`, kids >= 1, `${panel[1]} holds ${kids} child element(s)`);
-    }
-
-    // What the console says about its own scene. The console settles on its
-    // renderer once it has tried the 3D layer, so the check waits for that
-    // moment instead of guessing how long it takes.
+    // The office renders without a GPU: the home screen has panels and the
+    // status surface says the office is live and connected. The console
+    // settles after its first sync, so the check waits rather than guessing.
     await page.waitForFunction(() => {
       try {
         const s = window.officeStatus();
-        return !!(s && s.scene && s.scene.renderer && s.scene.renderer !== 'pending');
+        const panels = document.querySelectorAll('#fdContent .fd-panel').length;
+        return panels >= 1 && !!(s && s.live && s.connected);
       } catch (e) {
         return false;
       }
     }, { timeout: 20000 }).catch(() => {});
+    const rendered = await page.evaluate(() => {
+      try {
+        const s = window.officeStatus();
+        return {
+          panels: document.querySelectorAll('#fdContent .fd-panel').length,
+          live: !!(s && s.live),
+          connected: !!(s && s.connected),
+        };
+      } catch (e) {
+        return { panels: 0, live: false, connected: false };
+      }
+    }).catch(() => ({ panels: 0, live: false, connected: false }));
+    assert('the console renders the office without a GPU',
+      rendered.panels >= 1 && rendered.live && rendered.connected,
+      `#fdContent .fd-panel holds ${rendered.panels} element(s); live=${rendered.live}, connected=${rendered.connected}`);
 
-    const status = await page.evaluate(() => {
-      try { return window.officeStatus(); } catch (e) { return null; }
-    }).catch(() => null);
-    const scene = (status && status.scene) || {};
+    // The console never reached for a GPU: no blocked context request, and no
+    // canvas element left in the document.
+    const gpu = await page.evaluate(() => ({
+      counted: typeof window.__glRequests === 'number',
+      requests: Number(window.__glRequests) || 0,
+      canvases: document.querySelectorAll('canvas').length,
+    })).catch(() => ({ counted: false, requests: -1, canvases: -1 }));
+    // A missing counter means the block never ran, and an unblocked GPU would
+    // make this assertion meaningless — so an uncounted run fails.
+    assert('the console asked for no GPU context',
+      gpu.counted && gpu.requests === 0 && gpu.canvases === 0,
+      `blocked WebGL getContext calls: ${gpu.requests}; <canvas> elements: ${gpu.canvases}`);
 
-    assert('the console reports the DOM renderer', scene.renderer === 'dom',
-      `scene.renderer is ${JSON.stringify(scene.renderer)}`);
-    assert('no frame was drawn', scene.frames === 0,
-      `scene.frames is ${JSON.stringify(scene.frames)}`);
-
-    // The degraded path warns; it must never error. A missing favicon is the
-    // browser's own noise, not the console's, so it does not count.
+    // Nothing was logged as an error. A missing favicon is the browser's own
+    // noise, not the console's, so it does not count.
     const real = errors.filter((e) => {
       if (e.kind === 'page') return true;
       if (/favicon\.ico(\?|$)/.test(e.url)) return false;
