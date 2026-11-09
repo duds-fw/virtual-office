@@ -14,20 +14,27 @@ The office keeps its book in one JSON document: `state/agency.json`
 (`agency.js:22`), where `STATE_DIR` is `AGENCY_STATE_DIR` if set, otherwise
 `<office root>/state` (`office-paths.js:47-49`).
 
-- **Written by** `save()` (`agency.js:928-959`): JSON goes to
+- **Written by** `save()` (`agency.js:1053-1085`): JSON goes to
   `agency.json.tmp` and is renamed over the real file, so a reader never sees
   half a board. The size/mtime fingerprint is taken from the temp file before
   the rename, because a rename keeps the inode.
 - **Merge on write:** `save()` re-reads the file if its size/mtime changed
   since this process last saw it and merges the other writer's records
-  (`mergeSavedState`, `agency.js:851-913`). Only seven collections are merged:
-  `projects, sprints, tasks, escalations, decisions, standups, activity`
-  (`agency.js:742`).
+  (`mergeSavedState`, `agency.js:876-905`). Every collection the state file
+  carries is merged: the eight record collections — `projects, sprints, tasks,
+  escalations, decisions, standups, activity, lessons` — and the
+  `agentSessions` map, whose records sit under the agent's own id instead of
+  an `id` field, so it is merged key by key (`MERGE_TARGETS`,
+  `agency.js:748-759`). One list names them, so the merge and the base
+  snapshot it compares against cannot disagree about what they cover. A
+  top-level key the disk copy carries and this process does not hold is
+  adopted rather than dropped (`adoptUnknownKeys`, `agency.js:1031-1041`), so
+  no writer can lose a collection by saving after another writer wrote one.
 - **The merge resolves modifications and removals, not only additions.** A
   record both writers hold is merged field by field against the **base** — the
   state as the two writers last agreed on it, snapshotted after every read and
   after every write (`baseState`, `agency.js:451`; `snapshotBase`,
-  `agency.js:751-757`). A field this process did not change belongs to the
+  `agency.js:771-782`). A field this process did not change belongs to the
   other writer and its version is kept; a field this process changed is kept;
   a field the other writer removed stays removed. Two writers changing
   different fields of the same task therefore both keep their change. Before
@@ -59,9 +66,11 @@ The office keeps its book in one JSON document: `state/agency.json`
 
 **Top-level keys of the state document.** Seeded: `projects`, `sprints`,
 `tasks`, `escalations`, `decisions`, `standups`, `activity`, `createdAt`
-(`agency.js:483-492`). Two more exist at runtime but are neither seeded nor
-merged: `agentSessions` (`agency.js:1130-1148`) and `lessons`
-(`agency.js:2878-2883`). The activity journal is a **separate** file,
+(`agency.js:483-492`). Two more exist at runtime but are not seeded:
+`agentSessions` (`agency.js:1260-1276`) and `lessons`
+(`agency.js:3003-3008`). Both are merged with another writer's copy: the
+lesson records by their `id`, the agent sessions by their agent id. The
+activity journal is a **separate** file,
 `state/activity.jsonl`: one JSON line per event, never rewritten
 (`activity-journal.js:22, 56-70`). `agency.json` is working state; the
 journal is the permanent record (`activity-journal.js:9-10`).
@@ -402,11 +411,19 @@ Each item was found while writing this document. "Design doc" means
    one-shot migration (`migrateRoleDerivation`, `agency.js:609-626`) re-derives
    stored roles no agent can hold, skipping `done` and `cancelled` tasks and
    clearing an owner that no longer qualifies.
-10. **Unmerged collections.** `mergeSavedState` merges only seven collections
-    (`agency.js:742`); `agentSessions` and `lessons` live in the same file but
-    a concurrent writer's copies are overwritten by the next `save()`
-    (`agency.js:944`), and neither is in the seeded envelope
-    (`agency.js:483-492`).
+10. **Unmerged collections — fixed 2026-11-10.** `mergeSavedState` merged only
+    seven collections (`agency.js:742`); `agentSessions` and `lessons` lived
+    in the same file but a concurrent writer's copies were overwritten by the
+    next `save()` (`agency.js:944`), and neither was in the seeded envelope
+    (`agency.js:483-492`). The merge now covers every collection the state
+    file carries: `lessons` is merged as a record collection, `agentSessions`
+    as a keyed map whose key is the agent's own id, one list names them for
+    the merge and the base snapshot alike (`MERGE_TARGETS`,
+    `agency.js:748-759`), and a top-level key the disk copy carries and this
+    process does not hold is adopted rather than dropped (`adoptUnknownKeys`,
+    `agency.js:1031-1041`). Regression cases:
+    `tools/agency_state_merge_test.js`, "another writer's lesson" and
+    "another writer's agent session".
 11. **`defect` and `decisionId` are read but never written.** `metrics` counts
     `t.defect` (`agency.js:2449`) and `answerDecision` reads `t.decisionId`
     (`agency.js:2848`), but no code path sets either, so

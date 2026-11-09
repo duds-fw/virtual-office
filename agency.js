@@ -734,24 +734,49 @@ function deepCopy(value) {
 }
 
 /**
- * The collections that are merged with another writer's copy of the state.
+ * The state that is merged with another writer's copy of the state file.
  *
- * One list, so the merge and the base snapshot cannot disagree about what
- * they cover.
+ * One list, so the merge, the base snapshot and the adoption of unknown keys
+ * can never disagree about what they cover: a key that is not on this list
+ * is not merged, and a key that is on it is merged the same way everywhere.
+ *
+ * `kind` says how a key is merged. A `collection` is a list of records whose
+ * `id` identifies them. A `map` is a keyed object whose key identifies the
+ * record — `agentSessions` is keyed by the agent's own id, so the merge
+ * resolves it key by key rather than record by record.
  */
-const MERGE_COLLECTIONS = ['projects', 'sprints', 'tasks', 'escalations', 'decisions', 'standups', 'activity'];
+const MERGE_TARGETS = [
+  { key: 'projects', kind: 'collection' },
+  { key: 'sprints', kind: 'collection' },
+  { key: 'tasks', kind: 'collection' },
+  { key: 'escalations', kind: 'collection' },
+  { key: 'decisions', kind: 'collection' },
+  { key: 'standups', kind: 'collection' },
+  { key: 'activity', kind: 'collection' },
+  { key: 'lessons', kind: 'collection' },
+  { key: 'agentSessions', kind: 'map' },
+];
 
 /**
- * A snapshot of the merged collections, for the next merge to compare against.
+ * A snapshot of the merged state, for the next merge to compare against.
  *
  * The snapshot is taken after every read and after every write, so it always
  * holds the state the two writers last agreed on. A field that differs from
  * it is a field this process changed since then.
+ *
+ * It is driven by the same list as the merge, so the base can never cover
+ * less than the merge resolves: a collection or a map that is merged is in
+ * the base too, and the base holds the key the map is resolved by.
  */
 function snapshotBase() {
   const snapshot = {};
-  for (const key of MERGE_COLLECTIONS) {
-    if (Array.isArray(db[key])) snapshot[key] = deepCopy(db[key]);
+  for (const target of MERGE_TARGETS) {
+    const value = db[target.key];
+    if (target.kind === 'collection') {
+      if (Array.isArray(value)) snapshot[target.key] = deepCopy(value);
+    } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+      snapshot[target.key] = deepCopy(value);
+    }
   }
   return snapshot;
 }
@@ -850,65 +875,165 @@ function applyMerged(target, merged) {
  */
 function mergeSavedState(parsed) {
   if (!parsed || typeof parsed !== 'object' || !db) return;
-  const collections = MERGE_COLLECTIONS;
-  for (const key of collections) {
-    // A collection the disk copy does not carry says nothing about it, so
-    // there is nothing to merge and nothing to resolve.
-    if (!Array.isArray(parsed[key])) continue;
-    const diskArr = parsed[key];
-    if (!Array.isArray(db[key])) db[key] = [];
-    const hasId = (entry) => entry && typeof entry === 'object' && Object.prototype.hasOwnProperty.call(entry, 'id') && entry.id !== undefined && entry.id !== null;
-    const oursById = new Map();
-    for (const entry of db[key]) if (hasId(entry)) oursById.set(entry.id, entry);
-    const baseById = new Map();
-    const baseArr = baseState && Array.isArray(baseState[key]) ? baseState[key] : [];
-    for (const entry of baseArr) if (hasId(entry)) baseById.set(entry.id, entry);
-    const diskIds = new Set();
-    for (const entry of diskArr) if (hasId(entry)) diskIds.add(entry.id);
+  for (const target of MERGE_TARGETS) {
+    if (target.kind === 'collection') mergeCollection(target.key, parsed);
+    else mergeMap(target.key, parsed);
+  }
+  adoptUnknownKeys(parsed);
+}
 
-    // The removals, resolved against the base: a record the base holds and
-    // the disk copy does not was removed by the other writer, and a record
-    // the base holds and this process does not was removed here. Both are
-    // dropped — the other writer's removal is not undone by this process's
-    // stale copy of the record, and this process's removal is not undone by
-    // the other writer's copy of it.
-    const removedIds = new Set();
-    for (const id of baseById.keys()) {
-      if (!diskIds.has(id) || !oursById.has(id)) removedIds.add(id);
+/**
+ * Merge one collection from another writer's copy of the state.
+ *
+ * A collection is a list of records whose `id` is their identity, so the
+ * merge is done record by record, with the same three-way reasoning the
+ * records use:
+ *
+ *   - a record the disk copy holds and this process does not is adopted —
+ *     the other writer's record is kept, not overwritten by this process's
+ *     silence about it;
+ *   - a record both hold is merged field by field against the base record, so
+ *     a change to one field survives a concurrent change to another field of
+ *     the same record;
+ *   - a record the base holds and one side no longer has was removed by that
+ *     side, and the removal wins.
+ *
+ * A record this process added since the base is kept: the other writer never
+ * saw it, so it cannot have removed it.
+ *
+ * A collection the disk copy does not carry says nothing about it, so there
+ * is nothing to merge and nothing to resolve.
+ */
+function mergeCollection(key, parsed) {
+  if (!Array.isArray(parsed[key])) return;
+  const diskArr = parsed[key];
+  if (!Array.isArray(db[key])) db[key] = [];
+  const hasId = (entry) => entry && typeof entry === 'object' && Object.prototype.hasOwnProperty.call(entry, 'id') && entry.id !== undefined && entry.id !== null;
+  const oursById = new Map();
+  for (const entry of db[key]) if (hasId(entry)) oursById.set(entry.id, entry);
+  const baseById = new Map();
+  const baseArr = baseState && Array.isArray(baseState[key]) ? baseState[key] : [];
+  for (const entry of baseArr) if (hasId(entry)) baseById.set(entry.id, entry);
+  const diskIds = new Set();
+  for (const entry of diskArr) if (hasId(entry)) diskIds.add(entry.id);
+
+  // The removals, resolved against the base: a record the base holds and
+  // the disk copy does not was removed by the other writer, and a record
+  // the base holds and this process does not was removed here. Both are
+  // dropped — the other writer's removal is not undone by this process's
+  // stale copy of the record, and this process's removal is not undone by
+  // the other writer's copy of it.
+  const removedIds = new Set();
+  for (const id of baseById.keys()) {
+    if (!diskIds.has(id) || !oursById.has(id)) removedIds.add(id);
+  }
+
+  if (removedIds.size > 0) {
+    // A removal cannot be done on the record object, so the collection is
+    // filtered and the filtered array replaces the live one — the board
+    // hands out the array, and the records that survive keep their
+    // identity because they are the same objects, filtered, not rebuilt.
+    db[key] = db[key].filter((entry) => !(hasId(entry) && removedIds.has(entry.id)));
+  }
+
+  const seenText = new Set(db[key].filter((entry) => !hasId(entry)).map((entry) => JSON.stringify(entry)));
+  for (const entry of diskArr) {
+    if (!entry || typeof entry !== 'object') {
+      db[key].push(entry);
+      continue;
     }
-
-    if (removedIds.size > 0) {
-      // A removal cannot be done on the record object, so the collection is
-      // filtered and the filtered array replaces the live one — the board
-      // hands out the array, and the records that survive keep their
-      // identity because they are the same objects, filtered, not rebuilt.
-      db[key] = db[key].filter((entry) => !(hasId(entry) && removedIds.has(entry.id)));
-    }
-
-    const seenText = new Set(db[key].filter((entry) => !hasId(entry)).map((entry) => JSON.stringify(entry)));
-    for (const entry of diskArr) {
-      if (!entry || typeof entry !== 'object') {
+    if (hasId(entry)) {
+      // Removed on one side: the record does not come back.
+      if (removedIds.has(entry.id)) continue;
+      const ours = oursById.get(entry.id);
+      if (!ours) {
         db[key].push(entry);
-        continue;
-      }
-      if (hasId(entry)) {
-        // Removed on one side: the record does not come back.
-        if (removedIds.has(entry.id)) continue;
-        const ours = oursById.get(entry.id);
-        if (!ours) {
-          db[key].push(entry);
-          oursById.set(entry.id, entry);
-        } else {
-          applyMerged(ours, mergeRecord(ours, entry, baseById.get(entry.id)));
-        }
+        oursById.set(entry.id, entry);
       } else {
-        const text = JSON.stringify(entry);
-        if (!seenText.has(text)) {
-          db[key].push(entry);
-          seenText.add(text);
-        }
+        applyMerged(ours, mergeRecord(ours, entry, baseById.get(entry.id)));
+      }
+    } else {
+      const text = JSON.stringify(entry);
+      if (!seenText.has(text)) {
+        db[key].push(entry);
+        seenText.add(text);
       }
     }
+  }
+}
+
+/**
+ * Merge a keyed map from another writer's copy of the state.
+ *
+ * A map is not a list of records: its records sit under a key, and the key
+ * is their identity. So the merge is done per key, with the same three-way
+ * reasoning the records use:
+ *
+ *   - a key the disk copy holds and this process does not is adopted — the
+ *     other writer's record is kept, not overwritten by this process's
+ *     silence about it;
+ *   - a key both hold is merged field by field against the base record, so
+ *     a change to one field survives a concurrent change to another field
+ *     of the same record;
+ *   - a key the base holds and one side no longer has was removed by that
+ *     side, and the removal wins — the other writer's removal is not undone
+ *     by this process's stale copy of the record, and this process's
+ *     removal is not undone by the other writer's copy of it.
+ *
+ * A key this process added since the base is kept: the other writer never
+ * saw it, so it cannot have removed it.
+ *
+ * A map the disk copy does not carry says nothing about it, so there is
+ * nothing to merge and nothing to resolve.
+ */
+function mergeMap(key, parsed) {
+  const disk = parsed[key];
+  // A map the disk copy does not carry says nothing about it, so there is
+  // nothing to merge and nothing to resolve.
+  if (!disk || typeof disk !== 'object' || Array.isArray(disk)) return;
+  if (!db[key] || typeof db[key] !== 'object' || Array.isArray(db[key])) db[key] = {};
+  const ours = db[key];
+  const base = baseState && baseState[key] && typeof baseState[key] === 'object' ? baseState[key] : {};
+  const has = (record, k) => Object.prototype.hasOwnProperty.call(record, k);
+  // The removals, resolved against the base: a key the base holds and the
+  // disk copy does not was removed by the other writer, and a key the base
+  // holds and this process does not was removed here. Both are dropped.
+  const removed = new Set();
+  for (const k of Object.keys(base)) {
+    if (!has(disk, k) || !has(ours, k)) removed.add(k);
+  }
+  for (const k of removed) delete ours[k];
+  for (const k of Object.keys(disk)) {
+    // Removed on one side: the key does not come back.
+    if (removed.has(k)) continue;
+    const theirs = disk[k];
+    const our = ours[k];
+    // A record this process does not hold as an object is replaced by the
+    // other writer's, rather than merged into something that is not a
+    // record at all.
+    if (!our || typeof our !== 'object' || Array.isArray(our)) {
+      ours[k] = deepCopy(theirs);
+      continue;
+    }
+    const baseRecord = has(base, k) ? base[k] : null;
+    applyMerged(our, mergeRecord(our, theirs, baseRecord));
+  }
+}
+
+/**
+ * Adopt a top-level key the disk copy carries and this process does not.
+ *
+ * The file is shared, so a key this process has never heard of is the other
+ * writer's work, not garbage to be cleared. Dropping it would lose it. The
+ * keys this process owns — the merged collections, the merged maps, and the
+ * scalars like `createdAt` — are left as they are.
+ */
+function adoptUnknownKeys(parsed) {
+  const merged = new Set(MERGE_TARGETS.map((target) => target.key));
+  for (const key of Object.keys(parsed)) {
+    if (merged.has(key)) continue;
+    if (db[key] !== undefined) continue;
+    db[key] = deepCopy(parsed[key]);
   }
 }
 
