@@ -1,0 +1,1 @@
+Standing compliance check — 2026-11-09 15:15: no change from prior snapshot; 14 filled orders match 14 fills, zero risk refusals, all limits within policy, risk.tradesToday still reports 0 against per-order measured trades (data gap unresolved); this desk is paper/simulation only and is not a licensed broker.
