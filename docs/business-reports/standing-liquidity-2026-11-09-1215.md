@@ -1,0 +1,1 @@
+Standing liquidity report for 2026-11-09 12:15: universe contains 28 instruments, 26 tradable; CL failed freshness and GC has no cached series; 14 orders versus 14 fills; 3 open positions at leverage 0.45; trades today 0; monitor within limits; kill switch off.
