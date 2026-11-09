@@ -1,8 +1,10 @@
 # Agency Requirements Map — Virtual Office
 
-Owner: Business Enablement (`business_enablement`) · Task: `task_f8d9fk` ·
-Companion: `docs/agency-data-model.md` · Re-verified against the code on
-2026-11-09
+Owner: Business Enablement (`business_enablement`, roster id `be`) · Task:
+`task_f9tdsr` · Companion: `docs/agency-data-model.md` · Re-verified against
+the code on 2026-11-09
+
+Re-verified against the code for task_f9tdsr on 2026-11-09.
 
 This document states what the Virtual Office requires of itself, as a numbered
 set of falsifiable requirements, each traceable to a line of code or to a
@@ -113,11 +115,11 @@ terminal (`project-pipeline.js:43-44`).
 
 | # | stage | entry condition | exit condition | accountable (design RACI) | code's guard | enforced? |
 |---|---|---|---|---|---|---|
-| 1 | Registration | an ask exists | project created with goal and a budget | Owner | `createProject` writes `registered` (`agency.js:1090-1114`) | partially — the stage exists, the actor is not checked (`project-pipeline.js:256-276`) |
+| 1 | Registration | an ask exists | project created with goal and an acceptance bar | Owner | `createProject` writes `registered` (`agency.js:1090-1114`) | partially — the stage exists, the actor is not checked (`project-pipeline.js:256-276`) |
 | 2 | Triage | project registered | budget, deadline and a falsifiable acceptance checklist | Product Owner | `setAcceptanceCriteria` refuses a non-falsifiable checklist (`agency.js:1197-1207`, `project-pipeline.js:138-154`) | partially — the checklist is checked, budget and deadline are not, and the triage actor is not |
 | 3 | Planning | triaged | a sprint opened and tasks created with estimates and roles | PO + Orchestrator | P2 on the `triaged → planning` edge (`project-pipeline.js:273-276`); P1 forbids an active sprint before planning (`project-pipeline.js:232-240`) | partially — preconditions checked, actor not |
 | 4 | Delivery | planned | sprint work done, checklist evidenced | phase-matched delivery roles | task-level gates and P3 (`agency.js:1646-1653`, `agency.js:1611-1633`) | no — the stage is a status with no gate of its own |
-| 5 | Acceptance | delivered | the Product Owner accepts or requests changes | Product Owner (QA verifies) | P8 acceptor authorisation and P7 no-self-acceptance (`project-pipeline.js:285-302`) | yes — the only stage edge with an actor check |
+| 5 | Acceptance | delivered | the Product Owner accepts or requests changes | Product Owner (QA verifies) | P8 acceptor authorisation and P7 no-self-acceptance (`project-pipeline.js:285-302`) | yes — the entering edge and the `→ done` edge both check the acting role |
 | 6 | Done | accepted | project closed, lessons recorded | Orchestrator | P4: every criterion met, every `metBy` task done and in this project (`project-pipeline.js:200-226`, `project-pipeline.js:323-324`) | yes |
 
 **Where the code does not enforce a stage.** Registration, Triage, Planning and
@@ -145,13 +147,19 @@ order of the work (`design-project-pipeline.md:410-413`).
 
 | phase | roles eligible | gate on entry | what moves a task out |
 |---|---|---|---|
-| Planning | PO, BE, DA and the two managers (`agency.js:217-221`) | none | `advanceTask` (`agency.js:1602-1664`) |
+| Planning | PO, BE, DA (`agency.js:219-221`) | none | `advanceTask` (`agency.js:1602-1664`) |
 | Analysis | PO, BE, DA (`agency.js:219-221`) | none | `advanceTask` |
 | Design | UX, DE, AIE (`agency.js:222-225`) | none | `advanceTask` |
 | Development | SE, DE, AIE (`agency.js:223-225`) | `design_approval` | `advanceTask`, blocked while unsigned (`agency.js:1646-1653`) |
 | Review | QA, NetSec, SOC (`agency.js:226-228`) | none | status write `in_progress → review`, then the acceptance lane (`agency.js:1840-1848`) |
 | Deployment | DevOps, Cloud, IT Infra, DBA (`agency.js:229-232`) | `security_signoff` | `advanceTask`, blocked while unsigned |
 | Operations | BE, NetSec, SOC, DevOps, Cloud, IT Infra, DBA, Service Desk (`agency.js:220`, `agency.js:227-233`) | none | `advanceTask` closes the task from the last phase (`agency.js:1610-1643`) |
+
+The two managers, `orch` and `hermes`, carry every phase by capability
+(`agency.js:217-218`), but a manager is never staffable — it holds work, it does
+not do it, and an assignment to one is refused (`agency.js:860-868`,
+`agency.js:1515-1519`). The rows above therefore list the roles that may own a
+task, not every role whose capability names the phase.
 
 The phase→role table is the engine's own constant, not a derivation from roster
 order: `PHASE_ROLE` names the role the office expects for each phase
@@ -201,7 +209,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-017** The acceptance lane has exactly one entry, `in_progress → review`, taken by the executor or an acceptor (`agency.js:1840-1848`).
 - **FR-018** The acceptance lane has exactly two exits: `done` on acceptance and `in_progress` when changes are requested (`agency.js:401-405`, `agency.js:1819-1839`).
 - **FR-019** A status write to `done` from any status other than `review` is refused with `completion_requires_advance` (`agency.js:1769-1778`).
-- **FR-020** Only `client`, `orchestrator_lead` or `product_owner_product_manager` may accept a task, and QA is not among them (`agency.js:148`, `agency.js:1749-1753`).
+- **FR-020** A caller may accept a task only if its matrix role is `client`, `orchestrator_lead` or `product_owner_product_manager` — QA is not among them — or if it is an `owner` or `console` principal, which the engine also accepts (§7, G-04) (`agency.js:148-149`, `agency.js:1749-1753`).
 - **FR-021** The executor of a task may not accept that task (`agency.js:1756-1758`, `agency.js:1786-1788`).
 - **FR-022** A task's `acceptanceStatus` verdict other than `pending` requires an acceptor who is not the executor (`agency.js:2379-2398`).
 - **FR-023** A task's phase advances one phase at a time, and a patch that changes the phase is refused unless it names the next phase and that phase's gate is approved (`agency.js:1602-1664`, `agency.js:2356-2366`).
@@ -211,6 +219,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-027** A blocked task records why it is blocked, and the reason is cleared on any other status (`agency.js:1921-1927`).
 - **FR-028** A task in `in_progress` or `review` may not be cancelled (`agency.js:2517-2519`).
 - **FR-029** A task may carry at most 8 attachments of kind `screenshot` or `file`, whose names must be plain file names, and an attachment is served only over the office's own authenticated route (`agency.js:129-132`, `agency.js:2429-2457`, `server.js:2803-2838`).
+- **FR-083** A task whose role no agent could ever hold — a manager's role, or a role that cannot work the task's phase — is repaired once, when the state is loaded: the role is re-derived from the phase→role table and the owner released (`agency.js:572-589`).
 
 ### 4.4 Capacity and hours
 
@@ -335,7 +344,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 | FR-017 | The lane has one entry: `in_progress → review`. | `agency.js:1840-1848` |
 | FR-018 | The lane has two exits: `done` and `in_progress`. | `agency.js:401-405` |
 | FR-019 | `done` from outside the lane is refused. | `agency.js:1769-1778` |
-| FR-020 | Only client, orchestrator lead or PO accept a task. | `agency.js:148`, `agency.js:1749-1753` |
+| FR-020 | Task acceptance is limited to client, orchestrator lead or PO, plus owner/console principals. | `agency.js:148-149`, `agency.js:1749-1753` |
 | FR-021 | The executor may not accept its own task. | `agency.js:1786-1788` |
 | FR-022 | A non-pending verdict needs an acceptor who is not the executor. | `agency.js:2379-2398` |
 | FR-023 | A phase advances one step at a time and only through its gate. | `agency.js:1602-1664` |
@@ -398,6 +407,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 | FR-080 | The console observes; the engine commands. | D9.1 |
 | FR-081 | A GET computes and does not persist. | D9.6 |
 | FR-082 | No harness under `tools/` reports a skipped check. | `tools/sop-consistency-check.js:611-625` |
+| FR-083 | A task whose role no agent could hold is repaired at load. | `agency.js:572-589` |
 | FR-N01 | The office is billed per token and tracks spend per role. | `AGENTS.md:48-51` |
 | FR-N02 | Structured output is filtered at the source. | `AGENTS.md:56-57` |
 | FR-N03 | A file's size is checked before it is read. | `AGENTS.md:60-61` |
@@ -463,7 +473,7 @@ that document does not already name.
 
 **G-16 — D4's `409 duplicate_active_sprint` is not implemented.** D4 says close-and-roll happens only when the caller intends it, and a caller that does not get `409 duplicate_active_sprint` instead of a silent second active sprint (`agency-decisions.md:31-37`); `createSprint` always rolls the incumbent over (`agency.js:1387-1392`) and the HTTP route maps a failed sprint to `400` with no such code (`server.js:2904-2918`). *Consequence:* a sprint can be closed without the caller's intent, and the reason for the close is never recorded. *Cheapest fix:* honour an explicit `closeIncumbent: true` in the sprint body and refuse with `409 duplicate_active_sprint` otherwise.
 
-**G-17 — D5's phase→role table is shipped, but its fallback still derives from roster order.** D5 replaces both `ROSTER.find(...)` derivations with a seven-row phase→role table (`agency-decisions.md:39-55`); the engine now holds that table as `PHASE_ROLE` and reads it in `defaultRoleForPhase` and `roleForPhase` (`agency.js:97-105`, `agency.js:835-853`), with a migration that repairs the roles the old derivation wrote (`agency.js:572-586`). The one derivation left is the fallback: when the preferred role is not staffed at a site, `defaultRoleForPhase` picks the first roster entry that can work the phase (`agency.js:838`). *Consequence:* at a site that does not staff the expected role, the role a task lands on is decided by catalogue order again — the defect D5 was written to end, in a narrower form. *Cheapest fix:* make the fallback explicit per site (the site profile names the substitute role) or refuse to create a task for a phase the site staffs differently, instead of picking by order.
+**G-17 — D5's phase→role table is shipped, but its fallback still derives from roster order.** D5 replaces both `ROSTER.find(...)` derivations with a seven-row phase→role table (`agency-decisions.md:39-55`); the engine now holds that table as `PHASE_ROLE` and reads it in `defaultRoleForPhase` and `roleForPhase` (`agency.js:97-105`, `agency.js:835-853`), with a migration that repairs the roles the old derivation wrote (`agency.js:572-589`). The one derivation left is the fallback: when the preferred role is not staffed at a site, `defaultRoleForPhase` picks the first roster entry that can work the phase (`agency.js:838`). *Consequence:* at a site that does not staff the expected role, the role a task lands on is decided by catalogue order again — the defect D5 was written to end, in a narrower form. *Cheapest fix:* make the fallback explicit per site (the site profile names the substitute role) or refuse to create a task for a phase the site staffs differently, instead of picking by order.
 
 **G-18 — The console still writes on the engine's task route.** D9.2 requires the owner UI and the engine's internal agents not to share a write API, and names `POST /api/agency/task/:id/status` as the route the console was using (`agency-decisions.md:466-478`); the shift deck still posts acceptance and change requests to that exact route (`public/shift-layer.js:938-947`). *Consequence:* the console holds the same trust level as a drive-by web page, which is the root D9.2 was written to close. *Cheapest fix:* give the console a separate owner-action route that calls the same engine method behind the console session, and leave `/status` for agents only.
 

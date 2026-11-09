@@ -1,8 +1,10 @@
 # Design Spec — Office Board & Workload Panels
 
-**Task:** task_dsf7oe · Design phase · owner `ui_ux_designer` · deliverable kind `doc` — this specification only. No code, state file or service change is part of this deliverable.
+**Task:** task_01ajez · Design phase · owner `ui_ux_designer` · deliverable kind `doc` — this specification only. No code, state file or service change is part of this deliverable.
 
-**Revision note.** The first draft of this document described the retired JARVIS console (`public/jarvis.js` / `public/jarvis.css` — both gone, see `docs/foundry-console.md`). It named helpers, classes, colour variables and a popup surface that FOUNDRY does not have. This revision replaces every one of those with what the console does today, verified against `public/index.html`, `public/app.js`, `public/model.js`, `public/app.css`, `public/shift-layer.js` (not used here), `agency.js` and `server.js` as they stand.
+**Re-verified against the code for task_01ajez on 2026-11-09.** Every console claim below (line references, element ids and classes, endpoints, poll intervals, model functions, agency field names) was re-checked against `public/index.html`, `public/app.js`, `public/model.js`, `public/app.css`, `agency.js`, `server.js` and `tools/ui_screens.js` on that date.
+
+**Revision note.** The first draft of this document described the retired JARVIS console (`public/jarvis.js` / `public/jarvis.css` — both confirmed gone from `public/`, see `docs/foundry-console.md`). It named helpers, classes, colour variables and a popup surface that FOUNDRY does not have. This revision replaces every one of those with what the console does today, verified against `public/index.html`, `public/app.js`, `public/model.js`, `public/app.css`, `public/shift-layer.js` (not used here), `agency.js` and `server.js` as they stand.
 
 ---
 
@@ -14,7 +16,7 @@ FOUNDRY is a **hash-routed single-page console**, not a popup console. Facts the
 - There is **no agency flyout** and no `#menu-popup`. The only overlays are the ones listed above.
 - Screens are functions dispatched by `currentScreen()` (`public/app.js` L1446–1461): `home`, `projects`, `project`, `agents`, `offices`, `organization`, `analytics`, `execution`, `activity`, `settings`, `integrations`, `more`. `render()` (L1482–1515) writes the page head and then `currentScreen()` into `#fdContent`.
 - A panel in FOUNDRY is a `<section class="fd-panel">` with a `.fd-panel-head` (an `<h2>` and an optional `.fd-count` badge) and a `.fd-panel-body`. Every existing panel on every screen is built exactly that way.
-- The live data path is: `GET /api/opencode/live` (server.js L2379 → `fetchLiveData()` L2296–2343, `agency: agency.state()` at L2330) → `state.board = data.agency` (app.js L319) → `buildModel()` in `public/model.js` (L184) → `model()`. Polling is `setInterval(syncLive, 7000)` (app.js L1854); `syncCapacity` runs every 20 s (L1855). `syncLive()` calls `rebuild()` then `render()` (L326–327), so **every panel in every screen already re-renders on the 7 s cadence**.
+- The live data path is: `GET /api/opencode/live` (server.js L2379 → `fetchLiveData()` L2296–2343, `agency: agency.state()` at L2330) → `state.board = data.agency` (app.js L319) → `buildModel()` in `public/model.js` (L184) → `model()`. Polling is `setInterval(syncLive, 7000)` (app.js L1854); `syncCapacity` runs every 20 s (L1855). `syncLive()` calls `rebuild()` then `render()` (L326–327), so **every panel in every screen already re-renders on the 7 s cadence**. The server caches that payload for 4 s (server.js L2298); the 7 s console poll is longer than the cache, so the console always sees a freshly built payload.
 
 **Where the two panels go.** Both are added to the **Organization screen** (`screenOrganization()`, app.js L1053–1140, route `#/organization`; `ROUTE_TITLES.organization = ['Organization', 'The people, the roles and the work']`). The screen already carries the office-state panels: Leadership, Escalations, the worker cards, the Orchestrator composer and the Standup. The board is "the work" and the workload is "the people" — the screen's own title says so.
 
@@ -42,11 +44,11 @@ Empty, loading and error states live **inside each panel's own `.fd-panel-body`*
 
 The JARVIS-era classes `.wl-row`, `.wl-line` and `.muted-note` **do not exist** in `public/app.css`. Do not reference them.
 
-**Colour.** FOUNDRY's variables only (app.css L15–36): `--fd-bg`, `--fd-bg-2`, `--fd-panel`, `--fd-panel-2`, `--fd-panel-3`, `--fd-line`, `--fd-line-strong`, `--fd-text`, `--fd-text-2`, `--fd-muted`, `--fd-cyan`, `--fd-blue`, `--fd-violet`, `--fd-pink`, `--fd-green`, `--fd-amber`, `--fd-red`. There is **no** `--accent`, no `--ok` / `--warn` / `--danger`, no `--border`, no `--text`. The mapping from the old names: accent → `--fd-cyan`, ok → `--fd-green`, warn → `--fd-amber`, danger → `--fd-red`, muted → `--fd-muted`, border → `--fd-line`, panel → `--fd-panel`, text → `--fd-text`. No new hex values, anywhere.
+**Colour.** FOUNDRY's own variables only (app.css L15–35): `--fd-bg`, `--fd-bg-2`, `--fd-panel`, `--fd-panel-2`, `--fd-panel-3`, `--fd-line`, `--fd-line-strong`, `--fd-text`, `--fd-text-2`, `--fd-muted`, `--fd-cyan`, `--fd-blue`, `--fd-violet`, `--fd-pink`, `--fd-green`, `--fd-amber`, `--fd-red`. Note that app.css L37–46 **does** define a second set of legacy aliases (`--bg`, `--panel`, `--text`, `--muted`, `--border`, `--accent`, `--ok`, `--warn`, `--danger`) — they exist for the Harbor Shift layer (`public/shift-layer.css`), not for FOUNDRY, and they point at `--fd-panel-2`, not `--fd-panel`. The panels use the `--fd-*` tokens and never the aliases. The old JARVIS names map to: accent → `--fd-cyan`, ok → `--fd-green`, warn → `--fd-amber`, danger → `--fd-red`, muted → `--fd-muted`, border → `--fd-line`, panel → `--fd-panel-2`, text → `--fd-text`. No new hex values, anywhere.
 
 **Hooks.** The panels are rendered by the screen function, which is called by `render()`, which is called by `syncLive()` on the 7 s poll. There is no `updatePopup()` chain and no `render*(liveAgency)` convention in FOUNDRY. A new render function takes the **model** (`m`), not the raw payload, and reads `model()`.
 
-**Data.** Read `model()` (`m`). Do not add a second poll against `/api/agency/state`: that endpoint writes the state file, and the UI must never write state.
+**Data.** Read `model()` (`m`). Do not add a second poll against `/api/agency/state`: that route (server.js L2706–2709) returns the very same `agency.state()` payload that `/api/opencode/live` already carries (server.js L2330), so polling it would be a redundant second read of the engine, and the console's UI must never be a writer of office state.
 
 ---
 
@@ -68,7 +70,9 @@ All field names below are the engine's, as published. `m` is the model from `bui
 | `m.metrics.currentSprint` | `name`, `endDate`, `daysRemaining` | `Sprint 3 · 4d left` |
 | `m.metrics.currentSprint` | `totalTasks`, `doneTasks`, `openTasks`, `blockedTasks`, `inProgressTasks` | `12 tasks · 5 done · 4 in flight` |
 
-`m.metrics.currentSprint` is already normalised by the engine (`agency.js` L2148–2159) and is what the Analytics screen reads (app.js L1212–1213) — use it; the raw sprint list (`state.board.sprints[]`: `id`, `projectId`, `name`, `goal`, `startDate`, `endDate`, `status`, `createdAt`) is only needed for a collapsed history and is not required by this task.
+`m.metrics.currentSprint` is already normalised by the engine (`agency.js` L2233–2244) and is what the Analytics screen reads (app.js L1180, L1212–1213) — use it; the raw sprint list (`state.board.sprints[]`: `id`, `projectId`, `name`, `goal`, `startDate`, `endDate`, `status`, `createdAt`, published by `agency.state()` at agency.js L2315) is only needed for a collapsed history and is not required by this task. Two caveats the header must respect: `currentSprint` is **`null`** when the engine has no sprint for the active project (agency.js L2244) — then the header reads `No active sprint`, never `undefined`; and `currentSprint` carries **no** `projectId`, so the project it belongs to is resolved by matching `currentSprint.id` against `state.board.sprints[]`.
+
+**Scope of `m.metrics`.** `m.metrics` is `agency.state().metrics` → `agency.metrics()` with no project id (agency.js L2324, L2170–2302). The engine scopes that report to the **active project**: `currentSprint`, `velocity`, `leadTime` and `sla` describe that project only, while `utilization`, `tokens` and `escalations` are office-wide. The Workload panel's numbers are therefore office-wide and must not be read as project figures; the Board header's sprint line is project-scoped and is labelled as such.
 
 **Task rows** — from `m.tasks` (the raw task objects; note that `m.projects[].tasks` is a *reduced* copy without `points`, `gates`, `blockedReason`, `dueAt` or `acceptanceStatus`, so the board must read `m.tasks`):
 
@@ -81,18 +85,19 @@ All field names below are the engine's, as published. `m` is the model from `bui
 | `ownerId` | owner name from `m.agentById.get(ownerId)`; `unassigned` when null or unknown |
 | `role` | matrix role, shown under the title when there is no owner |
 | `estimateHours`, `points` | `8h · 2pt` |
-| `gates` | object keyed by gate id (`design_approval`, `security_signoff`); value `'approved'` when cleared (agency.js L1901–1905) |
+| `projectId` | the project the task belongs to; joined to `m.projects[]` for the name |
+| `gates` | object keyed by gate id (`design_approval`, `security_signoff`); the id's value is `'approved'` once the gate is cleared (agency.js L1986–1990). The same object also carries `<id>_by`, `<id>_byAgent` and `<id>_at`, which the badge ignores |
 | `blockedReason` | second line, in the danger tone |
 | `dueAt` | date (`dateLabel`) + on-time / overdue chip |
-| `acceptanceStatus` | `pending` / `accepted` / `changes_requested` chip (agency.js L1776–1787) |
-| `deliverable` | **an object** `{kind, summary, ref, url, at}` (`agency.js` L2322–2339): presence indicator only, never the `ref` path. Only the simulated board seed carries a bare string (`public/model.js` L677), so the renderer must handle both shapes without assuming either |
+| `acceptanceStatus` | `pending` / `accepted` / `changes_requested` chip (written by `applyStatusTransition()`, agency.js L1858–1873) |
+| `deliverable` | **an object** `{kind, summary, ref, url, at}` (agency.js L2418–2424): presence indicator only, never the `ref` path. Only the simulated board seed carries a bare string (`public/model.js` L677), so the renderer must handle both shapes without assuming either |
 | `createdAt` | sort key and age |
 | `startedAt`, `completedAt` | age and on-time calculation |
 | `sprintId` | the sprint the task sits in (a "Sprint 2" tag on the row) |
 
-**Blocked age.** A task carries **no** `blockedSince` field. The age of a blocked task comes from its open escalation: `m.openEscalations.find(e => e.taskId === task.id)` → `blockedSince` (escalation records are written in agency.js L1964–1995 with `id`, `taskId`, `taskTitle`, `owner`, `reason`, `level`, `matrixRole`, `blockedSince`, `createdAt`, `resolvedAt`). A blocked task with no open escalation shows no age badge.
+**Blocked age.** A task carries **no** `blockedSince` field. The age of a blocked task comes from its open escalation: `m.openEscalations.find(e => e.taskId === task.id)` → `blockedSince` (escalation records are written in agency.js L2069–2080 with `id`, `taskId`, `taskTitle`, `owner`, `reason`, `level`, `matrixRole`, `blockedSince`, `createdAt`, `resolvedAt`). A blocked task with no open escalation shows no age badge.
 
-**Gates.** Which gate applies to a phase is published by the vocabulary: `state.vocab.gates` is `[{ phase, id, label, approverRoles }]` (agency.js L2658–2666) — `Design approval` gates Development, `Security sign-off` gates Deployment (agency.js L88–99). The badge text is the published `label`, never "locked".
+**Gates.** Which gate applies to a phase is published by the vocabulary: `state.vocab.gates` is `[{ phase, id, label, approverRoles }]` (agency.js L2746–2751) — `Design approval` gates Development, `Security sign-off` gates Deployment (the `GATES` table, agency.js L108–119). The badge text is the published `label`, never "locked".
 
 ### Workload & Resources
 
@@ -104,7 +109,7 @@ All field names below are the engine's, as published. `m` is the model from `bui
 | `init` | initial-letter avatar (`initials()` is applied by the model) |
 | `title`, `matrixRole` | subtitle under the name |
 | `manager` | **false for every row in this panel**; managers live in the Leadership panel |
-| `department` | group header; the department order is `state.vocab.departments` (agency.js L2691) |
+| `department` | group header; the department order is `state.vocab.departments` (agency.js L2776) |
 | `phases[]` | detail card only |
 | `status` | `working` / `idle` / the current task's blocked or review status (model.js L381–390) |
 | `loadHours`, `capacityHours` | `14 h of 32 h` |
@@ -114,12 +119,12 @@ All field names below are the engine's, as published. `m` is the model from `bui
 | `currentTask`, `currentTaskId`, `currentTaskStatus` | `now: <title>` (the model already carries the task **title**, not `activeTaskTitle`) |
 | `phase`, `projectName` | `now: … · Development · Project name` |
 
-- **`freeHours` is not on `m.agents`.** It exists on the raw roster (`state.board.roster[].freeHours`, agency.js L862). The panel computes it as `capacityHours − loadHours` from the model, which is the same number.
+- **`freeHours` is not on `m.agents`.** It exists on the raw roster (`state.board.roster[].freeHours`, agency.js L947). The panel computes it as `capacityHours − loadHours` from the model, which is the same number.
 - **`m.agents[].utilization` is clamped to 0–1** (model.js L402). An agent loaded to 120 % shows `utilization === 1` in the model. Over-capacity must therefore be detected from the raw numbers (`loadHours > capacityHours`), never from `utilization`.
 
 **Aggregate** — from `m.workforce` (model.js L537–545): `total`, `working`, `available`, `busy`, `managers`, `load`, `capacity`. This is the same aggregate the Analytics screen prints (`m.workforce.load / m.workforce.capacity`, app.js L1214).
 
-**Metrics** — from `m.metrics` (`agency.metrics()`, agency.js L2146–2216):
+**Metrics** — from `m.metrics` (`agency.metrics()`, agency.js L2170–2302):
 
 | field | render |
 |---|---|
@@ -132,8 +137,8 @@ All field names below are the engine's, as published. `m` is the model from `bui
 
 **Cross-panel rules.**
 
-- The board header's count badge = the number of board rows = the number of tasks in `m.tasks` whose status is **not** in `m.closedStatuses` (`done`, `cancelled` — agency.js L334). That set includes `backlog` and `blocked`.
-- `window.officeStatus().openTasks` (app.js L1874) counts `m.openStatuses` only (`ready`, `in_progress`, `review` — agency.js L328) and is therefore **a different number** from the board's row count. The board must say which one it shows: the header badge is the board's row count, and the header line carries `N in flight` (`status === m.workingStatus`) and `M blocked` separately. No new global number is invented.
+- The board header's count badge = the number of board rows = the number of tasks in `m.tasks` whose status is **not** in `m.closedStatuses` (`done`, `cancelled` — agency.js L354). That set includes `backlog` and `blocked`.
+- `window.officeStatus().openTasks` (app.js L1874) counts `m.openStatuses` only (`ready`, `in_progress`, `review` — agency.js L348) and is therefore **a different number** from the board's row count. The board must say which one it shows: the header badge is the board's row count, and the header line carries `N in flight` (`status === m.workingStatus`) and `M blocked` separately. No new global number is invented.
 - The escalation count shown by the Organization screen's Escalations panel (`m.openEscalations.length`, app.js L1079) and by the topbar bell badge (`#fdBellBadge`, app.js L1545) equals `m.metrics.escalations.open`. The board's escalation line uses the same source.
 
 ---
@@ -169,7 +174,7 @@ Rules:
   - middle: `.fd-row-main` → `.fd-row-title` (the task title) and `.fd-row-sub` (`status · estimate · points · owner`);
   - right: the status pill `.fd-pillbadge.tone-*`, the gate badge `.fd-board-gate` when a gate is pending, the due chip, the deliverable glyph and the age label `.fd-board-age`.
 - **Phase chip colour** (existing vars only; the label always carries the meaning): Planning `--fd-cyan`, Analysis `--fd-blue`, Design `--fd-violet`, Development `--fd-green`, Review `--fd-amber`, Deployment `--fd-red`, Operations `--fd-text-2`.
-- **Status pill tone.** The engine publishes the tone (`agency.js` L364–367): `backlog → muted`, `ready → info`, `in_progress → warn`, `review → accent`, `blocked → danger`, `done → ok`, `cancelled → muted`. The new helper `statusToneClass(tone)` maps them to FOUNDRY's pill classes: `ok → tone-ok`, `danger → tone-danger`, `warn → tone-amber`, `accent → tone-violet`, `info → tone-cyan`, `muted → tone-muted`. (The existing mapping in `screenProject` (app.js L874) has no case for `info` and drops `ready` to grey — the new panels handle `info`.)
+- **Status pill tone.** The engine publishes the tone (`agency.js` L384–387): `backlog → muted`, `ready → info`, `in_progress → warn`, `review → accent`, `blocked → danger`, `done → ok`, `cancelled → muted`. The new helper `statusToneClass(tone)` maps them to FOUNDRY's pill classes: `ok → tone-ok`, `danger → tone-danger`, `warn → tone-amber`, `accent → tone-violet`, `info → tone-cyan`, `muted → tone-muted`. (The existing mapping in `screenProject` (app.js L874) has no case for `info` and drops `ready` to grey — the new panels handle `info`.)
 - **Gate badge.** A task whose phase has a gate in `state.vocab.gates` and whose `gates[gate.id] !== 'approved'` shows `.fd-board-gate` with the gate's published `label` and the `shield` icon. The badge disappears on the next render after the gate is approved — within one 7 s poll, no reload.
 - **Blocked rows.** Show `blockedReason` in the danger tone, and the age of the matching open escalation as a trailing `.fd-board-age` label (`3h blocked`). The age format is `ageLabel()` (§5, "Refresh and aging"); a task with no open escalation shows no age.
 - **Unassigned.** `ownerId` null or not in `m.agentById` → `unassigned` in the amber tone, never a name.
@@ -196,7 +201,7 @@ Rules:
 ### Refresh and aging
 
 - `ageLabel(ts)` (new, in `app.js`) implements the escalation panel's age rule, as written in `docs/design-escalation-panel.md` §3: age = `Date.now() − ts`; under 1 h → `just now`; under 24 h → `Nh`; 24 h and over → `Nd Nh` (e.g. `3d 7h`); a negative delta (clock skew) clamps to `just now`; an unusable clock → `age —`. `timeAgo()` from `model.js` is not used for these ages — it renders a different format.
-- The engine's own escalation level rule is `min(3, 1 + floor(ageHours / 24h))` (agency.js L1933 and L1968, `BLOCK_ESCALATION_MS = 24 h`, agency.js L131). The board shows the age; the level stays the escalation panel's business, and the two must agree.
+- The engine's own escalation level rule is `min(3, 1 + floor(ageHours / 24h))` (agency.js L2018 when a level is derived on read, L2053 when one is raised, `BLOCK_ESCALATION_MS = 24 h`, agency.js L151). The board shows the age; the level stays the escalation panel's business, and the two must agree.
 - Aging happens between renders from the stored API value; there is no timer and no second poll.
 - Capacity, status and owner are replaced wholesale on every successful poll. A failed poll keeps the last good rows and marks the panel stale (`state.lastSync`, app.js L133 and L320).
 
@@ -212,7 +217,7 @@ Rules:
 - **FOUNDRY has no `:focus-visible` rule today** (app.css only styles `:focus` on inputs, L198, L619, L695). The new panels add one for their interactive parts — visible focus is a requirement, not a preference.
 - Semantics: phase and status are never colour-only; every chip carries its text label. Rows are not `<button>`s that pretend to be links.
 - Contrast: `--fd-muted` on `--fd-panel` measures roughly 6:1 and passes AA for normal text; text below 12 px uses `--fd-text-2` (roughly 11:1). The muted token line is checked against `--fd-panel`, not against the page background.
-- Reduced motion: the in-progress pulse is CSS only, no JS timer, and it is switched off inside the existing `@media (prefers-reduced-motion: reduce)` block in app.css (L421–423) — the same block that already stops the orb's ring animation. Rows still change colour without animating.
+- Reduced motion: any in-progress pulse the panels add is CSS only, with no JS timer, and it is switched off inside the existing `@media (prefers-reduced-motion: reduce)` block in app.css (L421–423) — a block that today holds exactly one rule, the orb's ring animation (L422). Rows still change colour without animating.
 - Focus order: page head, then the board's rows top to bottom, then the workload rows top to bottom. No index manipulation, no positive `tabindex`.
 
 ---
@@ -235,14 +240,14 @@ Each criterion is true or false and is checkable in `public/app.js` / `public/ap
 12. While `model()` is null, each panel body shows the console's standard `.fd-empty` copy `The office has not answered yet.` and no partial rows; when `Date.now() - state.lastSync > 21000`, the panel keeps its rows and shows a `.fd-note.is-warn` containing `last updated`.
 13. `public/app.css` gains `.fd-meter.tone-danger > i`, `.fd-board`, `.fd-board-row`, `.fd-board-phase` (with its per-phase colour rules), `.fd-board-gate`, `.fd-board-age`, `.fd-board-toggle`, `.fd-wl`, `.fd-wl-row`, `.fd-wl-dept` and `.fd-wl-token`; every new rule uses existing `--fd-*` variables and adds no hex value, and a `:focus-visible` rule exists for `.fd-board-toggle` and `.fd-wl-row`.
 14. No new `setInterval`, no new `fetch`, no request to `/api/agency/state`, no new dependency, and nothing under `state/` is written or read by the panels.
-15. `tools/ui_screens.js` gains, in the `organization` screen entry, checks for `#fdContent .fd-board-row` and `#fdContent .fd-wl-row`, and `node tools/ui_verify.js` completes with no console error on the affected screen.
+15. `tools/ui_screens.js` gains, in the `organization` screen entry, measures for `#fdContent .fd-board-row` and `#fdContent .fd-wl-row`, and `node tools/ui_verify.js` completes with no console error on the affected screen. Because criterion 1 removes the "The workforce" card grid, the same screen entry must also be repaired: its `ready` selector (`#fdContent .fd-grid-cards .fd-panel`, ui_screens.js L157) and its `cards` measure and "the workforce is shown" check (L161, L167) point at the grid that is being removed and must be repointed at the Workload panel (for example `#fdContent .fd-wl-row`, with the check renamed "the workload is shown"). A screen check that can no longer pass is a failure, not a skip.
 
 ---
 
 ## 8. Handoff notes for SE / DevOps
 
-- **No new endpoint.** The panels read the model that the existing poll already produces: `GET /api/opencode/live` → `data.agency` (= `agency.state()`) → `state.board` → `buildModel()` in `public/model.js` → `model()`. Do not add a fetch to `/api/agency/state` from the UI — that endpoint writes the state file.
+- **No new endpoint.** The panels read the model that the existing poll already produces: `GET /api/opencode/live` → `data.agency` (= `agency.state()`) → `state.board` → `buildModel()` in `public/model.js` → `model()`. Do not add a fetch to `/api/agency/state` from the UI: it returns the same `agency.state()` payload the live poll already carries (server.js L2330 vs L2706–2709), so it would be a redundant second read of the engine. (The escalation spec repeats the older wording, "that endpoint writes the state file" — the route is a read; the reason not to poll it is that the console must not read the engine twice.)
 - **Where the code goes.** `public/app.js`: the new renderers and their helpers (`renderBoard`, `renderWorkload`, `statusToneClass`, `phaseClass`, `ageLabel`, `capacityTone`), called from `screenOrganization()`. `public/app.css`: the new classes in §7. Nothing else changes. No change to `server.js`, `agency.js`, `public/model.js` or `state/`.
-- **The escalation panel's facts, restated against the current console** (`docs/design-escalation-panel.md` is JARVIS-era: it places its panel in `#menu-popup`, cites `el()`, `updatePopup()`, `syncOpenCodeLive()` and `.wl-row`, and none of those exist in FOUNDRY). What is true today: the Escalations panel is the `<section class="fd-panel">` in `screenOrganization()` (app.js L1078–1091) with a `.fd-count` badge reading `m.openEscalations.length`; the topbar bell badge (`#fdBellBadge`, app.js L1545–1548) shows the same number; `m.metrics.escalations.open` is the engine's own count (agency.js L2208–2215) and must equal it. The age rule this spec copies verbatim into `ageLabel()` is the escalation spec's §3 rule (`just now` / `Nh` / `Nd Nh`, negatives clamped, `age —` when the clock is unusable). **That document needs the same correction in its own task** — it is not fixed by this one.
+- **The escalation panel's facts, restated against the current console** (`docs/design-escalation-panel.md` is JARVIS-era: it places its panel in `#menu-popup`, cites `el()`, `updatePopup()`, `syncOpenCodeLive()` and `.wl-row`, and none of those exist in FOUNDRY). What is true today: the Escalations panel is the `<section class="fd-panel">` in `screenOrganization()` (app.js L1078–1091) with a `.fd-count` badge reading `m.openEscalations.length`; the topbar bell badge (`#fdBellBadge`, app.js L1543–1548) shows the same number; `m.metrics.escalations.open` is the engine's own count (agency.js L2293–2300) and must equal it. The age rule this spec copies verbatim into `ageLabel()` is the escalation spec's §3 rule (design-escalation-panel.md L38: `just now` / `Nh` / `Nd Nh`, negatives clamped, `age —` when the clock is unusable). **That document needs the same correction in its own task** — it is not fixed by this one.
 - **Verification.** `tools/ui_screens.js` is the single definition of the screens; `node tools/ui_verify.js` sweeps every screen on desktop and phone with the browser console watched for errors. A check that cannot run is a failure, not a skip (`docs/foundry-console.md`). The console's assets are never cached (`?v=__BUILD__`), so a changed `app.js` / `app.css` is a new URL; only `server.js` changes require restarting the office.
 - **Out of scope for this task:** pagination (render every row and let the panel scroll), editing or assigning from the panel, resolving escalations, and any change to the existing Leadership, Escalations, Orchestrator or Standup panels.
