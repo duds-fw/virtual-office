@@ -206,9 +206,17 @@ function resolveStateDir(requested, liveDirs) {
 /**
  * Prepare the harness's state directory and point the office's modules at it.
  *
- * The requested directory is honoured when it is scratch space; when it is
- * not, the harness's own default is used and the substitution is reported.
- * Either way the directory that gets emptied is one a harness may empty.
+ * The directory that gets emptied is the harness's own: the one it claimed
+ * through `useStateDir()`, or the default it passed in. The environment never
+ * chooses. `AGENCY_STATE_DIR` in the environment is the office's live book,
+ * and a harness that inherits it must not empty it — that is the defect this
+ * file exists to prevent.
+ *
+ * When the harness's own directory is not one it may empty — because it is
+ * the office's live state, or because it is not scratch space — a private
+ * scratch directory is created instead, and the substitution is reported.
+ * Either way the directory that gets emptied is one a harness may empty, and
+ * the run continues.
  *
  * Must run before any office module is required: the office's modules
  * resolve the state directory once, when they load.
@@ -230,19 +238,38 @@ function resolveStateDir(requested, liveDirs) {
  * recreated in scratch, and AGENCY_CREDENTIALS_FILE still points at scratch.
  */
 function prepareState(defaultDir, liveDirs, options = {}) {
-  const requested = process.env.AGENCY_STATE_DIR || defaultDir;
-  let dir;
-  try {
-    dir = resolveStateDir(requested, liveDirs);
-  } catch (e) {
-    dir = resolveStateDir(defaultDir, liveDirs);
-    console.warn(`[test-state] ${e.message}; using ${dir} instead`);
+  const live = liveDirs || liveStateDirs();
+  // The harness's own directory: what it claimed, or what it passed in. The
+  // environment's directory is never a candidate — that one is the office's.
+  const candidates = [];
+  const claimed = [...claimedDirs];
+  if (claimed.length) candidates.push(claimed[claimed.length - 1]);
+  candidates.push(defaultDir);
+
+  let dir = null;
+  let firstError = null;
+  for (const candidate of candidates) {
+    try {
+      dir = resolveStateDir(candidate, live);
+      break;
+    } catch (e) {
+      if (!firstError) firstError = e;
+    }
+  }
+  if (!dir) {
+    // Nothing the harness named may be emptied. A private scratch directory
+    // always can be.
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agency-harness-'));
+    console.warn(`[test-state] ${firstError.message}; using ${dir} instead`);
   }
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   // The office's modules read this at load time, so the harness and the
   // modules it exercises read the same book.
   process.env.AGENCY_STATE_DIR = dir;
+  // The harness owns this directory now, so it is not the office's live
+  // state for the rest of the process.
+  claimedDirs.add(dir);
   // The credential store belongs to the state it guards. A harness that
   // starts an office must not let it write the office's real store.
   process.env.AGENCY_CREDENTIALS_FILE = path.join(dir, 'credentials.json');
@@ -300,18 +327,25 @@ function isolatedStateEnv(defaultDir, env = process.env) {
 /**
  * Point the office's modules at a state directory of this harness's choosing.
  *
- * `prepareState` honours `AGENCY_STATE_DIR` when the environment names one,
- * because the service sets it to the office's own state. A harness that runs
- * inside the service's environment therefore has to say which directory it
- * means *before* it calls `prepareState`, or it prepares the office's state
- * instead of its own. That decision belongs here, where the environment
- * variable is already owned: no other module needs to read it.
+ * This is the claim: "the directory I mean". The harness names the directory
+ * it works in, and `prepareState` empties that one rather than the one the
+ * environment happened to inherit. A claim withdraws the directory from the
+ * environment's authority — it is the harness's own scratch space — but it
+ * never withdraws it from the office's: the directory the service named is
+ * protected whether or not a harness claimed it.
  *
  * Must run before any office module loads — the modules resolve the state
  * directory once, when they load.
  */
 function useStateDir(dir) {
-  process.env.AGENCY_STATE_DIR = path.resolve(dir);
+  const resolved = path.resolve(dir);
+  if (SERVICE_STATE_DIR && resolved === SERVICE_STATE_DIR) {
+    throw new Error(
+      `${resolved} is the office's live state — a harness may not claim it`
+    );
+  }
+  claimedDirs.add(resolved);
+  process.env.AGENCY_STATE_DIR = resolved;
   return process.env.AGENCY_STATE_DIR;
 }
 
