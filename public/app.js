@@ -1344,13 +1344,64 @@ function renderWorkload(m) {
   </section>`;
 }
 
+/**
+ * The Escalations panel: every open escalation with the level the engine gave
+ * it, the owner that level escalates to, and how long it has been blocked.
+ * Under the open rows the resolved escalations are listed, with their count.
+ *
+ * The panel is read-only. It renders no control and reads no other source
+ * than the model the live poll already produces.
+ */
+function renderEscalations(m) {
+  const title = `<h2 id="fdEscalationsTitle">${icon('clipboard', 17)} Escalations</h2>`;
+  const open = (m && m.openEscalations) || [];
+  const resolved = ((m && m.escalations) || []).filter((e) => e && e.resolvedAt);
+
+  const levelOf = (e) => {
+    const level = num(e.level, 1);
+    return level >= 1 ? level : 1;
+  };
+  const toneOf = (level) => (level >= 3 ? 'tone-danger' : (level === 2 ? 'tone-amber' : 'tone-cyan'));
+
+  const openRows = open.map((e) => {
+    const level = levelOf(e);
+    return `<div class="fd-row fd-esc-row">
+      <span style="color:var(--fd-red)">${icon('alert', 18)}</span>
+      <div class="fd-row-main">
+        <div class="fd-row-title">${esc(e.taskTitle || e.taskId || 'Escalation')}</div>
+        <div class="fd-row-sub">${esc(e.reason || '')}</div>
+      </div>
+      <span class="fd-pillbadge fd-esc-level ${toneOf(level)}">L${esc(level)}</span>
+      <span class="fd-esc-owner">${esc(e.owner || 'unassigned')}</span>
+      <span class="fd-esc-age">${esc(ageLabel(e.blockedSince))}</span>
+    </div>`;
+  }).join('');
+
+  const resolvedRows = resolved.map((e) => `<div class="fd-row fd-esc-resolved-row">
+      <div class="fd-row-main">
+        <div class="fd-row-title">${esc(e.taskTitle || e.taskId || 'Escalation')}</div>
+        <div class="fd-row-sub">${esc(e.resolution || '—')}</div>
+      </div>
+      <span class="fd-esc-owner">${esc(e.owner || 'unassigned')}</span>
+      <span class="fd-esc-age">${esc(ageLabel(e.resolvedAt))}</span>
+    </div>`).join('');
+
+  return `<section class="fd-panel fd-escalations" aria-labelledby="fdEscalationsTitle">
+    <div class="fd-panel-head">${title}<span class="fd-count">${open.length}</span></div>
+    <div class="fd-panel-body">
+      ${openRows || '<div class="fd-empty">Nothing is escalated.</div>'}
+      <div class="fd-esc-resolved-head">Resolved (${resolved.length})</div>
+      ${resolvedRows}
+    </div>
+  </section>`;
+}
+
 function screenOrganization() {
   const m = model();
   if (!m) {
-    return `${renderBoard(null)}${renderWorkload(null)}<div class="fd-empty">The office has not answered yet.</div>`;
+    return `${renderBoard(null)}${renderWorkload(null)}${renderEscalations(null)}<div class="fd-empty">The office has not answered yet.</div>`;
   }
   const board = state.board || {};
-  const escalations = m.openEscalations || [];
   const standup = board.standup || null;
   const leaders = m.agents.filter((a) => a.manager);
 
@@ -1373,20 +1424,7 @@ function screenOrganization() {
           </div>`).join('') || '<div class="fd-empty">No leader on the roster.</div>'}
       </div>
     </section>
-    <section class="fd-panel">
-      <div class="fd-panel-head"><h2>${icon('clipboard', 17)} Escalations</h2><span class="fd-count">${escalations.length}</span></div>
-      <div class="fd-panel-body">
-        ${escalations.length ? escalations.map((e) => `
-          <div class="fd-row">
-            <span style="color:var(--fd-red)">${icon('alert', 18)}</span>
-            <div class="fd-row-main">
-              <div class="fd-row-title">${esc(e.taskTitle || e.taskId || 'Escalation')}</div>
-              <div class="fd-row-sub">${esc(e.reason || '')} · ${esc(e.owner || 'unassigned')}</div>
-            </div>
-            <span class="fd-pillbadge tone-danger">L${esc(String(e.level || 1))}</span>
-          </div>`).join('') : '<div class="fd-empty">Nothing is escalated.</div>'}
-      </div>
-    </section>
+    ${renderEscalations(m)}
   </div>
 
   <div class="fd-section-title">${icon('sparkles', 18)} Orchestrator</div>

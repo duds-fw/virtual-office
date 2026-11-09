@@ -835,4 +835,25 @@ button { font-family: inherit; }
 .fd-wl-over { color: var(--fd-red); font-weight: 600; }
 .fd-wl-ok { color: var(--fd-green); font-weight: 600; }
 
+/* ------------------------------------------------------- escalations panel */
+
+.fd-escalations .fd-panel-body { gap: 8px; }
+.fd-esc-row { align-items: center; gap: 10px; }
+.fd-esc-level { flex: none; }
+.fd-esc-owner {
+  flex: none;
+  font-size: 11.5px; font-weight: 600;
+  color: var(--fd-text-2);
+  white-space: nowrap;
+}
+.fd-esc-age { flex: none; font-size: 11px; font-weight: 600; color: var(--fd-muted); }
+.fd-esc-resolved-head {
+  margin-top: 4px;
+  font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .08em;
+  color: var(--fd-muted);
+}
+.fd-esc-resolved-row { align-items: center; gap: 10px; color: var(--fd-muted); }
+.fd-esc-resolved-row .fd-row-title { color: var(--fd-muted); font-weight: 600; }
+
 .fd-meter.tone-danger > i { background: linear-gradient(90deg, var(--fd-red), var(--fd-amber)); }
