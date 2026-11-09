@@ -142,3 +142,7 @@ Together these prove the status vocabulary is closed, only legal edges walk, P1-
 9. **Token accounting is injected, not derived locally:** `roleTokenUsage` is set by `server.js` via `setRoleTokenUsage`; the engine depends on the server calling `fetchTokenUsage` before assignment.
 10. **`mergeAcceptanceCriteria` preserves verified verdicts, but project-level acceptance verdicts are not versioned:** once a project reaches `done`, re-verification is refused; changes require a new request-changes pass to `planning`, which clears every criterion.
 11. **No per-project owner of the acceptance criteria text beyond `set`/`merge`** — replacing the checklist resets unverified state by design, and there is no per-criterion history.
+
+---
+## Task task_eo1iac verification (2026-11-09)
+Re-checked engine ownership, state container, project/sprint/task record fields, and invariants against agency.js and project-pipeline.js. Result: no drift found; document remains accurate.
