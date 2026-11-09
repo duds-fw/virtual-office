@@ -1,6 +1,6 @@
 # Agency Workflow & Requirements Map — Virtual Office
 
-Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: `task_n1717a` · Re-verified against the code on 2026-11-09.
+Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: `task_lnyctp` · Re-verified against the code on 2026-11-09.
 
 Purpose: map the office's current agency workflow (project stages, task phases) to
 the code and documents that enforce it, and index the functional requirements,
@@ -69,7 +69,7 @@ FR-N19). Rows group them by workflow area.
 | rule | enforcement / approver |
 |---|---|
 | P1 no active sprint before planning | `agency.js:1382-1384` + `checkNoActiveSprintBeforePlanning` `project-pipeline.js:232-240`; **system on createSprint** |
-| P2 falsifiable checklist | `validateChecklist` `project-pipeline.js:100-129`, `273-276`; **PO at triage** |
+| P2 falsifiable checklist | `isFalsifiableCriterion` `project-pipeline.js:100-129`, `validateChecklist` `:138-154`, checked on the edge `:273-276`; **PO at triage** |
 | P3 task done needs deliverable (code digest) | `agency.js:1616-1623`, `1803-1813`; **executor at close** |
 | P4 project done: criteria met + `metBy` done | `checkDoneGates` `project-pipeline.js:200-226`; **PO/client `→ done`** |
 | P7 verifier ≠ acceptor (no self-accept) | `wouldSelfAccept` `project-pipeline.js:181-185`; **system on accept edge** |
@@ -89,7 +89,7 @@ Two phase-keyed task gates: `GATES` `agency.js:108-119`.
 ### 3.3 Capacity rules
 
 - A role's `capacityHours` comes from the capability catalogue and is identical
-  across sites (`agency.js:216-233`, `278-289`, `office-paths.js` not relevant).
+  across sites (`agency.js:216-243`, `278-289`; `office-paths.js` not relevant).
 - Load = sum `estimateHours` of tasks owned in `ready/in_progress/review`,
   logged across projects (`agency.js:348`, `903-908`).
 - An assignment where `load + estimate > capacity` is refused with
@@ -122,7 +122,7 @@ Two phase-keyed task gates: `GATES` `agency.js:108-119`.
 - **Multi-site safety:** a site profile missing an approver or a phase is
   refused at load (`agency.js:302-333`, D11.3); capability order is not a priority
   (D11.2).
-- **Remaining decision surface:** answer the six open questions Q1–Q5 in
+- **Remaining decision surface:** answer the five open questions Q1–Q5 in
   `agency-requirements.md` §8 through `POST /api/client/decision`; until then keep
   gaps as named report items, not work.
 
@@ -135,10 +135,28 @@ closed gate cannot sign off unrecoverable code; (5) raise Q1–Q3 and Q5 to the
 owner as scoped `POST /api/client/decision` items before implementing heavier
 guard machinery.
 
-## Verification note (task `task_n1717a`)
+## Verification note (task `task_lnyctp`)
 
 Re-verified this map against the current code on 2026-11-09: legal project transitions
-(`project-pipeline.js:37-45`), invariants P1–P9, `GATES` (`agency.js:108-119`),
+(`project-pipeline.js:37-45`), the P1–P9 guards, `GATES` (`agency.js:108-119`),
 phase→role table (`agency.js:97-105`), capacity/load rules (`agency.js:348`, `860-868`,
-`903-908`, `1515-1535`, `1561-1590`) and stage endpoints (`server.js:2944-3195`)
-match the source; citation fixes recorded above. No code changes made.
+`903-908`, `1526-1535`, `1562-1590`) and stage endpoints (`server.js:3034-3195`)
+match the source. Corrections applied this pass:
+- §3.1's P2 row cited `validateChecklist` at `project-pipeline.js:100-129`; that
+  range is `isFalsifiableCriterion` — `validateChecklist` is `138-154`. The row now
+  names both and the edge check `273-276`.
+- §3.3's capacity bullet cited `agency.js:216-233`; the capability catalogue runs
+  to `243`.
+- §4's decision surface said "the six open questions Q1–Q5"; `agency-requirements.md`
+  §8 holds five (Q1–Q5).
+- Header task id set to `task_lnyctp` (the board was re-seeded 2026-11-09).
+
+Unchanged and re-confirmed: G-22 still stands — `agency-decisions.md:431` and `:541`
+still call the pipeline "designed, not shipped", and `:475` still cites
+`public/index.html:660` (the file is 121 lines) where the console's write path is
+`public/shift-layer.js:938-947`. No code changes made.
+
+Verification commands (run by the office, not by the analyst):
+- node tools/agency_rules_test.js
+- node tools/agency_transition_test.js
+- node tools/project_pipeline_test.js

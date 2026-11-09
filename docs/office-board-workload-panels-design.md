@@ -1,6 +1,6 @@
 # Office Board & Workload Panels — Design Spec
 
-**Task:** task_9rrn6i · Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
+**Task:** task_pfvwgi · Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
 **Scope:** specification only. No console, state, or service change ships here; the implementer writes `public/app.js` / `public/app.css` from this document.
 
 ---
@@ -37,7 +37,7 @@ Information architecture (route `#/organization`, `screenOrganization()` in `pub
 | raw board | `state.board` (`state.board.projects/tasks/roster/escalations/metrics`, model.js L244–248) |
 | model | `buildModel()` in `public/model.js` (L184) → `model()`. Board reads `m.tasks` (raw tasks), header from `m.metrics.project` + `m.metrics.currentSprint`. Workload reads `m.agents` (non-managers) and its own row sums. |
 | gates/phases | `state.vocab.gates` (agency.js L2746–2751) — array of `{ phase, id, label, approverRoles }`; `state.vocab.phases` (agency.js L2741). `state.board.gates` (agency.js L2312) stays an object keyed by phase and is **not** the shape the panels quote. Engine names, never hard-coded. |
-| vocab/closed set | `m.closedStatuses`, `m.openStatuses`, `m.workingStatus`, `m.readyStatuses`, `m.reviewStatuses`, `m.blockedStatuses` from `m.taskStatusGroups` (public/model.js L200–209). The board's row count includes any open status (incl. `backlog`), so it differs from `m.openStatuses`. |
+| vocab/closed set | `m.taskStatusGroups` (public/model.js L200–209, exported L581–589) carries `m.closedStatuses`, `m.openStatuses`, `m.workingStatus`, `m.readyStatuses`, `m.reviewStatuses`, `m.blockedStatuses`. The board renders every task **not** in `m.closedStatuses`; `m.openStatuses` is the engine's open set (`ready`/`in_progress`/`review`, agency.js L348) and excludes `backlog` and `blocked`, so filtering by it would silently drop rows — the board's count differs from `m.openStatuses`. |
 | office-wide | `m.metrics.utilization`, `m.metrics.tokens`, `m.metrics.escalations` — labelled office-wide, never the panel total |
 
 Rules: **no** `GET /api/agency/state` from the UI (same payload, redundant
@@ -98,21 +98,25 @@ Rules: keep previously rendered rows until a valid payload replaces them;
 re-render is wholesale, so preserve no panel-local UI state beyond the
 closed-tasks disclosure button itself (disclosure may collapse on a poll —
 accepted price of the 7 s re-render).
+`screenOrganization()` returns the not-loaded `.fd-empty` before any panel
+exists today (app.js L1055); that early return must be restructured so each
+panel renders its own not-loaded copy and the rest of the screen is unchanged.
 
 ## 5. Rendering details
 
 **Office Board**
 - Rows: tasks whose status is not in `m.closedStatuses`. Sort by rank
   (`m.workingStatus`→0, `m.readyStatuses`→1, `m.reviewStatuses`→2,
-  `m.blockedStatuses`→3, other open →4), then `createdAt` asc.
+  `m.blockedStatuses`→3, any other not-closed status →4), then `createdAt` asc.
 - Phase chip colours: Planning `--fd-cyan`, Analysis `--fd-blue`, Design
   `--fd-violet`, Development `--fd-green`, Review `--fd-amber`, Deployment
   `--fd-red`, Operations `--fd-text-2` (label always carries the meaning).
-- Status pill tone via `statusToneClass()`:
+- Status pill tone via `statusToneClass()` — a **new** helper in `public/app.js`
+  (no such function exists today; `screenProject` maps the tone inline at app.js L874):
   `ok→tone-ok danger→tone-danger warn→tone-amber accent→tone-violet info→tone-cyan muted→tone-muted`
   (handles the `info` tone the current `screenProject` mapping drops).
 - Gate badge `.fd-board-gate` when the task's phase has a gate in `state.vocab.gates`
-  and the task's own `gates[gate.id] !== 'approved'`; badge text = published `label`, icon `ICONS.shield` (app.js L53). The gate map lives on the task (`t.gates`, agency.js L1463, L1986–1990); it also carries `<id>_by` / `<id>_byAgent` / `<id>_at`, which the badge ignores. Match a gate to its phase via `gate.phase === task.phase` against `state.vocab.gates`.
+  and the task's own `gates[gate.id] !== 'approved'`; badge text = published `label`, icon `ICONS.shield` (app.js L53). The gate map lives on the task (`t.gates`, agency.js L1468, L1986–1990); it also carries `<id>_by` / `<id>_byAgent` / `<id>_at`, which the badge ignores. Match a gate to its phase via `gate.phase === task.phase` against `state.vocab.gates`.
   Disappears on next render after approval, no reload.
 - Blocked rows: `blockedReason` (danger, truncated 72) + age of matching open
   escalation (`m.openEscalations` by `taskId`, using `blockedSince`), formatted by
@@ -132,14 +136,18 @@ accepted price of the 7 s re-render).
   line `14 h of 32 h (pctLabel(...))`. Under 70 % default fill; 70–95 %
   `.tone-amber`; over 95 % OR `loadHours > capacityHours` `.tone-danger`.
   Exactly full (`===`) is never danger. `capacityHours` missing/0 ⇒ no bar,
-  line `— capacity n/a` (muted).
+  line `— capacity n/a` (muted). `pct()` clamps to 0–1 (model.js L110): the
+  **bar** saturates at 100 %, so thresholds and the printed percentage come from
+  the raw ratio — a 120 % row reads "120 %", not "100 %".
 - Token dot `.fd-wl-token`: green / amber at `tokenUtilization >= 0.8` / red when
   `tokenExhausted`; tooltip shows `tokenToday / tokenCapacity`.
 - Header totals = sum of `loadHours` and `capacityHours` over rendered rows only,
   percentage that ratio, and `N over capacity` (rendered rows with
   `loadHours > capacityHours`); `m.metrics.utilization.percent` shown only on its
-  own labelled office-wide line. Note: `m.agents[].utilization` is clamped 0–1
-  (model.js L402), so over-capacity is detected from raw numbers.
+  own labelled office-wide line — it is a ratio, not a percentage number
+  (agency.js L2249), so render it as `pctLabel(pct(...))`. Note:
+  `m.agents[].utilization` is clamped 0–1 (model.js L402), so over-capacity is
+  detected from raw numbers.
 - No editing, no drill-down: `render()` replaces `#fdContent` every 7 s
   (app.js L1493), which would destroy an open card/focus.
 
@@ -148,6 +156,8 @@ verbatim: age = `Date.now() − ts`; <1 h → "just now"; <24 h → `Nh`; ≥24 
 `Nd Nh` (clamp negatives to "just now"; unusable clock → "age —").
 Engine level rule `min(3, 1+floor(ageHours/24h))` (agency.js L151/L2018/L2053):
 board shows age, level stays the escalation panel's business, they must agree.
+The 24 h is the default of `BLOCK_ESCALATION_MS` (agency.js L151) and is
+overridable by `AGENCY_ESCALATION_MS`; at the default the two agree.
 
 ## 6. Accessibility
 
@@ -182,8 +192,8 @@ Target WCAG 2.2 AA.
    `screenOrganization()`; "The workforce" card grid (`.fd-grid-cards`) removed.
 2. `renderBoard` renders one `.fd-board-row` per task in `m.tasks` not in
    `m.closedStatuses`; header `.fd-count` equals that number.
-3. Rows sorted by rank (working 0, ready 1, review 2, blocked 3, other open 4)
-   then `createdAt` asc; no status name hard-coded.
+3. Rows sorted by rank (working 0, ready 1, review 2, blocked 3, any other
+   not-closed status 4) then `createdAt` asc; no status name hard-coded.
 4. Each board row: phase chip `.fd-board-phase.is-<phase>`; status pill class =
    `statusToneClass(m.statusTones[task.status])`; owner from `m.agentById.get`
    (`unassigned` when null/unknown); blocked rows show `blockedReason` + age.
@@ -242,3 +252,17 @@ Re-checked against `public/app.js` (`screenOrganization()` L1053–1140, `render
 - Panel placement and no-new-poll/no-new-fetch constraints re-confirmed against `screenOrganization()`, `render()` and `/api/opencode/live`.
 
 Not exercised this pass: rendered output in a browser, empty/error/stale/offline states beyond code review, and the `tools/ui_verify.js` sweep (no run). Verified by frontend on 2026-11-09.
+
+## Task task_pfvwgi verification (2026-11-09)
+
+Re-checked the spec against `public/app.js` (`screenOrganization()` L1053–1140, `render()` L1482–1515, `syncLive()` L312, 7 s interval L1854), `public/model.js` (`buildModel()` L184, status groups L200–209 / exported L581–589, `m.tasks` L245, `m.agents` L374–416, `pct()` L110), `agency.js` (`vocabulary()` L2730–2789, gates L2746–2751, departments L2776, `state()` L2310–2312, `OPEN_STATUSES` L348, `STATUS_TONES` L384–387, task fields L1455–1477, escalation L2069–2080, metrics L2231–2300, `BLOCK_ESCALATION_MS` L151), `capacity.js`, `server.js` (`/api/opencode/live` L2379, 4 s cache L2298), `public/app.css` and `tools/ui_screens.js` L154–167. Drift was found and corrected:
+- The board's row set is "not in `m.closedStatuses`", **not** `m.openStatuses`: the engine's open set is `ready`/`in_progress`/`review` (agency.js L348), so `backlog` and `blocked` tasks would have been dropped. §2 table and the §5/§7.3 rank wording corrected.
+- `statusToneClass()` does not exist in `public/app.js`; marked as a new helper (the current inline mapping is at app.js L874).
+- `pct()` clamps to 0–1 (model.js L110): the capacity bar saturates at 100 %, so thresholds and the printed percentage now come from the raw `loadHours/capacityHours` ratio; `m.metrics.utilization.percent` is a ratio (agency.js L2249), not a percentage number.
+- `screenOrganization()` returns the not-loaded `.fd-empty` before any panel exists (app.js L1055); that early return must be restructured for the §4 not-loaded states.
+- Citation fixes: task gate map is `t.gates` at agency.js L1468 (was L1463); the 24 h escalation level step is the default of `BLOCK_ESCALATION_MS` and is `AGENCY_ESCALATION_MS`-overridable.
+- Task id in the header set to `task_pfvwgi`.
+
+Unchanged and re-confirmed: panel placement after the Leadership/Escalations grid and before the Orchestrator composer, the workforce card grid removal, gate badge resolution against the task's own gate map, workload grouping/columns/thresholds, the 4 s server cache + 7 s poll with no new fetch and no `/api/agency/state` read, and the `tools/ui_screens.js` repointing in §7.14.
+
+Not exercised this pass: no browser check — this is a specification, not a UI change, so there is no rendered output to verify and the `tools/ui_verify.js` sweep was not run; empty/error/stale/offline/malformed states were re-checked by code review only, and `capacity.js` was confirmed as unrelated to the roster hours the panel shows (it models host/provider/token capacity). Verified by frontend on 2026-11-09.

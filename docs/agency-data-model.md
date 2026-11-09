@@ -1,6 +1,6 @@
 # Agency Data Model — Project, Sprint and Task
 
-Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_2q3tj3` (board re-seeded 2026-11-09)
+Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_9vja8a` (board re-seeded 2026-11-09; re-verified 2026-11-09)
 
 Re-verification date: 2026-11-09 · The board was re-seeded, so every claim
 below was re-read from `agency.js`, `project-pipeline.js`, `capacity.js`,
@@ -99,7 +99,7 @@ Created by `createTask` (`agency.js:1434-1482`), patched by `updateTask`
 | `ownerId`, `createdBy` | string \| null | `assignTask`, `updateTask`, `advanceTask`, `createTask` | `ownerId` is a roster id, null = unstaffed; `advanceTask` clears it (`agency.js:1660`); changing `role` clears it and returns the task to `backlog` (`agency.js:2504-2507`) |
 | `status` | enum(7) | `createTask`, `setTaskStatus`, `updateTask`, `advanceTask` | `backlog, ready, in_progress, review, blocked, done, cancelled` (`agency.js:375`); an unknown status is refused, never stored (`agency.js:804-806, 1882`) |
 | `gates` | object | `approveGate` | `<gateId>: 'approved'`, `<gateId>_by`, `<gateId>_byAgent`, `<gateId>_at` (`agency.js:1987-1990`) |
-| `deliverable`, `attachments[]` | object, object[] | `updateTask` (and `migration` for `deliverable`) | `deliverable` is `{kind, summary, ref, url, at}`; `summary` is required before close and `kind === 'code'` additionally requires `ref` (P3, `agency.js:1611-1633, 2402-2425`); the migration backfilled for a pre-P3 close adds `migrated: true` (`project-pipeline.js:423-433`); an attachment is `{kind, name, summary, at}` (`agency.js:2454`): max 8, kind ∈ `screenshot, file`, name matches `ATTACHMENT_NAME_RE`, summary ≤ 280 chars (`agency.js:129-132, 2434-2455`) |
+| `deliverable`, `attachments[]` | object, object[] | `updateTask` (and `migration` for `deliverable`) | `deliverable` is `{kind, summary, ref, url, at}`; `summary` is required before close and `kind === 'code'` additionally requires `ref` (P3, `agency.js:1611-1633, 2402-2425`); the migration backfilled for a pre-P3 close adds `migrated: true` (`project-pipeline.js:436-446`); an attachment is `{kind, name, summary, at}` (`agency.js:2454`): max 8, kind ∈ `screenshot, file`, name matches `ATTACHMENT_NAME_RE`, summary ≤ 280 chars (`agency.js:129-132, 2434-2455`) |
 | `acceptanceStatus`, `blockedReason` | enum, string \| null | `updateTask`, `applyStatusTransition`, `setTaskStatus` | `acceptanceStatus` ∈ `pending, accepted, changes_requested`, and a verdict other than `pending` needs an acceptor who is not the executor (`agency.js:2379-2398`); `blockedReason` is set when blocked and cleared on any other status (`agency.js:1921-1928`) |
 | `createdAt`, `startedAt`, `completedAt`, `dueAt` | ms \| null | `createTask`, `setTaskStatus`, `advanceTask` | `startedAt` on entry to `in_progress` (`agency.js:1894`); `completedAt` on close (`agency.js:1635, 1862`); `dueAt` = sprint end (`agency.js:1473`) |
 | `defect`, `decisionId` | boolean, string | **no writer** | `defect` is read by `metrics` (`agency.js:2229`), `decisionId` by `answerDecision` (`agency.js:2628`); nothing sets either, so `metrics().defects.count` is always 0 |
@@ -597,3 +597,30 @@ merge-on-write) re-checked against agency.js; no drift found.
 ## 9. Verification pass (2026-11-09)
 
 Task `task_2q3tj3` — verified entity fields and references against `agency.js` and `project-pipeline.js`; no further drift found.
+
+## Re-verification 2026-11-09 (task_9vja8a)
+
+- **Scope:** re-read the persistence envelope (§1), the Project/Sprint/Task entity
+  tables (§2.1–§2.3), the task gates (§2.4), the lifecycle (§3), the pipeline
+  (§4), the capacity model (§5) and the disagreement list (§6) against
+  `agency.js`, `project-pipeline.js`, `capacity.js`, `office-paths.js`,
+  `activity-journal.js` and `docs/design-project-pipeline.md`. Every `file:line`
+  citation in §1–§6 was checked to point at the symbol it names.
+- **Corrected:** §2.3's `deliverable` row cited the task migration as
+  `project-pipeline.js:423-433`; the backfill of a pre-P3 deliverable is
+  `project-pipeline.js:436-446` inside `migrateTask` (`429-448`). Fixed.
+- **Confirmed unchanged:** the seed path's legacy `active` project and its
+  skipped migration (`agency.js:443-474`, `543-546`); the atomic rename and
+  merge-on-write in `save()` (`agency.js:713-739`, `682-711`); the seven merged
+  collections (`agency.js:684`); the status vocabulary and transition table
+  (`agency.js:375`, `401-405`); the gate table and `approveGate` checks
+  (`agency.js:108-119`, `1942-1984`); the P3 deliverable rules in both the
+  advance path and the acceptance path (`agency.js:1611-1633`, `1803-1813`);
+  the capacity and load model (`agency.js:903-908`, `1526-1535`, `1562-1590`);
+  the `defect`/`decisionId` fields that still have no writer
+  (`agency.js:2229`, `2628`). **No further drift found.**
+- Verification commands:
+  - node tools/agency_rules_test.js
+  - node tools/agency_transition_test.js
+  - node tools/project_pipeline_test.js
+- No drift found; model consistent with code.
