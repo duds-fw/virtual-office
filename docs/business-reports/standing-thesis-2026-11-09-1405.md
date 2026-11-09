@@ -1,0 +1,1 @@
+Standing thesis 2026-11-09 14:05: IWM mean-reversion (period 10, entry 1.5) is strongest candidate, passing all gates with Sharpe 1.67, sortino 2.83, 4.4% max drawdown, 67 trades and 22 out-of-sample trades; the call changes because its 1.24 out-of-sample Sharpe trails JPM's 1.63, so sustained JPM out-of-sample edge would flip preference.
