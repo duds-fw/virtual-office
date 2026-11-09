@@ -1,0 +1,1 @@
+Standing compliance check — 2026-11-09 15:35: no change from prior snapshot (15:25); 14 filled orders match 14 fills, zero risk refusals, all limits within policy, desk stand-down reasons unchanged (5 already-at-target, 3 below notional floor), no new promotions. No action required.
