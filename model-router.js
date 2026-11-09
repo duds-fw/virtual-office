@@ -20,6 +20,7 @@ const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
 /** Free first, paid last. */
 const MODEL_POLICY = {
   free: [
+    'kiro/claude-sonnet-4.5-1m',
     'ollama-cloud/beam',
     'opencode/big-pickle',
     'opencode/beam-free',
