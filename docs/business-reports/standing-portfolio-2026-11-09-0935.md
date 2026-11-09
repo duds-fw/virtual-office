@@ -1,0 +1,2 @@
+# Standing Portfolio — 2026-11-09 09:35
+Capital IDR 1,000,000; NAV IDR 942,086.59; cash IDR 803,751.66; gross IDR 425,638.53; net IDR 138,334.93; leverage 0.45; realized PnL -IDR 23,689.54; fees IDR 3,275.90; drawdown 5.79%; 3 positions (XOM + NVDA long losers IDR 31,166 combined; GLD short +IDR 218.57). Risk: XOM/NVDA unrealised losses. Opportunity: promoted JPM/IWM mean reversion, GLD momentum. Action: hold, review XOM/NVDA exits, size JPM/IWM once above notional floor.
