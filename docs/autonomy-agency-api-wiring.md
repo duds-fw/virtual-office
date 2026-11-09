@@ -302,3 +302,11 @@ Suites run (all green):
 - `node tools/sop-consistency-check.js` — 307 passed, 0 failed.
 
 Deliverable: this documentation update only (no production code changed).
+
+## Re-verification 2026-11-09 (task_fusxlm)
+
+- Re-checked autonomy-to-agency API wiring, auth token handling, and queue behavior against interoffice.js and work-queue.js; no drift found.
+- Verification commands:
+  - node tools/bridge_test.js
+  - node tools/queue_check.js
+- No drift found; wiring consistent with documented contract.

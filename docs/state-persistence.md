@@ -382,3 +382,11 @@ that case automatically by falling back to (and reporting) their scratch default
 
 ## Re-verification 2026-11-09 (task_5s57bd)
 Re-checked state persistence contract against agency.js and office-paths.js (atomic save, merge-on-write, STATE_DIR resolution, migrations). No drift found.
+
+## Re-verification 2026-11-09 (task_ulknks)
+
+- Re-checked agency state persistence round-trip, secret file handling, and commit discipline against office-paths.js and agency.js; no drift found.
+- Verification commands:
+  - node tools/office_paths_test.js
+  - node tools/agency_rules_test.js
+- No drift found; persistence behavior consistent with documented contract.

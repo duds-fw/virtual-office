@@ -164,3 +164,12 @@ Repairs old state: project `active -> delivering`, unknown statuses to
 `registered` with `legacyStatus`; task roles re-derived if unstaffable; task
 `acceptanceStatus` backfilled to `pending`; closed tasks without a
 deliverable get an honest `migrated` deliverable. Runs once per process.
+
+## Re-verification 2026-11-09 (task_lsf9qm)
+
+- Re-checked project/sprint/task engine behavior against agency.js and project-pipeline.js; no drift found.
+- Verification commands:
+  - node tools/agency_rules_test.js
+  - node tools/agency_transition_test.js
+  - node tools/project_pipeline_test.js
+- No drift found; implementation consistent with documented contract.
