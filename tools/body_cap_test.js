@@ -9,10 +9,11 @@
  *
  *   - an oversize body sent with chunked transfer encoding (no declared
  *     length, so the cap can only be checked on the arriving bytes) is
- *     answered with 413 and `payload_too_large`, and the fetch resolves;
- *   - a request that declares a Content-Length over the cap is refused with
- *     the same 413, on the declaration;
+ *     answered with 413 and `payload_too_large`, the fetch resolves, and no
+ *     unhandled rejection is raised;
  *   - a body under the cap is answered as it always was, not with 413;
+ *   - a request that declares a Content-Length over the cap is refused with
+ *     the same 413, on the declaration, before a body byte is sent;
  *   - the office is still answering after all of that.
  *
  * The office's own API serves the requests, in this process: a second office
@@ -20,7 +21,7 @@
  */
 
 const fs = require('fs');
-const http = require('http');
+const net = require('net');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
@@ -30,6 +31,9 @@ const { prepareState } = require('./test-state');
 const STATE = prepareState('/tmp/agency-body-cap-harness');
 
 const office = require(path.join(ROOT, 'server.js'));
+
+/** The office's body cap, in bytes. */
+const CAP = 1_000_000;
 
 let pass = 0;
 let fail = 0;
@@ -47,40 +51,94 @@ function headers() {
   return { 'X-Agency-Token': ownerToken(), 'Content-Type': 'application/json' };
 }
 
-/** A body that is over the cap, as raw bytes. */
-function oversizeBody() {
-  return JSON.stringify({ title: 'x'.repeat(2_000_000) });
+/**
+ * An oversize body as JSON, sent in pieces.
+ *
+ * A stream body is sent with chunked transfer encoding, so no length is
+ * declared and the cap can only be enforced on the bytes that arrive.
+ */
+function oversizeStream() {
+  const json = JSON.stringify({ title: 'x'.repeat(2 * CAP) });
+  const pieces = [];
+  for (let i = 0; i < json.length; i += 64 * 1024) pieces.push(json.slice(i, i + 64 * 1024));
+  let at = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (at >= pieces.length) { controller.close(); return; }
+      controller.enqueue(new TextEncoder().encode(pieces[at]));
+      at += 1;
+    },
+  });
 }
 
-/** A body that is under the cap. */
-function smallBody() {
-  return JSON.stringify({ title: 'a task under the cap' });
+/** The body of a chunked HTTP response, as text. */
+function dechunk(body) {
+  let out = '';
+  let rest = body;
+  for (;;) {
+    const at = rest.indexOf('\r\n');
+    if (at === -1) return null;
+    const size = parseInt(rest.slice(0, at), 16);
+    if (!Number.isFinite(size)) return null;
+    if (size === 0) return out;
+    const start = at + 2;
+    out += rest.slice(start, start + size);
+    rest = rest.slice(start + size + 2);
+  }
 }
 
 /**
- * A request that declares a Content-Length over the cap and sends almost
- * nothing: the office must refuse it on the declaration.
+ * A request that declares a Content-Length over the cap and sends no body at
+ * all: the office must refuse it on the declaration.
+ *
+ * A raw socket is used because a client library will not send a body that
+ * does not match its own declared length, and the point of the check is that
+ * the office answers before a single body byte arrives.
  */
 function declaredOversize(port) {
   return new Promise((resolve) => {
-    const req = http.request({
-      host: '127.0.0.1',
-      port,
-      method: 'POST',
-      path: '/api/agency/task',
-      headers: { ...headers(), 'Content-Length': String(2_000_000) },
+    const socket = net.connect(port, '127.0.0.1', () => {
+      socket.write(
+        'POST /api/agency/task HTTP/1.1\r\n' +
+        `Host: 127.0.0.1:${port}\r\n` +
+        `X-Agency-Token: ${ownerToken()}\r\n` +
+        'Content-Type: application/json\r\n' +
+        `Content-Length: ${CAP + 1}\r\n` +
+        '\r\n'
+      );
+      // The body is never sent: the office must answer on the declaration.
     });
-    req.on('response', (res) => {
-      let raw = '';
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        let json = null;
-        try { json = JSON.parse(raw); } catch (e) { json = null; }
-        resolve({ status: res.statusCode, json, settled: true });
-      });
+    let raw = '';
+    let finished = false;
+    const guard = setTimeout(() => done(), 5000);
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(guard);
+      socket.destroy();
+      const head = raw.split('\r\n\r\n')[0] || '';
+      const status = Number((head.match(/^HTTP\/1\.1 (\d+)/) || [])[1] || 0);
+      const at = raw.indexOf('\r\n\r\n');
+      let json = null;
+      if (at !== -1) {
+        const body = raw.slice(at + 4);
+        const text = /transfer-encoding:\s*chunked/i.test(raw.slice(0, at)) ? dechunk(body) : body;
+        if (text !== null) { try { json = JSON.parse(text); } catch (e) { json = null; } }
+      }
+      resolve({ status, json });
+    };
+    socket.on('data', (c) => {
+      raw += c.toString('utf8');
+      const at = raw.indexOf('\r\n\r\n');
+      if (at === -1) return;
+      const head = raw.slice(0, at);
+      const body = raw.slice(at + 4);
+      const len = Number((head.match(/Content-Length:\s*(\d+)/i) || [])[1] || 0);
+      const chunked = /transfer-encoding:\s*chunked/i.test(head);
+      if (chunked ? body.includes('0\r\n\r\n') : (len ? body.length >= len : false)) done();
     });
-    req.on('error', (e) => resolve({ status: 0, json: null, settled: false, error: e.message }));
-    req.end('{"title":"short');
+    socket.on('error', done);
+    socket.on('close', done);
   });
 }
 
@@ -92,21 +150,19 @@ function declaredOversize(port) {
 
   console.log('\nAn oversize body is refused with a status, not a reset');
 
-  // Chunked: no declared length, so the cap can only be checked on the
-  // bytes that arrive.
-  const chunked = new ReadableStream({
-    start(controller) {
-      controller.enqueue(new TextEncoder().encode(oversizeBody()));
-      controller.close();
-    },
-  });
+  // An unhandled rejection takes the office down, so one is a failure of the
+  // trust boundary even when the client saw its 413.
+  const rejections = [];
+  const onRejection = (reason) => rejections.push(reason);
+  process.on('unhandledRejection', onRejection);
+
   let res = null;
   let thrown = null;
   try {
     res = await fetch(`${base}/api/agency/task`, {
       method: 'POST',
       headers: headers(),
-      body: chunked,
+      body: oversizeStream(),
       duplex: 'half',
     });
   } catch (e) {
@@ -122,11 +178,14 @@ function declaredOversize(port) {
     json && json.ok === false && json.error && json.error.code === 'payload_too_large',
     JSON.stringify(json));
 
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  process.off('unhandledRejection', onRejection);
+  check('the refusal raised no unhandled rejection', rejections.length === 0,
+    rejections.map((r) => (r && r.message) || String(r)).join('; '));
+
   console.log('\nA declared length over the cap is refused on the declaration');
 
   const declared = await declaredOversize(port);
-  check('the declared oversize request settles', declared.settled === true,
-    declared.error || 'connection broken');
   check('a declared oversize body is answered with 413', declared.status === 413,
     String(declared.status));
   check('the declared oversize answer carries payload_too_large',
@@ -139,9 +198,11 @@ function declaredOversize(port) {
   const small = await fetch(`${base}/api/agency/task`, {
     method: 'POST',
     headers: headers(),
-    body: smallBody(),
+    body: JSON.stringify({ title: 'a task under the cap' }),
   });
-  check('a small body is not answered with 413', small.status !== 413, String(small.status));
+  check('a small body is not answered with 413',
+    small.status !== 413 && small.status >= 200 && small.status < 500,
+    String(small.status));
 
   console.log('\nThe office is still answering');
 
@@ -149,6 +210,7 @@ function declaredOversize(port) {
   check('the office still answers GET /api/agency/state with 200', state.status === 200,
     String(state.status));
 
+  if (typeof office.server.closeAllConnections === 'function') office.server.closeAllConnections();
   await new Promise((resolve) => office.server.close(resolve));
   fs.rmSync(STATE, { recursive: true, force: true });
   console.log(`\n${pass} passed, ${fail} failed`);

@@ -1651,10 +1651,16 @@ function payloadTooLarge(message) {
  * on the wire: the response is flushed first and the socket is left to the
  * server, so the client reads 413 rather than a reset.
  */
-function refuseOversizeBody(res, message) {
+function refuseOversizeBody(req, res, message) {
   if (!res || res.headersSent || res.writableEnded) return;
   res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify({ ok: false, error: { code: 'payload_too_large', message } }));
+  // The answer is flushed before the socket is touched: the client must read
+  // the 413, not a reset. Only once it is on the wire is the rest of the
+  // upload drained, so the client's send can finish and the connection can
+  // close cleanly.
+  res.end(JSON.stringify({ ok: false, error: { code: 'payload_too_large', message } }), () => {
+    if (req && !req.readableEnded) req.resume();
+  });
 }
 
 function readJsonBody(req) {
@@ -1671,7 +1677,11 @@ function readJsonBody(req) {
     const refuse = (message) => {
       refused = true;
       chunks.length = 0;
-      refuseOversizeBody(res, message);
+      // The upload stops here: the request is paused, so the office reads no
+      // more of the body — not even to discard it — until the answer has been
+      // flushed. What is still in flight is drained afterwards.
+      req.pause();
+      refuseOversizeBody(req, res, message);
       reject(payloadTooLarge(message));
     };
 
