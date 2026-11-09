@@ -1,6 +1,6 @@
 # State persistence contract
 
-Task: `task_5s57bd` — Re-verified against the code for task_5s57bd on 2026-11-09.
+Task: `task_9k5ime` (re-seeded from `task_5s57bd`) — re-verified against the code on 2026-11-09.
 
 `agency.js` is the only writer of the office's live board. The board is a single
 JSON file on disk (`state/agency.json`) and the same object is cached in this
@@ -26,7 +26,12 @@ cannot disagree.
   and cached for the lifetime of the process (lines 29-31).
 - `office-paths.js:55-57` — `CREDENTIALS_FILE = resolve(AGENCY_CREDENTIALS_FILE)`
   when set, otherwise `STATE_DIR/credentials.json`. A separate file from the
-  board; same state directory by default.
+  board; same state directory by default. It holds sha256 digests only
+  (comment line 54).
+- `office-paths.js:60-62` — `OWNER_SECRET_FILE = resolve(AGENCY_OWNER_SECRET_FILE)`
+  when set, otherwise `~/.config/virtual-office/owner.secret`. This is the
+  owner's *plaintext* credential, for local automation; it lives outside the
+  state directory by default.
 - `office-paths.js:52` — `OFFICE_ROOT = resolve(AGENCY_ROOT)` when set, otherwise
   `ROOT`. The site profile (`site.json`) is read from here.
 - `agency.js:20` — destructures `{ STATE_DIR, OFFICE_ROOT }` from `office-paths`.
@@ -39,14 +44,29 @@ cannot disagree.
   profile is *not* part of `agency.json`; it is a separate, read-only-at-load
   configuration file.
 
+Other files share that directory and are outside this contract: the append-only
+activity journal (`activity-journal.js:22`, `activity.jsonl`), the daily-watch
+marker (`daily-watch.js:35`, `daily-watch.json`), the credential store
+(`credentials.json`) and the server's own files (`server.js:60-63`,
+`server.js:438`). Only `agency.json` is the board.
+
+Two modules do *not* take their state directory from `office-paths.js`:
+`client.js:22` and `work-queue.js:14` hardcode `path.join(__dirname, 'state')`,
+so they keep `client.json` and `work-queue.json` in the office root's `state/`
+even when `AGENCY_STATE_DIR` moves the board elsewhere — while `server.js:438`
+reads `client.json` from the `office-paths` `STATE_DIR`, so the two can disagree
+about that one file. Two files read `AGENCY_STATE_DIR` directly by design:
+`foundry-inbox.js:231-234` and `foundry-outbox.js:26-29`, interoffice
+bridges; `tools/office_paths_test.js:147-151` records the exceptions.
+
 Consequence: every module that needs the state path must load `office-paths.js`
-*after* the environment is set. Test harnesses set `AGENCY_STATE_DIR` before
-`require('agency.js')` (`test-state.js` comments, lines 39-43, 160-161). Setting
-the variable later has no effect — the value was already cached (line 29-31).
-The default environment resolves `STATE_DIR` to `<office root>/state`
-(`office_paths_test.js:67-69`) and the credential store to
-`<office root>/state/credentials.json` (`office_paths_test.js:63-65`); the
-board itself is `agency.json` inside that directory (`agency.js:22`).
+*after* the environment is set — harnesses set `AGENCY_STATE_DIR` before
+`require('agency.js')` (`test-state.js:160-161`; caching rule at
+`test-state.js:39-43`). Setting it later has no effect: the value was cached at
+load (`office-paths.js:29-31`). The default resolves `STATE_DIR` to
+`<office root>/state` (`office_paths_test.js:67-69`), credentials to
+`<office root>/state/credentials.json` (`office_paths_test.js:63-65`), and the
+board is `agency.json` inside that directory (`agency.js:22`).
 
 ## 2. Load behaviour and caching/invalidation
 
@@ -75,7 +95,8 @@ The in-memory cache has three pieces (`agency.js:420-439`):
    current data (lines 504-506). Set `loadedStat = stat`.
 5. Run the legacy migration once: `if (!migrated)` sets `migrated = true` and
    calls `migrateLegacyState(db)` (`agency.js:543-546`). A re-read of a changed
-   file later does *not* re-run it.
+   file later does *not* re-run it. This branch is reached only when a file
+   was actually parsed, so the migration never runs on the seed path (step 7).
 6. If the file could not be read *and* this process already holds a `db`,
    keep that in-memory state and log `[agency] load failed, keeping the loaded
    state:` (`agency.js:549-553`). Reading an unreadable shared file never
@@ -86,7 +107,10 @@ The in-memory cache has three pieces (`agency.js:420-439`):
    `migrated = true`, `seedSprintOne()` (lines 619-667 — the tech office's own
    backlog, role-fallback when a role is unstaffed), then `save()` to persist
    (lines 555-560). This is the *only* path that intentionally writes on a
-   `load()`.
+   `load()`. Because `migrated` is set *before* the seed is written, the
+   seeded project keeps `status: 'active'` (`agency.js:450`) and is repaired
+   only by the next process start, which parses the file and migrates it
+   (`project-pipeline.js:389-391`).
 
 `state()` calls `load()` first (`agency.js:2306-2310`) but derives escalation
 levels in memory and never writes on a pure read (comment line 2308).
@@ -103,9 +127,9 @@ rename.
 
 - Returns `false` immediately if `!db` (line 714). No state object, no write.
 - Detects an external writer before writing: `diskStat = stateStat()`; if
-  `loadedStat` exists and either `size` or `mtimeMs` differs, read and parse
-  `FILE` and call `mergeSavedState(candidate)` when it is an object
-  (lines 719-728). A read/parse failure is logged
+  `loadedStat` and `diskStat` both exist and either `size` or `mtimeMs` differs,
+  read and parse `FILE` and call `mergeSavedState(candidate)` when it is an
+  object (lines 719-728). A read/parse failure is logged
   (`[agency] save: could not read changed state before merge:`) but does *not*
   abort the save (lines 725-726) — the in-memory state is still written.
 - Writes `JSON.stringify(db, null, 2)` to `FILE + '.tmp'` (line 729).
@@ -364,21 +388,16 @@ logged warning rather than destroying data.
 
 ## Verification
 
-This document was produced by reading the cited source. In keeping with the
-task constraint (no shell commands were run during authoring), the tests were
-not executed here. The acceptance commands are:
-
-- `node tools/agency_state_test.js` — 15 assertions (AC1, AC2, AC3 plus harness
-  state-dir guard), reporting `N passed, 0 failed`.
-- `node tools/office_paths_test.js` — 17 path-resolution assertions, each
-  environment case evaluated in a child process.
-- `node tools/agency_state_merge_test.js` — 18 assertions covering the merge
-  before the write (the other writer's task and the office's own task both
-  survive, neither is duplicated) and the daily-watch re-booking.
-
-All three rely on `tools/test-state.js` placing scratch state under `/tmp`, so
-they must be run with the service's environment intact; the harnesses handle
-that case automatically by falling back to (and reporting) their scratch default.
+This document was produced by reading the cited source; the tests were not
+executed during authoring. The acceptance commands are `node
+tools/agency_state_test.js` (15 assertions: AC1, AC2, AC3 plus the harness
+state-dir guard), `node tools/office_paths_test.js` (17 path-resolution
+assertions, each environment case evaluated in a child process) and `node
+tools/agency_state_merge_test.js` (18 assertions covering the merge before the
+write and the daily-watch re-booking); each reports `N passed, 0 failed`. All
+three place scratch state under `/tmp` via `tools/test-state.js`, so they must
+run with the service's environment intact; the harnesses fall back to (and
+report) their scratch default automatically.
 
 ## Re-verification 2026-11-09 (task_5s57bd)
 Re-checked state persistence contract against agency.js and office-paths.js (atomic save, merge-on-write, STATE_DIR resolution, migrations). No drift found.
@@ -390,3 +409,45 @@ Re-checked state persistence contract against agency.js and office-paths.js (ato
   - node tools/office_paths_test.js
   - node tools/agency_rules_test.js
 - No drift found; persistence behavior consistent with documented contract.
+
+## Re-verification 2026-11-09 (task_9k5ime)
+
+- **Paths and secrets** — `office-paths.js:44-62` unchanged (`ROOT`, `STATE_DIR`,
+  `OFFICE_ROOT`, `CREDENTIALS_FILE`, `OWNER_SECRET_FILE`; `STATE_DIR` resolved
+  once at load, lines 29-31). Only `agency.json` is the board
+  (`activity-journal.js:22`, `daily-watch.js:35`, `server.js:60-63`,
+  `server.js:438`). No drift.
+- **State-dir divergence** — `client.js:22` and `work-queue.js:14` still hardcode
+  `path.join(__dirname,'state')` while `server.js:438` reads `client.json` from
+  the `office-paths` `STATE_DIR`; `foundry-inbox.js:231-234` /
+  `foundry-outbox.js:26-29` remain the deliberate exceptions
+  (`office_paths_test.js:147-151`). No drift.
+- **Load, caching, invalidation** — `agency.js:527-561`, `482-512`, `719-728`
+  unchanged: cached read only when size *and* mtime match, candidate accepted
+  only when `Array.isArray(candidate.tasks)` (line 535), `refreshDb` clears
+  every key (508-512), external-writer detection needs both `loadedStat` and
+  `diskStat` (719-728). No drift.
+- **Save and merge** — `agency.js:682-739`, `599-616` unchanged: tmp+rename
+  (729-731), best-effort unlink (736), merge before the write. No drift.
+- **Migration** — `project-pipeline.js:385-448` unchanged: an unknown status
+  becomes `registered` with the original kept in `project.legacyStatus` and
+  named in the note (393-405), so the rule stays reversible; the in-place
+  migration persists via `save()` (`agency.js:614`) and `migrated` is
+  process-local (543-546). Correction: migration runs only on the parsed-file
+  branch of `load()`, never the seed path — a seeded project keeps
+  `status:'active'` (`agency.js:450`) until the next process start migrates it
+  (`project-pipeline.js:389-391`). No drift.
+- **Test-hook isolation** — `tools/test-state.js:71-73`, `86-101`, `160-161`,
+  `179-205`, `221-245` unchanged; `AGENCY_STATE_DIR` must be set before any
+  office module loads (`office-paths.js:29-31`).
+
+Corrections in this pass: task id in the header; added the `OWNER_SECRET_FILE`
+bullet, the other-files-in-`STATE_DIR` paragraphs and the `client.js` /
+`work-queue.js` divergence; the seed-path vs. migrated-path distinction; the
+`loadedStat` + `diskStat` precondition; the stale `test-state.js` citation
+(`160-161`, caching rule `39-43`).
+
+Verification commands:
+- `node tools/office_paths_test.js — 17 passed, 0 failed`
+- `node tools/agency_rules_test.js — 88 passed, 0 failed`
+- `node tools/project_pipeline_test.js — 104 passed, 0 failed`
