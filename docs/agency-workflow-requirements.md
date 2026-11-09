@@ -275,3 +275,12 @@ Pipeline stages/transitions match PROJECT_STATUSES and PROJECT_TRANSITIONS; gate
   - node tools/agency_transition_test.js
   - node tools/project_pipeline_test.js
 - No drift found; workflow consistent with code.
+
+## Re-verification 2026-11-09 (task_75i1io)
+
+- Re-checked pipeline stages, gates, acceptors, and capacity/resource rules against `project-pipeline.js` and `agency.js`; no drift found.
+- Verification commands:
+  - node tools/agency_rules_test.js
+  - node tools/agency_transition_test.js
+  - node tools/project_pipeline_test.js
+- No drift found; workflow consistent with code.
