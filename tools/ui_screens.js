@@ -154,17 +154,20 @@ const SCREENS = {
   organization: {
     label: 'Organization',
     enter: [{ kind: 'route', route: 'organization' }],
-    ready: [{ selector: '#fdContent .fd-grid-cards .fd-panel', kind: 'count', value: 1 }],
+    ready: [{ selector: '#fdContent .fd-wl-row', kind: 'count', value: 1 }],
     settle: 600,
     measures: [
       { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
-      { id: 'cards', kind: 'count', selector: '#fdContent .fd-grid-cards .fd-panel' },
+      { id: 'workload', kind: 'count', selector: '#fdContent .fd-wl-row' },
+      { id: 'board', kind: 'count', selector: '#fdContent .fd-board-row' },
+      { id: 'boardPanel', kind: 'count', selector: '#fdContent .fd-board' },
       { id: 'rows', kind: 'count', selector: '#fdContent .fd-row' },
       { id: 'composer', kind: 'count', selector: '#fdContent textarea' },
     ],
     checks: [
       { label: 'the organization screen is the screen', measure: 'title', op: 'eq', value: 'Organization' },
-      { label: 'the workforce is shown', measure: 'cards', op: 'gte', value: 1 },
+      { label: 'the workload is shown', measure: 'workload', op: 'gte', value: 1 },
+      { label: 'the office board is on the screen', measure: 'boardPanel', op: 'gte', value: 1 },
       { label: 'the leadership and the escalations are listed', measure: 'rows', op: 'gte', value: 1 },
       { label: 'the orchestrator can be given a goal', measure: 'composer', op: 'gte', value: 1 },
     ],

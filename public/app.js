@@ -1068,16 +1068,296 @@ function screenOffices() {
   </section>`;
 }
 
+/* ------------------------------------------- the office board and workload */
+
+/**
+ * The engine's tone, as FOUNDRY's pill class.
+ *
+ * The engine publishes a tone word per status; the console owns the class
+ * that carries it. A tone the console does not know falls back to the muted
+ * pill rather than to a colour it invented.
+ */
+function statusToneClass(tone) {
+  const map = {
+    ok: 'tone-ok',
+    danger: 'tone-danger',
+    warn: 'tone-amber',
+    accent: 'tone-violet',
+    info: 'tone-cyan',
+    muted: 'tone-muted',
+  };
+  return map[String(tone || '')] || 'tone-muted';
+}
+
+/** The slug a phase chip carries: `Development` -> `development`. */
+function phaseClass(phase) {
+  return String(phase || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+}
+
+/**
+ * An age, the way the escalation panel writes it.
+ *
+ * `just now` under the hour, `3h` under the day, `3d 7h` beyond it. A clock
+ * that went backwards reads `just now`; a clock that cannot be read at all
+ * says so instead of inventing a number.
+ */
+function ageLabel(ts) {
+  const t = Number(ts);
+  if (!t || !Number.isFinite(t)) return 'age —';
+  const delta = Date.now() - t;
+  if (!Number.isFinite(delta) || delta < 0) return 'just now';
+  const hours = Math.floor(delta / 3600000);
+  if (hours < 1) return 'just now';
+  if (hours < 24) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+
+/**
+ * The meter tone of a capacity bar.
+ *
+ * Amber while the bar is filling, red once it is over. An agent booked to
+ * exactly their capacity is fully booked, not over: the tone stays amber.
+ */
+function capacityTone(loadHours, capacityHours) {
+  const load = num(loadHours, 0);
+  const cap = num(capacityHours, 0);
+  if (!cap) return '';
+  if (load > cap) return 'tone-danger';
+  const ratio = load / cap;
+  if (ratio > 0.95) return 'tone-danger';
+  if (ratio >= 0.7) return 'tone-amber';
+  return '';
+}
+
+/** The gate that applies to a phase, as the vocabulary published it. */
+function gateForPhase(phase) {
+  const gates = state.vocab && Array.isArray(state.vocab.gates) ? state.vocab.gates : [];
+  return gates.find((g) => g && g.phase === phase) || null;
+}
+
+/** The rank a board row sorts by: the engine's own status groups, in order. */
+function boardStatusRank(m, status) {
+  if (status === m.workingStatus) return 0;
+  if ((m.readyStatuses || []).includes(status)) return 1;
+  if ((m.reviewStatuses || []).includes(status)) return 2;
+  if ((m.blockedStatuses || []).includes(status)) return 3;
+  return 4;
+}
+
+/** A text that fits: `max` characters, an ellipsis, and the whole thing kept. */
+function trimText(value, max) {
+  const text = String(value == null ? '' : value);
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+/** The note a panel shows when the last poll is older than three polls. */
+function staleNote() {
+  if (!state.lastSync) return '';
+  const age = Date.now() - state.lastSync;
+  if (age <= 21000) return '';
+  return `<div class="fd-note is-warn">last updated ${Math.round(age / 1000)}s ago</div>`;
+}
+
+/**
+ * The Office Board: every open task on the screen, ordered the way the
+ * office works — in flight, ready, in review, blocked, then the rest.
+ */
+function renderBoard(m) {
+  const title = `<h2 id="fdBoardTitle">${icon('list', 17)} Office Board</h2>`;
+  if (!m) {
+    return `<section class="fd-panel" aria-labelledby="fdBoardTitle">
+      <div class="fd-panel-head">${title}</div>
+      <div class="fd-panel-body" aria-busy="true"><div class="fd-empty">The office has not answered yet.</div></div>
+    </section>`;
+  }
+  const raw = state.board && state.board.tasks;
+  if (!Array.isArray(raw)) {
+    return `<section class="fd-panel" aria-labelledby="fdBoardTitle">
+      <div class="fd-panel-head">${title}</div>
+      <div class="fd-panel-body"><div class="fd-note is-bad">Office board unavailable — agency payload malformed.</div></div>
+    </section>`;
+  }
+
+  const metrics = m.metrics || {};
+  const project = metrics.project || null;
+  const sprint = metrics.currentSprint || null;
+  const closed = m.closedStatuses || [];
+  const all = m.tasks || [];
+  const open = all
+    .filter((t) => !closed.includes(t.status))
+    .sort((a, b) => {
+      const ra = boardStatusRank(m, a.status);
+      const rb = boardStatusRank(m, b.status);
+      if (ra !== rb) return ra - rb;
+      return num(a.createdAt, 0) - num(b.createdAt, 0);
+    });
+  const done = all.filter((t) => closed.includes(t.status));
+  const inFlight = open.filter((t) => t.status === m.workingStatus).length;
+  const blocked = open.filter((t) => (m.blockedStatuses || []).includes(t.status)).length;
+
+  const row = (t) => {
+    const owner = t.ownerId ? m.agentById.get(t.ownerId) : null;
+    const ownerName = owner ? owner.name : 'unassigned';
+    const chips = [];
+    const gate = gateForPhase(t.phase);
+    if (gate && (!t.gates || t.gates[gate.id] !== 'approved')) {
+      chips.push(`<span class="fd-board-gate">${icon('shield', 13)} ${esc(gate.label)}</span>`);
+    }
+    if (t.dueAt) chips.push(`<span class="fd-pillbadge tone-muted">${esc(dateLabel(t.dueAt))}</span>`);
+    if (t.acceptanceStatus === 'accepted') chips.push('<span class="fd-pillbadge tone-ok">accepted</span>');
+    if (t.acceptanceStatus === 'changes_requested') chips.push('<span class="fd-pillbadge tone-danger">changes requested</span>');
+    if (t.deliverable) chips.push(`<span class="fd-pillbadge tone-cyan">${icon('check', 13)}</span>`);
+    const isBlocked = (m.blockedStatuses || []).includes(t.status);
+    const escalation = isBlocked ? (m.openEscalations || []).find((e) => e.taskId === t.id) : null;
+    if (escalation) chips.push(`<span class="fd-board-age">${esc(ageLabel(escalation.blockedSince))} blocked</span>`);
+    const facts = [
+      t.status,
+      t.estimateHours ? `${num(t.estimateHours, 0)}h` : null,
+      t.points ? `${num(t.points, 0)}pt` : null,
+      ownerName,
+    ].filter(Boolean).join(' · ');
+    return `<div class="fd-row fd-board-row">
+      <span class="fd-board-phase is-${esc(phaseClass(t.phase))}">${esc(t.phase || '—')}</span>
+      <div class="fd-row-main">
+        <div class="fd-row-title" title="${esc(t.title)}">${esc(trimText(t.title, 64))}</div>
+        <div class="fd-row-sub">${esc(facts)}</div>
+        ${isBlocked && t.blockedReason ? `<div class="fd-row-sub is-danger">${esc(trimText(t.blockedReason, 72))}</div>` : ''}
+      </div>
+      ${chips.join('')}
+      <span class="fd-pillbadge ${statusToneClass(m.statusTones[t.status])}">${esc(t.status)}</span>
+    </div>`;
+  };
+
+  const closedRows = done.map((t) => `<div class="fd-row fd-board-closed">
+      <span class="fd-board-phase is-${esc(phaseClass(t.phase))}">${esc(t.phase || '—')}</span>
+      <div class="fd-row-main"><div class="fd-row-title">${esc(trimText(t.title, 64))}</div></div>
+      <span class="fd-pillbadge ${statusToneClass(m.statusTones[t.status])}">${esc(t.status)}</span>
+    </div>`).join('');
+  const closedBlock = done.length ? `
+      <button type="button" class="fd-board-toggle" data-board-toggle aria-expanded="false">Closed tasks (${done.length})</button>
+      <div class="fd-board-closed-list" data-board-closed hidden>${closedRows}</div>` : '';
+
+  const meta = [];
+  if (project) {
+    meta.push(`<span title="${esc(project.goal || '')}">${esc(shortName(project.name, 48))}</span>`);
+    if (sprint) meta.push(`<span>${esc(sprint.name)} · ${num(sprint.daysRemaining, 0)}d left</span>`);
+    else meta.push('<span>No active sprint</span>');
+  }
+  meta.push(`<span>${inFlight} in flight</span>`);
+  meta.push(`<span>${blocked} blocked</span>`);
+
+  return `<section class="fd-panel" aria-labelledby="fdBoardTitle">
+    <div class="fd-panel-head">${title}<span class="fd-count">${open.length}</span></div>
+    <div class="fd-panel-body">
+      ${staleNote()}
+      <div class="fd-row-sub">${meta.join(' · ')}</div>
+      ${open.length ? `<div class="fd-board">${open.map(row).join('')}</div>` : '<div class="fd-empty">No open tasks on the board.</div>'}
+      ${closedBlock}
+    </div>
+  </section>`;
+}
+
+/**
+ * The Workload & Resources panel: the people, their capacity and the token
+ * state of their session. Managers keep the Leadership panel; this panel is
+ * the workers, and its totals are the totals of the rows it draws.
+ */
+function renderWorkload(m) {
+  const title = `<h2 id="fdWorkloadTitle">${icon('users', 17)} Workload &amp; Resources</h2>`;
+  if (!m) {
+    return `<section class="fd-panel" aria-labelledby="fdWorkloadTitle">
+      <div class="fd-panel-head">${title}</div>
+      <div class="fd-panel-body" aria-busy="true"><div class="fd-empty">The office has not answered yet.</div></div>
+    </section>`;
+  }
+  const raw = state.board && state.board.roster;
+  if (raw != null && !Array.isArray(raw)) {
+    return `<section class="fd-panel" aria-labelledby="fdWorkloadTitle">
+      <div class="fd-panel-head">${title}</div>
+      <div class="fd-panel-body"><div class="fd-note is-bad">Workload unavailable — agency payload malformed.</div></div>
+    </section>`;
+  }
+
+  const people = (m.agents || []).filter((a) => a.manager === false);
+  const order = state.vocab && Array.isArray(state.vocab.departments) ? state.vocab.departments : [];
+  const groups = new Map();
+  for (const a of people) {
+    const dept = a.department || '';
+    if (!groups.has(dept)) groups.set(dept, []);
+    groups.get(dept).push(a);
+  }
+  const keys = [...groups.keys()].sort((x, y) => {
+    const ix = order.indexOf(x);
+    const iy = order.indexOf(y);
+    if (ix === -1 && iy === -1) return x.localeCompare(y);
+    if (ix === -1) return 1;
+    if (iy === -1) return -1;
+    return ix - iy;
+  });
+
+  const load = people.reduce((s, a) => s + num(a.loadHours, 0), 0);
+  const cap = people.reduce((s, a) => s + num(a.capacityHours, 0), 0);
+  const over = people.filter((a) => num(a.loadHours, 0) > num(a.capacityHours, 0)).length;
+  const percent = cap ? pct(load / cap) : 0;
+
+  const row = (a) => {
+    const aLoad = num(a.loadHours, 0);
+    const aCap = num(a.capacityHours, 0);
+    const bar = aCap
+      ? `<span class="fd-meter ${capacityTone(aLoad, aCap)}"><i style="width:${pct(aLoad / aCap)}%"></i></span>`
+      : '';
+    const line = aCap
+      ? `${num(aLoad, 0)} h of ${num(aCap, 0)} h (${pctLabel(pct(aLoad / aCap))})`
+      : '— capacity n/a';
+    const tokenTone = a.tokenExhausted ? 'is-red' : (num(a.tokenUtilization, 0) >= 0.8 ? 'is-amber' : 'is-green');
+    const tokenTitle = `${num(a.tokenToday, 0)} / ${a.tokenCapacity == null ? '—' : num(a.tokenCapacity, 0)}`;
+    const now = a.currentTask ? `now: ${esc(trimText(a.currentTask, 40))}` : 'no task';
+    return `<div class="fd-row fd-wl-row">
+      <span class="fd-agent-icon" style="--agent-accent:${agentAccent(a)}">${icon(categoryIcon(a.category), 16)}</span>
+      <div class="fd-row-main">
+        <div class="fd-row-title">${esc(a.name)}</div>
+        <div class="fd-row-sub">${esc(a.title || a.matrixRole)} · ${esc(a.status)}</div>
+      </div>
+      <div class="fd-wl-load">${bar}<div class="fd-row-sub">${esc(line)}</div></div>
+      <span class="fd-wl-token ${tokenTone}" title="${esc(tokenTitle)}"></span>
+      <div class="fd-row-sub fd-wl-now">${now}</div>
+    </div>`;
+  };
+
+  const body = people.length ? `<div class="fd-wl">${keys.map((dept) => `
+      <div class="fd-wl-dept">${esc(dept || 'Unassigned')}</div>
+      ${groups.get(dept).sort((a, b) => {
+        const ra = num(a.capacityHours, 0) ? num(a.loadHours, 0) / num(a.capacityHours, 0) : 0;
+        const rb = num(b.capacityHours, 0) ? num(b.loadHours, 0) / num(b.capacityHours, 0) : 0;
+        if (rb !== ra) return rb - ra;
+        return String(a.name).localeCompare(String(b.name));
+      }).map(row).join('')}`).join('')}</div>`
+    : '<div class="fd-empty">No agents registered.</div>';
+
+  return `<section class="fd-panel" aria-labelledby="fdWorkloadTitle">
+    <div class="fd-panel-head">${title}<span class="fd-count">${people.length}</span></div>
+    <div class="fd-panel-body">
+      ${staleNote()}
+      <div class="fd-row-sub">${num(load, 0)} h of ${num(cap, 0)} h (${pctLabel(percent)}) · ${over ? `<span class="fd-wl-over">${over} over capacity</span>` : '<span class="fd-wl-ok">none over capacity</span>'}</div>
+      ${body}
+    </div>
+  </section>`;
+}
+
 function screenOrganization() {
   const m = model();
-  if (!m) return `<div class="fd-empty">The office has not answered yet.</div>`;
+  if (!m) {
+    return `${renderBoard(null)}${renderWorkload(null)}<div class="fd-empty">The office has not answered yet.</div>`;
+  }
   const board = state.board || {};
   const escalations = m.openEscalations || [];
   const standup = board.standup || null;
   const leaders = m.agents.filter((a) => a.manager);
-  const workers = m.agents.filter((a) => !a.manager);
 
   return `
+  ${renderBoard(m)}
+  ${renderWorkload(m)}
+
   <div class="fd-grid fd-grid-two">
     <section class="fd-panel">
       <div class="fd-panel-head"><h2>${icon('users', 17)} Leadership</h2><span class="fd-count">${leaders.length}</span></div>
@@ -1107,22 +1387,6 @@ function screenOrganization() {
           </div>`).join('') : '<div class="fd-empty">Nothing is escalated.</div>'}
       </div>
     </section>
-  </div>
-
-  <div class="fd-section-title">${icon('users', 18)} The workforce</div>
-  <div class="fd-grid fd-grid-cards">
-    ${workers.map((a) => `
-      <section class="fd-panel"><div class="fd-panel-body">
-        <div style="display:flex;align-items:center;gap:10px">
-          <span class="fd-agent-icon" style="--agent-accent:${agentAccent(a)}">${icon(categoryIcon(a.category), 16)}</span>
-          <div style="flex:1 1 auto;min-width:0">
-            <div class="fd-row-title">${esc(a.name)}</div>
-            <div class="fd-row-sub">${esc(a.title || a.matrixRole)}</div>
-          </div>
-          <span class="fd-pillbadge tone-${a.status === 'working' ? 'cyan' : 'muted'}">${esc(titleCase(a.status))}</span>
-        </div>
-        <div class="fd-row-sub">Phases: ${esc((a.phases || []).join(', ') || '—')}</div>
-      </div></section>`).join('')}
   </div>
 
   <div class="fd-section-title">${icon('sparkles', 18)} Orchestrator</div>
@@ -1779,6 +2043,15 @@ function wireShell() {
       e.preventDefault();
       state.tab = tab.getAttribute('data-tab');
       render();
+      return;
+    }
+    const boardToggle = e.target.closest('[data-board-toggle]');
+    if (boardToggle) {
+      e.preventDefault();
+      const list = document.querySelector('[data-board-closed]');
+      const wasOpen = boardToggle.getAttribute('aria-expanded') === 'true';
+      boardToggle.setAttribute('aria-expanded', wasOpen ? 'false' : 'true');
+      if (list) list.hidden = wasOpen;
       return;
     }
     const toggle = e.target.closest('[data-toggle]');
