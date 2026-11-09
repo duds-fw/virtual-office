@@ -1,6 +1,6 @@
 # Agency Data Model — Project, Sprint and Task
 
-Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_t20q3l`
+Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_aeulhs` (board re-seeded 2026-11-09)
 
 Re-verification date: 2026-11-09 · The board was re-seeded, so every claim
 below was re-read from `agency.js`, `project-pipeline.js`, `capacity.js`,
@@ -404,7 +404,7 @@ Each item was found while writing this document. "Design doc" means
     seed path sets `migrated = true` before writing, so `migrateLegacyState`
     never runs against it (`agency.js:543-546, 556-559`); the repair happens
     on the **next** process start, when the file is parsed and migrated
-    (`project-pipeline.js:381-406`). Until then the seeded project is not a
+    (`project-pipeline.js:385-419`). Until then the seeded project is not a
     legal pipeline status and cannot be transitioned
     (`project-pipeline.js:64-66, 258-260`).
 

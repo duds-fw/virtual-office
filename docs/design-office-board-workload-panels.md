@@ -1,10 +1,10 @@
 # Design Spec — Office Board & Workload Panels
 
-**Task:** task_01ajez · Design phase · owner `ux` (roster id `ui_ux_designer`) · deliverable kind `doc`.
+**Task:** task_fz93cy · Design phase · owner `ux` (roster id `ui_ux_designer`) · deliverable kind `doc`.
 
 **Scope of this deliverable: a specification only.** No console code, no state file and no service change is part of it. The implementer reads this document and writes `public/app.js` / `public/app.css`; nothing here is a shipped change.
 
-**Re-verified against the code as it stands on 2026-11-09.** Every console claim below — line references, element ids and classes, endpoints, poll intervals, model helpers, engine field names — was re-checked against `public/index.html`, `public/app.js`, `public/model.js`, `public/app.css`, `agency.js`, `server.js` and `tools/ui_screens.js`. See §9 for what moved.
+**Re-verified against the code as it stands on 2026-11-09 (re-bound to `task_fz93cy`).** Every console claim below — line references, element ids and classes, endpoints, poll intervals, model helpers, engine field names — was re-checked against `public/index.html`, `public/app.js`, `public/model.js`, `public/app.css`, `agency.js`, `server.js` and `tools/ui_screens.js`. See §9 for what moved.
 
 **Revision note.** The first draft described the retired JARVIS console (`public/jarvis.js` / `public/jarvis.css` — confirmed gone from `public/`, see `docs/foundry-console.md`) and named helpers, classes, colour variables and a popup surface FOUNDRY does not have. The office board has since been re-seeded, so this revision re-binds every identifier to the code as it stands today.
 
@@ -41,7 +41,7 @@ Empty, loading and error states live **inside each panel's own `.fd-panel-body`*
 
 - API text is interpolated through `esc()` inside template strings, or written with `textContent`. Never `innerHTML` with a raw API string. (`render()` itself assigns `content.innerHTML`, so every API value *inside* the composed markup must already have passed through `esc()`.)
 - Numbers and timestamps: `num(v, fallback)`, `pct(v)` and `initials(name)` are imported from `./model.js` (app.js L17–21); `dateLabel(ts)` (app.js L106) for calendar dates; `titleCase()`, `shortName()` from `./model.js`. `timeAgo(ts)` (model.js L155) renders `2h ago` — it is **not** the escalation age format; use the new `ageLabel()` (§5) for ages.
-- **`pct(v)` returns a whole percentage, 0–100, not a fraction** (model.js L110–112: `Math.round(clamp(v, 0, 1) * 100)`). A meter fill is written `style="width:${pct(ratio)}%"`; a label is written `pctLabel(pct(ratio))` (`pctLabel(v)`, app.js L112, formats a 0–100 number as `44%`). A ratio above 1 is clamped to 100 by `pct()` — the overflow is shown by the tone, never by a bar wider than the track.
+- **`pct(v)` returns a whole percentage, 0–100, not a fraction** (model.js L110–112: `Math.round(Math.max(0, Math.min(1, num(v))) * 100)`). A meter fill is written `style="width:${pct(ratio)}%"`; a label is written `pctLabel(pct(ratio))` (`pctLabel(v)`, app.js L112, formats a 0–100 number as `44%`). A ratio above 1 is clamped to 100 by `pct()` — the overflow is shown by the tone, never by a bar wider than the track.
 
 **Layout primitives that exist today** (`public/app.css`): `.fd-panel`, `.fd-panel-head`, `.fd-panel-body`, `.fd-count`, `.fd-row`, `.fd-row-main`, `.fd-row-title`, `.fd-row-sub`, `.fd-list`, `.fd-empty`, `.fd-note` (+ `.is-ok`, `.is-warn`, `.is-bad`), `.fd-kv`, `.fd-pillbadge` (+ `tone-cyan|ok|amber|danger|violet|muted`), `.fd-meter` (+ `tone-violet|amber|muted`, `.is-tall`), `.fd-grid` (+ `fd-grid-two|fd-grid-cards|fd-grid-tiles|fd-grid-stats|fd-grid-home`), `.fd-section-title`, `.fd-agent`, `.fd-agent-icon`, `.fd-agent-name`, `.fd-agent-sub`, `.fd-btn` (+ `.is-primary`, `.is-ghost`), `.fd-chip`, `.fd-tab`.
 
@@ -76,7 +76,7 @@ All field names below are the engine's, as published. `m` is the model from `bui
 `m.metrics.currentSprint` is already normalised by the engine (`agency.js` L2233–2244) and is what the Analytics screen reads (app.js L1180, L1212–1213) — use it. Three caveats the header must respect:
 
 - `currentSprint` is **`null`** when the engine has no sprint for the active project (agency.js L2244) — then the header reads `No active sprint`, never `undefined`.
-- `currentSprint` carries **no** `projectId`. The project it belongs to is `m.metrics.project` (agency.js L2276–2284: `id`, `name`, `status`, `active` plus the pipeline progress). As a fallback only, `state.board.sprints[]` (published by `agency.state()`, agency.js L2315: `id`, `projectId`, `name`, `goal`, `startDate`, `endDate`, `status`, `createdAt`) can be matched on `currentSprint.id` to recover the sprint's `projectId`; a collapsed sprint history is **not** required by this task.
+- `currentSprint` carries **no** `projectId`. The project it belongs to is `m.metrics.project` (agency.js L2276–2284: `id`, `name`, `status`, `active` plus the pipeline progress). As a fallback only, `state.board.sprints[]` (published by `agency.state()`, agency.js L2315) can be matched on `currentSprint.id` to recover the sprint's `projectId`; the sprint record itself carries `id`, `projectId`, `name`, `goal`, `startDate`, `endDate`, `status`, `createdAt` (agency.js L1393–1402). A collapsed sprint history is **not** required by this task.
 - `m.metrics.project` is `null` when the office has no project at all. Then the header shows no project line and no sprint line — the board rows still render.
 
 **Scope of `m.metrics`.** `m.metrics` is `agency.state().metrics` → `agency.metrics()` with **no** project id (agency.js L2324, L2170–2302). The engine resolves that call to the **active project** — the one furthest along the pipeline (agency.js L2177–2193) — and scopes the report to it:
@@ -88,7 +88,7 @@ All field names below are the engine's, as published. `m` is the model from `bui
 
 The Workload panel's numbers are office-wide and must not be read as project figures; the Board header's sprint line is project-scoped and is labelled as such.
 
-**Task rows** — from `m.tasks` (the raw task objects; note that `m.projects[].tasks` is a *reduced* copy without `points`, `gates`, `blockedReason`, `dueAt` or `acceptanceStatus` — model.js L354–363 — so the board must read `m.tasks`):
+**Task rows** — from `m.tasks` (the raw task objects; note that `m.projects[].tasks` is a *reduced* copy without `points`, `gates`, `blockedReason`, `dueAt` or `acceptanceStatus` — model.js L354–363 — so the board must read `m.tasks`). The engine writes the task record with exactly these fields (agency.js L1455–1477):
 
 | field | render |
 |---|---|
@@ -103,7 +103,7 @@ The Workload panel's numbers are office-wide and must not be read as project fig
 | `gates` | object keyed by gate id (`design_approval`, `security_signoff`); the id's value is `'approved'` once the gate is cleared (agency.js L1986–1990). The same object also carries `<id>_by`, `<id>_byAgent` and `<id>_at`, which the badge ignores |
 | `blockedReason` | second line, in the danger tone |
 | `dueAt` | date (`dateLabel`) + on-time / overdue chip |
-| `acceptanceStatus` | `pending` / `accepted` / `changes_requested` chip (written by `applyStatusTransition()`, agency.js L1858–1873) |
+| `acceptanceStatus` | `pending` / `accepted` / `changes_requested` chip (written by `applyStatusTransition()`, agency.js L1858–1874) |
 | `deliverable` | **an object** `{kind, summary, ref, url, at}` (agency.js L2418–2424): presence indicator only, never the `ref` path. Only the simulated board seed carries a bare string (`public/model.js` L677), so the renderer must handle both shapes without assuming either |
 | `createdAt` | sort key and age |
 | `startedAt`, `completedAt` | age and on-time calculation |
@@ -156,7 +156,7 @@ This is **not** `m.workforce.load / m.workforce.capacity`, and **not** `m.metric
 | `sla.compliance`, `sla.completedOnTime`, `sla.completedTotal` | `100% on time (8/8)` — **project-scoped** (the active project's done tasks) |
 | `escalations.open` | must equal `m.openEscalations.length` (both filter `!resolvedAt`) |
 | `escalations.byLevel[]` | `level`, `owner`, `count` — the per-level breakdown |
-| `tokens.byRole[]` | per-role token state: `matrixRole`, `name`, `used`, `capacity`, `utilization`, `exhausted` |
+| `tokens.byRole[]` | per-role token state: `matrixRole`, `name`, `used`, `capacity`, `utilization`, `exhausted` — the engine leaves the managers out (agency.js L2254–2264), so it covers the same people as the Workload panel's rows |
 | `tokens.exhausted[]` | a list of **matrix-role names** (strings), not objects |
 
 **Cross-panel rules.**
@@ -178,7 +178,7 @@ Both panels share one state machine. The copy is fixed so the owner learns it.
 | populated | rows per §5 | rows per §5 | `.fd-row` list |
 | stale (last successful poll older than 21 s = 3 × the 7 s poll) | `last updated {n}s ago` + the rows kept | same | `.fd-note.is-warn` |
 | offline (`state.connected === false`) | the console's own `.fd-banner` OFFLINE notice (`offlineNote()`, app.js L668–679) is already on the page; the panel adds nothing and keeps the last rows | same | `.fd-banner` (existing) |
-| malformed payload (`m.tasks` not an array) | `Office board unavailable — agency payload malformed.` | `Workload unavailable — agency payload malformed.` | `.fd-note.is-bad` |
+| malformed payload (`state.board.tasks` not an array — the model always coerces `m.tasks` to an array, model.js L245, so the check is made on the raw payload) | `Office board unavailable — agency payload malformed.` | `Workload unavailable — agency payload malformed.` | `.fd-note.is-bad` |
 
 Rules:
 
