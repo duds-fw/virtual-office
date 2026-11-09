@@ -1,10 +1,8 @@
 # Agency Requirements Map — Virtual Office
 
 Owner: Business Enablement (`business_enablement`, roster id `be`) · Task:
-`task_f9tdsr` · Companion: `docs/agency-data-model.md` · Re-verified against
-the code on 2026-11-09
-
-Re-verified against the code for task_f9tdsr on 2026-11-09.
+`task_a2tuzq` (previously `task_f9tdsr`) · Companion:
+`docs/agency-data-model.md` · Re-verified against the code on 2026-11-09
 
 This document states what the Virtual Office requires of itself, as a numbered
 set of falsifiable requirements, each traceable to a line of code or to a
@@ -191,6 +189,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-005** A project is created with status `registered`, an empty acceptance checklist, a null delivery and a budget of 480 hours (`agency.js:1090-1114`, `agency.js:1103`).
 - **FR-006** A project created over HTTP is refused unless both a name and a goal are present (`server.js:2947-2951`).
 - **FR-007** A project may carry an interoffice handoff, and a handoff to an unknown partner office is refused (`agency.js:1115-1121`).
+- **FR-084** A project record written before the stage machine existed is migrated once, when the state is loaded: the legacy status `active` becomes `delivering`, and a status the office does not recognise is normalised to `registered` with the original kept in `project.legacyStatus` and named in the migration note rather than discarded (`project-pipeline.js:385-419`, `project-pipeline.js:389-405`, `agency.js:599-616`).
 
 ### 4.2 Sprints
 
@@ -262,7 +261,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 
 ### 4.7 Token budgets and escalation
 
-- **FR-060** Every role has a daily token cap, default 4,000,000 and adjustable at runtime without a restart, and the orchestrator lead is exempt from it (`agency.js:168-186`).
+- **FR-060** Every role has a daily token cap, default 4,000,000 and adjustable at runtime without a restart, and the orchestrator lead is exempt from it (`agency.js:168-186`, `agency.js:172-176`, `server.js:2473-2478`).
 - **FR-061** An assignment to a role whose token cap is spent is refused with `role_token_budget_exhausted`, the task is blocked, a budget event is journalled and an escalation is raised (`agency.js:1495-1509`).
 - **FR-062** An escalation's level is derived from how long the task has been blocked, as `min(3, 1 + floor(blockedMs / 24h))`, and the escalation path is Product Owner, then Orchestrator, then Client (`agency.js:2013-2019`, `agency.js:135-139`).
 - **FR-063** A task holds at most one open escalation, and re-blocking keeps the clock from the first open escalation (`agency.js:2049-2091`).
@@ -293,7 +292,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-079** `GET /api/agency/timeline` orders the projects by deadline and then by stage index, names the role acting next on each project, and marks contention where two projects share that role (`server.js:2984-3032`).
 - **FR-080** The board is observed, not operated: the task lifecycle, gate approval, assignment and delegation stay on the engine's internal command channel (D9.1, `agency-decisions.md:455-464`).
 - **FR-081** The read path is pure: a GET computes and returns, and persistence happens only from an explicit write (D9.6, `agency-decisions.md:527-537`).
-- **FR-082** No harness under `tools/` may print a SKIP label, count skipped checks or define a skipped helper (D9 standing rule on harness honesty, `tools/sop-consistency-check.js:611-625`).
+- **FR-082** No harness under `tools/` may print a SKIP label, count skipped checks or define a skipped helper (D9 standing rule on harness honesty, `tools/sop-consistency-check.js:605-625`).
 
 ---
 
@@ -406,8 +405,9 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 | FR-079 | The timeline orders projects and marks role contention. | `server.js:2984-3032` |
 | FR-080 | The console observes; the engine commands. | D9.1 |
 | FR-081 | A GET computes and does not persist. | D9.6 |
-| FR-082 | No harness under `tools/` reports a skipped check. | `tools/sop-consistency-check.js:611-625` |
+| FR-082 | No harness under `tools/` reports a skipped check. | `tools/sop-consistency-check.js:605-625` |
 | FR-083 | A task whose role no agent could hold is repaired at load. | `agency.js:572-589` |
+| FR-084 | A legacy project status is migrated at load; an unknown one keeps its original in `legacyStatus`. | `project-pipeline.js:385-419` |
 | FR-N01 | The office is billed per token and tracks spend per role. | `AGENTS.md:48-51` |
 | FR-N02 | Structured output is filtered at the source. | `AGENTS.md:56-57` |
 | FR-N03 | A file's size is checked before it is read. | `AGENTS.md:60-61` |
@@ -436,10 +436,10 @@ The code-versus-design disagreements are already enumerated in
 `docs/agency-data-model.md` §6 and are not repeated here: the request-changes
 target, the missing delivery type, the deliverable shape, the evidence rule
 direction, the stricter P3, stage ownership for stages 1–4, delivery assembly,
-capacity scope, planning role derivation, the unmerged collections, and the
-never-written `defect` and `decisionId` fields
-(`docs/agency-data-model.md:327-384`). What follows are **requirements** gaps
-that document does not already name.
+capacity scope, planning role derivation, the unmerged collections, the
+never-written `defect` and `decisionId` fields, and the seeded project's legacy
+status (`docs/agency-data-model.md:338-410`). What follows are **requirements**
+gaps that document does not already name.
 
 **G-01 — Project-scoped metrics are unreachable over HTTP.** P6 requires `metrics()` to take an optional `projectId` (`design-project-pipeline.md:218-219`, `design-project-pipeline.md:252`); the function accepts it (`agency.js:2170`, `agency.js:2180-2190`) but the route calls `agency.metrics()` with no argument (`server.js:2711-2714`). *Consequence:* a caller asking for one project's metrics silently receives another's — the bug P6 exists to close. *Cheapest fix:* pass the query parameter in the route; one line.
 
@@ -523,3 +523,52 @@ engine/UI split, the SOP ratification, the channel split) is excluded.
 (b) Enforce Triage only, and leave Registration open because the office's own Orchestrator legitimately registers work. Cost: one check.
 (c) Leave both advisory and record in the SOP that the first two stages have no mechanical owner. Cost: zero code; the pipeline's first two stages are conventions.
 *Recommendation: (b).* Triage is where scope is written, so an unauthorised triage is the costly mistake; Registration is the office's own intake in practice, and the owner already sees every project on the board.
+
+---
+
+## 9. Verification log
+
+- **task_f9tdsr — 2026-11-09.** First full pass: every FR and FR-N traced to the
+  line of code that implements it, the gaps in §7 and the open questions in §8
+  raised against the code as it stood.
+- **task_a2tuzq — 2026-11-09.** Re-verification of the whole map against the
+  code as it stands today: every `file:line` citation in §1–§7 was re-read
+  against `agency.js`, `project-pipeline.js`, `capacity.js`, `server.js`,
+  `office-paths.js`, `activity-journal.js`, `briefing.js`, `AGENTS.md`,
+  `docs/design-project-pipeline.md` and `docs/agency-decisions.md`. One
+  citation was off — the pointer to the data model's disagreement list
+  (`docs/agency-data-model.md:327-384` → `:338-410`) — and no other citation
+  was wrong; no requirement's stated behaviour had drifted from the code.
+  Added **FR-084** for the legacy project-status migration, which preserves an
+  unrecognised status in `project.legacyStatus` and names the original in the
+  note, and added that disagreement (the seeded project's legacy status) to
+  §7's list of items the data model already carries.
+
+### Re-verification 2026-11-09
+
+- **Scope:** every `file:line` in §1–§7 re-read against the code as it stands
+  today — the engine, the pipeline, the server, the capacity and briefing read
+  models, the paths, the journal, `AGENTS.md`, the decision and design docs,
+  and the harnesses under `tools/`.
+- **No drift found** in the roles, roster, vocabulary, task lifecycle, gates,
+  the capacity model, the stage machine or its seven stage endpoints.
+- **Corrected:** FR-060 now names the runtime setter (`agency.js:172-176`,
+  `server.js:2473-2478`), not only the constant it sets.
+- **Corrected:** FR-082 now cites the rule and its mechanical guard
+  (`tools/sop-consistency-check.js:605-625`).
+- **Re-confirmed:** G-16 — D4's `409 duplicate_active_sprint` is never
+  implemented (`server.js:2904-2918`, `agency.js:1387-1392`).
+- **Re-confirmed:** G-18 — the console writes at `public/shift-layer.js:938-947`;
+  `public/index.html` is 121 lines, so the `:660` citation cannot hold.
+- **Re-confirmed:** G-22 — D8.2 and D9 still call the shipped pipeline
+  "designed, not shipped" (`agency-decisions.md:267-283`, `:539-544`), against
+  `project-pipeline.js:18-55` and `server.js:3034-3195`.
+- **Re-confirmed:** G-01, G-03, G-05, G-09, G-13, G-14, G-15, G-17 and G-19 —
+  the code still behaves as each gap says.
+- **Added:** FR-084 — the legacy project-status migration, which the map did
+  not name: an unrecognised status is normalised to `registered` with the
+  original kept in `project.legacyStatus` and named in the migration note,
+  never discarded. No existing requirement was renumbered.
+- **No requirement in §4–§5 names behaviour the code lacks**, and this pass
+  found no other code behaviour the map misses.
+- **Not verified:** the console's rendered behaviour (no browser session) and the SOP's clause text.
