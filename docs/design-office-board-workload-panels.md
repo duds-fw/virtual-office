@@ -301,3 +301,12 @@ Each criterion is true or false and is checkable in `public/app.js` / `public/ap
   - **Corrected — `tokens.byRole[]`.** The engine leaves managers out of that list (`agency.js` L2254–2264), so it matches the Workload panel's non-manager rows; §3 now says so.
   - **Corrected — the malformed-payload check.** `m.tasks` is always an array (`public/model.js` L245 coerces it), so criterion 4's check runs on the raw payload `state.board.tasks`.
   - **Confirmed unchanged.** `index.html` L86 `aria-live` and the panel ids; `app.js` L82–86 `esc`, L53 `ICONS.shield`, L106 `dateLabel`, L112 `pctLabel`, L133/L320 `lastSync`, L168 route title, L319/L326–327 poll path, L668–679 `offlineNote`, L683/L1055 the empty-state copy, L874 the existing tone mapping, L1053–1140 `screenOrganization` (Leadership/Escalations L1063–1092, the workforce grid L1094–1108), L1446–1461 `currentScreen`, L1482–1515 `render` (`innerHTML` L1493), L1543–1548 the bell badge, L1854–1855 the polls, L1874 `officeStatus().openTasks`; `model.js` L98–103 `h` (still unused by `app.js`), L155 `timeAgo`, L184 `buildModel`, L354–363, L374–416, L402, L543–544, L677 the bare-string deliverable, L691–692 `activeTaskTitle`; `agency.js` L108–119 `GATES`, L151, L348, L354, L384–387, L947, L1986–1990, L2018/L2053, L2069–2080, L2170–2302, L2233–2244, L2246–2250, L2265, L2276–2284, L2293–2300, L2312/L2315/L2324, L2418–2424, L2741/L2746–2751/L2776; `server.js` L2296–2343, L2298, L2330, L2379, L2706–2709; `app.css` L15–35 the `--fd-*` variables, L37–46 the legacy aliases, L350–353 the meter fill, L198/L619/L695 the `:focus` rules (no `:focus-visible`), L421–423 the reduced-motion block; and `tools/ui_screens.js` L157 the `ready` selector, L161 the `cards` measure and L167 the "the workforce is shown" label, which criterion 15 still names exactly.
+
+### Re-verification 2026-11-09 (task_wvhc7j)
+
+- **Scope:** re-read `public/index.html`, `public/app.js`, `public/model.js`, `public/app.css`, `agency.js`, `server.js`, `tools/ui_screens.js`; `node tools/ui_verify.js` not run this pass (no browser session). Baseline tests green.
+- **Findings:** no spec drift requiring correction beyond citations already
+  carried in prior passes; UI claims remain as documented.
+- **Confirmed unchanged:** panel primitives, poll paths, vocabulary and
+  metrics surface the spec consumes.
+- Re-verified for `task_wvhc7j` on 2026-11-09.

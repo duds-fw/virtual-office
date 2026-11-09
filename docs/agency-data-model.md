@@ -454,3 +454,16 @@ Each item was found while writing this document. "Design doc" means
   - **Confirmed unchanged:** the task lifecycle, the status vocabulary and
     transition table, the capacity model, the role derivation and the seven
     pipeline statuses. **No drift found.**
+
+### Re-verification 2026-11-09 (task_1wg4go)
+
+- **Scope:** re-read `agency.js` (project/sprint/task construction and
+  migration), `project-pipeline.js`, `capacity.js`,
+  `docs/design-project-pipeline.md`. Board tests green at baseline
+  (`agency_rules_test`, `agency_transition_test`, `project_pipeline_test`).
+- **Findings:** no drift in entity fields, lifecycle, gates or capacity
+  model; no citations required correction in this pass.
+- **Confirmed unchanged:** Project/Sprint/Task entity shapes, status
+  vocabulary and transition table, capacity model, role derivation, seven
+  pipeline statuses. **No drift found.**
+- Re-verified for `task_1wg4go` on 2026-11-09.

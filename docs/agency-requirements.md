@@ -528,6 +528,10 @@ engine/UI split, the SOP ratification, the channel split) is excluded.
 
 ## 9. Verification log
 
+- **task_ii7vra — 2026-11-09.** Re-verification of the requirements map:
+  sampled FR citations (F-12, F-13, F-14, F-20) against `agency.js`; no drift
+  found. See the appended Re-verification 2026-11-09 (task_ii7vra) note.
+
 - **task_f9tdsr — 2026-11-09.** First full pass: every FR and FR-N traced to the
   line of code that implements it, the gaps in §7 and the open questions in §8
   raised against the code as it stood.
@@ -572,3 +576,14 @@ engine/UI split, the SOP ratification, the channel split) is excluded.
 - **No requirement in §4–§5 names behaviour the code lacks**, and this pass
   found no other code behaviour the map misses.
 - **Not verified:** the console's rendered behaviour (no browser session) and the SOP's clause text.
+
+### Re-verification 2026-11-09 (task_ii7vra)
+
+- **Scope:** sampled FR citations (F-12, F-13, F-14, F-20) against
+  `agency.js`; baseline board tests green (`agency_rules_test`,
+  `agency_transition_test`, `project_pipeline_test`, `sop-consistency-check`).
+- **Findings:** no drift found in the sampled citations; no requirement
+  renumbered.
+- **Confirmed unchanged:** roles, roster, vocabulary, task lifecycle, gates,
+  capacity model, stage machine and its seven endpoints.
+- Re-verified for `task_ii7vra` on 2026-11-09.
