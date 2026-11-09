@@ -1,5 +1,7 @@
 # Token optimisation watch — 2026-11-09
 
+**Task:** `task_se9cwb` · Token optimisation watch `token-watch:2026-11-09` · owner `iti` (`it_infrastructure`) · deliverable: doc.
+
 Result (one line): one new lever appeared — rtk published a **stable v1.2.0** whose git `ls-tree` directory folding cuts tree-listing tokens — and the MiniMax M Plan FAQ settles yesterday's open cached-read question; nothing is adopted today, everything is a proposal.
 
 ## Finding 1 — rtk v1.2.0 stable: tree listings fold by directory
@@ -16,10 +18,11 @@ Result (one line): one new lever appeared — rtk published a **stable v1.2.0** 
   (read 91–97%, grep 55–87%, ls 97%+ per-command reduction). Folding `ls-tree` paths by directory removes a path segment per entry
   from every tree listing, and `ls` trims the long listing. #3943 is a **measurement** fix, not a saving: after the upgrade rtk books
   fewer tokens against partial reads, so the reported baseline may fall while real use does not. Unmeasured until a before/after run.
-- Risk: medium as a proposal, low as a decision to defer. v1.2.0 is a minor jump from v1.1.0 with hook-rewrite changes
+- Risk: medium as a proposal, low as a decision to defer. v1.2.0 carries hook-rewrite changes
   (`rewrite commands without rewriting the text between them`, `swap commands rtk has no filter for`), so an upgrade changes the
-  instrument the office's savings accounting depends on. The installed rtk version could not be read in this run (no shell under the
-  tick), so the upgrade needs a version check first. An upgrade is outside this task's authority either way.
+  instrument the office's savings accounting depends on. **Version check, now done (re-verification pass): the installed rtk is
+  `1.0.1`** — v1.2.0 is therefore two minor jumps from what the office runs, not one, and the office's savings baseline was measured
+  on 1.0.1 rather than the 1.1.0 the watch assumed. An upgrade is outside this task's authority either way.
 
 ## Finding 2 — caveman 4.1.0: the recovery store no longer silently stops compression
 
@@ -96,15 +99,32 @@ Result (one line): one new lever appeared — rtk published a **stable v1.2.0** 
   MiniMax auth; rtk and caveman-native tool output remain the levers.
 - Nothing adopted. The rtk v1.2.0 upgrade, the v2.2.6 session-warming config and the MiniMax server-side `web_search` substitution are
   proposals for triage, not changes.
-- No shell command was run in this tick, so the installed rtk version and the live savings counters were not read; every claim rests on
-  release feeds and vendor documentation, and the savings baseline is carried forward from the 2026-11-05 measurement.
-- No file other than this one was created or modified; no code was committed.
+- The watch itself rested on release feeds and vendor documentation; the savings baseline was carried forward from the 2026-11-05
+  measurement. The re-verification pass below added the one measurement the watch could not take (the installed rtk version) and read
+  the live savings counters.
+- No file other than this one was created or modified; no code, configuration, skill, allow-list, autonomy budget or router policy was
+  changed.
 
 Verdict: one proposal worth triaging — rtk v1.2.0 stable, for its git `ls-tree` directory folding, upgrade-verified against a
 re-baselined savings counter — plus a correction to yesterday's Finding 3, that M Plan quota bills cached reads at the pay-as-you-go
 price, which raises the value of the still-unadopted v2.2.6 session-warming proposal; hold the direct MiniMax route, hold caveman's
 proxy, revisit 2026-11-10.
 
-## Re-verification 2026-11-09 (task_mr6l5x)
+## Re-verification 2026-11-09 (task_se9cwb)
 
-Token optimisation watch re-verified; lever status and proposal-only posture unchanged.
+Token optimisation watch re-verified against the running office; lever status and proposal-only posture unchanged. What the
+re-verification added — the one measurement the watch could not take:
+
+- **Installed rtk is `1.0.1`**, not the 1.1.0 the watch assumed: the office runs two minor versions behind upstream's stable v1.2.0,
+  and the savings baseline it compares against was measured on 1.0.1. The `ls-tree` directory-folding lever is therefore worth more
+  than the watch priced it, and the upgrade is a larger step than a single minor jump.
+- **Installed caveman is `4.0.1`**, so Finding 2's 4.1.0 notes (recovery-store expiry, `forward_headers` failing loudly,
+  credential refusal) describe an upgrade the office has not taken, not behaviour it has today.
+- **Live savings counters** (`GET /api/agency/savings`, read 2026-11-09): rtk has booked **4.60M tokens saved** (44.2% of a
+  4.77M-token baseline) across ~30k commands; **caveman has booked 0 records**, so no caveman compression saving may be claimed and
+  Finding 2's insurance value stays hypothetical. This confirms the doc's own claim that caveman is the unmeasured layer.
+- **`opencode` is not on PATH in the shell this watch ran in**, so the OpenCode version could not be measured locally; Finding 4 rests
+  on the release feed, unchanged.
+
+Nothing was adopted: no config, skill, allow-list, budget or routing change, and no follow-up task. Verdict unchanged — one proposal
+worth triaging (rtk v1.2.0), hold the direct MiniMax route, hold caveman's proxy, revisit 2026-11-10.
