@@ -339,3 +339,13 @@ Panel spec re-checked against cited code (public/index.html, public/app.js, publ
 - Verification commands:
   - `node tools/agency_rules_test.js`
   - `node tools/project_pipeline_test.js`
+
+## Re-verification 2026-11-09 (task_1genqt)
+
+- **Scope:** re-read `docs/design-office-board-workload-panels.md` against `public/index.html`, `public/app.js`, `public/model.js`, `public/app.css`, `agency.js`, `server.js`, `tools/ui_screens.js`; no code or UI change made (spec deliverable only).
+- **Findings:** panel primitives, poll paths, vocabulary and metrics surface the spec consumes are unchanged; task/agent/sprint field names and panel-scoped sums still match. No spec drift requiring correction.
+- **Confirmed unchanged:** `#fdContent` slot and `aria-live`, `screenOrganization()` placement, `pct()` semantics (whole 0–100, clamps), `statusToneClass`/phase mapping rules, malformed-payload contract on raw `state.board.tasks`, and AC1–AC15 references in `tools/ui_screens.js` (L157, L161, L167).
+- No drift found; design consistent with code.
+- Verification commands:
+  - `node tools/agency_rules_test.js`
+  - `node tools/project_pipeline_test.js`

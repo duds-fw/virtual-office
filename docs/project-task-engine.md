@@ -1,6 +1,6 @@
 # Project / Sprint / Task Engine — Contract and Verification
 
-Owner: Software Engineer delegate (`se`) · Task: `task_of8x6i` (Development, 16h).
+Owner: Software Engineer delegate (`se`) · Task: `task_ff1hx6` (Development, 16h).
 Companion to `docs/agency-data-model.md` (data model) and `docs/design-project-pipeline.md` (design).
 Code references are `file:line`. Invariants cited are P1–P9 and D3 as enforced in code.
 
@@ -152,3 +152,12 @@ Re-checked engine contract against agency.js and project-pipeline.js (phase tran
 
 ## Re-verification 2026-11-09 (task_of8x6i)
 Re-checked engine contract against agency.js and project-pipeline.js (phase transitions, statuses, capacity, advance gating). No drift found.
+
+## Re-verification 2026-11-09 (task_ff1hx6)
+Scope: §§2-7 (project lifecycle, sprints, tasks, creation paths, acceptance rules P3/P4/D3, concurrency and persistence).
+Checked agency.js and project-pipeline.js against the documented line references in §1:
+status vocabulary, legal edges, P1/P2/P4/P7/P8 gates, capacity and token rules, advance gating, deliverable requirements.
+Verification commands:
+- `AGENCY_STATE_DIR=/tmp/pipeline-test node tools/project_pipeline_test.js` -> 99 passed, 0 failed
+- `AGENCY_STATE_DIR=/tmp/agency-transition-test node tools/agency_transition_test.js` -> 65 passed, 0 failed
+Result: no drift found; document remains accurate.
