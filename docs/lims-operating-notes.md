@@ -2017,3 +2017,88 @@ The gate was signed by somebody else. The task sat in the Deployment phase, so `
 That last point is the honest shape of the acceptance: the criterion says the openapi document describes the route, and it does. Whether the route authorises as intended is a separate question, and the record says so rather than implying it was exercised.
 
 The task was accepted through the review lane, the criteria were each verified by the office lead with the file that proves them, the project was accepted by the client, and the sprint `sprint_go1m9y` is closed.
+
+## 34. The guard never guarded the anonymous caller
+
+The tick of 2026-11-10 found an orphaned change in the client repository: an
+uncommitted fix in `backend/internal/httpapi/alerts.go` that made the listing
+of the failure alerts answer 401 to a caller without a session. The change was
+right, and it was one route of a hole that ran through the whole API.
+
+### 34.1 The shape of the hole
+
+`withAccessGuard` (`backend/internal/httpapi/access.go`) resolved the caller
+from the context of the request and, when the context held none, handed the
+request straight to the handler. The guard owned the organization and the
+permission of the caller who proved who it was, and nothing at all for the
+caller who proved nothing. The api specification has promised 401 for a
+missing session since it was written (`docs/07-api-specification/api-specification.md`,
+section "Authentication and authorization", E-08, BR-14); the code did not keep
+that promise.
+
+A probe of the organization routes, run against the test server without a
+session, showed what the promise was worth: fifteen routes were asked, and
+fourteen of them answered 200 with the body of the organization. The cases,
+the providers, the users, the roles, the authorizations, the compliance
+checks, the findings, the remediations, the reconciliation runs, the evidence
+records, the custody transfers, the audit events, the settings and the
+organization itself were all read by a caller that carried no session. The
+fifteenth, the reports, answered 404 for a different reason. A write was no
+safer: the creation of a case was answered as well.
+
+### 34.2 Where the boundary belongs
+
+The orphaned fix put the check in the handler of the alerts. That check was
+right, and it was in the wrong place: a boundary that every handler of every
+resource has to remember is a boundary that one resource out of thirty will
+forget. The guard is the layer that owns the question "who is this caller,
+and may it touch this organization", so the guard is where the answer
+belongs.
+
+The guard now refuses a request that names an organization and carries no
+session with 401, before the handler of the resource runs. A request that
+names no organization is not the data of an organization, so it stays open:
+the login, the health of the service and the openapi document answer a
+caller without a session, as they did before. The check that the handler of
+the alerts carried on its own is gone, because the guard answers it for
+every route now.
+
+### 34.3 The proof
+
+`backend/integration/access_boundary_test.go` proves the boundary at the layer
+that owns it: the organization routes answer 401 to a caller without a
+session, a write answers 401 as well, the health of the service stays open,
+and a caller of another organization is refused with 403. The test of the
+alerts (`TestTheAlertsAreRefusedToACallerWithoutASession`, in
+`backend/integration/adr0007_alert_channel_test.go`) keeps the proof on the
+route that first exposed the hole. Both fail without the fix: the guard test
+fails with 200 and the body of the organization, the alert test with the
+alert row of the organization in the answer.
+
+`gofmt -l .` and `go vet ./...` are clean, `go build ./...` succeeds, and
+`go test ./... -count=1` reports **243 passed in 25 packages** — two more
+cases than the 241 of the orphan commit, and the whole of the suite stayed
+green, which says the boundary was never the behaviour any proof depended
+on.
+
+The client repository carries the two commits, both local, neither pushed:
+`ab5e398` ("fix(compliance): refuse the alerts of an organization to a caller
+without a session"), the orphan finished with its own proof, and `c907367`
+("fix(security): refuse the requests of an organization that carry no
+session"), the guard.
+
+### 34.4 What it means for the instance in service
+
+The instance in service is not running on this host (`lims.service` is
+inactive), so nothing leaked to a caller while the hole was open. The next
+release through `deploy/update.sh` (section 33) carries the fix, and the
+release record is the place where that is said out loud. The office has not
+released it in this tick: a release of the instance in service is a project of
+its own, shaped like `proj_dj0jlz`, and the go-ahead for it belongs to the
+owner.
+
+The lesson the office keeps from this is about layers, not about routes: a
+fix that lands in one handler is a question asked of the wrong layer. The
+first question of a defect of this shape is "which layer owns the invariant",
+and the answer here was the guard for every route at once, not one handler at
+a time.
