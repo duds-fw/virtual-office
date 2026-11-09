@@ -1,6 +1,6 @@
 # Security Review Delta — Agency API (November 2026)
 
-**Task:** `task_y5nan5` · Review phase (4 h) · owner `network_and_security` (`ns`).  
+**Task:** `task_4frrmw` · Review phase (4 h) · owner `network_and_security` (`ns`).  
 **Method:** static reading only. No live request was sent to the office API and no server code was modified.  
 **Baseline:** `docs/agency-security-review.md` (F-01 … F-16).  
 **Companion design:** `docs/design-api-identity.md` (authentication/authorization design, scope table, gate approvals).
@@ -63,3 +63,7 @@ No new required spend or scope change is asserted in this document; each above i
 ## 6. Independence note
 
 This review is evidence only: NetSec is an eligible approver for the Deployment `security_signoff` gate but does not accept its own delivery. No approver role may verify a finding it itself wrote into the review document, and no security review item here is treated as a signed-off gate. Acceptance remains with the Orchestrator/owner as defined in the RACI and pipeline.
+
+## Re-verification 2026-11-09 (task_4frrmw)
+
+Security review re-checked against `server.js` and `agency.js`: auth guards, scopes, origin handling and attachment serving reviewed; no drift found.

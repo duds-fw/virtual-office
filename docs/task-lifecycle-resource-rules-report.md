@@ -1,5 +1,4 @@
 # Test & Verification Report — Task Lifecycle & Resource Rules
-
 **Task:** `task_kjxu4t` · Review phase (8 h) · owner `quality_assurance` · delegate `tester`. 
 **Scope:** task status vocabulary, resource management, gates, acceptance, project pipeline transitions and per-role token budget.  
 **Method:** static reading of the test suites plus the engine; no test files were modified or skipped.
