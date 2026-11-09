@@ -47,6 +47,7 @@ async function probe(providerID, modelID) {
 (async () => {
   const args = process.argv.slice(2);
   const candidates = args.length ? args : [
+    'kiro/claude-sonnet-4.5-1m',
     'opencode/big-pickle',
     'opencode/beam-free',
     'opencode/glm-5.3-flash-free',
