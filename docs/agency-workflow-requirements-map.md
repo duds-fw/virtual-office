@@ -1,5 +1,7 @@
 # Agency Workflow & Requirements Map — Virtual Office
 
+Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: `task_d228uu` · Re-verified against the code on 2026-11-09.
+
 Purpose: map the office's current agency workflow (project stages, task phases) to
 the code and documents that enforce it, and index the functional requirements,
 invariants, gates and capacity rules with their status, owner and open gaps.
@@ -71,7 +73,7 @@ FR-N19). Rows group them by workflow area.
 | P3 task done needs deliverable (code digest) | `agency.js:1616-1623`, `1803-1813`; **executor at close** |
 | P4 project done: criteria met + `metBy` done | `checkDoneGates` `project-pipeline.js:200-226`; **PO/client `→ done`** |
 | P7 verifier ≠ acceptor (no self-accept) | `wouldSelfAccept` `project-pipeline.js:181-185`; **system on accept edge** |
-| P8 acceptor = PO or client only | `isAcceptorAuthorised` `project-pipeline.js:190-192`, `148`; **system** |
+| P8 acceptor = PO or client only | `isAcceptorAuthorised` `project-pipeline.js:190-192`, `57-58`; **system** |
 | P9 cross-project sequencing | advisory only — `GET timeline` `server.js:2984-3032`; **no enforcement (G-02)** |
 
 ### 3.2 Gates
@@ -89,7 +91,7 @@ Two phase-keyed task gates: `GATES` `agency.js:108-119`.
 - A role's `capacityHours` comes from the capability catalogue and is identical
   across sites (`agency.js:216-233`, `278-289`, `office-paths.js` not relevant).
 - Load = sum `estimateHours` of tasks owned in `ready/in_progress/review`,
-  logged across projects (`agency.js:903-908`, `348`, `903-908`).
+  logged across projects (`agency.js:348`, `903-908`).
 - An assignment where `load + estimate > capacity` is refused with
   `insufficient_capacity`, the task is blocked and escalated (`agency.js:1526-1535`).
 - Managers (`orch`, `hermes`) hold work but are never staffable (`agency.js:860-868`,
@@ -132,3 +134,11 @@ D2; (4) require a recoverability attestation on `security_signoff` (G-13) so the
 closed gate cannot sign off unrecoverable code; (5) raise Q1–Q3 and Q5 to the
 owner as scoped `POST /api/client/decision` items before implementing heavier
 guard machinery.
+
+## Verification note (task `task_d228uu`)
+
+Re-verified this map against the current code on 2026-11-09: legal project transitions
+(`project-pipeline.js:37-45`), invariants P1–P9, `GATES` (`agency.js:108-119`),
+phase→role table (`agency.js:97-105`), capacity/load rules (`agency.js:348`, `860-868`,
+`903-908`, `1515-1535`, `1561-1590`) and stage endpoints (`server.js:2944-3195`)
+match the source; citation fixes recorded above. No code changes made.

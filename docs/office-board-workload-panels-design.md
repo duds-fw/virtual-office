@@ -1,6 +1,6 @@
 # Office Board & Workload Panels — Design Spec
 
-**Task:** task_a9t42w · Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
+**Task:** task_o95wom · Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
 **Scope:** specification only. No console, state, or service change ships here; the implementer writes `public/app.js` / `public/app.css` from this document.
 
 ---
@@ -36,8 +36,8 @@ Information architecture (route `#/organization`, `screenOrganization()` in `pub
 | HTTP | `GET /api/opencode/live` (server.js L2379) → `data.agency` (= `agency.state()`, L2330). 7 s poll = `syncLive` (app.js L1854). 4 s server cache. |
 | raw board | `state.board` (`state.board.projects/tasks/roster/escalations/metrics`, model.js L244–248) |
 | model | `buildModel()` in `public/model.js` (L184) → `model()`. Board reads `m.tasks` (raw tasks), header from `m.metrics.project` + `m.metrics.currentSprint`. Workload reads `m.agents` (non-managers) and its own row sums. |
-| gates/phases | `state.vocab.gates` (app.js L2746–2751), `state.vocab.phases` (L2741) — engine names, never hard-coded |
-| vocab/closed set | `m.closedStatuses`, `m.closedStatuses`/`m.openStatuses`/`m.workingStatus`/... from `m.taskStatusGroups` |
+| gates/phases | `state.vocab.gates` (agency.js L2746–2751) — array of `{ phase, id, label, approverRoles }`; `state.vocab.phases` (agency.js L2741). `state.board.gates` (agency.js L2312) stays an object keyed by phase and is **not** the shape the panels quote. Engine names, never hard-coded. |
+| vocab/closed set | `m.closedStatuses`, `m.openStatuses`, `m.workingStatus`, `m.readyStatuses`, `m.reviewStatuses`, `m.blockedStatuses` from `m.taskStatusGroups` (public/model.js L200–209). The board's row count includes any open status (incl. `backlog`), so it differs from `m.openStatuses`. |
 | office-wide | `m.metrics.utilization`, `m.metrics.tokens`, `m.metrics.escalations` — labelled office-wide, never the panel total |
 
 Rules: **no** `GET /api/agency/state` from the UI (same payload, redundant
@@ -112,7 +112,7 @@ accepted price of the 7 s re-render).
   `ok→tone-ok danger→tone-danger warn→tone-amber accent→tone-violet info→tone-cyan muted→tone-muted`
   (handles the `info` tone the current `screenProject` mapping drops).
 - Gate badge `.fd-board-gate` when the task's phase has a gate in `state.vocab.gates`
-  and `gates[gate.id] !== 'approved'`; badge text = published `label`, icon `ICONS.shield`.
+  and the task's own `gates[gate.id] !== 'approved'`; badge text = published `label`, icon `ICONS.shield` (app.js L53). The gate map lives on the task (`t.gates`, agency.js L1463, L1986–1990); it also carries `<id>_by` / `<id>_byAgent` / `<id>_at`, which the badge ignores. Match a gate to its phase via `gate.phase === task.phase` against `state.vocab.gates`.
   Disappears on next render after approval, no reload.
 - Blocked rows: `blockedReason` (danger, truncated 72) + age of matching open
   escalation (`m.openEscalations` by `taskId`, using `blockedSince`), formatted by
@@ -188,7 +188,7 @@ Target WCAG 2.2 AA.
    `statusToneClass(m.statusTones[task.status])`; owner from `m.agentById.get`
    (`unassigned` when null/unknown); blocked rows show `blockedReason` + age.
 5. Gate badge `.fd-board-gate` present iff phase gate in `state.vocab.gates` and
-   `gates[gate.id] !== 'approved'`, containing the published `label`; gone on
+   the task's `gates[gate.id] !== 'approved'`, containing the published `label`; gone on
    next render after approval, no reload.
 6. `renderWorkload` renders one `.fd-wl-row` per non-manager in `m.agents`,
    grouped by `department`; no manager.
@@ -231,3 +231,14 @@ Re-checked panel placement, task ordering, gate cues, workload columns and capac
 ## Task task_u4whzk verification (2026-11-09)
 
 Re-checked panel placement, task ordering, gate cues, workload columns and capacity thresholds against the board/workload API shape in agency.js and capacity.js. No spec drift; document remains current. Verified by frontend on 2026-11-09.
+
+## Task task_o95wom verification (2026-11-09)
+
+Re-checked against `public/app.js` (`screenOrganization()` L1053–1140, `render()` L1493, `syncLive()` L312 / L1854), `public/model.js` (`buildModel()` L184; `m.closedStatuses`/`m.openStatuses`/... L200–209; `m.agents` L374–416; `m.tasks` L245), and `agency.js` vocabulary/gates/departments (L2741, L2746–2751, L2776). Corrections applied this pass:
+- Task id header set to `task_o95wom`.
+- Gate fields attributed to `state.vocab.gates` published by `agency.js` `vocabulary()` (L2746–2751), not `app.js`; `state.board.gates` (L2312) is the object form and is not the quoted shape.
+- The gate badge now resolves against the **task's own** gate map (`task.gates[gate.id]`, agency.js L1463/L1986–1990), not an ambient `gates` variable; phase match via `gate.phase === task.phase`.
+- Status/vocabulary groups split into `closedStatuses`/`openStatuses`/`readyStatuses`/`reviewStatuses`/`blockedStatuses`/`workingStatus` from `m.taskStatusGroups`; noted that the board's rendered (non-closed) row count differs from `m.openStatuses`.
+- Panel placement and no-new-poll/no-new-fetch constraints re-confirmed against `screenOrganization()`, `render()` and `/api/opencode/live`.
+
+Not exercised this pass: rendered output in a browser, empty/error/stale/offline states beyond code review, and the `tools/ui_verify.js` sweep (no run). Verified by frontend on 2026-11-09.
