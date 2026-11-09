@@ -316,3 +316,9 @@ Re-checked panel components, data sources, capacity model and accessibility note
 
 ### Re-verification 2026-11-09 (task_vvwvss)
 Panel spec re-checked against cited code (public/index.html, public/app.js, public/model.js, public/app.css, agency.js, server.js, tools/ui_screens.js, tools/ui_verify.js); no drift found. Components, data sources, capacity model, and accessibility rules stand as documented.
+
+## Re-verification 2026-11-09 (task_ojay0j)
+
+- Re-checked panel references (owner, hours/capacity, phases) against public/app.js, public/model.js, public/index.html, public/app.css, tools/ui_screens.js. Owner from m.agentById.get(ownerId), status pill and phase chip; hours/capacity on m.agents (loadHours, capacityHours, utilization clamped 0–1) and panel-scoped sums over non-manager rows; phases from state.vocab.phases and r.phases. No drift found.
+- Board/workload design references remain accurate vs code. Panels still spec-only; no implementation shipped.
+- Re-verified for task_ojay0j on 2026-11-09.

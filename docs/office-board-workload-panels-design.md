@@ -222,6 +222,6 @@ Let me verify line count.
 
 Re-checked panel placement, task ordering, gate cues, workload columns and capacity thresholds against the board/workload API shape in agency.js and capacity.js. No spec drift; document remains current. Verified by frontend on 2026-11-09.
 
-## Task task_7ynynb verification (2026-11-09)
+## Task task_u4whzk verification (2026-11-09)
 
 Re-checked panel placement, task ordering, gate cues, workload columns and capacity thresholds against the board/workload API shape in agency.js and capacity.js. No spec drift; document remains current. Verified by frontend on 2026-11-09.

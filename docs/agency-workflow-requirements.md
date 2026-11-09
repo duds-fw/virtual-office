@@ -182,6 +182,9 @@ Workflow stages and vocabulary re-checked against project-pipeline.js and agency
 
 Re-mapped the six-stage project pipeline (registered, triaged, planning, delivering, acceptance, done) plus cancelled, gates, acceptance two-act flow, and owner escalation ladder against project-pipeline.js and agency.js. No requirement drift; document remains current. Verified by researcher on 2026-11-09.
 
-## Task task_7rodgf verification (2026-11-09)
+## Task task_os8ali verification (2026-11-09)
 
 Re-mapped the six-stage project pipeline (registered, triaged, planning, delivering, acceptance, done) plus cancelled, gates, acceptance two-act flow, and owner escalation ladder against project-pipeline.js and agency.js. No requirement drift; document remains current. Verified by researcher on 2026-11-09.
+
+## Re-verification 2026-11-09 (task_wr0ac5)
+Pipeline stages/transitions match PROJECT_STATUSES and PROJECT_TRANSITIONS; gate approvers match GATES (design_approval: UI/UX + PO; security_signoff: NetSec + SOC); capacity/owner rules (480h default project budget, 4M token cap, uncapped Orchestrator, project acceptors PO/client) match. No drift found.
