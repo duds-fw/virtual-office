@@ -73,3 +73,17 @@ A failing smoke here blocks promotion. A UI change is **not** accepted without t
 ## Re-verification 2026-11-09 (task_ldim1i)
 
 Deployment release and recoverability notes re-checked against `office-paths.js`, state dir resolution, and runbook: no drift found.
+
+## Re-verification 2026-11-09 (task_eezk1l)
+
+- **Owner/task:** task_eezk1l, Deployment stage, 4h, devops_sre delegate devops.
+- **Preconditions:** `security_signoff` gate must be approved before a task advances into the Deployment phase (`advanceTask` + `GATES.Deployment`, agency.js 1602-1665).
+- **Release checks to run and pass before promotion:**
+  - `node tools/agency_transition_test.js`
+  - `node tools/project_pipeline_test.js`
+  - `node tools/queue_check.js`
+  - `node tools/office_paths_test.js`
+  - `node tools/sop-consistency-check.js`
+- **Recoverability:** every office change committed locally; `state/` never committed; no push, tag or PR without owner approval.
+- **UI verification rule:** a client-visible change requires a real browser check via playwright (`node tools/ui_verify.js`); this tick changes no UI, so no browser sweep is required.
+- **Conclusion:** release document remains accurate; no drift found.

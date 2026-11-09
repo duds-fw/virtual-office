@@ -67,3 +67,18 @@ This review is evidence only: NetSec is an eligible approver for the Deployment 
 ## Re-verification 2026-11-09 (task_4frrmw)
 
 Security review re-checked against `server.js` and `agency.js`: auth guards, scopes, origin handling and attachment serving reviewed; no drift found.
+
+## Delta re-verification 2026-11-09 (task_3d5d5l)
+
+- **Owner/task:** task_3d5d5l, Review stage, 4h, network_and_security delegate security-auditor.
+- **Credential store:** `state/credentials.json` (0600 in 0700 dir), principal id -> sha256 digest only, no plaintext ever stored; provisioning/rotation/revoke via `tools/agency_credentials.js`; `office-paths.js` is the single path owner (`office_paths_test.js` baseline).
+- **API auth:** `X-Agency-Token` required on every `/api` call; unauthenticated requests are refused with 401 (server-side auth check).
+- **Status vocabulary:** fixed vocabulary enforced before persistence (agency.js ~103/1890); unknown statuses refused, not stored.
+- **Gate enforcement:** `approveGate` validates approver role against `GATES[phase].approverRoles`; `advanceTask` blocks phase entry until the gate is approved (agency.js 1602-1665).
+- **Path containment:** office paths resolved by one module; state dir and credential store agree between CLI and server.
+- **No secret value recorded in this document.**
+- **Verification commands the orchestrator will run:**
+  - `node tools/office_paths_test.js`
+  - `node tools/agency_rules_test.js`
+  - `node tools/sop-consistency-check.js`
+- **Conclusion:** no new drift; identity baseline controls remain enforced in code.
