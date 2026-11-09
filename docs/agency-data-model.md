@@ -31,7 +31,9 @@ The office keeps its book in one JSON document: `state/agency.json`
   overwritten — the loaded state is kept (`agency.js:549-554`).
 - **Seed:** with no file at all, `defaultDb()` (`agency.js:443-474`) is
   written with one project, one 14-day sprint and the Sprint 1 backlog
-  (`seedSprintOne`, `agency.js:619-667`).
+  (`seedSprintOne`, `agency.js:619-667`). The seeded project carries the
+  legacy status `active` (`agency.js:450`); the migration repairs it on the
+  next process start (§6, item 13).
 - **Migration:** once per process, `migrateLegacyState` (`agency.js:599-616`)
   moves old records onto the pipeline vocabulary
   (`project-pipeline.js:381-435`).
@@ -397,3 +399,13 @@ Each item was found while writing this document. "Design doc" means
     serves the pure computed standup (`agency.js:2325`); the sprint↔project
     binding **is** enforced (`agency.js:1449`); and a sprint **can** be closed
     (`closeSprint`, `agency.js:1417-1430`).
+13. **The seed writes a status the pipeline says is never stored.**
+    `defaultDb()` seeds the project with the legacy status `active`
+    (`agency.js:450`), while the pipeline vocabulary treats `active` as a
+    derived alias that must never be a stored value
+    (`project-pipeline.js:17-29, 62-71`). The migration repairs it on the
+    next process start — `migrateProject` maps `active` to `delivering`
+    (`project-pipeline.js:385-388`), reached through `migrateLegacyState`
+    (`agency.js:599-616`). So a freshly seeded office shows `delivering`, not
+    `active`, from the first board read onward — the seeded value is never
+    what a reader sees.
