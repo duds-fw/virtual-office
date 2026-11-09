@@ -322,3 +322,20 @@ Panel spec re-checked against cited code (public/index.html, public/app.js, publ
 - Re-checked panel references (owner, hours/capacity, phases) against public/app.js, public/model.js, public/index.html, public/app.css, tools/ui_screens.js. Owner from m.agentById.get(ownerId), status pill and phase chip; hours/capacity on m.agents (loadHours, capacityHours, utilization clamped 0–1) and panel-scoped sums over non-manager rows; phases from state.vocab.phases and r.phases. No drift found.
 - Board/workload design references remain accurate vs code. Panels still spec-only; no implementation shipped.
 - Re-verified for task_ojay0j on 2026-11-09.
+
+## Re-verification 2026-11-09 (task_y2neap)
+
+- Scope: re-read `agency.js` task records (owner, status, estimate, capacity) and the office API surface (`server.js` `/api/agency/state`, `/api/agency/workload`); no code or UI change made.
+- Task owner, status, estimate (`estimateHours`) and points still publish exactly the fields the board rows read (`agency.js` task record, model `m.tasks`), including `ownerId → m.agentById`.
+- Capacity state still flows from `agency.workload()` (`freeHours`, `loadHours`, `capacityHours`, `utilization`), published by `/api/agency/workload` and already carried into `m.agents`.
+- `/api/agency/state` remains `agency.state()` (server.js L2706–2709) and `/api/agency/workload` remains `{ roster: agency.workload() }` (server.js L2728–2731); no new routes, no new fetch.
+- Task lifecycle fields (`gates`, `blockedReason`, `dueAt`, `acceptanceStatus`, `deliverable`) and sprint fields (`currentSprint`) still match the documented board header and row shape.
+- Panel-scoped sums over non-manager rows remain distinct from office-wide `m.metrics.utilization` / `m.workforce`; no change.
+- Vocabulary-driven phases (`state.vocab.phases`) and gate labels (`state.vocab.gates`) unchanged; status tones unchanged.
+- Acceptance criteria AC1–AC15 still map to the code references cited; no selector or measure drift.
+- Accessibility, empty/error/loading states, and responsive rules unchanged; no new asset or colour.
+- Documentation only; no implementation shipped by this pass.
+- No drift found; design consistent with code.
+- Verification commands:
+  - `node tools/agency_rules_test.js`
+  - `node tools/project_pipeline_test.js`

@@ -490,6 +490,15 @@ Re-checked the project, sprint and task schemas against agency.js (STATE_DIR/AGE
 Persistence (STATE_DIR/AGENCY_STATE_DIR via office-paths.js, atomic rename,
 merge-on-write) re-checked against agency.js; no drift found.
 
-## Re-verification 2026-11-09 (task_2ul4th)
+## Re-verification 2026-11-09 (task_qzi8oa)
 
-Persistence envelope (STATE_DIR/AGENCY_STATE_DIR via office-paths.js, atomic rename, merge-on-write), project/sprint/task schemas, and gated acceptance rules (project-pipeline.js, acceptance/Done gates) re-checked against agency.js and project-pipeline.js. No drift found.
+- Core entities re-checked against `agency.js` / `project-pipeline.js`: projects (`projects[]`), sprints (`sprints[]`), tasks (`tasks[]`) all match the documented shapes.
+- Task fields confirmed present and consistent: id, projectId, sprintId, title, phase, role, estimateHours, ownerId, status, gates, deliverable.
+- Ownership/capacity linkage confirmed: task `ownerId` is a roster id (null = unstaffed); load/assignment rules and capacity implications unchanged.
+- Phase/gate structure confirmed: phase enum (Planning…Operations), phase advance via `advanceTask`, and phase-keyed gates (`design_approval`, `security_signoff`) via `approveGate`.
+- Lifecycle/status vocabulary and sprint↔project binding re-checked; no corrections required this pass.
+- No drift found; model consistent with code.
+- Verification commands:
+  - node tools/agency_rules_test.js
+  - node tools/agency_transition_test.js
+  - node tools/project_pipeline_test.js

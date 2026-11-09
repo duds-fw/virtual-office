@@ -188,3 +188,17 @@ Re-mapped the six-stage project pipeline (registered, triaged, planning, deliver
 
 ## Re-verification 2026-11-09 (task_wr0ac5)
 Pipeline stages/transitions match PROJECT_STATUSES and PROJECT_TRANSITIONS; gate approvers match GATES (design_approval: UI/UX + PO; security_signoff: NetSec + SOC); capacity/owner rules (480h default project budget, 4M token cap, uncapped Orchestrator, project acceptors PO/client) match. No drift found.
+
+## Re-verification 2026-11-09 (task_3r4d1y)
+
+- Phases list (`PHASES`, agency.js:85): Planning, Analysis, Design, Development, Review, Deployment, Operations; project stages `registered → triaged → planning → delivering → acceptance → done` (`PROJECT_STATUSES`/`PROJECT_TRANSITIONS`, project-pipeline.js:18/37).
+- Gates (`GATES`, agency.js:108): `design_approval` (Development) approvers `ui_ux_designer`, `product_owner_product_manager`; `security_signoff` (Deployment) approvers `network_and_security`, `security_operations_soc`.
+- Acceptor roles (`ACCEPTOR_ROLES`, project-pipeline.js:58): `product_owner_product_manager`, `client`; self-acceptance forbidden (`wouldSelfAccept`).
+- Review lane exits (`STATUS_TRANSITIONS`, agency.js:401): `in_progress:review` executor_submits, `review:done` acceptor_accepts, `review:in_progress` changes_requested — no other exit.
+- Capacity/resource rules: per-role daily token budget 4,000,000 (`ROLE_TOKEN_BUDGET`, agency.js:168) except uncapped Orchestrator; per-agent `capacityHours` (agency.js:217+); project budget default 480h; P1 no active sprint before planning; P3/P4 completion gates.
+- Accepted project delivery and self-acceptance bans (P7/P8) intact.
+- Verification commands:
+  - node tools/agency_rules_test.js
+  - node tools/agency_transition_test.js
+  - node tools/project_pipeline_test.js
+- No drift found; workflow consistent with code.
