@@ -1,0 +1,1 @@
+Standing compliance check 2026-11-09 13:05 — 14 filled orders match 14 fills, zero risk refusals, promoted strategy trace present, 8 skipped (5 at target, 3 below notional floor), tradesToday data gap unresolved, operator is simulation provider not licensed broker.
