@@ -1,12 +1,14 @@
 # Virtual Office — Agency Workflow and Requirements
 
+Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: `task_x9z0lt`
+Re-verification date: 2026-11-09 · Re-checked against `project-pipeline.js`, `agency.js`
+and `docs/design-project-pipeline.md`.
+
 End-to-end reference for the office's project pipeline, grounded in
 `project-pipeline.js`, `agency.js`, and `docs/design-project-pipeline.md`. Stage
 names are the stored project statuses (`PROJECT_STATUSES` in
 `project-pipeline.js:18`); `active` is a derived alias for planning/delivering
 and is never stored.
-
-## Pipeline overview
 
 Six stages, plus `cancelled` reachable from any live stage; `done` and
 `cancelled` are terminal (`PROJECT_TRANSITIONS` in `project-pipeline.js:37`).
@@ -288,6 +290,21 @@ Pipeline stages/transitions match PROJECT_STATUSES and PROJECT_TRANSITIONS; gate
 ## Re-verification 2026-11-09 (task_yhejie)
 
 - Re-checked pipeline stages, gates, acceptors, and capacity/resource rules against `project-pipeline.js` and `agency.js`; no drift found.
+- Verification commands:
+  - node tools/agency_rules_test.js
+  - node tools/agency_transition_test.js
+  - node tools/project_pipeline_test.js
+- No drift found; workflow consistent with code.
+
+## Re-verification 2026-11-09 (task_x9z0lt)
+
+- Re-checked pipeline stages/transitions (`PROJECT_STATUSES`/`PROJECT_TRANSITIONS`,
+  `project-pipeline.js:18`/`:37`), gate approvers (`GATES`, `agency.js:108`),
+  acceptor roles (`ACCEPTOR_ROLES`, `project-pipeline.js:58` and `agency.js:148`),
+  review-lane exits (`STATUS_TRANSITIONS`, `agency.js:401`), and capacity/token
+  rules (`ROLE_TOKEN_BUDGET`, `agency.js:168`; `CAPABILITIES`, `agency.js:216+`;
+  default project budget 480h; `active` alias never stored) against
+  `project-pipeline.js` and `agency.js`; no drift found.
 - Verification commands:
   - node tools/agency_rules_test.js
   - node tools/agency_transition_test.js
