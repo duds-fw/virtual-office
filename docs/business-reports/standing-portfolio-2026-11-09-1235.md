@@ -1,0 +1,1 @@
+2026-11-09 12:35 — Capital IDR 1,000,000; NAV 942,087; gross exposure 425,639; leverage 45.2%; realized PnL -23,690; drawdown 5.8%; unrealized XOM -17,840, NVDA -13,326, GLD +219; risk NVDA 20d -18.6%; opportunity JPM 10-bar MR OOS sharpe 1.63; skipped 8 entries (5 at target, 3 below floor); data gaps CL stale 6d/GC no series.

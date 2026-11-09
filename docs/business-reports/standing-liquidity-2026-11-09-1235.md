@@ -1,0 +1,1 @@
+Timestamp 2026-11-09 12:35. Standing liquidity: 28 instruments tracked, 26 tradable; CL/GC gapped (CL 6-day stale bar/31% missing, GC no cached series). 14 orders versus 14 fills. 3 open positions at leverage 0.45. Trades today 0. Monitor within limits; kill switch off.

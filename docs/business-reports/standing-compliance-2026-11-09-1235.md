@@ -1,0 +1,1 @@
+Standing compliance report 2026-11-09 12:35: 14 filled orders vs 14 fills match; zero risk refusals recorded; promoted strategy trace present; 8 skipped (5 already at target, 3 below notional floor); tradesToday data gap flagged as stale; desk is not a licensed broker.
