@@ -1,0 +1,1 @@
+2026-11-09 14:06 standing liquidity: 28 instruments, 26 tradable; CL/GC gapped (stale/no series). Desk ran 14 orders vs 14 fills, no mismatches. 3 open positions, leverage 0.45. Trades today 0. Risk monitor within limits (max DD 25%, max leverage 2); kill switch off. No action required.
