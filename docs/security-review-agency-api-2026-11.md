@@ -33,7 +33,7 @@ Statuses are `fixed`, `partial` (implemented but with a residual gap) or `open`.
 | F-08 | High | partial | `/api/autonomy/budget`, `/stop`, `/start`, `/tick`, `/reap` require the `control` scope; budget writes require finite positive values (no server-side clamp to ceilings observed); kill switch is file-local (`server.js:2455-2552`). |
 | F-09 | High | partial | URI decode and path containment hardened; containment must use `path.relative` and must reject sibling prefixes (`server.js` static handler). A dedicated test is recommended rather than relying on prose. |
 | F-10 | Medium | partial | Symlink handling and extension allow-list status must be verified in the deployed build; treat as open until an explicit test exists for dotfiles and `.map`/`.env` requests. |
-| F-11 | Medium | partial | Request-body byte cap must be enforced with a 413 and settled request; static review cannot confirm the cap is checked as bytes arrive rather than after buffering. |
+| F-11 | Medium | fixed | The request-body cap is counted in bytes as the bytes arrive (`server.js`, `readJsonBody`, `MAX_BODY_BYTES`), a body over the cap and a declared Content-Length over the cap are refused with HTTP 413 and the office error shape `payload_too_large`, the answer is flushed before the socket is closed so the client reads a status instead of a connection reset, and `sendError` no longer writes to an answered response (test `tools/body_cap_test.js`). |
 | F-12 | Medium | fixed | `estimateHours` is clamped/rejected to a finite positive range; no negative or non-numeric estimate may be stored (`agency.js: createTask/updateTask`, `agency_rules_test.js`). |
 | F-13 | Medium | fixed | Unknown status strings are rejected against `STATUSES`; completion is additionally gated by deliverable and phase gate. |
 | F-14 | Medium | fixed | `createTask`/`createSprint` validate project/sprint existence and `sprint.projectId`; roles are checked against the roster and phase eligibility. |
@@ -54,8 +54,8 @@ No new required spend or scope change is asserted in this document; each above i
 
 ## 5. Recommended follow-up tasks (not implemented here)
 
-- Add a small, repeatable test for path containment, symlink rejection and extension allow-list for the static handler (closes F-09/F-10).
-- Add a byte-cap test for oversize request bodies with a 413 and settled request (closes F-11).
+- ~~Add a small, repeatable test for path containment, symlink rejection and extension allow-list for the static handler (closes F-09/F-10).~~ Closed by `tools/static_files_test.js`.
+- ~~Add a byte-cap test for oversize request bodies with a 413 and settled request (closes F-11).~~ Closed by `tools/body_cap_test.js`.
 - Add a regression test ensuring `task.status`/`blockedReason` are unchanged when an escalation resolve fails to save (closes the implicit-save-failure branch noted in `task-lifecycle-resource-rules-report.md`).
 - Extend the Web DOM review checklist when each new panel is delivered.
 - Continue to treat `agency-security-review.md` as the baseline F-table; this delta only updates classification, not the baseline itself.
