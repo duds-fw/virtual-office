@@ -1,0 +1,3 @@
+# Standing compliance — 2026-11-09 11:25
+
+Standing compliance snapshot for 2026-11-09 11:25: 14 filled orders match 14 recorded fills, with clean risk approvals and no risk-engine refusals. Each executed order traces to a promoted strategy. Eight decisions were skipped, of which five were already at target weight and three fell below the notional floor. CL and GC remain an untradable data gap. The office is not a licensed broker.
