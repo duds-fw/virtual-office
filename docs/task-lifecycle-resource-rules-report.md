@@ -15,8 +15,7 @@
 - **P7** — the role that produced the delivery may not accept it.
 - **P8** — only the Product Owner or the client may accept.
 - **P9** — the Orchestrator owns the timeline and may not bypass stage order.
-- **D3** — the review lane has one way in (`ready/in_progress` → `review`) and two ways out (`done` or `in_progress`); an executor may not accept its own work.
-- **Status lane** — the board vocabulary is `backlog / ready / in_progress / review / blocked / done / cancelled` (`agency.js:355`); unknown statuses are rejected (`agency.js:752`–`759`).
+- **D3** — the review lane has one way in (`in_progress` → `review`) and two ways out (`done` or `in_progress`); an executor may not accept its own work.- **Status lane** — the board vocabulary is `backlog / ready / in_progress / review / blocked / done / cancelled` (`agency.js:355`); unknown statuses are rejected (`agency.js:752`–`759`).
 - **Resource management** — `loadFor()` (`agency.js:821`) sums `estimateHours` over tasks whose `ownerId` matches and whose status is open (`ready`, `in_progress`, `review`), so review work still holds capacity (`agency.js:328`). `assignTask()` refuses an assignment that would push committed hours above `capacityHours` (`agency.js:1403`).
 - **Gates** — Development carries `design_approval`, whose approvers are `ui_ux_designer` and `product_owner_product_manager`; Deployment carries `security_signoff`, whose approvers are `network_and_security` and `security_operations_soc` (`agency.js` gates table; `agency_transition_test.js` gateway cases).
 - **Token budget** — a role at its per-role budget (`agency.js`/`server.js`) is refused further work; refusal is recorded with reason and the refused task is blocked.
