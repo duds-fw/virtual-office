@@ -1,0 +1,1 @@
+2026-11-09 16:45 standing liquidity: 28 instruments, 26 tradable; CL/GC gapped (stale/no series). No orders/fills this cycle, 3 open positions, leverage 0.45, trades today 0. Risk limits nominal, kill switch off. No spread/depth quotes available; no change since 12:25. No action required.
