@@ -1,6 +1,6 @@
 # Agency Workflow & Requirements Map — Virtual Office
 
-Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: `task_lnyctp` · Re-verified against the code on 2026-11-09.
+Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: `task_q8zlrm` · Re-verified against the code on 2026-11-09.
 
 Purpose: map the office's current agency workflow (project stages, task phases) to
 the code and documents that enforce it, and index the functional requirements,
@@ -135,7 +135,7 @@ closed gate cannot sign off unrecoverable code; (5) raise Q1–Q3 and Q5 to the
 owner as scoped `POST /api/client/decision` items before implementing heavier
 guard machinery.
 
-## Verification note (task `task_lnyctp`)
+## Verification note (task `task_q8zlrm`)
 
 Re-verified this map against the current code on 2026-11-09: legal project transitions
 (`project-pipeline.js:37-45`), the P1–P9 guards, `GATES` (`agency.js:108-119`),
@@ -149,7 +149,7 @@ match the source. Corrections applied this pass:
   to `243`.
 - §4's decision surface said "the six open questions Q1–Q5"; `agency-requirements.md`
   §8 holds five (Q1–Q5).
-- Header task id set to `task_lnyctp` (the board was re-seeded 2026-11-09).
+- Header task id set to `task_q8zlrm` (the board was re-seeded 2026-11-09).
 
 Unchanged and re-confirmed: G-22 still stands — `agency-decisions.md:431` and `:541`
 still call the pipeline "designed, not shipped", and `:475` still cites

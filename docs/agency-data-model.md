@@ -1,6 +1,6 @@
 # Agency Data Model — Project, Sprint and Task
 
-Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_9vja8a` (board re-seeded 2026-11-09; re-verified 2026-11-09)
+Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_5a7nou` (board re-seeded 2026-11-09; re-verified 2026-11-09)
 
 Re-verification date: 2026-11-09 · The board was re-seeded, so every claim
 below was re-read from `agency.js`, `project-pipeline.js`, `capacity.js`,

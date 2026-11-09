@@ -1,6 +1,6 @@
 # Office Board & Workload Panels — Design Spec
 
-**Task:** task_pfvwgi · Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
+**Task:** task_05d45x · Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
 **Scope:** specification only. No console, state, or service change ships here; the implementer writes `public/app.js` / `public/app.css` from this document.
 
 ---
@@ -253,7 +253,7 @@ Re-checked against `public/app.js` (`screenOrganization()` L1053–1140, `render
 
 Not exercised this pass: rendered output in a browser, empty/error/stale/offline states beyond code review, and the `tools/ui_verify.js` sweep (no run). Verified by frontend on 2026-11-09.
 
-## Task task_pfvwgi verification (2026-11-09)
+## Task task_05d45x verification (2026-11-09)
 
 Re-checked the spec against `public/app.js` (`screenOrganization()` L1053–1140, `render()` L1482–1515, `syncLive()` L312, 7 s interval L1854), `public/model.js` (`buildModel()` L184, status groups L200–209 / exported L581–589, `m.tasks` L245, `m.agents` L374–416, `pct()` L110), `agency.js` (`vocabulary()` L2730–2789, gates L2746–2751, departments L2776, `state()` L2310–2312, `OPEN_STATUSES` L348, `STATUS_TONES` L384–387, task fields L1455–1477, escalation L2069–2080, metrics L2231–2300, `BLOCK_ESCALATION_MS` L151), `capacity.js`, `server.js` (`/api/opencode/live` L2379, 4 s cache L2298), `public/app.css` and `tools/ui_screens.js` L154–167. Drift was found and corrected:
 - The board's row set is "not in `m.closedStatuses`", **not** `m.openStatuses`: the engine's open set is `ready`/`in_progress`/`review` (agency.js L348), so `backlog` and `blocked` tasks would have been dropped. §2 table and the §5/§7.3 rank wording corrected.
@@ -261,7 +261,7 @@ Re-checked the spec against `public/app.js` (`screenOrganization()` L1053–1140
 - `pct()` clamps to 0–1 (model.js L110): the capacity bar saturates at 100 %, so thresholds and the printed percentage now come from the raw `loadHours/capacityHours` ratio; `m.metrics.utilization.percent` is a ratio (agency.js L2249), not a percentage number.
 - `screenOrganization()` returns the not-loaded `.fd-empty` before any panel exists (app.js L1055); that early return must be restructured for the §4 not-loaded states.
 - Citation fixes: task gate map is `t.gates` at agency.js L1468 (was L1463); the 24 h escalation level step is the default of `BLOCK_ESCALATION_MS` and is `AGENCY_ESCALATION_MS`-overridable.
-- Task id in the header set to `task_pfvwgi`.
+- Task id in the header set to `task_05d45x`.
 
 Unchanged and re-confirmed: panel placement after the Leadership/Escalations grid and before the Orchestrator composer, the workforce card grid removal, gate badge resolution against the task's own gate map, workload grouping/columns/thresholds, the 4 s server cache + 7 s poll with no new fetch and no `/api/agency/state` read, and the `tools/ui_screens.js` repointing in §7.14.
 
