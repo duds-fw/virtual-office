@@ -23,6 +23,8 @@
  *        compliance policy and the position budget
  *   AC15 the office re-measures what it promoted, and demotes what no longer
  *        clears the criteria — explicitly, and on the record
+ *   AC16 the market series carries the session that has just closed, and no
+ *        bar for a session that is still running
  *
  * The harness runs against an isolated state directory and seeds its own
  * market prices, so it never touches live office data and never calls a
@@ -988,5 +990,184 @@ console.log('\nAC15 the office re-measures what it promoted');
   else fs.rmSync(snapFile, { force: true });
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+// -------------------------------------------------------------------- AC16
+console.log('\nAC16 the series carries the session that has just closed');
+
+/**
+ * Two separate questions, asked of the same feed.
+ *
+ * The window an adapter asks for must reach the current day, so the session
+ * that has just closed is on the table at all. The series it keeps must not
+ * carry a bar for a session that is still running, or the office marks the
+ * book on a price the market has not settled.
+ *
+ * The providers are stubbed: the harness never calls a live one.
+ */
+(async () => {
+  const CLOSED = Date.parse('2026-11-10T22:00:00Z');    // 17:00 New York — the session has closed
+  const OPEN = Date.parse('2026-11-10T15:00:00Z');      // 10:00 New York — the session is running
+  const FX_OPEN = Date.parse('2026-11-10T14:00:00Z');   // 15:00 Berlin — the rate is not published
+  const FX_CLOSED = Date.parse('2026-11-10T16:00:00Z'); // 17:00 Berlin — the rate is published
+  const EXPECTED_FROM = new Date(Date.UTC(2026, 10, 10) - 420 * 86400000).toISOString().slice(0, 10);
+
+  const calls = [];
+  const realFetch = global.fetch;
+  const stub = (body) => {
+    calls.length = 0;
+    global.fetch = async (url) => {
+      calls.push(String(url));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => body,
+        text: async () => JSON.stringify(body),
+      };
+    };
+  };
+  const nasdaqRow = (date, close) => ({
+    date,
+    open: String(close),
+    high: String(close * 1.01),
+    low: String(close * 0.99),
+    close: String(close),
+    volume: '1000',
+  });
+  const nasdaqBody = (rows) => ({ data: { tradesTable: { rows } } });
+  const days = (bars) => bars.map((b) => b.t).join(',');
+
+  try {
+    // --- the nasdaq adapter
+    stub(nasdaqBody([nasdaqRow('11/09/2026', 100), nasdaqRow('11/10/2026', 101)]));
+    const open = await market.fetchNasdaq('AAPL', 'stocks', OPEN);
+    check('the nasdaq window reaches the current day',
+      calls[0].includes('todate=2026-11-10'), calls[0]);
+    check('the nasdaq window still asks for the whole history',
+      calls[0].includes(`fromdate=${EXPECTED_FROM}`), calls[0]);
+    check('the session that has just closed is in the nasdaq series',
+      open.bars.some((b) => b.t === '2026-11-09'), days(open.bars));
+    check('the session that is still running is not in the nasdaq series',
+      !open.bars.some((b) => b.t === '2026-11-10'), days(open.bars));
+
+    stub(nasdaqBody([nasdaqRow('11/10/2026', 101)]));
+    const closed = await market.fetchNasdaq('AAPL', 'stocks', CLOSED);
+    check('the nasdaq series keeps the session once it has closed',
+      closed.bars.some((b) => b.t === '2026-11-10'), days(closed.bars));
+
+    // --- the frankfurter adapter
+    stub({ rates: { '2026-11-09': { USD: 1.08 }, '2026-11-10': { USD: 1.09 } } });
+    const fxOpen = await market.fetchFrankfurter('EUR', 'USD', FX_OPEN);
+    check('the frankfurter window reaches the current day',
+      calls[0].includes('..2026-11-10'), calls[0]);
+    check('the published rate is in the frankfurter series',
+      fxOpen.bars.some((b) => b.t === '2026-11-09'), days(fxOpen.bars));
+    check('a rate for a day the ECB has not published is not in the frankfurter series',
+      !fxOpen.bars.some((b) => b.t === '2026-11-10'), days(fxOpen.bars));
+
+    stub({ rates: { '2026-11-10': { USD: 1.09 } } });
+    const fxClosed = await market.fetchFrankfurter('EUR', 'USD', FX_CLOSED);
+    check('the frankfurter series keeps the rate once it has been published',
+      fxClosed.bars.some((b) => b.t === '2026-11-10'), days(fxClosed.bars));
+
+    // --- the normaliser itself
+    const both = [
+      { t: '2026-11-09', o: 1, h: 1, l: 1, c: 1, v: 1 },
+      { t: '2026-11-10', o: 1, h: 1, l: 1, c: 1, v: 1 },
+    ];
+    const held = market.normalizeBars(both, { session: 'nasdaq', now: OPEN });
+    check('normalizeBars holds back the bar of a session that is still running',
+      held.length === 1 && held[0].t === '2026-11-09', JSON.stringify(held));
+    const settled = market.normalizeBars(both, { session: 'nasdaq', now: CLOSED });
+    check('normalizeBars keeps the bar of a session that has closed',
+      settled.length === 2 && settled[1].t === '2026-11-10', JSON.stringify(settled));
+
+    // --- the cache writer
+    const spec = {
+      provider: 'nasdaq',
+      symbol: 'TESTMERGE',
+      market: 'equities',
+      currency: 'USD',
+      assetClass: 'stocks',
+    };
+    const cacheFile = path.join(market.CACHE_DIR, 'nasdaq-TESTMERGE.json');
+    // The writer merges, so the run starts from an empty cache file or the
+    // counts below would measure the previous run as well.
+    fs.rmSync(cacheFile, { force: true });
+    const history = [];
+    for (let i = 0; i < 40; i += 1) {
+      const t = new Date(Date.UTC(2026, 8, 1) - i * 86400000).toISOString().slice(0, 10);
+      history.push({ t, o: 100, h: 101, l: 99, c: 100 + i, v: 10 });
+    }
+    const payload = (bars, at) => ({
+      symbol: 'TESTMERGE',
+      market: 'equities',
+      provider: 'nasdaq',
+      currency: 'USD',
+      fetchedAt: at,
+      bars,
+    });
+    market.writeCache(spec, payload(history, 1));
+    const first = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    check('the cache holds the series it was given',
+      first.bars.length === 40, String(first.bars.length));
+
+    // A provider that answers with a shorter series: the window lost its
+    // older rows. The cache must not shrink with it.
+    const truncated = [history[0], { t: '2026-09-02', o: 200, h: 200, l: 200, c: 200, v: 5 }];
+    market.writeCache(spec, payload(truncated, 2));
+    const second = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    check('a truncated reply does not shorten the cached series',
+      second.bars.length === 41,
+      `${second.bars.length} bars in the cache from a ${truncated.length}-bar reply`);
+    check('the cached series is never shorter than it was',
+      second.bars.length >= first.bars.length, `${first.bars.length} -> ${second.bars.length}`);
+    check('the newest bar is the one the new reply carried',
+      second.bars[second.bars.length - 1].t === '2026-09-02',
+      second.bars[second.bars.length - 1].t);
+
+    // The same through the whole path: a refresh that gets a short answer
+    // must leave the office's history alone.
+    stub(nasdaqBody([nasdaqRow('09/02/2026', 200)]));
+    const refreshed = await market.refresh(spec);
+    const third = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    check('a truncated reply does not shorten the cache through a refresh',
+      third.bars.length === 41,
+      `${third.bars.length} bars after a refresh that returned one`);
+    check('the refresh reports the series the office now has',
+      Array.isArray(refreshed.bars) && refreshed.bars.length === 41,
+      String((refreshed.bars || []).length));
+
+    // A bar for a session that has not closed cannot come back to life out
+    // of the old cache either.
+    const formingSpec = {
+      provider: 'nasdaq',
+      symbol: 'TESTFORMING',
+      market: 'equities',
+      currency: 'USD',
+    };
+    const formingFile = path.join(market.CACHE_DIR, 'nasdaq-TESTFORMING.json');
+    fs.rmSync(formingFile, { force: true });
+    market.writeCache(formingSpec, {
+      symbol: 'TESTFORMING',
+      market: 'equities',
+      provider: 'nasdaq',
+      currency: 'USD',
+      fetchedAt: 1,
+      bars: [{ t: '2099-12-31', o: 1, h: 1, l: 1, c: 1, v: 1 }],
+    });
+    const forming = JSON.parse(fs.readFileSync(formingFile, 'utf8'));
+    check('a bar for a session that has not closed is not cached',
+      forming.bars.length === 0, JSON.stringify(forming.bars));
+  } finally {
+    global.fetch = realFetch;
+  }
+})().then(
+  () => {
+    console.log(`\n${pass} passed, ${fail} failed`);
+    process.exit(fail ? 1 : 0);
+  },
+  (e) => {
+    console.log(`  FAIL  the harness threw :: ${e && e.stack ? e.stack : e}`);
+    console.log(`\n${pass} passed, ${fail} failed`);
+    process.exit(1);
+  }
+);

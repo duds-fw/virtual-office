@@ -81,8 +81,8 @@ function isoDate(d) {
   return d.toISOString().slice(0, 10);
 }
 
-function daysAgo(n) {
-  return isoDate(new Date(Date.now() - n * 24 * 60 * 60 * 1000));
+function daysAgo(n, now = Date.now()) {
+  return isoDate(new Date(now - n * 24 * 60 * 60 * 1000));
 }
 
 /**
@@ -92,13 +92,21 @@ function daysAgo(n) {
  * earlier version of this office, may carry an epoch instead; it is
  * converted here so that every consumer — the backtester, the integrity
  * check, the reports — sees one shape and the calendar checks mean something.
+ *
+ * `session` names the market the bars belong to. A bar dated after that
+ * market's last closed session is a bar for a session that is still running,
+ * or for a day that has not happened yet; it is held back rather than
+ * normalised into the series, so the office never marks the book on a price
+ * the market has not settled. `now` is the moment the answer is judged at.
  */
-function normalizeBars(bars) {
+function normalizeBars(bars, { session = null, now = Date.now() } = {}) {
+  const cutoff = session ? latestCompleteSession(session, now) : null;
   const seen = new Map();
   for (const b of bars || []) {
     if (!b) continue;
     const t = isoDay(b.t);
     if (!t) continue;
+    if (cutoff && t > cutoff) continue;
     const c = num(b.c);
     if (c === null || c <= 0) continue;
     seen.set(t, {
@@ -127,13 +135,79 @@ function isoDay(t) {
   return null;
 }
 
+/**
+ * When each market's session closes, in the market's own time.
+ *
+ * A feed publishes a bar for the session that is running. That bar is not a
+ * close: the market has not settled, and pricing the book against it marks
+ * the office on a price nobody has traded at yet. Each adapter therefore
+ * names its session, and `normalizeBars` holds back every bar dated after
+ * that session has ended.
+ *
+ * `close` is the local time of day the session ends. `nextDay` marks a
+ * session whose bar carries the day it starts and ends at the close of the
+ * following day — a crypto daily bar closes when the UTC day ends.
+ */
+const SESSIONS = {
+  nasdaq: { tz: 'America/New_York', close: [16, 0] },
+  frankfurter: { tz: 'Europe/Berlin', close: [16, 0] },
+  binance: { tz: 'UTC', close: [0, 0], nextDay: true },
+  binance_perp: { tz: 'UTC', close: [0, 0], nextDay: true },
+  alphavantage: { tz: 'America/New_York', close: [16, 0] },
+};
+
+const LOCAL_FORMATS = new Map();
+
+/** The wall clock of a market's own timezone at a moment in time. */
+function localParts(ts, tz) {
+  let fmt = LOCAL_FORMATS.get(tz);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    LOCAL_FORMATS.set(tz, fmt);
+  }
+  const raw = {};
+  for (const p of fmt.formatToParts(new Date(ts))) {
+    if (p.type !== 'literal') raw[p.type] = p.value;
+  }
+  return {
+    date: `${raw.year}-${raw.month}-${raw.day}`,
+    hour: Number(raw.hour) % 24,
+    minute: Number(raw.minute),
+  };
+}
+
+/**
+ * The last session that has ended, as an ISO day.
+ *
+ * `null` when the market is not one the office knows, in which case no bar
+ * is held back and the series is whatever the provider sent.
+ */
+function latestCompleteSession(session, now = Date.now()) {
+  const s = typeof session === 'string' ? SESSIONS[session] : session;
+  if (!s) return null;
+  const local = localParts(now, s.tz);
+  const previous = isoDate(new Date(new Date(`${local.date}T00:00:00Z`).getTime() - 24 * 60 * 60 * 1000));
+  if (s.nextDay) return previous;
+  const [h, m] = s.close;
+  const closed = local.hour > h || (local.hour === h && local.minute >= m);
+  return closed ? local.date : previous;
+}
+
 // ---------------------------------------------------------------- providers
 
 /** US equities, ETFs and index levels from the Nasdaq public quote history. */
-async function fetchNasdaq(symbol, assetClass) {
+async function fetchNasdaq(symbol, assetClass, now = Date.now()) {
   const url =
     `https://api.nasdaq.com/api/quote/${encodeURIComponent(symbol)}/historical` +
-    `?assetclass=${assetClass}&fromdate=${daysAgo(HISTORY_DAYS)}&todate=${daysAgo(1)}&limit=9999`;
+    `?assetclass=${assetClass}&fromdate=${daysAgo(HISTORY_DAYS, now)}&todate=${daysAgo(0, now)}&limit=9999`;
   const body = await httpGet(url);
   const rows = body && body.data && body.data.tradesTable && body.data.tradesTable.rows;
   if (!Array.isArray(rows) || !rows.length) {
@@ -147,7 +221,7 @@ async function fetchNasdaq(symbol, assetClass) {
     c: r.close,
     v: r.volume,
   }));
-  return { bars: normalizeBars(bars), currency: 'USD' };
+  return { bars: normalizeBars(bars, { session: 'nasdaq', now }), currency: 'USD' };
 }
 
 /**
@@ -157,9 +231,9 @@ async function fetchNasdaq(symbol, assetClass) {
  * gives the EURUSD rate. Frankfurter serves exactly that, so no inversion
  * happens here and the pair means what it says.
  */
-async function fetchFrankfurter(base, quote) {
-  const from = daysAgo(HISTORY_DAYS);
-  const to = daysAgo(1);
+async function fetchFrankfurter(base, quote, now = Date.now()) {
+  const from = daysAgo(HISTORY_DAYS, now);
+  const to = daysAgo(0, now);
   const url = `https://api.frankfurter.dev/v1/${from}..${to}?base=${base}&symbols=${quote}`;
   const body = await httpGet(url);
   const rates = body && body.rates;
@@ -171,11 +245,11 @@ async function fetchFrankfurter(base, quote) {
     bars.push({ t: date, o: r, h: r, l: r, c: r, v: 0 });
   }
   if (!bars.length) throw new Error('no usable rates');
-  return { bars: normalizeBars(bars), currency: 'USD' };
+  return { bars: normalizeBars(bars, { session: 'frankfurter', now }), currency: 'USD' };
 }
 
 /** Crypto spot and perpetual futures, daily klines. */
-async function fetchBinance(symbol, market) {
+async function fetchBinance(symbol, market, now = Date.now()) {
   const base = market === 'futures' ? 'https://fapi.binance.com/fapi/v1/klines' : 'https://api.binance.com/api/v3/klines';
   const url = `${base}?symbol=${encodeURIComponent(symbol)}&interval=1d&limit=1000`;
   const rows = await httpGet(url);
@@ -188,7 +262,10 @@ async function fetchBinance(symbol, market) {
     c: k[4],
     v: k[5],
   }));
-  return { bars: normalizeBars(bars), currency: 'USDT' };
+  return {
+    bars: normalizeBars(bars, { session: market === 'futures' ? 'binance_perp' : 'binance', now }),
+    currency: 'USDT',
+  };
 }
 
 /**
@@ -199,7 +276,7 @@ async function fetchBinance(symbol, market) {
  * enough history to backtest a rule, so the office tries full, falls back
  * to compact on the premium gate, and survives either way.
  */
-async function fetchAlphaVantage(symbol, outputsize = 'full') {
+async function fetchAlphaVantage(symbol, outputsize = 'full', now = Date.now()) {
   const key = process.env.ALPHAVANTAGE_API_KEY;
   if (!key) throw new Error('ALPHAVANTAGE_API_KEY not set');
   const url =
@@ -209,7 +286,7 @@ async function fetchAlphaVantage(symbol, outputsize = 'full') {
   const series = body && body['Time Series (Daily)'];
   if (!series || typeof series !== 'object') {
     // Free tiers: retry compact if only premium blocks full.
-    if (outputsize === 'full') return fetchAlphaVantage(symbol, 'compact');
+    if (outputsize === 'full') return fetchAlphaVantage(symbol, 'compact', now);
     throw new Error((body && body['Error Message']) || (body && body.Note) || (body && body.Information) || 'no series');
   }
   const bars = Object.entries(series).map(([date, row]) => ({
@@ -220,7 +297,7 @@ async function fetchAlphaVantage(symbol, outputsize = 'full') {
     c: row['4. close'],
     v: row['5. volume'],
   }));
-  return { bars: normalizeBars(bars), currency: 'USD' };
+  return { bars: normalizeBars(bars, { session: 'alphavantage', now }), currency: 'USD' };
 }
 
 // ---------------------------------------------------------------- public API
@@ -498,10 +575,29 @@ function readCache(spec) {
   }
 }
 
-function writeCache(spec, payload) {
+/**
+ * Write the cache for one instrument.
+ *
+ * The write MERGES the new bars into the cached ones rather than replacing
+ * them. A provider that answers with a shorter series — a window that lost
+ * its older rows — must not shorten the history the office has already
+ * measured against; the days the new payload carries win, because a provider
+ * may correct a past bar, and the days it omits stay, because the office has
+ * no better source for them.
+ *
+ * The merge is bounded by the market's session, so a bar for a session that
+ * is still open cannot come back to life out of the old cache.
+ */
+function writeCache(spec, payload, now = Date.now()) {
   const p = cachePath(spec.provider, spec.symbol);
-  fs.writeFileSync(p, JSON.stringify(payload), 'utf8');
-  return payload;
+  const existing = readCache(spec);
+  const bars = normalizeBars(
+    [...((existing && existing.bars) || []), ...((payload && payload.bars) || [])],
+    { session: spec.provider, now }
+  );
+  const merged = { ...(existing || {}), ...(payload || {}), bars };
+  fs.writeFileSync(p, JSON.stringify(merged), 'utf8');
+  return merged;
 }
 
 /**
@@ -533,8 +629,8 @@ async function refresh(spec) {
       fetchedAt: Date.now(),
       bars: fetched.bars,
     };
-    writeCache(spec, payload);
-    return { ok: true, ...payload };
+    const written = writeCache(spec, payload);
+    return { ok: true, ...written };
   } catch (e) {
     if (existing) return { ok: false, stale: true, error: e.message, ...existing };
     return { ok: false, stale: false, error: e.message, symbol: spec.symbol, market: spec.market, bars: [] };
@@ -632,6 +728,14 @@ module.exports = {
   refreshFxRate,
   toIdr,
   normalizeBars,
+  latestCompleteSession,
+  SESSIONS,
+  // The adapters and the cache writer are exported so the harness can
+  // measure them against a stubbed provider instead of a live one.
+  fetchNasdaq,
+  fetchFrankfurter,
+  readCache,
+  writeCache,
   CACHE_DIR,
 };
 
