@@ -191,6 +191,13 @@ function liveStateDirs(env) {
     // No profile: the checkout's own state/ is the live state.
   }
   if (SERVICE_STATE_DIR) dirs.push(SERVICE_STATE_DIR);
+  // The office may be running from somewhere this process's environment does
+  // not name — a service started before the harness, or by another user.
+  // The running process is the authority on where its book is.
+  for (const dir of runningOfficeStateDirs()) {
+    // A directory this harness claimed is the harness's own.
+    if (!claimedDirs.has(path.resolve(dir))) dirs.push(dir);
+  }
   const named = (env || process.env).AGENCY_STATE_DIR;
   if (named) {
     const resolved = path.resolve(named);
