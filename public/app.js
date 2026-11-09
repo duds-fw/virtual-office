@@ -132,6 +132,7 @@ const state = {
   analyticsDays: 7,
   lastSync: 0,
   shift: null,
+  shiftBoard: null,
 };
 
 const PILL_TABS = [
@@ -316,9 +317,26 @@ async function syncLive() {
     const data = await res.json();
     state.live = data;
     state.connected = !!data.connected;
-    if (data.agency) state.board = data.agency;
+    if (data.agency) {
+      state.board = data.agency;
+      // A board the layer is measuring is measured against the office as it
+      // is now; an override from an earlier probe would keep it on a board
+      // the office has already left behind.
+      state.shiftBoard = null;
+    }
     state.lastSync = Date.now();
     await syncActivity();
+    // The layer only knows the office moved if the console says so: without
+    // this the shift in play stays the one drawn at install time and the xp
+    // for real office events never arrives.
+    if (state.shift) {
+      try {
+        state.shift.onBoard();
+        state.shift.onActivity();
+      } catch (err) {
+        console.error('[shift] the layer could not follow the office:', err);
+      }
+    }
   } catch (err) {
     console.error('[console] the office could not be read:', err);
     state.connected = false;
@@ -1691,8 +1709,17 @@ async function toggleShift(on) {
     if (!state.shift) {
       const { installShiftLayer } = await import('./shift-layer.js?v=__BUILD__');
       state.shift = installShiftLayer({
-        getBoard: () => (state.simulated ? simulationBoard(state.board, state.vocab) : state.board),
-        setBoard: () => {},
+        getBoard: () => {
+          // The probe seam measures a board the console was handed, so an
+          // override wins over the office's own board while it is set.
+          if (state.shiftBoard) return state.shiftBoard;
+          return state.simulated ? simulationBoard(state.board, state.vocab) : state.board;
+        },
+        setBoard: (board) => {
+          // The layer puts back the board it saved when a probe ends; that
+          // board is the console's own, so the override goes away with it.
+          state.shiftBoard = board === state.board ? null : board;
+        },
         getActivity: () => state.activity,
         apiFetch: (path, opts) => apiFetch(path, opts),
         refresh: () => syncLive(),
@@ -1706,6 +1733,9 @@ async function toggleShift(on) {
     if (bar) bar.remove();
     const deck = document.getElementById('deck-popup');
     if (deck) deck.remove();
+    // The override belongs to the layer that measured it; with the layer
+    // gone it would only be a board the console no longer trusts.
+    state.shiftBoard = null;
     state.shift = null;
   }
   render();
