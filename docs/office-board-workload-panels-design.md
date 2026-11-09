@@ -1,0 +1,220 @@
+# Office Board & Workload Panels — Design Spec
+
+**Task:** Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
+**Scope:** specification only. No console, state, or service change ships here; the implementer writes `public/app.js` / `public/app.css` from this document.
+
+---
+
+## 1. Purpose
+
+FOUNDRY's Organization screen gains two panels that sit between the existing
+Leadership/Escalations row and the Orchestrator composer:
+
+- **Office Board (full width, first)** — the work in flight: every open task on
+  one board, ordered by status, with owner, gate, due-date and blocked-age.
+- **Workload & Resources (full width, after Escalations)** — the people: every
+  non-manager agent's capacity, load, token state and current task. Strict
+  superset of the retired "The workforce" card grid, which this spec removes.
+
+Placement: `screenOrganization()` (`public/app.js`), route `#/organization`. Panels
+are `<section class="fd-panel">` with `.fd-panel-head` / `.fd-panel-body`,
+rendered from the model `m = model()` on the existing 7 s poll — no new poll,
+no new fetch.
+
+## 2. Data sources
+
+Both panels read the model produced by the already-live path, never a new one.
+
+| layer | source |
+|---|---|
+| HTTP | `GET /api/opencode/live` (server.js L2379) → `data.agency` (= `agency.state()`, L2330). 7 s poll = `syncLive` (app.js L1854). 4 s server cache. |
+| raw board | `state.board` (`state.board.projects/tasks/roster/escalations/metrics`, model.js L244–248) |
+| model | `buildModel()` in `public/model.js` (L184) → `model()`. Board reads `m.tasks` (raw tasks), header from `m.metrics.project` + `m.metrics.currentSprint`. Workload reads `m.agents` (non-managers) and its own row sums. |
+| gates/phases | `state.vocab.gates` (app.js L2746–2751), `state.vocab.phases` (L2741) — engine names, never hard-coded |
+| vocab/closed set | `m.closedStatuses`, `m.closedStatuses`/`m.openStatuses`/`m.workingStatus`/... from `m.taskStatusGroups` |
+| office-wide | `m.metrics.utilization`, `m.metrics.tokens`, `m.metrics.escalations` — labelled office-wide, never the panel total |
+
+Rules: **no** `GET /api/agency/state` from the UI (same payload, redundant
+read); nothing writes under `state/`; no new dependency.
+
+## 3. Layout wireframe
+
+```
++-------------------------------------------------------------+
+|  fd-grid-two                                                |
+|  +------------------------+  +----------------------------+ |
+|  | Leadership (managers)     Escalations (open)             | |
+|  +------------------------+  +----------------------------+ |
++-------------------------------------------------------------+
++-------------------------------------------------------------+
+|  [FULL WIDTH]  OFFICE BOARD                              N  |
+|  +---------------------------------+--------------+-------+  |
+|  | phase chip | title + sub       | status pill  | gate |  |
+|  |            | status·est·points | due / age    | ...  |  |
+|  +---------------------------------+--------------+-------+  |
+|  ... rows sorted by status rank, then createdAt asc ...     |
+|  [collapsed] Closed tasks (n)                              |
++-------------------------------------------------------------+
++-------------------------------------------------------------+
+|  [FULL WIDTH]  WORKLOAD & RESOURCES                       N  |
+|  header:  L h of C h (P%)   N over capacity / none          |
+|  +--------------------------------------------------------+ |
+|  | [dept]                                                  | |
+|  | row: name · title | capacity bar + "14 h of 32 h (44%)"  | |
+|  |      token dot   ·  now: <task>  · project · phase       | |
+|  +--------------------------------------------------------+ |
+|  ... departments in state.vocab.departments order ...        |
++-------------------------------------------------------------+
++-------------------------------------------------------------+ (Orchestrator composer + Standup unchanged)
+```
+
+Row zones — **Board**: phase chip `.fd-board-phase.is-<phase>` (left), `.fd-row-main` title + sub (middle), status pill + gate badge + due chip + deliverable glyph + age `.fd-board-age` (right).
+**Workload**: name + title (left), capacity `.fd-meter` + numbers (middle), token dot + current task/project/phase (right), grouped by `.fd-wl-dept`.
+
+## 4. States
+
+One shared state machine, copy fixed. Rendered inside the panel's own body; a
+missing/empty panel never blanks the screen nor the other panel. No spinner —
+the console has none.
+
+| State | Board | Workload | Primitive |
+|---|---|---|---|
+| Not loaded (`m === null`) | "The office has not answered yet." | same | `.fd-empty` (+ `aria-busy="true"` on body until rows exist) |
+| Empty | "No open tasks on the board." | "No agents registered." | `.fd-empty` |
+| Populated | rows per §5 | rows per §5 | `.fd-row` list |
+| Overloaded (capacity) | n/a | rows + `.fd-meter.tone-danger`, count in amber "N over capacity" | `.fd-meter` |
+| Overdue tasks | row keeps, danger tone + "3h blocked"/due chip | n/a | pill/badge |
+| Stale (last good poll older than 21 s = 3× the 7 s poll) | keep rows + `.fd-note.is-warn` "last updated {n}s ago" | same | `.fd-note.is-warn` |
+| Offline (`state.connected === false`) | keep last rows; page-level `.fd-banner` OFFLINE already emitted; panel adds nothing | same | `.fd-banner` (existing) |
+| Malformed payload (`state.board.tasks` non-array; `m.tasks` is always coerced to array by model.js L245, so check the raw payload) | "Office board unavailable — agency payload malformed." | "Workload unavailable — agency payload malformed." | `.fd-note.is-bad` |
+
+Rules: keep previously rendered rows until a valid payload replaces them;
+re-render is wholesale, so preserve no panel-local UI state beyond the
+closed-tasks disclosure button itself (disclosure may collapse on a poll —
+accepted price of the 7 s re-render).
+
+## 5. Rendering details
+
+**Office Board**
+- Rows: tasks whose status is not in `m.closedStatuses`. Sort by rank
+  (`m.workingStatus`→0, `m.readyStatuses`→1, `m.reviewStatuses`→2,
+  `m.blockedStatuses`→3, other open →4), then `createdAt` asc.
+- Phase chip colours: Planning `--fd-cyan`, Analysis `--fd-blue`, Design
+  `--fd-violet`, Development `--fd-green`, Review `--fd-amber`, Deployment
+  `--fd-red`, Operations `--fd-text-2` (label always carries the meaning).
+- Status pill tone via `statusToneClass()`:
+  `ok→tone-ok danger→tone-danger warn→tone-amber accent→tone-violet info→tone-cyan muted→tone-muted`
+  (handles the `info` tone the current `screenProject` mapping drops).
+- Gate badge `.fd-board-gate` when the task's phase has a gate in `state.vocab.gates`
+  and `gates[gate.id] !== 'approved'`; badge text = published `label`, icon `ICONS.shield`.
+  Disappears on next render after approval, no reload.
+- Blocked rows: `blockedReason` (danger, truncated 72) + age of matching open
+  escalation (`m.openEscalations` by `taskId`, using `blockedSince`), formatted by
+  `ageLabel()`. No open escalation ⇒ no age.
+- Unassigned: `ownerId` null/unknown ⇒ text `unassigned` (amber).
+- Title truncated 64 with ellipsis + full in `title` attribute (`shortName`).
+  Body is `<div class="fd-board">` of `.fd-board-row`.
+- Closed rows collapsed behind `<button type="button" class="fd-board-toggle" aria-expanded="false">`
+  reading `Closed tasks (n)`, muted list on expand.
+
+**Workload**
+- Rows: every `m.agents` entry with `manager === false`; no manager appears.
+- Group by `department` in `state.vocab.departments` order; one unnamed group
+  if no departments; a lone-agent department stays expanded. Within a department:
+  `loadHours/capacityHours` desc, then `name`.
+- Capacity bar: `.fd-meter` fill `style="width:${pct(loadHours/capacityHours)}%"`,
+  line `14 h of 32 h (pctLabel(...))`. Under 70 % default fill; 70–95 %
+  `.tone-amber`; over 95 % OR `loadHours > capacityHours` `.tone-danger`.
+  Exactly full (`===`) is never danger. `capacityHours` missing/0 ⇒ no bar,
+  line `— capacity n/a` (muted).
+- Token dot `.fd-wl-token`: green / amber at `tokenUtilization >= 0.8` / red when
+  `tokenExhausted`; tooltip shows `tokenToday / tokenCapacity`.
+- Header totals = sum of `loadHours` and `capacityHours` over rendered rows only,
+  percentage that ratio, and `N over capacity` (rendered rows with
+  `loadHours > capacityHours`); `m.metrics.utilization.percent` shown only on its
+  own labelled office-wide line. Note: `m.agents[].utilization` is clamped 0–1
+  (model.js L402), so over-capacity is detected from raw numbers.
+- No editing, no drill-down: `render()` replaces `#fdContent` every 7 s
+  (app.js L1493), which would destroy an open card/focus.
+
+**Aging** — `ageLabel(ts)` (new, app.js) copies the escalation age rule
+verbatim: age = `Date.now() − ts`; <1 h → "just now"; <24 h → `Nh`; ≥24 h →
+`Nd Nh` (clamp negatives to "just now"; unusable clock → "age —").
+Engine level rule `min(3, 1+floor(ageHours/24h))` (agency.js L151/L2018/L2053):
+board shows age, level stays the escalation panel's business, they must agree.
+
+## 6. Accessibility
+
+Target WCAG 2.2 AA.
+- `#fdContent` already has `aria-live="polite"` (index.html L86): **do not add
+  another live region.** Dynamic row updates route through the content slot.
+- Each panel: `<section class="fd-panel" aria-labelledby="fdBoardTitle">` /
+  `fdWorkloadTitle`, `<h2 id="...">` inside `.fd-panel-head`. Ids unique.
+- `aria-busy="true"` on panel body only while `m === null`; removed once rows.
+- Keyboard: closed-tasks disclosure is a real `<button type="button">` with
+  `aria-expanded`, Tab-reachable, Enter/Space operable. No other focusable
+  controls; rows are content, not links.
+- FOUNDRY has no `:focus-visible` rule today (app.css L198, L619, L695 style
+  `:focus` on inputs): new panels add a `:focus-visible` rule for
+  `.fd-board-toggle`. Visible focus is a requirement.
+- Semantics: phase and status never colour-only — every chip carries text.
+- Contrast: `--fd-muted` on `--fd-panel` ~6:1; text under 12 px uses
+  `--fd-text-2` (~11:1). Muted token line measured against `--fd-panel`.
+- Reduced motion: any pulse CSS-only, no JS timer, off inside the existing
+  `@media (prefers-reduced-motion: reduce)` (app.css L421–423); rows still
+  change colour without animating.
+- Focus order: page head → board rows top-to-bottom → workload rows
+  top-to-bottom. No index manipulation, no positive `tabindex`.
+- Colour: only `--fd-*` tokens; never `--accent/--ok/--warn/--danger/…` aliases
+  (those are for the Harbor Shift layer). No new hex.
+
+## 7. Acceptance checklist
+
+1. `public/app.js` gains `renderBoard(m)` and `renderWorkload(m)`, each
+   returns `<section class="fd-panel">` with `.fd-panel-head` (h2 + `.fd-count`)
+   and `.fd-panel-body`; `renderBoard(m)` then `renderWorkload(m)` in
+   `screenOrganization()`; "The workforce" card grid (`.fd-grid-cards`) removed.
+2. `renderBoard` renders one `.fd-board-row` per task in `m.tasks` not in
+   `m.closedStatuses`; header `.fd-count` equals that number.
+3. Rows sorted by rank (working 0, ready 1, review 2, blocked 3, other open 4)
+   then `createdAt` asc; no status name hard-coded.
+4. Each board row: phase chip `.fd-board-phase.is-<phase>`; status pill class =
+   `statusToneClass(m.statusTones[task.status])`; owner from `m.agentById.get`
+   (`unassigned` when null/unknown); blocked rows show `blockedReason` + age.
+5. Gate badge `.fd-board-gate` present iff phase gate in `state.vocab.gates` and
+   `gates[gate.id] !== 'approved'`, containing the published `label`; gone on
+   next render after approval, no reload.
+6. `renderWorkload` renders one `.fd-wl-row` per non-manager in `m.agents`,
+   grouped by `department`; no manager.
+7. Capacity bar fill width `pct(loadHours/capacityHours)`; danger only on
+   `loadHours > capacityHours` (never at `===`); `capacityHours === 0` ⇒
+   `— capacity n/a`, no bar.
+8. Workload header totals = sum over rendered rows; office-wide
+   `m.metrics.utilization.percent` never shown as the panel total.
+9. Tokens API values esc/textContent only; task title with `<script>` does not
+   execute.
+10. Empty board ⇒ exactly one `.fd-empty` with exactly "No open tasks on the
+    board."; empty roster ⇒ "No agents registered."; bodies never empty.
+11. Not-loaded ⇒ standard `.fd-empty` copy "The office has not answered yet.";
+    stale (>21 s) ⇒ rows kept + `.fd-note.is-warn` containing "last updated".
+12. CSS adds: `.fd-meter.tone-danger > i`, `.fd-board`, `.fd-board-row`,
+    `.fd-board-phase` (+ per-phase colour rules), `.fd-board-gate`,
+    `.fd-board-age`, `.fd-board-toggle`, `.fd-wl`, `.fd-wl-row`, `.fd-wl-dept`,
+    `.fd-wl-token`, and a `:focus-visible` rule for `.fd-board-toggle`; all
+    use existing `--fd-*` vars, no new hex.
+13. No new `setInterval`, no new `fetch`, no `/api/agency/state` request, no
+    new dependency, nothing under `state/` touched by panels.
+14. `tools/ui_screens.js` organization entry gains measures for
+    `#fdContent .fd-board-row` and `#fdContent .fd-wl-row`; its `ready`
+    selector (`#fdContent .fd-grid-cards .fd-panel`, L157) and `cards` measure
+    / "the workforce is shown" check (L161, L167) repointed at
+    `#fdContent .fd-wl-row`; `node tools/ui_verify.js` passes with no console
+    error on that screen.
+
+## 8. Out of scope
+
+Pagination (render all rows, panel scrolls), editing/assigning from the panel,
+resolving escalations, changes to Leadership/Escalations/Orchestrator/Standup.
+"""
+
+Let me verify line count.
