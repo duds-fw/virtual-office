@@ -1,0 +1,2 @@
+# Standing portfolio — 2026-11-09 10:46
+NAV IDR942,086.59; cash IDR803,751.66 (85.3%); gross IDR425,638.53; 3 positions (XOM, NVDA, GLD); realized PnL -IDR23,689.54; leverage 0.45x; drawdown 5.79%. Risk: open XOM/NVDA longs carry -IDR30,947.98 unrealised (sum of current position marks). Opportunity: 85% cash idle while promoted strategies (GLD momentum, XOM 15/20) cleared OOS criteria. Action: redeploy half idle cash into top promoted strategy or trim both losing longs.
