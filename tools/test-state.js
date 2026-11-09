@@ -20,8 +20,21 @@
  *   - a harness may never destroy the office's live state, wherever it
  *     lives — the site profile's state directory, the checkout's own
  *     `state/`, or the directory the service named in `AGENCY_STATE_DIR`;
+ *   - the environment never chooses the directory a harness destroys. The
+ *     harness's own default does, and the environment's directory is the
+ *     office's live state and is protected from every harness;
  *   - when the environment names something unsafe, the harness falls back to
  *     its own scratch directory and says so, rather than failing the run.
+ *
+ * Two facts make that rule workable, and both are captured here, once:
+ *
+ *   - the directory the service named is captured when this file loads,
+ *     before any harness has replaced the variable. That directory is the
+ *     office's live state even when it lives under `/tmp`, which is where a
+ *     deployment that keeps its book in scratch space puts it;
+ *   - a directory this process declared through `useStateDir()` is the
+ *     harness's own, and is the only thing that may override the harness's
+ *     default.
  *
  * The guard lives here, next to the harnesses, because the harness is what
  * does the destroying. The service's environment is a fact the harness must
@@ -48,6 +61,31 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const PROFILE_FILE = path.join(ROOT, 'site.json');
+
+/**
+ * The state directory the office's service named when this file loaded.
+ *
+ * This is captured here, once, before any harness has touched the
+ * environment. A harness that runs inside the service's environment inherits
+ * `AGENCY_STATE_DIR`, and that inherited value is the office's live book.
+ *
+ * It is live wherever it lives. The office may keep its book under `/tmp` —
+ * a deployment that points `AGENCY_STATE_DIR` at scratch space does exactly
+ * that — so a scratch path is no reason to treat it as disposable.
+ */
+const SERVICE_STATE_DIR = process.env.AGENCY_STATE_DIR
+  ? path.resolve(process.env.AGENCY_STATE_DIR)
+  : null;
+
+/**
+ * The directories a harness has claimed for itself, through `useStateDir()`.
+ *
+ * A claim is the harness saying "this is the directory I mean". It withdraws
+ * the directory from the inherited environment's authority: the environment
+ * named the office's live book, the harness named its own scratch space, and
+ * the harness is the one that knows which is which.
+ */
+const claimedDirs = new Set();
 
 /**
  * The roots under which scratch state may live.
@@ -77,11 +115,15 @@ function isScratch(dir) {
  *
  * The site profile names the directory a deployment keeps its book in, and a
  * checkout without a profile keeps it in `state/`. The service may also point
- * a deployment somewhere else entirely: `AGENCY_STATE_DIR` is live precisely
- * when it is not scratch space, and that is the rule this file applies.
+ * a deployment somewhere else entirely, and that directory is live wherever
+ * it lives: a deployment that keeps its book in scratch space keeps it under
+ * `/tmp`, and scratch space is not a reason to treat it as disposable.
  *
- * The environment variable is read here, before any harness has replaced it,
- * so the directory the service meant is the one that gets protected.
+ * The directory the service named is captured when this file loads, before
+ * any harness has replaced the environment, and it stays in this list for
+ * the life of the process. A directory a harness claimed for itself through
+ * `useStateDir()` is not the service's, so it is not in this list — unless it
+ * is the service's directory as well, which `useStateDir()` refuses.
  */
 function liveStateDirs(env) {
   const dirs = [path.join(ROOT, 'state')];
@@ -93,11 +135,17 @@ function liveStateDirs(env) {
   } catch (e) {
     // No profile: the checkout's own state/ is the live state.
   }
+  if (SERVICE_STATE_DIR) dirs.push(SERVICE_STATE_DIR);
   const named = (env || process.env).AGENCY_STATE_DIR;
-  if (named && !isScratch(path.resolve(named))) {
-    dirs.push(path.resolve(named));
+  if (named) {
+    const resolved = path.resolve(named);
+    // A claimed directory is the harness's own. The service's directory is
+    // live either way.
+    if (!claimedDirs.has(resolved) || resolved === SERVICE_STATE_DIR) {
+      dirs.push(resolved);
+    }
   }
-  return dirs.map((d) => path.resolve(d));
+  return [...new Set(dirs.map((d) => path.resolve(d)))];
 }
 
 /** True when `dir` and `live` are the same directory, or one holds the other. */
@@ -112,10 +160,15 @@ function conflicts(dir, live) {
  * checkout without a profile keeps it in `state/`. This is the order
  * `site-paths.js` resolves it in, so the answer here is the answer the office
  * itself gives.
+ *
+ * A directory the harness claimed for itself is not the office's book: the
+ * harness is looking at its own scratch state, and the office's book is
+ * where the service keeps it.
  */
 function effectiveStateDir(env = process.env) {
   const named = (env || {}).AGENCY_STATE_DIR;
-  if (named) return path.resolve(named);
+  if (named && !claimedDirs.has(path.resolve(named))) return path.resolve(named);
+  if (SERVICE_STATE_DIR) return SERVICE_STATE_DIR;
   try {
     const profile = JSON.parse(fs.readFileSync(PROFILE_FILE, 'utf8'));
     if (profile && typeof profile.stateDir === 'string' && profile.stateDir) {
