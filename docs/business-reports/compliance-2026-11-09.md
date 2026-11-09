@@ -1,0 +1,3 @@
+# Compliance — 2026-11-09 10:35
+
+14 filled orders (initial XLE/XOM/NVDA/positions and exit trades) all carry clean risk approvals: post-gross up to 60.2%, post-leverage up to 0.75, 15% per-name cap, 25% drawdown cap; 14 matching fills; no risk-engine refusals; 8 skipped decisions (5 already at target, 3 below the notional floor); every executed order traced to a promoted strategy, so zero orders opened risk without one. Gaps: CL and GC remain untradable data feeds; several promoted strategies still await validation. This is an internal simulation office with its own rules, not a licensed broker or regulated market participant, and nothing here is a securities, trading, or financial-services recommendation.

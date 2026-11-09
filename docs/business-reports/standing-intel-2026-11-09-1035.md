@@ -1,0 +1,3 @@
+# Standing intel — 2026-11-09 10:35
+
+NAV 942,086.59; cash 803,751.66; gross 425,638.53; leverage 0.45; drawdown 5.8%; positions XOM long -17,840.14, NVDA long -13,326.41, GLD short +218.57 (unrealized net -30,948.0); realized -23,689.54; fees 3,275.90; 0 trades today. Market 1d: NVDA +2.78%, QQQ +1.40%, META +0.84%; ETH -4.22%, SOL -2.91%, AUDUSD -1.85%. Market 20d: GOOGL -19.02%, NVDA -18.60%, XLK -17.12%, SOL -17.02%, META -15.10%, QQQ -12.67%. Change since 10:25: no new fills or desk movement; XLE and IWM already liquidated, leaving 3 modest-gross positions. Stale/blocked data: CL (6 days) and GC (no series).
