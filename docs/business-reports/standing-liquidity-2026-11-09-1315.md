@@ -1,0 +1,1 @@
+2026-11-09 13:15 standing liquidity report: 28 instruments total, 26 tradable, CL and GC with data gaps; 14 orders placed against 14 fills; 3 open positions at 0.45 leverage; zero trades executed today; risk monitor within configured limits and kill switch off.

@@ -1,0 +1,1 @@
+Compliance standing report timestamp 2026-11-09 13:15: 14 filled orders vs 14 fills, zero risk refusals, promoted strategy trace across 8 promoted strategies, 8 skipped (5 at target, 3 below notional floor), tradesToday data gap confirmed, service is not a licensed broker and provides software only.

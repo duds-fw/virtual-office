@@ -1,0 +1,1 @@
+2026-11-09 13:15 standing: capital IDR1.00M, NAV IDR942k, gross exposure IDR426k, leverage 0.45x, realized PnL -IDR23.7k, drawdown 5.8%; unrealized PnL XOM -17.8k, NVDA -13.3k, GLD +0.2k; risk NVDA -18.6%; opportunity JPM MR OOS Sharpe 1.66 pending; skipped XLE/JPM/IWM below floor, XOM/GLD/NVDA at target; data gaps CL stale, GC no series.
