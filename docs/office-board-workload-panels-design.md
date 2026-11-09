@@ -1,6 +1,6 @@
 # Office Board & Workload Panels — Design Spec
 
-**Task:** Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
+**Task:** task_a9t42w · Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
 **Scope:** specification only. No console, state, or service change ships here; the implementer writes `public/app.js` / `public/app.css` from this document.
 
 ---
@@ -21,9 +21,15 @@ are `<section class="fd-panel">` with `.fd-panel-head` / `.fd-panel-body`,
 rendered from the model `m = model()` on the existing 7 s poll — no new poll,
 no new fetch.
 
-## 2. Data sources
+## 2. Information architecture and data sources
 
 Both panels read the model produced by the already-live path, never a new one.
+
+Information architecture (route `#/organization`, `screenOrganization()` in `public/app.js`):
+
+- Page regions, top to bottom: `fd-grid-two` (Leadership managers + open Escalations) → **Office Board** (full width) → **Workload & Resources** (full width) → Orchestrator composer → Standup (when present). Metrics/standup remain below the two new panels and are untouched.
+- Each panel is a `<section class="fd-panel">` with `.fd-panel-head` (h2 + `.fd-count`) and `.fd-panel-body`; no new poll or fetch.
+- State is shared: a missing/empty panel never blanks the screen or the other panel; re-render is wholesale every 7 s.
 
 | layer | source |
 |---|---|
