@@ -1,6 +1,6 @@
 # Project / Sprint / Task Engine — Contract and Verification
 
-Owner: Software Engineer delegate (`se`) · Task: `task_jxo7qn` (Development, 16h).
+Owner: Software Engineer delegate (`se`) · Task: `task_t4vc4k` (Development, 16h).
 Companion to `docs/agency-data-model.md` (data model) and `docs/design-project-pipeline.md` (design).
 Code references are `file:line`. Invariants cited are P1–P9 and D3 as enforced in code.
 
@@ -146,3 +146,6 @@ Together these prove the status vocabulary is closed, only legal edges walk, P1-
 ---
 ## Task task_eo1iac verification (2026-11-09)
 Re-checked engine ownership, state container, project/sprint/task record fields, and invariants against agency.js and project-pipeline.js. Result: no drift found; document remains accurate.
+
+## Re-verification 2026-11-09 (task_t4vc4k)
+Re-checked engine contract against agency.js and project-pipeline.js (phase transitions, statuses, capacity, advance gating). No drift found.
