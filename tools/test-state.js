@@ -88,6 +88,61 @@ const SERVICE_STATE_DIR = process.env.AGENCY_STATE_DIR
 const claimedDirs = new Set();
 
 /**
+ * The state directories of the office services running on this host.
+ *
+ * The office's live book is wherever the service that is running keeps it,
+ * and the service says so in its own environment. This reads that answer
+ * from the running process, which is the only answer that cannot be stale:
+ * a directory the service has stopped using is not live, and a directory it
+ * has started using is live even when the harness's own environment does not
+ * mention it.
+ *
+ * `/proc` is Linux. Where it is not there, this returns nothing and the
+ * checkout's own `state/` remains protected.
+ */
+function runningOfficeStateDirs() {
+  const dirs = [];
+  let entries;
+  try {
+    entries = fs.readdirSync('/proc');
+  } catch (e) {
+    return dirs;
+  }
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue;
+    const procDir = path.join('/proc', entry);
+    let cmdline;
+    try {
+      cmdline = fs.readFileSync(path.join(procDir, 'cmdline'), 'utf8');
+    } catch (e) {
+      continue;
+    }
+    const args = cmdline.split('\0').filter(Boolean);
+    const script = args.find((a) => a.endsWith('server.js'));
+    if (!script) continue;
+    // Only this checkout's own office counts: another deployment on the same
+    // host keeps its own book, and its directory is not ours to protect.
+    let cwd;
+    try {
+      cwd = fs.readlinkSync(path.join(procDir, 'cwd'));
+    } catch (e) {
+      continue;
+    }
+    const scriptDir = path.dirname(path.resolve(cwd, script));
+    if (scriptDir !== ROOT) continue;
+    let environ;
+    try {
+      environ = fs.readFileSync(path.join(procDir, 'environ'), 'utf8');
+    } catch (e) {
+      continue;
+    }
+    const named = environ.split('\0').find((v) => v.startsWith('AGENCY_STATE_DIR='));
+    dirs.push(named ? path.resolve(named.slice('AGENCY_STATE_DIR='.length)) : path.join(ROOT, 'state'));
+  }
+  return dirs;
+}
+
+/**
  * The roots under which scratch state may live.
  *
  * `os.tmpdir()` follows `TMPDIR`; the harness defaults are written as
@@ -206,9 +261,17 @@ function resolveStateDir(requested, liveDirs) {
 /**
  * Prepare the harness's state directory and point the office's modules at it.
  *
- * The requested directory is honoured when it is scratch space; when it is
- * not, the harness's own default is used and the substitution is reported.
- * Either way the directory that gets emptied is one a harness may empty.
+ * The directory that gets emptied is the harness's own: the one it claimed
+ * through `useStateDir()`, or the default it passed in. The environment never
+ * chooses. `AGENCY_STATE_DIR` in the environment is the office's live book,
+ * and a harness that inherits it must not empty it — that is the defect this
+ * file exists to prevent.
+ *
+ * When the harness's own directory is not one it may empty — because it is
+ * the office's live state, or because it is not scratch space — a private
+ * scratch directory is created instead, and the substitution is reported.
+ * Either way the directory that gets emptied is one a harness may empty, and
+ * the run continues.
  *
  * Must run before any office module is required: the office's modules
  * resolve the state directory once, when they load.
@@ -230,19 +293,42 @@ function resolveStateDir(requested, liveDirs) {
  * recreated in scratch, and AGENCY_CREDENTIALS_FILE still points at scratch.
  */
 function prepareState(defaultDir, liveDirs, options = {}) {
-  const requested = process.env.AGENCY_STATE_DIR || defaultDir;
-  let dir;
-  try {
-    dir = resolveStateDir(requested, liveDirs);
-  } catch (e) {
-    dir = resolveStateDir(defaultDir, liveDirs);
-    console.warn(`[test-state] ${e.message}; using ${dir} instead`);
+  const live = liveDirs || liveStateDirs();
+  // The harness's own directory is the only candidate: what it claimed
+  // through `useStateDir()`, or what it passed in. The environment's
+  // directory is never a candidate — that one is the office's live book, and
+  // a harness that inherits it must not empty it.
+  const candidates = [];
+  const claimed = [...claimedDirs];
+  if (claimed.length) candidates.push(claimed[claimed.length - 1]);
+  if (defaultDir) candidates.push(defaultDir);
+
+  let dir = null;
+  let firstError = null;
+  for (const candidate of candidates) {
+    try {
+      dir = resolveStateDir(candidate, live);
+      break;
+    } catch (e) {
+      if (!firstError) firstError = e;
+      console.warn(`[test-state] ${e.message}`);
+    }
+  }
+  if (!dir) {
+    // Nothing the harness named may be emptied. Scratch space of its own
+    // making always can be, and a run that continues is better than a run
+    // that dies with the office's book still on disk.
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agency-harness-'));
+    console.warn(`[test-state] ${firstError && firstError.message}; using ${dir} instead`);
   }
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   // The office's modules read this at load time, so the harness and the
   // modules it exercises read the same book.
   process.env.AGENCY_STATE_DIR = dir;
+  // The harness owns this directory now, so it is not the office's live
+  // state for the rest of the process.
+  claimedDirs.add(dir);
   // The credential store belongs to the state it guards. A harness that
   // starts an office must not let it write the office's real store.
   process.env.AGENCY_CREDENTIALS_FILE = path.join(dir, 'credentials.json');
@@ -311,7 +397,14 @@ function isolatedStateEnv(defaultDir, env = process.env) {
  * directory once, when they load.
  */
 function useStateDir(dir) {
-  process.env.AGENCY_STATE_DIR = path.resolve(dir);
+  const resolved = path.resolve(dir);
+  if (SERVICE_STATE_DIR && resolved === SERVICE_STATE_DIR) {
+    throw new Error(
+      `${resolved} is the office's live state — a harness may not claim it`
+    );
+  }
+  claimedDirs.add(resolved);
+  process.env.AGENCY_STATE_DIR = resolved;
   return process.env.AGENCY_STATE_DIR;
 }
 

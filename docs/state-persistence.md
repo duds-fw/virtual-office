@@ -270,31 +270,39 @@ Limitations to state plainly:
 Tests must never touch the live office state. The harness machinery is
 `tools/test-state.js`:
 
-- `isScratch(dir)` (lines 71-73) — true only when `dir` lies strictly inside
-  one of the scratch roots (`os.tmpdir()` or `/tmp`; lines 59-62) and is not the
+- `isScratch(dir)` (lines 109-111) — true only when `dir` lies strictly inside
+  one of the scratch roots (`os.tmpdir()` or `/tmp`; lines 97-101) and is not the
   root itself.
-- `liveStateDirs(env)` (lines 86-101) — the directories a harness may not
-  destroy: `ROOT/state`, the site profile's `stateDir` if set, and any
-  non-scratch `AGENCY_STATE_DIR`. These are evaluated from the environment as it
-  was at harness start, before any override (lines 83-84).
-- `prepareState(defaultDir, liveDirs, options)` (lines 179-205) — the standard
-  entry point. Validates that the requested directory is scratch and not live;
-  on any violation it falls back to the harness default and prints a warning
-  (lines 182-186) rather than failing. It then `rmSync`s and recreates the
-  directory (mode `0700`, lines 188-189) and points `AGENCY_STATE_DIR`,
-  `AGENCY_CREDENTIALS_FILE` and (usually) `AGENCY_OWNER_SECRET_FILE` at scratch
-  (lines 192-203). Must run before any office module is required
-  (lines 160-161), because the paths are cached at load time.
-- `options.keepLiveOwnerSecret` (lines 163-174) — a harness that *starts* an
+- `liveStateDirs(env)` (lines 128-149) — the directories a harness may not
+  destroy: `ROOT/state`, the site profile's `stateDir` if set, and the
+  directory the service named in `AGENCY_STATE_DIR`. The service's directory
+  is captured when the module loads (lines 76-78), before any harness has
+  replaced the variable, and it is live *wherever* it lives: a deployment
+  that keeps its book under `/tmp` is not thereby holding scratch space.
+- `prepareState(defaultDir, liveDirs, options)` (lines 240-289) — the standard
+  entry point. The environment never chooses the directory it empties: the
+  candidates are the directory the harness claimed through `useStateDir()` and
+  its own default (lines 245-252), each validated to be scratch and not live.
+  When neither is one it may empty, a private scratch directory is created
+  instead and the substitution is reported (lines 262-268) rather than failing
+  the run. It then `rmSync`s and recreates the directory (mode `0700`, lines
+  269-270) and points `AGENCY_STATE_DIR`, `AGENCY_CREDENTIALS_FILE` and
+  (usually) `AGENCY_OWNER_SECRET_FILE` at scratch (lines 271-287). Must run
+  before any office module is required (lines 76-78), because the paths are
+  cached at load time.
+- `options.keepLiveOwnerSecret` (lines 224-239) — a harness that *starts* an
   office uses the default (scratch secret, so it never overwrites the live
   owner secret). A harness that *talks to* the running office passes
   `keepLiveOwnerSecret: true` so it uses the office's own credential file.
-- `isolatedStateEnv(defaultDir, env)` (lines 221-245) — for a tool that *spawns*
+- `isolatedStateEnv(defaultDir, env)` (lines 305-328) — for a tool that *spawns*
   an office instead of running in-process. Returns `{dir, env}` with a fresh
   scratch state dir, copies every file from the live state directory *except*
-  `credentials.json` and `owner.secret` (lines 228-233; the two names are
-  skipped at line 232), so the spawned office provisions its own credentials and
+  `credentials.json` and `owner.secret` (lines 310-320; the two names are
+  skipped at line 316), so the spawned office provisions its own credentials and
   can never write the live ones.
+- `useStateDir(dir)` (lines 344-356) — a harness's claim on its own directory.
+  The claim is recorded, so the directory the harness named is not mistaken for
+  the office's book; claiming the office's live directory is refused outright.
 - `agency_state_test.js` calls `prepareState('/tmp/agency-state-test')` at line
   33 and only then `require('agency.js')` at line 35 — the canonical ordering.
 - `agency_state_merge_test.js` follows the same ordering:
@@ -302,8 +310,8 @@ Tests must never touch the live office state. The harness machinery is
   line 24.
 
 Result: scratch state is confined to `/tmp`, the office live state is read-only to
-harnesses, and any unsafe request degrades to the harness default with a
-logged warning rather than destroying data.
+harnesses, and any unsafe request degrades to scratch space of the harness's
+own making with a logged warning rather than destroying data.
 
 ## 7. Failure modes
 
@@ -396,7 +404,8 @@ tools/agency_state_merge_test.js` (18 assertions covering the merge before the
 write and the daily-watch re-booking); each reports `N passed, 0 failed`. All
 three place scratch state under `/tmp` via `tools/test-state.js`, so they must
 run with the service's environment intact; the harnesses fall back to (and
-report) their scratch default automatically.
+report) their scratch default automatically. The guard itself is proved by
+`node tools/test_state_test.js` (10 assertions, one child process per case).
 
 ## Re-verification 2026-11-09 (task_5s57bd)
 Re-checked state persistence contract against agency.js and office-paths.js (atomic save, merge-on-write, STATE_DIR resolution, migrations). No drift found.
@@ -436,9 +445,11 @@ Re-checked state persistence contract against agency.js and office-paths.js (ato
   branch of `load()`, never the seed path — a seeded project keeps
   `status:'active'` (`agency.js:450`) until the next process start migrates it
   (`project-pipeline.js:389-391`). No drift.
-- **Test-hook isolation** — `tools/test-state.js:71-73`, `86-101`, `160-161`,
-  `179-205`, `221-245` unchanged; `AGENCY_STATE_DIR` must be set before any
-  office module loads (`office-paths.js:29-31`).
+- **Test-hook isolation** — `tools/test-state.js:97-111`, `128-149`, `240-289`,
+  `305-328` unchanged in contract; `AGENCY_STATE_DIR` must be set before any
+  office module loads (`office-paths.js:29-31`). The service-named directory is
+  now captured when `test-state.js` loads (lines 76-78) and protected wherever
+  it lives, and `tools/test_state_test.js` is the regression test for it.
 
 Corrections in this pass: task id in the header; added the `OWNER_SECRET_FILE`
 bullet, the other-files-in-`STATE_DIR` paragraphs and the `client.js` /

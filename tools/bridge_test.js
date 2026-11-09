@@ -32,7 +32,10 @@ process.env.INTEROFFICE_EXCHANGE_DIR = exchange;
 process.env.INTEROFFICE_BRIDGE_SECRET = 'bridge-test-secret';
 
 const { prepareState } = require('./test-state');
-const STATE = prepareState('/tmp/agency-bridge-test');
+// The exchange is scratch, and so is the board. The board's scratch directory
+// is not the office's live state directory: a deployment may keep its book
+// anywhere, and the harness must not empty it.
+const STATE = prepareState('/tmp/agency-bridge-harness');
 
 const agency = require(path.join(ROOT, 'agency.js'));
 const io = require(path.join(ROOT, 'interoffice.js'));
