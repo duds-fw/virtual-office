@@ -1,0 +1,3 @@
+# Standing portfolio — 2026-11-09 10:55
+
+NAV IDR 942,086.59; cash IDR 803,751.66 (85.3% of NAV); gross IDR 425,638.53 (45.2% of NAV); leverage 0.45; realized PnL -23,689.54 IDR; drawdown 5.79%. Three positions: long XOM and NVDA with unrealised losses (-17,840 and -13,326 IDR) and short GLD (+218 IDR). Risk: concentrated unrealised losses in the two longs as NVDA's 20-day return is -18.6%. Opportunity: GLD short is profitable with positive momentum tailwinds. Action: hold current book, no new entries today (0 trades recorded).

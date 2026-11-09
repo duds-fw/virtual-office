@@ -1,0 +1,3 @@
+# Standing market-making — 2026-11-09 10:55
+
+Universe holds 28 instruments, 26 tradable; CL is untradable because its last bar is 6 days stale with 31% sessions missing, and GC is untradable because it has no cached series. Snapshot shows 14 orders all filled with 14 matching fills, 3 open positions, leverage 0.45 and zero trades today, kill switch off. Monitor action: keep CL and GC disabled until fresh, complete bar series are cached; place no orders on either until then.
