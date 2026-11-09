@@ -13,9 +13,12 @@
  *   1. refresh    the market cache, from the keyless providers
  *   2. import     the agents' decisions: strategy proposals and verdicts
  *   3. sweep      the declared candidate menu against the cached series
- *   4. trade      every promoted strategy's target weight, through the risk
+ *   4. re-measure everything the office promoted, and demote what no
+ *                 longer clears the promotion criteria
+ *   5. promote    what the sweep measured and the policy allows
+ *   6. trade      every promoted strategy's target weight, through the risk
  *                 engine, into the simulated portfolio
- *   5. snapshot   what the agents read, and what the owner is told
+ *   7. snapshot   what the agents read, and what the owner is told
  *
  * Two properties matter more than the rest.
  *
@@ -139,7 +142,6 @@ async function refreshData({ force = false, now = Date.now() } = {}) {
  */
 function sweep() {
   const menu = config.research.menu;
-  const criteria = strategy.PROMOTION_CRITERIA;
   const rows = [];
   for (const spec of market.universe()) {
     if (!spec.enabled) continue;
@@ -150,13 +152,9 @@ function sweep() {
       if (!evaluated.ok) continue;
       const m = evaluated.metrics;
       const oos = m.outOfSample || {};
-      const checks = {
-        sharpe: (m.sharpe || 0) >= criteria.minSharpe,
-        outOfSampleSharpe: (oos.sharpe || 0) >= criteria.requireOutOfSampleSharpe,
-        trades: (m.trades || 0) >= criteria.minTrades,
-        outOfSampleTrades: (oos.trades || 0) >= criteria.minOutOfSampleTrades,
-        drawdown: (m.maxDrawdown || 0) <= criteria.maxDrawdown,
-      };
+      // The checks come from the one place the floor is applied, so the
+      // shortlist and the promotion gate can never disagree about it.
+      const { checks } = strategy.evaluateCriteria(m);
       rows.push({
         id: candidateId(spec.symbol, rule),
         symbol: spec.symbol,
@@ -199,6 +197,201 @@ function sweep() {
     return b.metrics.sharpe - a.metrics.sharpe;
   });
   return { total: rows.length, candidates: rows.slice(0, SHORTLIST) };
+}
+
+// ----------------------------------------------------------- re-measurement
+
+/**
+ * The sentence that describes a measurement.
+ *
+ * It is written from the numbers it describes, so a record can never claim a
+ * figure that its own metrics do not carry: the note and the metrics are
+ * the same measurement, and the floors are named so a reader can see what
+ * the measurement was measured against.
+ */
+function measurementNotes(metrics) {
+  const m = metrics || {};
+  const oos = m.outOfSample || {};
+  const c = strategy.PROMOTION_CRITERIA;
+  return (
+    `measured: sharpe ${(Number(m.sharpe) || 0).toFixed(2)} (floor ${c.minSharpe}), ` +
+    `held-out sharpe ${(Number(oos.sharpe) || 0).toFixed(2)} (floor ${c.requireOutOfSampleSharpe}), ` +
+    `${Number(m.trades) || 0} trades (floor ${c.minTrades}), ` +
+    `${Number(oos.trades) || 0} held-out trades (floor ${c.minOutOfSampleTrades}), ` +
+    `drawdown ${((Number(m.maxDrawdown) || 0) * 100).toFixed(1)}% (ceiling ${(c.maxDrawdown * 100).toFixed(0)}%)`
+  );
+}
+
+/**
+ * The validation record for a re-measurement.
+ *
+ * The numbers are the desk's own measurement and the note says so, so the
+ * record can never claim a figure that its metrics do not carry. The
+ * independent validation that put the strategy on the desk is still named
+ * while it holds; the desk names itself when it is the one that found the
+ * failure.
+ */
+function remeasuredValidation(metrics, { result = 'pass', previous = null, evidence = '', failures = [] } = {}) {
+  const parts = [measurementNotes(metrics), `re-measured by the desk on ${evidence}`];
+  if (failures.length) parts.push(`failed: ${failures.join('; ')}`);
+  return {
+    result,
+    validatedBy: result === 'pass' ? ((previous && previous.validatedBy) || 'desk-remeasurement') : 'desk-remeasurement',
+    evidence:
+      result === 'pass' && previous && previous.evidence
+        ? `${previous.evidence}; re-measured on ${evidence}`
+        : `re-measured on ${evidence}`,
+    notes: parts.join('; '),
+    at: Date.now(),
+  };
+}
+
+/**
+ * Measure the promoted strategies again, on the cached series.
+ *
+ * Promotion is a statement about a measurement, not a title the office keeps
+ * for ever. Every promoted strategy is put back through the backtester on
+ * the same series the sweep uses, so the floor is applied to what the
+ * strategy does now and not to what it once did.
+ */
+function measurePromoted(registry = strategy.list()) {
+  const rows = [];
+  for (const s of registry || []) {
+    if (!s || s.status !== 'promoted') continue;
+    const symbol = (s.symbols || [])[0];
+    if (!symbol || !s.type) continue;
+    const bars = market.series(symbol);
+    if (!bars || bars.length < config.trading.minBars) continue;
+    let evaluated;
+    try {
+      evaluated = strategy.evaluate(bars, { type: s.type, params: s.params || {} });
+    } catch (e) {
+      continue; // a rule the office cannot score is not a measurement
+    }
+    if (!evaluated || !evaluated.ok) continue;
+    rows.push({
+      id: s.id,
+      symbol,
+      type: s.type,
+      params: s.params || {},
+      bars: evaluated.bars,
+      from: evaluated.from,
+      to: evaluated.to,
+      metrics: evaluated.metrics,
+    });
+  }
+  return rows;
+}
+
+/**
+ * Reconcile the promoted strategies against a fresh measurement.
+ *
+ * It decides and it does not act: the decisions are returned so they can be
+ * read, tested and recorded before anything in the registry changes.
+ *
+ * The floor is the same floor promotion used. A strategy that still clears
+ * it is refreshed with the measurement it now carries; a strategy that does
+ * not is demoted, with the criteria it failed written down; a strategy that
+ * could not be measured keeps its standing, because a missing series is not
+ * evidence against anything.
+ */
+function reconcilePromotions(measurements, registry = strategy.list()) {
+  const measured = new Map((measurements || []).map((m) => [m.id, m]));
+  const decisions = [];
+  for (const s of registry || []) {
+    if (!s || s.status !== 'promoted') continue;
+    const row = measured.get(s.id);
+    if (!row) {
+      decisions.push({
+        id: s.id,
+        action: 'keep',
+        reason: 'the strategy could not be measured on the cached series, so its standing is left alone',
+      });
+      continue;
+    }
+    const evidence = `${row.bars || 0} bars (${row.from || '?'} to ${row.to || '?'})`;
+    const verdict = strategy.evaluateCriteria(row.metrics);
+    if (verdict.ok) {
+      decisions.push({
+        id: s.id,
+        action: 'refresh',
+        metrics: row.metrics,
+        validation: remeasuredValidation(row.metrics, {
+          result: 'pass',
+          previous: s.validation,
+          evidence,
+        }),
+        reason: 'the fresh measurement still clears the promotion criteria',
+      });
+      continue;
+    }
+    decisions.push({
+      id: s.id,
+      action: 'demote',
+      metrics: row.metrics,
+      validation: remeasuredValidation(row.metrics, {
+        result: 'fail',
+        evidence,
+        failures: verdict.failures,
+      }),
+      reason: `the fresh measurement no longer clears the promotion criteria: ${verdict.failures.join('; ')}`,
+    });
+  }
+  return decisions;
+}
+
+/**
+ * Carry out the reconciliation decisions.
+ *
+ * The decision was taken by reconcilePromotions; this only writes it down.
+ * Every demotion is returned, so the desk's own record can show it: a
+ * demotion is never a silent change to the book.
+ */
+function applyReconciliation(decisions) {
+  const applied = [];
+  for (const d of decisions || []) {
+    if (d.action === 'demote') {
+      const result = strategy.demote(d.id, d.reason, {
+        metrics: d.metrics,
+        validation: d.validation,
+        by: 'desk-remeasurement',
+      });
+      applied.push({ id: d.id, action: 'demoted', ok: result.ok, reason: d.reason });
+      continue;
+    }
+    if (d.action === 'refresh') {
+      const current = strategy.get(d.id);
+      if (!current) {
+        applied.push({ id: d.id, action: 'refreshed', ok: false, reason: 'the strategy is no longer in the registry' });
+        continue;
+      }
+      strategy.upsert({ ...current, status: 'promoted', metrics: d.metrics, validation: d.validation });
+      applied.push({ id: d.id, action: 'refreshed', ok: true, reason: d.reason });
+      continue;
+    }
+    applied.push({ id: d.id, action: 'kept', ok: true, reason: d.reason });
+  }
+  return applied;
+}
+
+/**
+ * Re-measure what the office promoted, and act on the answer.
+ *
+ * This is the gate the desk runs every cycle: the promoted strategies are
+ * measured again on the cached series, the ones that no longer clear the
+ * floor are demoted with the reason on record, and the demotions are
+ * returned so that they are reported rather than applied silently.
+ */
+function reconcilePromoted(registry = strategy.list()) {
+  const measurements = measurePromoted(registry);
+  const decisions = reconcilePromotions(measurements, registry);
+  const applied = applyReconciliation(decisions);
+  return {
+    measurements,
+    decisions,
+    applied,
+    demotions: applied.filter((a) => a.action === 'demoted'),
+  };
 }
 
 // ------------------------------------------------------------------ import
@@ -495,7 +688,9 @@ function promoteQualifying(candidates, tradability = new Map()) {
         result: 'pass',
         validatedBy: 'out-of-sample-validation',
         evidence: `the held-out third of ${c.bars || 0} bars (${c.from || '?'} to ${c.to || '?'})`,
-        notes: 'measured by the desk sweep; the criteria are re-checked at the moment of promotion',
+        // The note is written from the measurement it belongs to, so the
+        // record cannot claim a figure the metrics do not carry.
+        notes: `${measurementNotes(c.metrics)}; measured by the desk sweep`,
         at: Date.now(),
       },
     });
@@ -675,7 +870,7 @@ function marketSnapshot() {
 }
 
 /** What the agents read about the account, the risk state and the day's work. */
-function accountSnapshot(decisions = [], promotions = []) {
+function accountSnapshot(decisions = [], promotions = [], demotions = []) {
   const acct = portfolio.account();
   const state = portfolio.load();
   return {
@@ -712,6 +907,9 @@ function accountSnapshot(decisions = [], promotions = []) {
     strategies: strategy.list(),
     decisions,
     promotions,
+    // The strategies that lost their standing this cycle. They are on the
+    // record because a demotion is a decision, not a quiet edit.
+    demotions,
   };
 }
 
@@ -759,6 +957,20 @@ async function run({ now = Date.now(), forceRefresh = false } = {}) {
     writeJson(RUN_FILE, { ...(readJson(RUN_FILE) || {}), lastSweepDate: today });
   }
 
+  // The floor is a statement about a measurement, not a title: everything the
+  // office promoted is measured again on the cached series, and a strategy
+  // that no longer clears the criteria loses its standing, with the reason
+  // on record. The gate runs before the desk trades, so a demoted strategy
+  // cannot open risk in the same cycle.
+  const reconciliation = reconcilePromoted();
+  const demotions = reconciliation.demotions;
+  if (demotions.length) {
+    console.error(
+      `[business] ${demotions.length} promoted strategy(s) lost their standing: ` +
+        demotions.map((d) => `${d.id} (${d.reason})`).join('; ')
+    );
+  }
+
   // The data-integrity verdict on every instrument, shared by the promotion
   // step and the trade step: both need to know which instruments may be
   // traded, and the judgement belongs to market-data.js alone.
@@ -776,14 +988,15 @@ async function run({ now = Date.now(), forceRefresh = false } = {}) {
 
   const decisions = traded.decisions;
   writeJson(MARKET_FILE, marketSnapshot());
-  writeJson(SNAPSHOT_FILE, accountSnapshot(decisions, promotions.promoted));
+  writeJson(SNAPSHOT_FILE, accountSnapshot(decisions, promotions.promoted, demotions));
 
   const placed = decisions.filter((d) => d.action === 'opened' || d.action === 'closed').length;
   const refused = decisions.filter((d) => d.action === 'refused').length;
   console.log(
     `[business] desk run: ${traded.orders} order(s) placed, ${refused} refused, ` +
       `${swept.candidates.filter((c) => c.passes).length} candidate(s) clear the criteria, ` +
-      `${promotions.promoted.length} strategy(s) promoted`
+      `${promotions.promoted.length} strategy(s) promoted, ` +
+      `${demotions.length} strategy(s) demoted`
   );
 
   return {
@@ -794,6 +1007,10 @@ async function run({ now = Date.now(), forceRefresh = false } = {}) {
     candidatesPassing: swept.candidates.filter((c) => c.passes).length,
     decisions,
     promotions,
+    // The demotions are part of the desk's own output: a strategy that lost
+    // its standing is reported, never applied quietly.
+    demotions,
+    reconciliation: reconciliation.decisions,
     orders: traded.orders,
     placed,
     refused,
@@ -811,6 +1028,11 @@ module.exports = {
   importDecisions,
   promoteQualifying,
   complianceClearance,
+  measurementNotes,
+  measurePromoted,
+  reconcilePromotions,
+  applyReconciliation,
+  reconcilePromoted,
   trade,
   refreshData,
   run,

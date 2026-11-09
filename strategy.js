@@ -9,6 +9,8 @@
  *    research, and may only be promoted — which is what lets it open risk —
  *    after independent validation passes. The risk engine reads this file,
  *    so promotion is a fact on disk rather than a promise in a prompt.
+ *    A standing is not a title either: a promoted strategy whose measurement
+ *    no longer clears the floor is demoted, and the demotion is recorded.
  *
  * 2. **The backtester.** A deterministic, cost-aware simulation of a rule
  *    over historical bars. It is deliberately simple: it can be wrong, but
@@ -68,11 +70,15 @@ function get(id) {
   return list().find((s) => s.id === id) || null;
 }
 
-/** Record a strategy, or update it if it already exists. */
-function upsert(strategy) {
-  const body = readRegistry();
-  const idx = body.strategies.findIndex((s) => s.id === strategy.id);
-  const record = {
+/**
+ * The registry record for a strategy.
+ *
+ * Every field the registry knows about is named here, so a record can never
+ * carry a half-written standing. The demotion fields are history: they are
+ * kept from the record being replaced unless a caller states them.
+ */
+function buildRecord(strategy, existing = null) {
+  return {
     id: strategy.id,
     name: strategy.name || strategy.id,
     market: strategy.market || null,
@@ -85,16 +91,26 @@ function upsert(strategy) {
     validation: strategy.validation || null,
     promotedAt: strategy.promotedAt || null,
     promotedBy: strategy.promotedBy || null,
+    demotedAt: 'demotedAt' in strategy ? strategy.demotedAt : (existing ? existing.demotedAt || null : null),
+    demotedBy: 'demotedBy' in strategy ? strategy.demotedBy : (existing ? existing.demotedBy || null : null),
     notes: strategy.notes || '',
-    createdAt: strategy.createdAt || Date.now(),
+    createdAt: (existing && existing.createdAt) || strategy.createdAt || Date.now(),
     updatedAt: Date.now(),
   };
-  if (idx >= 0) {
-    record.createdAt = body.strategies[idx].createdAt;
+}
+
+/** Record a strategy, or update it if it already exists. */
+function upsert(strategy) {
+  const body = readRegistry();
+  const idx = body.strategies.findIndex((s) => s.id === strategy.id);
+  const existing = idx >= 0 ? body.strategies[idx] : null;
+  const record = buildRecord(strategy, existing);
+  if (existing) {
     // A status may not slide backwards through the registry: a retired or
     // promoted strategy keeps its standing unless it is explicitly reset.
-    if (['promoted', 'retired'].includes(body.strategies[idx].status) && record.status === 'research') {
-      record.status = body.strategies[idx].status;
+    // The demotion is the explicit reset, and it has its own operation.
+    if (['promoted', 'retired'].includes(existing.status) && record.status === 'research') {
+      record.status = existing.status;
     }
     body.strategies[idx] = record;
   } else {
@@ -105,38 +121,61 @@ function upsert(strategy) {
 }
 
 /**
+ * Check a measurement against the promotion criteria.
+ *
+ * The floor is applied in one place, so promotion and the desk's
+ * re-measurement can never disagree about what "clears the criteria" means.
+ * The failures are the sentences that go into the record, so what is written
+ * down is the measurement itself and not a paraphrase of it.
+ */
+function evaluateCriteria(metrics) {
+  const m = metrics || {};
+  const oos = m.outOfSample || {};
+  const checks = {
+    sharpe: Number(m.sharpe) >= PROMOTION_CRITERIA.minSharpe,
+    outOfSampleSharpe: Number(oos.sharpe) >= PROMOTION_CRITERIA.requireOutOfSampleSharpe,
+    trades: Number(m.trades || 0) >= PROMOTION_CRITERIA.minTrades,
+    outOfSampleTrades: Number(oos.trades || 0) >= PROMOTION_CRITERIA.minOutOfSampleTrades,
+    drawdown: Number(m.maxDrawdown || 0) <= PROMOTION_CRITERIA.maxDrawdown,
+  };
+  const failures = [];
+  if (!checks.sharpe) {
+    failures.push(`sharpe ${(m.sharpe ?? 0).toFixed(2)} is below ${PROMOTION_CRITERIA.minSharpe}`);
+  }
+  if (!checks.outOfSampleSharpe) {
+    failures.push(
+      `out-of-sample sharpe ${(oos.sharpe ?? 0).toFixed(2)} is below ${PROMOTION_CRITERIA.requireOutOfSampleSharpe}`
+    );
+  }
+  if (!checks.trades) {
+    failures.push(`${m.trades || 0} trades is below ${PROMOTION_CRITERIA.minTrades}`);
+  }
+  if (!checks.outOfSampleTrades) {
+    failures.push(`${oos.trades || 0} out-of-sample trades is below ${PROMOTION_CRITERIA.minOutOfSampleTrades}`);
+  }
+  if (!checks.drawdown) {
+    failures.push(
+      `max drawdown ${(Number(m.maxDrawdown) * 100).toFixed(1)}% is above ${(PROMOTION_CRITERIA.maxDrawdown * 100).toFixed(0)}%`
+    );
+  }
+  return { ok: failures.length === 0, checks, failures };
+}
+
+/**
  * Promote a strategy, if it earns it.
  *
  * Promotion is the gate between research and money, so it checks the
  * measured evidence rather than trusting the caller: the metrics must be
  * present, they must clear the criteria, and an independent validation must
  * be on record. A strategy that fails is left in its current state with the
- * reason attached.
+ * reason attached — unless it was already promoted and its own measurement
+ * no longer clears the floor. Then the standing is dropped, because a
+ * standing the measurement does not support may not be kept.
  */
 function promote(id, { validatedBy = null, notes = '' } = {}) {
   const s = get(id);
   if (!s) return { ok: false, reason: 'unknown_strategy', id };
-  const m = s.metrics || {};
-  const failures = [];
-  if (!m.sharpe || m.sharpe < PROMOTION_CRITERIA.minSharpe) {
-    failures.push(`sharpe ${(m.sharpe ?? 0).toFixed(2)} is below ${PROMOTION_CRITERIA.minSharpe}`);
-  }
-  if (!m.outOfSample || m.outOfSample.sharpe < PROMOTION_CRITERIA.requireOutOfSampleSharpe) {
-    failures.push(
-      `out-of-sample sharpe ${((m.outOfSample || {}).sharpe ?? 0).toFixed(2)} is below ${PROMOTION_CRITERIA.requireOutOfSampleSharpe}`
-    );
-  }
-  if ((m.trades || 0) < PROMOTION_CRITERIA.minTrades) {
-    failures.push(`${m.trades || 0} trades is below ${PROMOTION_CRITERIA.minTrades}`);
-  }
-  if (((m.outOfSample || {}).trades || 0) < PROMOTION_CRITERIA.minOutOfSampleTrades) {
-    failures.push(
-      `${(m.outOfSample || {}).trades || 0} out-of-sample trades is below ${PROMOTION_CRITERIA.minOutOfSampleTrades}`
-    );
-  }
-  if (m.maxDrawdown > PROMOTION_CRITERIA.maxDrawdown) {
-    failures.push(`max drawdown ${(m.maxDrawdown * 100).toFixed(1)}% is above ${(PROMOTION_CRITERIA.maxDrawdown * 100).toFixed(0)}%`);
-  }
+  const failures = [...evaluateCriteria(s.metrics).failures];
   if (!s.validation || s.validation.result !== 'pass') {
     failures.push('no independent validation on record');
   }
@@ -144,7 +183,16 @@ function promote(id, { validatedBy = null, notes = '' } = {}) {
     failures.push('promotion needs the identity of the validating role');
   }
   if (failures.length) {
-    upsert({ ...s, status: s.status === 'promoted' ? 'promoted' : 'research', notes: failures.join('; ') });
+    if (s.status === 'promoted') {
+      // The strategy was standing on a measurement that no longer holds:
+      // the standing goes, and the reason goes with it.
+      const demoted = demote(id, `promotion refused: ${failures.join('; ')}`, {
+        metrics: s.metrics,
+        validation: s.validation,
+      });
+      return { ok: false, reason: 'criteria_not_met', failures, demoted: true, strategy: demoted.strategy };
+    }
+    upsert({ ...s, status: 'research', notes: failures.join('; ') });
     return { ok: false, reason: 'criteria_not_met', failures };
   }
   const promoted = upsert({
@@ -163,6 +211,38 @@ function retire(id, reason = '') {
   if (!s) return { ok: false, reason: 'unknown_strategy', id };
   const updated = upsert({ ...s, status: 'retired', notes: reason });
   return { ok: true, strategy: updated };
+}
+
+/**
+ * Drop a promoted strategy's standing back to research.
+ *
+ * Demotion is a decision, so it is recorded: the strategy goes back to
+ * research, the reason is kept in its notes, and the moment it happened is
+ * kept in demotedAt. It is never implicit — upsert() will not do it, because
+ * a record written by an agent must not silently take a promoted strategy
+ * off the desk. Only this operation, and the callers that state why, can.
+ */
+function demote(id, reason = '', { metrics = null, validation = null, by = null, at = Date.now() } = {}) {
+  const s = get(id);
+  if (!s) return { ok: false, reason: 'unknown_strategy', id };
+  const body = readRegistry();
+  const idx = body.strategies.findIndex((x) => x.id === id);
+  if (idx < 0) return { ok: false, reason: 'unknown_strategy', id };
+  const record = buildRecord(
+    {
+      ...s,
+      status: 'research',
+      metrics: metrics || s.metrics,
+      validation: validation || s.validation,
+      notes: reason || s.notes,
+      demotedAt: at,
+      demotedBy: by,
+    },
+    body.strategies[idx]
+  );
+  body.strategies[idx] = record;
+  writeRegistry(body);
+  return { ok: true, strategy: record };
 }
 
 // --------------------------------------------------------------- indicators
@@ -460,7 +540,9 @@ module.exports = {
   list,
   get,
   upsert,
+  evaluateCriteria,
   promote,
+  demote,
   retire,
   backtest,
   evaluate,
@@ -545,6 +627,9 @@ if (require.main === module) {
     if (!res.ok) process.exitCode = 1;
   } else if (cmd === 'retire') {
     const res = retire(process.argv[3], flag('reason', ''));
+    console.log(JSON.stringify(res, null, 2));
+  } else if (cmd === 'demote') {
+    const res = demote(process.argv[3], flag('reason', ''), { by: flag('by', null) });
     console.log(JSON.stringify(res, null, 2));
   } else {
     console.error(`unknown command ${cmd}`);

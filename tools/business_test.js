@@ -21,6 +21,8 @@
  *        allowed, an impossible one is refused
  *   AC14 the office promotes the edge it has already measured, inside the
  *        compliance policy and the position budget
+ *   AC15 the office re-measures what it promoted, and demotes what no longer
+ *        clears the criteria — explicitly, and on the record
  *
  * The harness runs against an isolated state directory and seeds its own
  * market prices, so it never touches live office data and never calls a
@@ -788,6 +790,202 @@ console.log('\nAC14 the office promotes the edge it has already measured');
   check('the promotions that were refused say why',
     bulk.promoted.length + bulk.skipped.length === many.length,
     JSON.stringify({ promoted: bulk.promoted.length, skipped: bulk.skipped.length }));
+}
+
+// -------------------------------------------------------------------- AC15
+console.log('\nAC15 the office re-measures what it promoted');
+
+{
+  const desk = require(path.join(ROOT, 'business-desk.js'));
+
+  // A strategy that is standing on a measurement that no longer holds.
+  strategy.upsert({
+    id: 'remeasure_fading',
+    name: 'Fading edge',
+    market: 'equities',
+    symbols: ['AAPL'],
+    type: 'momentum',
+    params: { lookback: 20, threshold: 0 },
+    status: 'promoted',
+    metrics: { sharpe: 1.4, maxDrawdown: 0.12, trades: 42, outOfSample: { sharpe: 0.8, trades: 14 } },
+    validation: { result: 'pass', validatedBy: 'quality_assurance', at: Date.now() },
+  });
+
+  const fading = {
+    id: 'remeasure_fading',
+    symbol: 'AAPL',
+    bars: 300,
+    from: '2025-01-01',
+    to: '2026-10-29',
+    metrics: { sharpe: 1.35, maxDrawdown: 0.14, trades: 55, outOfSample: { sharpe: -0.08, trades: 15 } },
+  };
+  const decisions = desk.reconcilePromotions([fading], strategy.list());
+  const demotion = decisions.find((d) => d.id === 'remeasure_fading');
+  check('a promoted strategy whose fresh measurement fails the floor is demoted',
+    Boolean(demotion) && demotion.action === 'demote', JSON.stringify(decisions));
+  check('the demotion names the criterion that failed',
+    Boolean(demotion) && /out-of-sample sharpe/.test(demotion.reason || ''), JSON.stringify(demotion));
+
+  const applied = desk.applyReconciliation(decisions);
+  const faded = strategy.get('remeasure_fading');
+  check('the demotion puts the strategy back into research', faded.status === 'research', JSON.stringify(faded));
+  check('the demotion is recorded with the time it happened', Boolean(faded.demotedAt), JSON.stringify(faded));
+  check('the demotion is recorded in the notes', /no longer clears/.test(faded.notes || ''), faded.notes);
+  check('the demotion is visible in the desk output',
+    applied.some((a) => a.action === 'demoted' && a.id === 'remeasure_fading'), JSON.stringify(applied));
+  check('a demoted strategy may no longer open risk',
+    riskEngine.approvedStrategies().every((s) => s.id !== 'remeasure_fading'));
+  check('the demotion leaves a validation record that fails',
+    Boolean(faded.validation) && faded.validation.result === 'fail', JSON.stringify(faded.validation));
+}
+
+{
+  const desk = require(path.join(ROOT, 'business-desk.js'));
+
+  // A strategy that still earns its standing on the fresh measurement.
+  strategy.upsert({
+    id: 'remeasure_holding',
+    name: 'Holding edge',
+    market: 'equities',
+    symbols: ['MSFT'],
+    type: 'momentum',
+    params: { lookback: 20, threshold: 0 },
+    status: 'promoted',
+    metrics: { sharpe: 1.4, maxDrawdown: 0.12, trades: 42, outOfSample: { sharpe: 0.8, trades: 14 } },
+    validation: { result: 'pass', validatedBy: 'quality_assurance', at: Date.now() },
+  });
+  const holding = {
+    id: 'remeasure_holding',
+    symbol: 'MSFT',
+    bars: 300,
+    from: '2025-01-01',
+    to: '2026-10-29',
+    metrics: { sharpe: 1.57, maxDrawdown: 0.11, trades: 48, outOfSample: { sharpe: 0.93, trades: 16 } },
+  };
+  const decisions = desk.reconcilePromotions([holding], strategy.list());
+  const kept = decisions.find((d) => d.id === 'remeasure_holding');
+  check('a promoted strategy whose fresh measurement still passes keeps its standing',
+    Boolean(kept) && kept.action === 'refresh', JSON.stringify(decisions));
+  desk.applyReconciliation(decisions);
+  const holding0 = strategy.get('remeasure_holding');
+  check('the strategy is still promoted', holding0.status === 'promoted', JSON.stringify(holding0));
+  check('its record carries the fresh measurement',
+    Math.abs(holding0.metrics.outOfSample.sharpe - 0.93) < 1e-9, JSON.stringify(holding0.metrics));
+  check('its validation record carries the numbers of that measurement',
+    /0\.93/.test((holding0.validation || {}).notes || '') && /1\.57/.test((holding0.validation || {}).notes || ''),
+    JSON.stringify(holding0.validation));
+
+  // A strategy the desk cannot measure keeps its standing: a missing series
+  // is not evidence against anything.
+  const unmeasured = desk.reconcilePromotions([], strategy.list())
+    .find((d) => d.id === 'remeasure_holding');
+  check('a strategy that could not be measured keeps its standing',
+    Boolean(unmeasured) && unmeasured.action === 'keep', JSON.stringify(unmeasured));
+}
+
+{
+  const desk = require(path.join(ROOT, 'business-desk.js'));
+
+  // The previous section filled the position budget with its own fixtures.
+  // The desk's demotion operation takes them off the desk, which is also
+  // what frees the budget for the promotion below.
+  for (const s of strategy.list()) {
+    if (s.status === 'promoted' && /^TEST-SYM/.test(s.id)) {
+      strategy.demote(s.id, 'the harness closed its fixture');
+    }
+  }
+
+  const candidate = {
+    id: 'TEST-VALIDATION-momentum-lookback30-threshold0',
+    symbol: 'VAL',
+    market: 'commodities',
+    type: 'momentum',
+    params: { lookback: 30, threshold: 0 },
+    passes: true,
+    bars: 300,
+    from: '2025-01-01',
+    to: '2026-10-29',
+    metrics: {
+      sharpe: 1.83,
+      trades: 61,
+      maxDrawdown: 0.11,
+      outOfSample: { sharpe: 1.07, trades: 14 },
+    },
+  };
+  const tradable = new Map([['VAL', { symbol: 'VAL', tradable: true, bars: 300, to: '2026-10-29' }]]);
+  const result = desk.promoteQualifying([candidate], tradable);
+  check('the candidate is promoted', result.promoted.length === 1, JSON.stringify(result));
+
+  const validation = strategy.get(candidate.id).validation;
+  check('the validation record carries the numbers of the measurement it was written for',
+    /1\.83/.test(validation.notes) && /1\.07/.test(validation.notes) &&
+      /61/.test(validation.notes) && /14/.test(validation.notes),
+    JSON.stringify(validation));
+  check('the validation record claims no figure it does not carry',
+    !/re-checked at the moment of promotion/.test(validation.notes), validation.notes);
+}
+
+{
+  // A standing is never lost by accident: an incoming research status does
+  // not demote a promoted or a retired strategy.
+  strategy.upsert({
+    id: 'standing_promoted',
+    name: 'Standing',
+    market: 'equities',
+    symbols: ['AAPL'],
+    status: 'promoted',
+  });
+  strategy.upsert({ ...strategy.get('standing_promoted'), status: 'research' });
+  check('an incoming research status never silently demotes a promoted strategy',
+    strategy.get('standing_promoted').status === 'promoted',
+    JSON.stringify(strategy.get('standing_promoted')));
+
+  strategy.upsert({
+    id: 'standing_retired',
+    name: 'Retired',
+    market: 'equities',
+    symbols: ['AAPL'],
+    status: 'retired',
+  });
+  strategy.upsert({ ...strategy.get('standing_retired'), status: 'research' });
+  check('an incoming research status never silently un-retires a retired strategy',
+    strategy.get('standing_retired').status === 'retired',
+    JSON.stringify(strategy.get('standing_retired')));
+}
+
+{
+  // A demotion the owner cannot see is a demotion that did not happen: the
+  // strategy that lost its standing must be named in the report the owner
+  // reads, not only in the registry.
+  const desk = require(path.join(ROOT, 'business-desk.js'));
+  const snapFile = desk.SNAPSHOT_FILE;
+  const had = fs.existsSync(snapFile);
+  const before = had ? fs.readFileSync(snapFile, 'utf8') : null;
+  fs.writeFileSync(
+    snapFile,
+    JSON.stringify({
+      date: '2026-11-10',
+      decisions: [],
+      demotions: [
+        { id: 'remeasure_fading', reason: 'the fresh measurement no longer clears the promotion criteria' },
+      ],
+    }),
+    'utf8'
+  );
+
+  const digest = report.dailyDigest(null);
+  check('the daily digest names the demotion',
+    /remeasure_fading/.test(digest.text), digest.text.slice(0, 400));
+  check('the daily digest still fits a telegram message',
+    digest.text.length <= report.TELEGRAM_MAX, String(digest.text.length));
+
+  const weekly = report.weeklyReport(null);
+  check('the weekly report lists the demotion',
+    /remeasure_fading/.test(weekly.markdown), weekly.markdown.slice(0, 400));
+  fs.rmSync(weekly.file, { force: true });
+
+  if (had) fs.writeFileSync(snapFile, before, 'utf8');
+  else fs.rmSync(snapFile, { force: true });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

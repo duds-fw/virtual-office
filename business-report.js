@@ -184,6 +184,9 @@ function gather(board) {
           decisions: deskState.decisions || [],
           orders: (deskState.orders || []).slice(0, 10),
           promotions: deskState.promotions || [],
+          // A strategy that lost its standing is a decision the owner reads,
+          // not an edit the office makes quietly.
+          demotions: deskState.demotions || [],
         }
       : null,
     brief: ownerBrief(todayLabel()),
@@ -252,6 +255,21 @@ function dailyDigest(board) {
     }
   }
   lines.push('');
+
+  // The demotions are reported where the owner reads the trading: a strategy
+  // that no longer clears the promotion criteria has lost the right to open
+  // risk, and the owner must hear it from the desk, not find it later.
+  const demotions = (d.desk && d.desk.demotions) || [];
+  if (demotions.length) {
+    lines.push('<b>Demoted</b>');
+    lines.push(
+      `  ${demotions.length} strategy(s) lost their standing: ${demotions.map((x) => esc(x.id)).join(', ')}`
+    );
+    for (const dem of demotions.slice(0, 3)) {
+      lines.push(`  ${esc(dem.id)} — ${esc(dem.reason || 'no reason recorded')}`);
+    }
+    lines.push('');
+  }
 
   if (d.brief) {
     lines.push('<b>Owner brief</b>');
@@ -384,6 +402,21 @@ function weeklyReport(board) {
   }
   lines.push('');
 
+  // The other half of the promotion record: what lost its standing, and why.
+  const weekDemotions = (d.desk && d.desk.demotions) || [];
+  lines.push('## Demotions');
+  lines.push('');
+  if (!weekDemotions.length) {
+    lines.push('No strategy lost its standing on the last run.');
+  } else {
+    lines.push('| Strategy | Reason |');
+    lines.push('| --- | --- |');
+    for (const dem of weekDemotions) {
+      lines.push(`| ${(dem.id || '').replace(/\|/g, '/')} | ${(dem.reason || '').replace(/\|/g, '/')} |`);
+    }
+  }
+  lines.push('');
+
   lines.push('## Risk');
   lines.push('');
   lines.push(`- Gross exposure ${pct(d.risk.grossPct, 1)} of NAV (limit ${pct(d.risk.maxGrossPct, 0)})`);
@@ -475,6 +508,17 @@ function weeklyDigest(board) {
     `  Positions ${esc(d.risk.openPositions)} / ${esc(d.risk.maxOpenPositions)} · Trades today ${esc(d.risk.tradesToday)} / ${esc(d.risk.maxDailyTrades)} · Kill switch ${d.risk.killSwitch ? 'ENGAGED' : 'off'}`
   );
   lines.push('');
+  const weeklyDemotions = (d.desk && d.desk.demotions) || [];
+  if (weeklyDemotions.length) {
+    lines.push('<b>Demoted</b>');
+    lines.push(
+      `  ${weeklyDemotions.length} strategy(s) lost their standing: ${weeklyDemotions.map((x) => esc(x.id)).join(', ')}`
+    );
+    for (const dem of weeklyDemotions.slice(0, 3)) {
+      lines.push(`  ${esc(dem.id)} — ${esc(dem.reason || 'no reason recorded')}`);
+    }
+    lines.push('');
+  }
   lines.push('<b>Research pipeline</b>');
   lines.push(
     `  research ${esc(d.strategyCounts.research)} · validated ${esc(d.strategyCounts.validated)} · promoted ${esc(d.strategyCounts.promoted)} · retired ${esc(d.strategyCounts.retired)}`

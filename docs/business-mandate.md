@@ -69,7 +69,7 @@ timezone (`Asia/Jakarta`):
 
 | Clock | When | What it does |
 | --- | --- | --- |
-| desk | every tick | refreshes the market cache, imports the agents' decisions, promotes what has earned it, trades what is promoted, writes the snapshot |
+| desk | every tick | refreshes the market cache, imports the agents' decisions, re-measures and demotes what it promoted, promotes what has earned it, trades what is promoted, writes the snapshot |
 | intake | 06:00 | books the day's standing work onto the board |
 | digest | 07:00 | sends the owner's daily digest to the owner channel |
 | weekly | Monday 09:00 | writes the weekly report and sends its summary |
@@ -99,6 +99,11 @@ already holds, so a tick that finds the book at target places no order.
   out of sample, ≥ 30 trades, ≥ 10 out-of-sample trades, drawdown ≤ 25%). The desk then
   sizes every position from net asset value and submits it to the risk engine, which
   decides.
+- **A standing is not a title.** The desk re-measures every promoted strategy on the cached
+  series at the start of each cycle and demotes the ones that no longer clear the criteria
+  (`strategy.demote`, recorded with its reason and time). A demotion takes the right to
+  open risk away immediately; it never closes an open position by itself, and it is reported
+  in the snapshot, in the desk's output and in the owner's digest — never applied quietly.
 
 The reason promotion and execution are code is the same reason the limits are code: an
 agent can argue for a trade, but it cannot make one happen.
