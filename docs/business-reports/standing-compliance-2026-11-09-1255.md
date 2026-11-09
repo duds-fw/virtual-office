@@ -1,0 +1,1 @@
+Standing compliance report 2026-11-09 12:55: 14 filled orders versus 14 recorded fills, zero risk refusals across all approvals, promoted strategy trace present for validated candidates, 8 skipped decisions (5 already at target weight, 3 below the notional floor), tradesToday reporting reads zero despite the snapshot evidence gap, and the desk is not a licensed broker.

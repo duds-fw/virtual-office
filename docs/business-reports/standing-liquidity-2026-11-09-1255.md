@@ -1,0 +1,1 @@
+Standing liquidity report 2026-11-09 12:55: universe of 28 instruments, 26 tradable, with CL and GC showing data gaps; execution 14 orders against 14 fills; portfolio holds 3 positions at leverage 0.45 against max 2; zero trades today against a 20 daily cap; risk monitor within limits; kill switch off.
