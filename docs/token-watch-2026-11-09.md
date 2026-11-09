@@ -4,7 +4,7 @@ Result (one line): one new lever appeared — rtk published a **stable v1.2.0** 
 
 ## Finding 1 — rtk v1.2.0 stable: tree listings fold by directory
 
-- Claim: rtk published its first stable tag since v1.1.0 — **v1.2.0**, 2026-11-08 10:57 UTC, with `latest` repointed at it.
+- Claim: rtk published its first stable tag since v1.1.0 — **v1.2.0**, 2026-11-08 10:46 UTC, with `latest` repointed at it.
   Yesterday's watch saw only `dev-1.2.0-rc.619` / `rc.620` and recorded "no stable tag in the window"; a stable upgrade path now exists.
 - Claim: its one new feature is token-relevant — **`git: fold ls-tree path listings by directory`** (#1816).
   Two read-path changes land with it: `read: separate line numbers with a tab` (#4647) and
