@@ -52,6 +52,10 @@ const { createAvailability } = require('./provider-availability');
 // domain model and the credential CLI can never disagree about where the
 // credential store or the state directory lives.
 const { STATE_DIR, OFFICE_ROOT, CREDENTIALS_FILE, OWNER_SECRET_FILE } = require('./office-paths');
+// The console serves its own assets and nothing else. The rule that decides
+// which request names one of them lives in one module, so it can be tested
+// without a listening socket.
+const { resolveStaticFile } = require('./static-files');
 
 // The evidence a task carries: evidence/<taskId>/<file>. It is served over
 // the board's own credential, never as a static file.
@@ -3392,8 +3396,11 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({ pending: agency.pendingDecisions(), all: agency.listDecisions(), policy: agency.DECISION_POLICY }));
   }
 
-  let filePath = path.join(ROOT, pathname === '/' ? 'index.html' : decodeURIComponent(pathname));
-  if (!filePath.startsWith(ROOT)) { res.writeHead(403); return res.end('Forbidden'); }
+  // The console serves its own assets and nothing else. The rule that decides
+  // which request names one of them — containment, dotfiles, the extension
+  // allow-list, symlinks — lives in one module, so it is testable on its own.
+  const filePath = resolveStaticFile(ROOT, pathname);
+  if (!filePath) { res.writeHead(404); return res.end('Not found'); }
   fs.readFile(filePath, (err, content) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
     const ext = path.extname(filePath).toLowerCase();
