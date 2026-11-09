@@ -178,3 +178,6 @@ Re-checked pipeline stages, transitions, owners, and acceptance criteria against
 
 ## Re-verification 2026-11-09 (task_zk14v5)
 Workflow stages and vocabulary re-checked against project-pipeline.js and agency.js; no drift found.
+## Task task_nwq2gv verification (2026-11-09)
+
+Re-mapped the six-stage project pipeline (registered, triaged, planning, delivering, acceptance, done) plus cancelled, gates, acceptance two-act flow, and owner escalation ladder against project-pipeline.js and agency.js. No requirement drift; document remains current. Verified by researcher on 2026-11-09.
