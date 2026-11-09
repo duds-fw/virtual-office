@@ -1,0 +1,3 @@
+Standing thesis, 2026-11-09 08:05.
+
+Three candidates pass all gates: IWM mean_reversion p10/1.5 (full Sharpe 1.665, max DD 0.0437, 67 trades; held-out 1.244 on 22); AAPL trend 10/20 (full Sharpe 1.050, max DD 0.1237, 40 trades; held-out 1.307 on 12); JPM mean_reversion p10/1.5 (full Sharpe 1.011, max DD 0.0521, 64 trades; held-out 1.632 on 14). Ranked by full-period Sharpe descending: IWM, AAPL, JPM. JPM leads held-out Sharpe at 1.632. Recommendation: IWM first (highest full Sharpe, lowest drawdown), JPM alternate (highest held-out Sharpe), AAPL third. Research-stage only, no promotion claim.
