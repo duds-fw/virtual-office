@@ -439,3 +439,18 @@ Each item was found while writing this document. "Design doc" means
   **No drift found.**
 - **Not verified:** the HTTP-layer, console and autopilot-tick claims are
   outside the six files read, so they are carried over unverified.
+- **Re-verified for `task_aeulhs` on 2026-11-09.** The board was re-seeded, so
+  this document is bound to the task id the office now holds; the owner stays
+  the Product Owner (`product_owner_product_manager`, roster id `po`).
+  Re-read `agency.js`, `project-pipeline.js`, `capacity.js`, `office-paths.js`,
+  `activity-journal.js` and `docs/design-project-pipeline.md`.
+  - **Corrected:** §1's migration pointer now cites `project-pipeline.js:385-448`
+    (the migration and task-migration functions) instead of the pre-migration
+    `381-435` range, and §6 item 13 now cites `project-pipeline.js:385-419`
+    where `migrateProject` actually lives.
+  - **Corrected:** §1's seed bullet and the §2 `status` row now record that the
+    seeded project carries the legacy status `active` and is repaired only on
+    the next process start, because the seed path skips the migration.
+  - **Confirmed unchanged:** the task lifecycle, the status vocabulary and
+    transition table, the capacity model, the role derivation and the seven
+    pipeline statuses. **No drift found.**
