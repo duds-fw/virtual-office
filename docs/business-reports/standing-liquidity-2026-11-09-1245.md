@@ -1,0 +1,1 @@
+Standing liquidity report 2026-11-09 12:45: 28 instruments, 26 tradable; CL stale 6 days with 31% sessions missing, GC has no cached series. 14 orders against 14 fills fully matched. Three open positions (XOM, NVDA, GLD) at leverage 0.45, drawdown 5.8%. Trades today 0. Risk monitor within all limits: drawdown, leverage, positions and daily trades below caps; kill switch off.
