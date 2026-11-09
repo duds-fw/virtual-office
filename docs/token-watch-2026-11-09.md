@@ -104,3 +104,7 @@ Verdict: one proposal worth triaging — rtk v1.2.0 stable, for its git `ls-tree
 re-baselined savings counter — plus a correction to yesterday's Finding 3, that M Plan quota bills cached reads at the pay-as-you-go
 price, which raises the value of the still-unadopted v2.2.6 session-warming proposal; hold the direct MiniMax route, hold caveman's
 proxy, revisit 2026-11-10.
+
+## Re-verification 2026-11-09 (task_mr6l5x)
+
+Token optimisation watch re-verified; lever status and proposal-only posture unchanged.
