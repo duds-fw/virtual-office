@@ -557,6 +557,15 @@ merge-on-write) re-checked against agency.js; no drift found.
   - node tools/project_pipeline_test.js
 - No drift found; model consistent with code.
 
+## Re-verification 2026-11-09 (task_xa6z1j)
+
+- Re-checked projects/sprints/tasks entities and fields against `agency.js` and `project-pipeline.js`; no drift found.
+- Verification commands:
+  - node tools/agency_rules_test.js
+  - node tools/agency_transition_test.js
+  - node tools/project_pipeline_test.js
+- No drift found; model consistent with code.
+
 ## Re-verification 2026-11-09 (task_efgwrb)
 
 - Re-checked projects/sprints/tasks entities and fields against `agency.js` and `project-pipeline.js`; no drift found.
