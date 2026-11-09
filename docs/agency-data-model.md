@@ -20,14 +20,14 @@ The office keeps its book in one JSON document: `state/agency.json`
   the rename, because a rename keeps the inode.
 - **Merge on write:** `save()` re-reads the file if its size/mtime changed
   since this process last saw it and merges the other writer's records
-  (`mergeSavedState`, `agency.js:854-890`). Only seven collections are merged:
+  (`mergeSavedState`, `agency.js:841-877`). Only seven collections are merged:
   `projects, sprints, tasks, escalations, decisions, standups, activity`
-  (`agency.js:843`).
+  (`agency.js:738`).
 - **The merge resolves modifications, not only additions.** A record both
   writers hold is merged field by field against the **base** — the state as
   the two writers last agreed on it, snapshotted after every read and after
   every write (`baseState`, `agency.js:447`; `snapshotBase`,
-  `agency.js:760-766`). A field this process did not change belongs to the
+  `agency.js:747-753`). A field this process did not change belongs to the
   other writer and its version is kept; a field this process changed is kept;
   a field the other writer removed stays removed. Two writers changing
   different fields of the same task therefore both keep their change. Before
@@ -399,7 +399,7 @@ Each item was found while writing this document. "Design doc" means
    stored roles no agent can hold, skipping `done` and `cancelled` tasks and
    clearing an owner that no longer qualifies.
 10. **Unmerged collections.** `mergeSavedState` merges only seven collections
-    (`agency.js:843`); `agentSessions` and `lessons` live in the same file but
+    (`agency.js:738`); `agentSessions` and `lessons` live in the same file but
     a concurrent writer's copies are overwritten by the next `save()`
     (`agency.js:908`), and neither is in the seeded envelope
     (`agency.js:479-488`).
@@ -448,7 +448,7 @@ Each item was found while writing this document. "Design doc" means
     and not modifications. The merge is now a three-way merge at field
     granularity against a base snapshot of the state the two writers last
     agreed on (`baseState`, `agency.js:447`; `snapshotBase`,
-    `agency.js:760-766`; `mergeRecord`, `agency.js:809-828`). Regression
+    `agency.js:747-753`; `mergeRecord`, `agency.js:796-815`). Regression
     cases: `tools/agency_state_merge_test.js`, "a save after another writer
     changed an existing task" and "two writers changing different fields of
     one task".
@@ -657,7 +657,7 @@ Task `task_2q3tj3` — verified entity fields and references against `agency.js`
 - **Confirmed unchanged:** the seed path's legacy `active` project and its
   skipped migration (`agency.js:451-489`, `543-546`); the atomic rename and
   merge-on-write in `save()` (`agency.js:892-923`, `682-711`); the seven merged
-  collections (`agency.js:843`); the status vocabulary and transition table
+  collections (`agency.js:738`); the status vocabulary and transition table
   (`agency.js:375`, `401-405`); the gate table and `approveGate` checks
   (`agency.js:108-119`, `1942-1984`); the P3 deliverable rules in both the
   advance path and the acceptance path (`agency.js:1795-1817`, `1803-1813`);
