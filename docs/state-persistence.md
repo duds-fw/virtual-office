@@ -1,6 +1,6 @@
 # State persistence contract
 
-Task: `task_eje4du` — Re-verified against the code for task_eje4du on 2026-11-09.
+Task: `task_5s57bd` — Re-verified against the code for task_5s57bd on 2026-11-09.
 
 `agency.js` is the only writer of the office's live board. The board is a single
 JSON file on disk (`state/agency.json`) and the same object is cached in this
@@ -379,3 +379,6 @@ not executed here. The acceptance commands are:
 All three rely on `tools/test-state.js` placing scratch state under `/tmp`, so
 they must be run with the service's environment intact; the harnesses handle
 that case automatically by falling back to (and reporting) their scratch default.
+
+## Re-verification 2026-11-09 (task_5s57bd)
+Re-checked state persistence contract against agency.js and office-paths.js (atomic save, merge-on-write, STATE_DIR resolution, migrations). No drift found.

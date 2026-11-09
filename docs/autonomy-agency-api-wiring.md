@@ -1,6 +1,6 @@
 # Autonomy–Agency API Wiring
 
-AI Engineer delegate, `aie` · task `task_yiujho` (Development, 8h). Companion to
+AI Engineer delegate, `aie` · task `task_2eqm3t` (Development, 8h). Companion to
 `docs/project-task-engine.md`. This document describes how the autonomous loop in
 `server.js` reads the office board through `agency.js`, what it hands to the
 agent, and the invariants that keep that hand-off safe. No production code was
@@ -281,3 +281,6 @@ Re-checked autonomy-to-agency API wiring, endpoints and boundary validation agai
 ## Re-verification 2026-11-09 (task_yiujho)
 Wiring contract re-checked against server.js and agency.js autonomy hand-off.
 Scope: board read, agent hand-off, safety invariants (P1-P9). No drift found.
+
+## Re-verification 2026-11-09 (task_2eqm3t)
+Re-checked autonomy-to-agency API wiring against server.js and agency.js (board read, agent hand-off, safety invariants). No drift found.

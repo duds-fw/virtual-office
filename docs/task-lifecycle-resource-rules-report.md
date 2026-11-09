@@ -1,6 +1,6 @@
 # Test & Verification Report — Task Lifecycle & Resource Rules
 
-**Task:** `task_r8pdes` · Review phase (8 h) · owner `quality_assurance` · delegate `tester`.  
+**Task:** `task_kjxu4t` · Review phase (8 h) · owner `quality_assurance` · delegate `tester`. 
 **Scope:** task status vocabulary, resource management, gates, acceptance, project pipeline transitions and per-role token budget.  
 **Method:** static reading of the test suites plus the engine; no test files were modified or skipped.
 
@@ -75,3 +75,13 @@ These are execution-level; no strategic decision is raised.
 - Invariant source: `project-pipeline.js` (P1–P9), `agency.js:328, 355, 752-759, 821, 1349, 1403, 1507, 1517, 1791`
 - Test evidence: `tools/agency_transition_test.js`, `tools/agency_rules_test.js`, `tools/project_pipeline_test.js`, `tools/office_paths_test.js`, `tools/queue_check.js`, `tools/sop-consistency-check.js`
 - Acceptance rule applied: this QA task produces evidence only; it does not accept its own delivery, and no deliverable is marked done until the acceptor (Orchestrator) closes the lane.
+
+## Re-verification 2026-11-09 (task_kjxu4t)
+
+Lifecycle and resource rules re-checked against `agency.js` and `project-pipeline.js`: no drift found.
+- **Statuses:** backlog/ready/in_progress/review/blocked/done/cancelled; review has one way in and two ways out (D3).
+- **Phases:** registration→triage→planning→delivery→acceptance→done; stage order not bypassable (P9).
+- **Capacity:** `loadFor()` sums open-task estimate hours; `assignTask()` refuses over-capacity commits (agency.js:821,1403).
+- **Gates:** design_approval (ui_ux_designer, product_owner_product_manager); security_signoff (network_and_security, security_operations_soc).
+- **Acceptance:** QA marks met/unmet; PO/client accept; producer may not accept (P7/P8).
+- **Token budget:** per-role budget refusal recorded with reason; refused task blocked.
