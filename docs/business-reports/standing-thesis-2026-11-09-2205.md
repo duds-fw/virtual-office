@@ -1,0 +1,3 @@
+# Standing Thesis — 2026-11-09 22:05
+
+IWM-mean_reversion-entry1-5-period10 remains the strongest candidate on the 2026-11-09 screen: one of only three strategies passing every gate (in-sample Sharpe 1.665, max drawdown 4.37%, 67 trades, profit factor 7.48, OOS Sharpe 1.244 on 22 trades), leading on drawdown-adjusted risk-adjusted return. The call would flip if the next out-of-sample window pushes IWM's OOS Sharpe below the 0.5 gate (or its realized drawdown above 25%), in which case JPM-mean_reversion-entry1-5-period10 (OOS Sharpe 1.632, rising against its 1.011 in-sample Sharpe) becomes the stronger holding despite its lower total return.
