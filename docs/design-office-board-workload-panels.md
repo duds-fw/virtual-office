@@ -310,3 +310,6 @@ Each criterion is true or false and is checkable in `public/app.js` / `public/ap
 - **Confirmed unchanged:** panel primitives, poll paths, vocabulary and
   metrics surface the spec consumes.
 - Re-verified for `task_wvhc7j` on 2026-11-09.
+
+## Task task_4hc3k1 verification (2026-11-09)
+Re-checked panel components, data sources, capacity model and accessibility notes against public/app.js. Result: no drift found; document remains accurate.

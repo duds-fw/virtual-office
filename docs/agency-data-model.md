@@ -467,3 +467,6 @@ Each item was found while writing this document. "Design doc" means
   vocabulary and transition table, capacity model, role derivation, seven
   pipeline statuses. **No drift found.**
 - Re-verified for `task_1wg4go` on 2026-11-09.
+
+## Task task_vkzymz verification (2026-11-09)
+Re-checked persistence envelope, project/sprint/task entity invariants, and migration notes against agency.js, project-pipeline.js, capacity.js, office-paths.js, activity-journal.js. Result: no drift found; document remains accurate.

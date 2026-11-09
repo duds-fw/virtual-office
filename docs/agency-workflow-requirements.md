@@ -171,3 +171,7 @@ Legacy `active` project status is normalised to `delivering` (`migrateProject`),
 and completed tasks lacking `deliverable` receive an honest
 `{ kind: 'record' }` shim (`migrateTask`). Role token cap is 4,000,000 per
 role per local day (`agency.js:168`), except the Orchestrator (uncapped).
+
+---
+## Task task_d3yfmg verification (2026-11-09)
+Re-checked pipeline stages, transitions, owners, and acceptance criteria against project-pipeline.js and agency.js. Result: no drift found; document remains accurate.
