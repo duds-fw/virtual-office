@@ -1,3 +1,9 @@
 {
-  "prefer": ["kiro/claude-sonnet-4.5-1m", "minimax-coding-plan/MiniMax-M3.1-Flash"]
+  "prefer": [
+    "kiro/claude-sonnet-4.5-1m",
+    "ollama-cloud/gpt-oss:20b",
+    "ollama-cloud/nemotron-3-super",
+    "pollinations/openai-fast",
+    "minimax-coding-plan/MiniMax-M3.1-Flash"
+  ]
 }

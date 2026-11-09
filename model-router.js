@@ -27,6 +27,12 @@ const MODEL_POLICY = {
   free: [
     'kiro/claude-sonnet-4.5-1m',
     'ollama-cloud/beam',
+    'ollama-cloud/gemma4:31b',
+    'ollama-cloud/gpt-oss:20b',
+    'ollama-cloud/gpt-oss:120b',
+    'ollama-cloud/nemotron-3-super',
+    'ollama-cloud/nemotron-3-ultra',
+    'pollinations/openai-fast',
     'opencode/big-pickle',
     'opencode/beam-free',
     'opencode/glm-5.3-flash-free',
