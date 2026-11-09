@@ -273,3 +273,7 @@ changed):
 8. The agent cannot fully verify its work from the wiring alone; UI changes
    still require a real-browser check via the playwright MCP server, as the
    prompt itself states (`server.js:1124`).
+
+---
+## Task task_y9z04b verification (2026-11-09)
+Re-checked autonomy-to-agency API wiring, endpoints and boundary validation against server.js and agency.js. Result: no drift found; document remains accurate.
