@@ -173,5 +173,8 @@ and completed tasks lacking `deliverable` receive an honest
 role per local day (`agency.js:168`), except the Orchestrator (uncapped).
 
 ---
-## Task task_d3yfmg verification (2026-11-09)
+## Task task_zk14v5 verification (2026-11-09)
 Re-checked pipeline stages, transitions, owners, and acceptance criteria against project-pipeline.js and agency.js. Result: no drift found; document remains accurate.
+
+## Re-verification 2026-11-09 (task_zk14v5)
+Workflow stages and vocabulary re-checked against project-pipeline.js and agency.js; no drift found.

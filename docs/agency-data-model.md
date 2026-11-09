@@ -1,6 +1,6 @@
 # Agency Data Model — Project, Sprint and Task
 
-Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_aeulhs` (board re-seeded 2026-11-09)
+Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_bh5h47` (board re-seeded 2026-11-09)
 
 Re-verification date: 2026-11-09 · The board was re-seeded, so every claim
 below was re-read from `agency.js`, `project-pipeline.js`, `capacity.js`,
@@ -473,3 +473,6 @@ Re-checked persistence envelope, load/save/merge, seed and migration paths again
 
 ## Task task_vkzymz verification (2026-11-09)
 Re-checked persistence envelope, project/sprint/task entity invariants, and migration notes against agency.js, project-pipeline.js, capacity.js, office-paths.js, activity-journal.js. Result: no drift found; document remains accurate.
+
+## Re-verification 2026-11-09 (task_bh5h47)
+Data model re-checked against agency.js persistence envelope and project pipeline. No drift found.

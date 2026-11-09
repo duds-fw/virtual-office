@@ -313,3 +313,6 @@ Each criterion is true or false and is checkable in `public/app.js` / `public/ap
 
 ## Task task_4hc3k1 verification (2026-11-09)
 Re-checked panel components, data sources, capacity model and accessibility notes against public/app.js. Result: no drift found; document remains accurate.
+
+### Re-verification 2026-11-09 (task_vvwvss)
+Panel spec re-checked against cited code (public/index.html, public/app.js, public/model.js, public/app.css, agency.js, server.js, tools/ui_screens.js, tools/ui_verify.js); no drift found. Components, data sources, capacity model, and accessibility rules stand as documented.
