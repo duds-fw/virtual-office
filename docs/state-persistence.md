@@ -1,6 +1,7 @@
 # State persistence contract
 
-Task: `task_9k5ime` (re-seeded from `task_5s57bd`) — re-verified against the code on 2026-11-09.
+Task: `task_9i12sl` (Persist agency state to disk, `de`, Development phase; the board was re-seeded
+several times, so earlier ids no longer exist) — re-verified against the code on 2026-11-09.
 
 `agency.js` is the only writer of the office's live board. The board is a single
 JSON file on disk (`state/agency.json`) and the same object is cached in this

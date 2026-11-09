@@ -1,5 +1,8 @@
 # Project / Sprint / Task Engine — implemented contract
 
+Task: `task_frnyqc` (Implement project/sprint/task engine, `se`, Development phase) — re-verified
+against the code on 2026-11-09.
+
 Sources: `agency.js`, `project-pipeline.js`; HTTP wiring in `server.js`.
 Citations are `file:line` against the current sources.
 

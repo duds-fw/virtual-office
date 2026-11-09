@@ -1,7 +1,8 @@
 # Autonomy–Agency API Wiring
 
 AI Engineer delegate, `aie` · first written for task `task_2eqm3t` (Development, 8h), re-verified under
-task `task_usykp5`. Companion to `docs/project-task-engine.md`. This document describes how the autonomous
+task `task_invygk` (Wire autonomy to agency API, `aie`, Development phase). Companion to
+`docs/project-sprint-task-engine.md`. This document describes how the autonomous
 loop in `server.js` reads the office board through `agency.js`, what it hands to the agent, and the
 invariants that keep that hand-off safe. No production code was changed to write it.
 
