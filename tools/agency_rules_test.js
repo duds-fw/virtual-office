@@ -316,6 +316,11 @@ console.log('--- escalation ladder ---');
     check('the open count is unchanged after a failed save',
       agency.metrics().escalations.open === openBeforeFail,
       `before=${openBeforeFail} after=${agency.metrics().escalations.open}`);
+    // Security review 2026-11 §5 follow-up 3: a failed save must not touch the task.
+    const t3State = agency.state().tasks.find((x) => x.id === t3.id);
+    check('the task keeps its status and blocked reason after a failed save',
+      !!t3State && t3State.status === 'blocked' && t3State.blockedReason === 'save will fail',
+      t3State ? `${t3State.status} :: ${t3State.blockedReason}` : 'task gone');
   }).then(() => {
     console.log('--- domain input validation (F-03, F-12, F-13, F-14, F-20) ---');
     // F-13: the status vocabulary is closed.

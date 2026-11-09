@@ -31,8 +31,8 @@ Statuses are `fixed`, `partial` (implemented but with a residual gap) or `open`.
 | F-06 | Critical | fixed | `/api/client/*` is placed behind the same credential auth; token replacement requires pairing (design doc). |
 | F-07 | High | fixed | `answeredBy` is forced to the authenticated owner identity; body-supplied attribution is ignored (design doc §4 scope). |
 | F-08 | High | partial | `/api/autonomy/budget`, `/stop`, `/start`, `/tick`, `/reap` require the `control` scope; budget writes require finite positive values (no server-side clamp to ceilings observed); kill switch is file-local (`server.js:2455-2552`). |
-| F-09 | High | partial | URI decode and path containment hardened; containment must use `path.relative` and must reject sibling prefixes (`server.js` static handler). A dedicated test is recommended rather than relying on prose. |
-| F-10 | Medium | partial | Symlink handling and extension allow-list status must be verified in the deployed build; treat as open until an explicit test exists for dotfiles and `.map`/`.env` requests. |
+| F-09 | High | fixed | Path containment uses `path.relative` and rejects sibling-prefix paths; this is now proved by a dedicated test rather than prose (`tools/static_files_test.js`): "a "../" escape is refused", "the percent-encoded twin of that escape is refused", "a deep "../" escape is refused" and "a path that does not decode is refused". |
+| F-10 | Medium | fixed | Symlink rejection and the extension allow-list are verified in the shipped build by an explicit test covering dotfiles and source maps (and `.env`-style extensions) (`tools/static_files_test.js`): "a dotfile is refused", "a source map is refused" and "a symlink pointing outside the public root is refused". |
 | F-11 | Medium | fixed | The request-body cap is counted in bytes as the bytes arrive (`server.js`, `readJsonBody`, `MAX_BODY_BYTES`), a body over the cap and a declared Content-Length over the cap are refused with HTTP 413 and the office error shape `payload_too_large`, the answer is flushed before the socket is closed so the client reads a status instead of a connection reset, and `sendError` no longer writes to an answered response (test `tools/body_cap_test.js`). |
 | F-12 | Medium | fixed | `estimateHours` is clamped/rejected to a finite positive range; no negative or non-numeric estimate may be stored (`agency.js: createTask/updateTask`, `agency_rules_test.js`). |
 | F-13 | Medium | fixed | Unknown status strings are rejected against `STATUSES`; completion is additionally gated by deliverable and phase gate. |
@@ -56,7 +56,7 @@ No new required spend or scope change is asserted in this document; each above i
 
 - ~~Add a small, repeatable test for path containment, symlink rejection and extension allow-list for the static handler (closes F-09/F-10).~~ Closed by `tools/static_files_test.js`.
 - ~~Add a byte-cap test for oversize request bodies with a 413 and settled request (closes F-11).~~ Closed by `tools/body_cap_test.js`.
-- Add a regression test ensuring `task.status`/`blockedReason` are unchanged when an escalation resolve fails to save (closes the implicit-save-failure branch noted in `task-lifecycle-resource-rules-report.md`).
+- ~~Add a regression test ensuring `task.status`/`blockedReason` are unchanged when an escalation resolve fails to save (closes the implicit-save-failure branch noted in `task-lifecycle-resource-rules-report.md`).~~ Closed by `tools/agency_rules_test.js`, which adds the check "the task keeps its status and blocked reason after a failed save"; `node tools/agency_rules_test.js` reports "89 passed, 0 failed".
 - Extend the Web DOM review checklist when each new panel is delivered.
 - Continue to treat `agency-security-review.md` as the baseline F-table; this delta only updates classification, not the baseline itself.
 
