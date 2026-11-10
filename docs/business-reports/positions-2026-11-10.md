@@ -1,0 +1,7 @@
+Position Review Report - 2026-11-10
+
+The Virtual Stockbroker Company has 4 open positions with the following unrealised results: XOM (equities buy) -18,959 IDR, NVDA (equities buy) -19,670 IDR, GLD (etfs sell) -2,299 IDR, and AAPL (equities buy) +3,250 IDR.
+
+Key findings: XOM was opened without a promoted strategy behind it — the XOM-trend-fast10-slow30 strategy was promoted (1793936094454) after the position orders were created (1793560499659 and 1793759510500) and has since been demoted (1794261521863). NVDA and GLD each had promoted strategies at open (NVDA-mean_reversion-entry1-period20 promoted 1793560499530; GLD-momentum-lookback30-threshold0 promoted 1793560499528) but both were subsequently demoted when out-of-sample Sharpe fell below 0.5. Only AAPL currently has a promoted strategy actively behind it — AAPL-trend-fast10-slow20 was promoted 1794261845411 and remains in "promoted" status. Three of four open positions lack a currently-promoted strategy, representing a risk engine compliance gap.
+
+Close conditions: XOM if position size reduces below maxPositionPct 20% (currently at ~24.1% of gross) or if XOM-trend-fast10-slow30 strategy regains out-of-sample Sharpe > 0.5; NVDA if NVDA-mean_reversion-entry1-period20 strategy's out-of-sample Sharpe recovers above 0.5 or drawdown exceeds 25% ceiling; GLD if GLD-momentum-lookback30-threshold0 strategy's out-of-sample Sharpe recovers above 0.5 or position reaches target weight; AAPL if AAPL-trend-fast10-slow20's out-of-sample Sharpe falls below 1 or held-out Sharpe drops below 0.5.
