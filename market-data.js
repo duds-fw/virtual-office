@@ -276,17 +276,28 @@ async function fetchBinance(symbol, market, now = Date.now()) {
  * enough history to backtest a rule, so the office tries full, falls back
  * to compact on the premium gate, and survives either way.
  *
- * The free tier also allows ONE request per second. Every request this
+ * The free tier advertises ONE request per second. Every request this
  * adapter makes goes through `paceAlphaVantage`, so two calls are never
  * issued closer than `ALPHAVANTAGE_MIN_INTERVAL_MS` apart, however many
- * symbols are refreshed. The pacing lives here, so the keyless providers
- * are not slowed down by the one provider that needs it.
+ * symbols are refreshed and however many processes refresh them: the desk
+ * (the server process) and a hand-run `market-data.js refresh` share one
+ * key and one slot, published through a small file next to the cache. The
+ * pacing lives here, so the keyless providers are not slowed down by the
+ * one provider that needs it.
  *
- * Whether the key may have the full history is settled ONCE per refresh:
- * the first symbol finds out, and every symbol after it asks for that size
- * directly — one call each, instead of a probe and a retry for each symbol.
+ * Whether the key may have the full history is settled ONCE per process:
+ * the first symbol finds out, and every symbol after it — in this and any
+ * later refresh — asks for that size directly, so no refresh re-probes a
+ * tier that is already known and spends a call to learn it again.
+ *
+ * The advertised one-second gap is a boundary the provider enforces from
+ * its side of the wire: measured live on 2026-11-10, two requests spaced
+ * exactly 1000 ms apart still drew the rate-limit note, while 1500 ms was
+ * served every time. The office therefore paces with headroom rather than
+ * exactly at the advertised line, and the daily quota (25 calls) has the
+ * room for it — see the quota report in docs/business-reports.
  */
-const ALPHAVANTAGE_MIN_INTERVAL_MS = 1000;
+const ALPHAVANTAGE_MIN_INTERVAL_MS = 1500;
 
 /**
  * The gap between two AlphaVantage requests.
@@ -299,43 +310,71 @@ function alphaVantageIntervalMs() {
   return Number.isFinite(raw) && raw >= 0 ? raw : ALPHAVANTAGE_MIN_INTERVAL_MS;
 }
 
-// When the last request went out, and the chain that keeps two callers from
-// taking the same slot.
+// When the last request went out: in this process, and in the file the whole
+// site publishes. Two processes on one key must not take the same slot, so
+// the file — not only this process's memory — is what holds them apart.
 let avLastRequestAt = 0;
 let avGate = Promise.resolve();
+const ALPHAVANTAGE_PACE_FILE = path.join(CACHE_DIR, '.alphavantage-pace.json');
+
+/** The newest slot any process recorded, or 0 when the file cannot be read. */
+function sharedAlphaVantageLastRequestAt() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(ALPHAVANTAGE_PACE_FILE, 'utf8'));
+    const at = raw && Number(raw.lastRequestAt);
+    return Number.isFinite(at) && at > 0 ? at : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+/**
+ * Publish the slot this request takes, before the request goes out.
+ *
+ * A file that cannot be written degrades to in-process pacing — it never
+ * fails a fetch the provider would have served.
+ */
+function publishAlphaVantageSlot(at) {
+  try {
+    fs.writeFileSync(ALPHAVANTAGE_PACE_FILE, JSON.stringify({ lastRequestAt: at }), 'utf8');
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 
 /** Wait for the free tier's next slot, then take it. */
 function paceAlphaVantage() {
   const slot = avGate.then(async () => {
     const interval = alphaVantageIntervalMs();
-    // The clock is re-read after every wait: a timer that wakes a
-    // millisecond early must not shorten the gap the tier allows.
     for (;;) {
-      const wait = avLastRequestAt + interval - Date.now();
-      if (wait <= 0) break;
-      await new Promise((r) => setTimeout(r, wait));
+      // The clock is re-read after every wait: a timer that wakes a
+      // millisecond early must not shorten the gap the tier allows.
+      for (;;) {
+        const last = Math.max(avLastRequestAt, sharedAlphaVantageLastRequestAt());
+        const wait = last + interval - Date.now();
+        if (wait <= 0) break;
+        await new Promise((r) => setTimeout(r, wait));
+      }
+      const at = Date.now();
+      avLastRequestAt = at;
+      publishAlphaVantageSlot(at);
+      // A peer that published a later slot while this one was written owns
+      // the line: wait that slot out too, or the two requests go out inside
+      // the same window.
+      if (sharedAlphaVantageLastRequestAt() <= at) break;
     }
-    avLastRequestAt = Date.now();
   });
   avGate = slot.catch(() => {});
   return slot;
 }
 
-// The entitlement of the current refresh: null until it is settled.
+// The entitlement of this process: null until the key's tier is settled.
+// It is NOT reset per refresh — a tier that is already known is not paid
+// for again, so a refresh costs no probe. A different key is a different
+// entitlement, and `alphaVantageEntitlement` re-settles on a key change.
 let avEntitlement = null;
 let avEntitlementKey = null;
-
-/**
- * Open a refresh pass.
- *
- * The provider entitlement is settled again inside it: the first symbol
- * finds out what the key may have, and the rest of the pass asks for that
- * size directly.
- */
-function beginRefresh() {
-  avEntitlement = null;
-  avEntitlementKey = null;
-}
 
 /** The entitlement of the key in use, or null when it is not settled yet. */
 function alphaVantageEntitlement() {
@@ -359,13 +398,22 @@ function settleAlphaVantageEntitlement(size) {
  *
  * A rate limit is NOT a premium gate: the two are told apart here, so a
  * throttled key is reported as throttled instead of being quietly moved
- * down to a smaller history.
+ * down to a smaller history. The distinction matters more than it looks:
+ * the provider's throttle note advertises the premium URL, so a plain
+ * "premium" match would mistake a throttled key for a gated one, retry on
+ * compact inside the same burst window, and spend a second call of the
+ * quota to get the same refusal.
  */
 function isPremiumGate(body) {
   const message = [body && body['Error Message'], body && body.Note, body && body.Information]
     .filter((m) => typeof m === 'string')
     .join(' ');
-  return /premium|outputsize/i.test(message);
+  // The free tier's gate names the size it refuses.
+  if (/outputsize/i.test(message)) return true;
+  // The throttle note in the provider's own words; it carries the premium
+  // URL, so it must be recognised before "premium" is allowed to match.
+  if (/requests per|call frequency|rate.?limit/i.test(message)) return false;
+  return /premium/i.test(message);
 }
 
 /** One AlphaVantage request, at the free tier's pace. */
@@ -383,8 +431,8 @@ async function alphaVantageRequest(symbol, outputsize) {
  *
  * `outputsize` is the size the caller insists on. Left unset, the size the
  * key is entitled to is used, and the entitlement is settled the first time
- * the provider answers: a premium gate is remembered, so the rest of the
- * refresh asks for compact and costs one call per symbol.
+ * the provider answers: a premium gate is remembered for the whole process,
+ * so every later refresh asks for compact and costs one call per symbol.
  */
 async function fetchAlphaVantage(symbol, outputsize = null, now = Date.now()) {
   if (!process.env.ALPHAVANTAGE_API_KEY) throw new Error('ALPHAVANTAGE_API_KEY not set');
@@ -753,8 +801,6 @@ async function refresh(spec) {
 /** Refresh everything that is enabled. One line per instrument, no payloads. */
 async function refreshAll() {
   const results = [];
-  // A new pass settles the provider entitlement again, inside this pass.
-  beginRefresh();
   for (const spec of universe()) {
     if (!spec.enabled) {
       results.push({ symbol: spec.symbol, market: spec.market, ok: false, skipped: true, reason: spec.requires || 'disabled' });
@@ -850,8 +896,8 @@ module.exports = {
   fetchNasdaq,
   fetchFrankfurter,
   fetchAlphaVantage,
-  beginRefresh,
   ALPHAVANTAGE_MIN_INTERVAL_MS,
+  ALPHAVANTAGE_PACE_FILE,
   readCache,
   writeCache,
   CACHE_DIR,

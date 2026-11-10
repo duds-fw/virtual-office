@@ -1183,9 +1183,11 @@ console.log('\nAC16 the series carries the session that has just closed');
  * full history is premium-only.
  *
  * The provider is stubbed — the harness counts the calls the office makes
- * and answers the premium probe the way a free key is answered. Two things
- * are measured: the gap between two calls, and how many calls the office
- * makes for a refresh of several symbols.
+ * and answers the premium probe the way a free key is answered. Four
+ * things are measured: that a slot published by another process holds this
+ * refresh back, the gap between two calls, that no refresh re-probes a
+ * tier the key is known to have, and the refusal a throttled key gets —
+ * reported as throttled, never retried inside the burst window.
  */
 async function alphavantageSection() {
   console.log('\nAC17 the feed never bursts a provider\'s rate limit');
@@ -1219,37 +1221,79 @@ async function alphavantageSection() {
   };
 
   try {
-    process.env.ALPHAVANTAGE_API_KEY = 'harness-key';
     global.fetch = async (url) => respond(url);
+    // Each phase that needs a fresh probe uses its own key: a key change is
+    // a different entitlement, and the probe is what settles it.
 
-    // --- the pacing: two calls are never less than a second apart
-    delete process.env.ALPHAVANTAGE_MIN_INTERVAL_MS;
-    check('the alphavantage gap is a second by default',
-      market.ALPHAVANTAGE_MIN_INTERVAL_MS === 1000, String(market.ALPHAVANTAGE_MIN_INTERVAL_MS));
-    market.beginRefresh();
+    // --- the slot is shared across processes: a timestamp published by
+    // another process (the pace file) holds this refresh back too. The gap
+    // is measured from the published file slot, which is exact; the gap
+    // between two stub invocations carries the few milliseconds between the
+    // published slot and the call, so those checks allow 5 ms for it.
+    process.env.ALPHAVANTAGE_API_KEY = 'harness-shared-key';
+    process.env.ALPHAVANTAGE_MIN_INTERVAL_MS = '600';
+    const sharedAt = Date.now();
+    fs.writeFileSync(market.ALPHAVANTAGE_PACE_FILE, JSON.stringify({ lastRequestAt: sharedAt }), 'utf8');
     avCalls.length = 0;
-    await market.refresh(avSpec('AVPACE'));
-    const gaps = avCalls.slice(1).map((c, i) => c.at - avCalls[i].at);
-    check('two alphavantage calls are never issued less than a second apart',
-      gaps.length > 0 && gaps.every((g) => g >= 1000), JSON.stringify(gaps));
+    const slot = await market.refresh(avSpec('AVSLOT'));
+    check('the shared-slot refresh was served', slot.ok === true, JSON.stringify(slot).slice(0, 200));
+    check('a slot another process published holds this refresh back',
+      avCalls.length > 0 && avCalls[0].at - sharedAt >= 600,
+      JSON.stringify({ gap: avCalls[0] ? avCalls[0].at - sharedAt : null }));
+    const slotGaps = avCalls.slice(1).map((c, i) => c.at - avCalls[i].at);
+    check('the first symbol pays for the one probe and its retry',
+      avCalls.length === 2 && avCalls.filter((c) => c.url.includes('outputsize=full')).length === 1,
+      JSON.stringify(avCalls.map((c) => (c.url.includes('outputsize=full') ? 'full' : 'compact'))));
+    check('the probe and its retry are paced like any other two calls',
+      slotGaps.length > 0 && slotGaps.every((g) => g >= 600 - 5), JSON.stringify(slotGaps));
 
-    // --- the entitlement: one probe for the whole refresh
+    // --- the default gap: the free tier's line, with headroom above it
+    delete process.env.ALPHAVANTAGE_MIN_INTERVAL_MS;
+    check('the alphavantage gap is 1.5 seconds by default',
+      market.ALPHAVANTAGE_MIN_INTERVAL_MS === 1500, String(market.ALPHAVANTAGE_MIN_INTERVAL_MS));
+    process.env.ALPHAVANTAGE_API_KEY = 'harness-default-key';
+    avCalls.length = 0;
+    await market.refresh(avSpec('AVDEF'));
+    const gaps = avCalls.slice(1).map((c, i) => c.at - avCalls[i].at);
+    check('two alphavantage calls are never issued less than the default apart',
+      gaps.length > 0 && gaps.every((g) => g >= 1500 - 5), JSON.stringify(gaps));
+
+    // --- the entitlement: the tier is known after the first probe, and no
+    // later refresh pays for it again
     process.env.ALPHAVANTAGE_MIN_INTERVAL_MS = '0';
-    market.beginRefresh();
     avCalls.length = 0;
     const symbols = ['AVONE', 'AVTWO', 'AVTHREE'];
     for (const symbol of symbols) await market.refresh(avSpec(symbol));
     const callsFor = (symbol) => avCalls.filter((c) => c.url.includes(`symbol=${symbol}`)).length;
     const probes = avCalls.filter((c) => c.url.includes('outputsize=full')).length;
-    check('the first symbol pays for the one probe and its retry',
-      callsFor('AVONE') === 2, String(callsFor('AVONE')));
-    check('every symbol after the entitlement is known costs exactly one call',
-      callsFor('AVTWO') === 1 && callsFor('AVTHREE') === 1,
-      `AVTWO=${callsFor('AVTWO')} AVTHREE=${callsFor('AVTHREE')}`);
-    check('the premium probe is made once for the whole refresh',
-      probes === 1, String(probes));
-    check('the refresh made one call per symbol and one probe',
-      avCalls.length === symbols.length + 1, String(avCalls.length));
+    check('every symbol costs exactly one call once the tier is known',
+      symbols.every((s) => callsFor(s) === 1),
+      symbols.map((s) => `${s}=${callsFor(s)}`).join(' '));
+    check('no refresh re-probes the premium tier once the key is known',
+      probes === 0, String(probes));
+    check('the refresh made one call per symbol',
+      avCalls.length === symbols.length, String(avCalls.length));
+
+    // --- a throttled key is reported as throttled, never retried: the
+    // throttle note advertises the premium URL and must not read as a gate
+    process.env.ALPHAVANTAGE_API_KEY = 'harness-throttled-key';
+    avCalls.length = 0;
+    const throttledBody = {
+      Note: 'Thank you for using Alpha Vantage! Our standard API call frequency is 25 requests per day'
+        + ' and 5 requests per minute. Please visit https://www.alphavantage.co/premium/ if you would'
+        + ' like to target a higher API call frequency.',
+    };
+    global.fetch = async (url) => {
+      avCalls.push({ url: String(url), at: Date.now() });
+      return { ok: true, status: 200, json: async () => throttledBody, text: async () => JSON.stringify(throttledBody) };
+    };
+    const throttled = await market.refresh(avSpec('AVTHROTTLED'));
+    check('a throttled refresh is reported as a failure, not hidden',
+      throttled.ok === false, JSON.stringify(throttled).slice(0, 200));
+    check('the refusal carries the provider\'s own throttle words',
+      /call frequency|requests per/i.test(throttled.error || ''), String(throttled.error).slice(0, 80));
+    check('a throttled key is not retried inside the same window',
+      avCalls.length === 1, String(avCalls.length));
   } finally {
     global.fetch = realFetch;
     delete process.env.ALPHAVANTAGE_API_KEY;
