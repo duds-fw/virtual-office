@@ -1,46 +1,45 @@
 # Standing Portfolio Patrol — 2026-11-10
 
-**Date:** 2026-11-10 • **Report period:** Daily
-
 ## Capital
 
-- **NAV:** IDR 935,074.18
-- **Cash:** IDR 662,156.05
-- **Gross:** IDR 565,256.19
-- **Open positions:** 4
-- **Realised PnL:** -IDR 23,689.54
-- **Fees paid:** IDR 3,558.52
-- **Drawdown:** 6.5% (limit 25%)
+- **NAV**: IDR 935,074.18
+- **Cash**: IDR 662,156.05
+- **Gross**: IDR 565,256.19 (60.5% of NAV)
+- **Net**: IDR 272,918.13
+- **Leverage**: 0.60x
+- **Realised PnL**: -IDR 23,689.54
+- **Fees Paid**: IDR 3,558.52
+- **Drawdown**: 6.5% (limit 25%)
+- **Trades Today**: 1/20
+- **Kill Switch**: off
+- **Open Positions**: 4/6
 
 ## Exposure
 
-**Positions by family:**
-
-| Family     | Symbols            | Value (IDR) | % of NAV |
-|------------|--------------------|-------------|----------|
-| Equities   | XOM, NVDA, AAPL    | 419,087.16  | 44.8%    |
-| ETFs       | GLD                | 146,169.03  | 15.6%    |
-| **Total gross** | —          | **565,256.19** | **60.5%** |
-
-**Key limits proximity:**
-
-- Max gross exposure: **100%** — currently at **60.5%**, **39.5% room remaining**
-- Max open positions: **6** — currently at **4**, **2 positions room remaining**
-- Max position pct: **20%** — all individual positions well under limit (XOM ~14.6%, NVDA ~14.8%, GLD ~15.6%, AAPL ~15.5%)
-- Max daily trades: **20** — today's count: **1** of 20
-- Kill switch: **off**
+- **Equities (long)**: XOM 14.59% NAV, NVDA 14.77% NAV, AAPL 15.46% NAV
+- **ETFs (short)**: GLD 15.63% NAV
+- **Total Gross**: 60.5% of NAV
+- **Individual Position Limits**: All positions under 20% cap
+- **Position Slots Remaining**: 2 of 6 max open positions
+- **Gross Exposure Room**: 39.5 percentage points below 100% limit
 
 ## One Risk
 
-**Gross exposure at 60.5% of NAV is the nearest binding-proximity limit.** While still 39.5 percentage points from the 100% limit, gross exposure has been the trending metric this quarter and warrants monitoring as positions are added. All individual position caps and the drawdown limit (6.5% vs 25% ceiling) remain comfortably within bounds, and the kill switch is off with only 1 of 20 daily trades used today.
+- **Gross exposure at 60.5% of NAV** — the nearest binding-proximity limit (though with ample room remaining at 39.5% headroom)
+- **Drawdown at 6.5%** is 26% of the 25% limit, indicating the drawdown figure itself is the closest binding-proximity constraint by percentage of limit used
+- **Unrealised losses**: XOM -18,959.03 IDR, NVDA -19,670.21 IDR; continued equity weakness could breach the 25% drawdown cap
+- **Position concentration**: No individual position exceeds 20% of NAV, but the combined equity long exposure (44.8% of NAV) represents the primary risk cluster
 
 ## One Opportunity
 
-**Room exists across multiple dimensions:** 39.5% gross exposure capacity, 2 additional position slots before the max-open-positions limit, and the just-promoted IWM mean-reversion strategy (sharpe 1.66, held-out sharpe 1.24, drawdown 4.4% over 67 trades) provides a high-quality avenue for incremental allocation. The equity family concentration can be widened while staying under the 20% individual position limit, and new ETF entries can be made within the remaining gross capacity.
+- **39.5% gross capacity** remaining, 2 of 6 max open positions available
+- **IWM mean_reversion-entry1-5-period10** — the only currently promoted strategy (Sharpe 1.66 OOS, held-out Sharpe 1.24, 4.4% drawdown); offers high-quality allocation avenue given its robust promotion credentials
+- **JPM mean_reversion-entry1-5-period10** — also promoted but currently not behind any open position; could serve as secondary allocation if a position slot frees up
+- **Available slot count** (2) combined with gross room (39.5%) provides meaningful capacity for new allocation
 
 ## One Action
 
-**Hold/trim/add: ADD.** Given the available gross exposure room (39.5% of NAV) and 2 open-position slots, a modest add is recommended. Consider a small equity-family increase (e.g., adding to AAPL or XOM within the ~5% headroom per position before the 20% cap) or initiating a small IWM position to capture the promoted mean-reversion edge. Keep individual position sizes under 20% of NAV and monitor gross exposure as positions accumulate.
-
----
-*Report generated from business-snapshot.json and business-market.json. All figures in IDR unless noted.*
+- **ADD recommendation** — modest add to equity family or initiate small IWM position, keeping individual positions under the 20% limit
+- Hold existing positions (XOM, NVDA, GLD, AAPL) given stable risk profile and no immediate changes needed
+- If the desk sweep captures the IWM entry (currently blocked by the 5,000 IDR notional floor), allocate the available slot to the promoted mean-reversion candidate
+- Monitor drawdown closely; at current 6.5% with 18.5% headroom, there is room but equity weakness should be watched
