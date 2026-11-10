@@ -1,39 +1,27 @@
-# Standing Portfolio Patrol – 2026-11-10
+# Standing Portfolio Report — 2026-11-10
+
+Source: /home/stocks/state/business-snapshot.json, /home/stocks/state/business-market.json.
 
 ## Capital
 
-- **NAV**: IDR 935,074.18
-- **Cash**: IDR 662,156.05
-- **Gross Exposure**: IDR 565,256.19
-- **Open Positions**: 4
-- **Realised PnL**: IDR -23,689.54
-- **Fees Paid**: IDR 3,558.52
+- NAV: 935,074.18 IDR · Cash: 662,156.05 IDR · Gross: 565,256.19 IDR · Net: 272,918.13 IDR
+- Leverage: 0.60x · Drawdown: 6.5% (limit 25%) · Realized PnL: -23,689.54 IDR · Fees paid: 3,558.52 IDR
+- Open positions: 4 (XOM long, NVDA long, GLD short, AAPL long)
 
 ## Exposure
 
-| Symbol | Family   | Side | % of NAV |
-|--------|----------|------|----------|
-| XOM    | equities | buy  | 14.59%   |
-| NVDA   | equities | buy  | 14.77%   |
-| GLD    | etfs     | sell | 15.63%   |
-| AAPL   | equities | buy  | 15.46%   |
+- Gross exposure 60.5% of NAV; equity longs XOM, NVDA, AAPL; GLD short 15.6% of NAV.
+- Equity longs are 44.8% NAV (XOM 14.6%, NVDA 14.8%, AAPL 15.5%); ETF short GLD is 15.6% NAV.
+- No position above the 20% instrument cap; 2 positions remain available within the 6-position limit.
 
-- **Equities total**: 3 positions, 44.82% of NAV
-- **ETFs total**: 1 position, 15.63% of NAV
-- **Key limits proximity**:
-  - Max Gross Exposure: 60.5% of 100% limit (39.5% room)
-  - Max Drawdown: 6.5% of 25% limit (18.5% room)
-  - Max Open Positions: 4 of 6 (2 positions room)
-  - Max Daily Trades: 1 of 20 (19 trades room)
+## One risk
 
-## One Risk: Max drawdown proximity
+Drawdown at 6.5% of the 25% limit is the nearest binding-proximity constraint; NVDA is down 21.1% over 20 sessions with -19,670.21 IDR unrealised loss, and XOM is down 13.9% over 20 sessions with -18,959.03 IDR unrealised loss. Continued equity weakness could push drawdown past the 25% cap if losses continue unchecked.
 
-The nearest binding-proximity limit is the max drawdown at 6.5% (26% of the 25% limit used). While not immediately breached, the drawdown is consuming a quarter of the allowed buffer. XOM and NVDA carry the largest unrealised losses at ~14% each, and continued erosion toward the 25% ceiling should be monitored closely.
+## One opportunity
 
-## One Opportunity: Gross exposure room
+The portfolio has 33.3% headroom on the 6-position limit (2 slots remaining) and 39.5% headroom on gross exposure (60.5% of 100% limit). The IWM-mean_reversion-entry1-5-period10 strategy is promoted with OOS Sharpe 1.66, held-out Sharpe 1.24, and 4.4% drawdown over 22 held-out trades, suggesting room to add diversified exposure without overloading equity concentration.
 
-Gross exposure sits at 60.5% of NAV against a 100% limit, leaving 39.5% of room available. Additionally, 2 of 6 maximum open positions remain unoccupied, providing capacity to scale if strategy signals warrant it. The IWM mean-reversion strategy (promoted) shows a 4.4% drawdown and 1.66 held-out sharpe, indicating viable room to add balanced exposure.
+## One action
 
-## One Action: Hold
-
-**Hold** all current positions. Drawdown is within acceptable bounds, gross exposure has significant room (39.5%), and only 1 of 20 daily trades have been executed. No position-level trim is triggered yet, but monitor XOM and NVDA unrealised losses as they approach the 15% individual-position watch threshold. Add only when a strategy clears promotion and gross exposure remains comfortably below the 100% cap.
+Hold the existing positions and do not add NVDA or XOM size while unrealised losses persist; let signal reversals close the legs. If the desk sweep captures the IWM entry (currently blocked by the 5,000 IDR notional floor), allocate the available position slot to the promoted mean-reversion candidate instead of extending losing equities.
