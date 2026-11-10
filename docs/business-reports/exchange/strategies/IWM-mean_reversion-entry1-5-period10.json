@@ -1,0 +1,1 @@
+{"id": "IWM-mean_reversion-entry1-5-period10", "name": "IWM mean_reversion period10 entry1.5", "market": "etfs", "symbols": ["IWM"], "type": "mean_reversion", "params": {"period": 10, "entry": 1.5}, "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-11-10.md"}
