@@ -1,0 +1,1 @@
+{"id": "IWM-mean_reversion-entry1-5-period10", "result": "pass", "validatedBy": "quality_assurance", "evidence": "/home/stocks/virtual-office/docs/business-reports/validation-2026-11-10.md", "notes": "all five promotion criteria clear: sharpe 1.67>=1, held-out sharpe 1.24>=0.5, 67 trades>=30, 22 held-out trades>=10, drawdown 4.37%<=25%"}
