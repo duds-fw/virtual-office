@@ -25,6 +25,8 @@
  *        clears the criteria — explicitly, and on the record
  *   AC16 the market series carries the session that has just closed, and no
  *        bar for a session that is still running
+ *   AC17 the market feed never bursts a provider's rate limit, and never
+ *        spends the same probe twice
  *
  * The harness runs against an isolated state directory and seeds its own
  * market prices, so it never touches live office data and never calls a
@@ -1160,14 +1162,97 @@ console.log('\nAC16 the series carries the session that has just closed');
   } finally {
     global.fetch = realFetch;
   }
-})().then(
-  () => {
-    console.log(`\n${pass} passed, ${fail} failed`);
-    process.exit(fail ? 1 : 0);
-  },
-  (e) => {
-    console.log(`  FAIL  the harness threw :: ${e && e.stack ? e.stack : e}`);
-    console.log(`\n${pass} passed, ${fail} failed`);
-    process.exit(1);
+})()
+  .then(() => alphavantageSection())
+  .then(
+    () => {
+      console.log(`\n${pass} passed, ${fail} failed`);
+      process.exit(fail ? 1 : 0);
+    },
+    (e) => {
+      console.log(`  FAIL  the harness threw :: ${e && e.stack ? e.stack : e}`);
+      console.log(`\n${pass} passed, ${fail} failed`);
+      process.exit(1);
+    }
+  );
+
+// -------------------------------------------------------------------- AC17
+
+/**
+ * The AlphaVantage free tier: one request per second, 25 a day, and the
+ * full history is premium-only.
+ *
+ * The provider is stubbed — the harness counts the calls the office makes
+ * and answers the premium probe the way a free key is answered. Two things
+ * are measured: the gap between two calls, and how many calls the office
+ * makes for a refresh of several symbols.
+ */
+async function alphavantageSection() {
+  console.log('\nAC17 the feed never bursts a provider\'s rate limit');
+  const avCalls = [];
+  const realFetch = global.fetch;
+  const avBar = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+  const avSpec = (symbol) => ({
+    provider: 'alphavantage',
+    symbol,
+    market: 'futures',
+    currency: 'USD',
+    assetClass: 'stocks',
+  });
+  // A free key: the full history is refused, the compact history is served.
+  const respond = (url) => {
+    const u = String(url);
+    avCalls.push({ url: u, at: Date.now() });
+    const body = u.includes('outputsize=full')
+      ? { Information: 'outputsize=full is a premium-only feature for this plan.' }
+      : {
+        'Time Series (Daily)': {
+          [avBar]: { '1. open': '100', '2. high': '101', '3. low': '99', '4. close': '100.5', '5. volume': '10' },
+        },
+      };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+    };
+  };
+
+  try {
+    process.env.ALPHAVANTAGE_API_KEY = 'harness-key';
+    global.fetch = async (url) => respond(url);
+
+    // --- the pacing: two calls are never less than a second apart
+    delete process.env.ALPHAVANTAGE_MIN_INTERVAL_MS;
+    check('the alphavantage gap is a second by default',
+      market.ALPHAVANTAGE_MIN_INTERVAL_MS === 1000, String(market.ALPHAVANTAGE_MIN_INTERVAL_MS));
+    market.beginRefresh();
+    avCalls.length = 0;
+    await market.refresh(avSpec('AVPACE'));
+    const gaps = avCalls.slice(1).map((c, i) => c.at - avCalls[i].at);
+    check('two alphavantage calls are never issued less than a second apart',
+      gaps.length > 0 && gaps.every((g) => g >= 1000), JSON.stringify(gaps));
+
+    // --- the entitlement: one probe for the whole refresh
+    process.env.ALPHAVANTAGE_MIN_INTERVAL_MS = '0';
+    market.beginRefresh();
+    avCalls.length = 0;
+    const symbols = ['AVONE', 'AVTWO', 'AVTHREE'];
+    for (const symbol of symbols) await market.refresh(avSpec(symbol));
+    const callsFor = (symbol) => avCalls.filter((c) => c.url.includes(`symbol=${symbol}`)).length;
+    const probes = avCalls.filter((c) => c.url.includes('outputsize=full')).length;
+    check('the first symbol pays for the one probe and its retry',
+      callsFor('AVONE') === 2, String(callsFor('AVONE')));
+    check('every symbol after the entitlement is known costs exactly one call',
+      callsFor('AVTWO') === 1 && callsFor('AVTHREE') === 1,
+      `AVTWO=${callsFor('AVTWO')} AVTHREE=${callsFor('AVTHREE')}`);
+    check('the premium probe is made once for the whole refresh',
+      probes === 1, String(probes));
+    check('the refresh made one call per symbol and one probe',
+      avCalls.length === symbols.length + 1, String(avCalls.length));
+  } finally {
+    global.fetch = realFetch;
+    delete process.env.ALPHAVANTAGE_API_KEY;
+    delete process.env.ALPHAVANTAGE_MIN_INTERVAL_MS;
   }
-);
+}

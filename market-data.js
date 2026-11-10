@@ -275,20 +275,134 @@ async function fetchBinance(symbol, market, now = Date.now()) {
  * sessions); `outputsize=full` is premium-only. The free key still serves
  * enough history to backtest a rule, so the office tries full, falls back
  * to compact on the premium gate, and survives either way.
+ *
+ * The free tier also allows ONE request per second. Every request this
+ * adapter makes goes through `paceAlphaVantage`, so two calls are never
+ * issued closer than `ALPHAVANTAGE_MIN_INTERVAL_MS` apart, however many
+ * symbols are refreshed. The pacing lives here, so the keyless providers
+ * are not slowed down by the one provider that needs it.
+ *
+ * Whether the key may have the full history is settled ONCE per refresh:
+ * the first symbol finds out, and every symbol after it asks for that size
+ * directly — one call each, instead of a probe and a retry for each symbol.
  */
-async function fetchAlphaVantage(symbol, outputsize = 'full', now = Date.now()) {
-  const key = process.env.ALPHAVANTAGE_API_KEY;
-  if (!key) throw new Error('ALPHAVANTAGE_API_KEY not set');
+const ALPHAVANTAGE_MIN_INTERVAL_MS = 1000;
+
+/**
+ * The gap between two AlphaVantage requests.
+ *
+ * Read on every call, so the harness may set it to 0 and run without
+ * waiting. The production default is the free tier's own limit.
+ */
+function alphaVantageIntervalMs() {
+  const raw = Number(process.env.ALPHAVANTAGE_MIN_INTERVAL_MS);
+  return Number.isFinite(raw) && raw >= 0 ? raw : ALPHAVANTAGE_MIN_INTERVAL_MS;
+}
+
+// When the last request went out, and the chain that keeps two callers from
+// taking the same slot.
+let avLastRequestAt = 0;
+let avGate = Promise.resolve();
+
+/** Wait for the free tier's next slot, then take it. */
+function paceAlphaVantage() {
+  const slot = avGate.then(async () => {
+    const interval = alphaVantageIntervalMs();
+    // The clock is re-read after every wait: a timer that wakes a
+    // millisecond early must not shorten the gap the tier allows.
+    for (;;) {
+      const wait = avLastRequestAt + interval - Date.now();
+      if (wait <= 0) break;
+      await new Promise((r) => setTimeout(r, wait));
+    }
+    avLastRequestAt = Date.now();
+  });
+  avGate = slot.catch(() => {});
+  return slot;
+}
+
+// The entitlement of the current refresh: null until it is settled.
+let avEntitlement = null;
+let avEntitlementKey = null;
+
+/**
+ * Open a refresh pass.
+ *
+ * The provider entitlement is settled again inside it: the first symbol
+ * finds out what the key may have, and the rest of the pass asks for that
+ * size directly.
+ */
+function beginRefresh() {
+  avEntitlement = null;
+  avEntitlementKey = null;
+}
+
+/** The entitlement of the key in use, or null when it is not settled yet. */
+function alphaVantageEntitlement() {
+  const key = process.env.ALPHAVANTAGE_API_KEY || '';
+  if (key !== avEntitlementKey) {
+    // A different key is a different entitlement.
+    avEntitlement = null;
+    avEntitlementKey = key;
+  }
+  return avEntitlement;
+}
+
+/** Record what the key is entitled to, for the rest of the refresh. */
+function settleAlphaVantageEntitlement(size) {
+  avEntitlement = size;
+  avEntitlementKey = process.env.ALPHAVANTAGE_API_KEY || '';
+}
+
+/**
+ * The premium gate, in the provider's own words.
+ *
+ * A rate limit is NOT a premium gate: the two are told apart here, so a
+ * throttled key is reported as throttled instead of being quietly moved
+ * down to a smaller history.
+ */
+function isPremiumGate(body) {
+  const message = [body && body['Error Message'], body && body.Note, body && body.Information]
+    .filter((m) => typeof m === 'string')
+    .join(' ');
+  return /premium|outputsize/i.test(message);
+}
+
+/** One AlphaVantage request, at the free tier's pace. */
+async function alphaVantageRequest(symbol, outputsize) {
+  const key = process.env.ALPHAVANTAGE_API_KEY || '';
   const url =
     `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(symbol)}` +
     `&outputsize=${outputsize}&apikey=${encodeURIComponent(key)}`;
-  const body = await httpGet(url);
+  await paceAlphaVantage();
+  return httpGet(url);
+}
+
+/**
+ * Daily OHLCV for one symbol.
+ *
+ * `outputsize` is the size the caller insists on. Left unset, the size the
+ * key is entitled to is used, and the entitlement is settled the first time
+ * the provider answers: a premium gate is remembered, so the rest of the
+ * refresh asks for compact and costs one call per symbol.
+ */
+async function fetchAlphaVantage(symbol, outputsize = null, now = Date.now()) {
+  if (!process.env.ALPHAVANTAGE_API_KEY) throw new Error('ALPHAVANTAGE_API_KEY not set');
+  const settled = alphaVantageEntitlement();
+  const size = outputsize || settled || 'full';
+  const body = await alphaVantageRequest(symbol, size);
   const series = body && body['Time Series (Daily)'];
   if (!series || typeof series !== 'object') {
-    // Free tiers: retry compact if only premium blocks full.
-    if (outputsize === 'full') return fetchAlphaVantage(symbol, 'compact', now);
+    // The premium gate: the full history is not on this plan. Settle the
+    // entitlement for the rest of the refresh and ask for compact instead.
+    if (size === 'full' && isPremiumGate(body)) {
+      settleAlphaVantageEntitlement('compact');
+      return fetchAlphaVantage(symbol, 'compact', now);
+    }
     throw new Error((body && body['Error Message']) || (body && body.Note) || (body && body.Information) || 'no series');
   }
+  if (size === 'full') settleAlphaVantageEntitlement('full');
+  else if (settled) settleAlphaVantageEntitlement(settled);
   const bars = Object.entries(series).map(([date, row]) => ({
     t: date,
     o: row['1. open'],
@@ -614,9 +728,8 @@ async function refresh(spec) {
     else if (spec.provider === 'binance') fetched = await fetchBinance(spec.binanceSymbol || spec.symbol, 'spot');
     else if (spec.provider === 'binance_perp') fetched = await fetchBinance(spec.binanceSymbol || spec.symbol, 'futures');
     else if (spec.provider === 'alphavantage') {
-      // Free tier limits burst to 1 call/sec; pace this symbol only so the
-      // keyless providers stay instant.
-      await new Promise((r) => setTimeout(r, 1500));
+      // The free tier's pace and the entitlement live in the adapter, so the
+      // keyless providers are not slowed down by the one provider that needs it.
       fetched = await fetchAlphaVantage(spec.symbol);
     } else throw new Error(`unknown provider ${spec.provider}`);
 
@@ -640,6 +753,8 @@ async function refresh(spec) {
 /** Refresh everything that is enabled. One line per instrument, no payloads. */
 async function refreshAll() {
   const results = [];
+  // A new pass settles the provider entitlement again, inside this pass.
+  beginRefresh();
   for (const spec of universe()) {
     if (!spec.enabled) {
       results.push({ symbol: spec.symbol, market: spec.market, ok: false, skipped: true, reason: spec.requires || 'disabled' });
@@ -734,6 +849,9 @@ module.exports = {
   // measure them against a stubbed provider instead of a live one.
   fetchNasdaq,
   fetchFrankfurter,
+  fetchAlphaVantage,
+  beginRefresh,
+  ALPHAVANTAGE_MIN_INTERVAL_MS,
   readCache,
   writeCache,
   CACHE_DIR,
