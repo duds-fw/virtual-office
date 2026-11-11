@@ -1,0 +1,1 @@
+{"id": "AAPL-trend-fast10-slow20", "name": "AAPL 10/20 Trend Crossover", "market": "equities", "symbols": ["AAPL"], "type": "trend", "params": {"fast": 10, "slow": 20}, "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-11-11.md"}
