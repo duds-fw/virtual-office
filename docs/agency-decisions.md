@@ -705,3 +705,36 @@ name — not a site that deadlocks its own pipeline in the middle of a sprint.
 documents: they name its 21 people, its 9 departments and its gates, and were
 ratified by the owner on 2026-10-28. The tech office's documents stay as they
 were (ratified 2026-10-26) and still describe its own 17 roles.
+
+## D12 — Is the Claude/Kiro model offered as a free-tier model in the office? → **No. It is out of the free tier, at both sites.**
+
+The owner's instruction of 2026-11-13: remove `kiro/claude-sonnet-4.5-1m` from
+the office's free-tier option. The office keeps two copies of the ladder — the
+tech office (`/home/opencode/virtual-office`) and the stockbroker site
+(`/home/stocks/virtual-office`) — and both carry the removal, because a model
+the office still serves as a free option at one site is still served as a free
+option. `MODEL_POLICY.free` in each now opens with `ollama-cloud/beam`, and
+the route is gone from the candidates the router builds, from the routing state
+the API reports (16 candidates → 15), and from the model hierarchy the console
+renders.
+
+**D12.1 — The removal is proved in a browser, not asserted.** The Integrations
+screen renders every model the office can serve, so the screen definition now
+checks that no removed route is offered, that the free tier is still offered,
+and that the hierarchy lists models at all. With the entry restored the check
+fails, which is what makes a green run mean something: a check that cannot fail
+proves nothing.
+
+**D12.2 — The Kiro route stays in the owner's own OpenCode.** The owner's
+OpenCode configuration keeps `providers.kiro` — the plugin's Anthropic protocol,
+the account's live model list, and `modelID: auto` for the 1M-context model,
+after the `Invalid tool use format.` fault was traced to an openai-compatible
+override of that provider. That is the owner's tool, not the office's service:
+the office does not offer the model as a free tier, and the owner's own
+sessions may still use it.
+
+**D12.3 — A policy change reaches the served ladder only through a restart.**
+The router builds its candidates from the policy at load and holds them in
+memory, so a change to `MODEL_POLICY` takes effect when the service restarts.
+A change that is not followed by a restart leaves the office serving the old
+ladder while the file says otherwise.
