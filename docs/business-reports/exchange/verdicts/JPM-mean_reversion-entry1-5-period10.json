@@ -1,0 +1,1 @@
+{"id": "JPM-mean_reversion-entry1-5-period10", "result": "pass", "validatedBy": "quality_assurance", "evidence": "/home/stocks/virtual-office/docs/business-reports/validation-2026-11-12.md", "notes": "all five promotion criteria cleared: sharpe 1.007>=1, oos_sharpe 1.623>=0.5, trades 64>=30, oos_trades 14>=10, drawdown 5.21%<=25%"}
