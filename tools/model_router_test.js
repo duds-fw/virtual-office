@@ -32,6 +32,11 @@ const FREE = router.MODEL_POLICY.free;
 const PAID = router.MODEL_POLICY.paid;
 const FREE_KEY = FREE[0];
 const PAID_KEY = PAID[0];
+// A free model whose provider offers more than one free model. The cases
+// about a provider refusing are about the PROVIDER, so they need one that
+// has siblings: a provider with a single model would be exhausted by the
+// refusal of that model and would prove nothing about the provider.
+const MULTI_FREE_KEY = FREE.find((k) => FREE.filter((x) => x.split('/')[0] === k.split('/')[0]).length > 1) || FREE[0];
 
 /** A prober that answers from a table, and counts what it was asked. */
 function prober(table) {
@@ -134,8 +139,8 @@ function prober(table) {
   console.log('--- a quota refusal exhausts the provider, not just the model ---');
   {
     router.resetState();
-    const provider = FREE_KEY.split('/')[0];
-    const refused = router.noteRefusal(FREE_KEY, 'Free usage limit reached. Connect a provider to keep going.');
+    const provider = MULTI_FREE_KEY.split('/')[0];
+    const refused = router.noteRefusal(MULTI_FREE_KEY, 'Free usage limit reached. Connect a provider to keep going.');
     check('a quota refusal is recognised', refused === true);
     const st = router.status();
     const sameProvider = st.candidates.filter((c) => c.key.split('/')[0] === provider);
@@ -153,31 +158,38 @@ function prober(table) {
   console.log('--- a provider that refuses mid-ladder is not probed again ---');
   {
     router.resetState();
-    const provider = FREE_KEY.split('/')[0];
+    const provider = MULTI_FREE_KEY.split('/')[0];
     const calls = [];
     const p = async (c) => {
       calls.push(c.key);
-      if (c.key === FREE_KEY) {
+      if (c.key === MULTI_FREE_KEY) {
         // The real prober reports a quota refusal this way.
         router.noteRefusal(c.key, 'Free usage limit reached. Connect a provider to keep going.');
         router.simulateOutcome(c.key, { healthy: false, lastChecked: Date.now(), lastError: 'usage limit reached' });
         return { ...c, healthy: false };
       }
-      router.simulateOutcome(c.key, { healthy: true, lastChecked: Date.now(), lastError: null });
-      return { ...c, healthy: true };
+      if (c.key === PAID_KEY) {
+        router.simulateOutcome(c.key, { healthy: true, lastChecked: Date.now(), lastError: null });
+        return { ...c, healthy: true };
+      }
+      // The rest of the free ladder cannot serve either, so the router has to
+      // walk past it to reach the paid route. A free model that answers here
+      // would end the case early and the ladder would never be walked.
+      router.simulateOutcome(c.key, { healthy: false, lastChecked: Date.now(), lastError: 'probe failed' });
+      return { ...c, healthy: false };
     };
     const m = await router.selectModel({ probeFn: p });
     check('the paid route is chosen', !!m && m.key === PAID_KEY, JSON.stringify(m));
     check('the dead provider is not probed again',
-      !calls.some((k) => k !== FREE_KEY && k.split('/')[0] === provider), calls.join(','));
+      !calls.some((k) => k !== MULTI_FREE_KEY && k.split('/')[0] === provider), calls.join(','));
     check('the paid route was probed', calls.includes(PAID_KEY), calls.join(','));
   }
 
   console.log('--- a refusal that is not about quota does not exhaust the provider ---');
   {
     router.resetState();
-    const provider = FREE_KEY.split('/')[0];
-    const refused = router.noteRefusal(FREE_KEY, 'no response in time');
+    const provider = MULTI_FREE_KEY.split('/')[0];
+    const refused = router.noteRefusal(MULTI_FREE_KEY, 'no response in time');
     check('a non-quota refusal is not a quota refusal', refused === false);
     const st = router.status();
     const sameProvider = st.candidates.filter((c) => c.key.split('/')[0] === provider);
