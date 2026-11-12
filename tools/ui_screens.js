@@ -263,17 +263,28 @@ const SCREENS = {
   integrations: {
     label: 'Integrations',
     enter: [{ kind: 'route', route: 'integrations' }],
-    ready: [{ selector: '#fdContent .fd-row', kind: 'count', value: 1 }],
+    ready: [
+      { selector: '#fdContent .fd-row', kind: 'count', value: 1 },
+      // The model hierarchy is filled from the capacity read model, so the
+      // screen is not ready until that panel actually holds a model.
+      { selector: '#fdContent', kind: 'js', expr: 'Array.from(document.querySelectorAll("#fdContent .fd-panel")).filter(function (p) { return /Model hierarchy/i.test((p.querySelector("h2") || {}).textContent || ""); }).reduce(function (n, p) { return n + p.querySelectorAll(".fd-row").length; }, 0)' },
+    ],
     settle: 600,
     measures: [
       { id: 'title', kind: 'textValue', selector: '#fdContent .fd-page-head h1' },
       { id: 'rows', kind: 'count', selector: '#fdContent .fd-row' },
       { id: 'facts', kind: 'count', selector: '#fdContent .fd-kv' },
+      { id: 'modelRows', kind: 'js', expr: 'Array.from(document.querySelectorAll("#fdContent .fd-panel")).filter(function (p) { return /Model hierarchy/i.test((p.querySelector("h2") || {}).textContent || ""); }).reduce(function (n, p) { return n + p.querySelectorAll(".fd-row").length; }, 0)' },
+      { id: 'kiroRows', kind: 'js', expr: 'Array.from(document.querySelectorAll("#fdContent .fd-panel")).filter(function (p) { return /Model hierarchy/i.test((p.querySelector("h2") || {}).textContent || ""); }).reduce(function (n, p) { return n + Array.from(p.querySelectorAll(".fd-row-title")).filter(function (t) { return /kiro/i.test(t.textContent || ""); }).length; }, 0)' },
+      { id: 'freeRows', kind: 'js', expr: 'Array.from(document.querySelectorAll("#fdContent .fd-panel")).filter(function (p) { return /Model hierarchy/i.test((p.querySelector("h2") || {}).textContent || ""); }).reduce(function (n, p) { return n + Array.from(p.querySelectorAll(".fd-row-sub")).filter(function (s) { return /^free tier/i.test((s.textContent || "").trim()); }).length; }, 0)' },
     ],
     checks: [
       { label: 'the integrations screen is the screen', measure: 'title', op: 'eq', value: 'Integrations' },
       { label: 'the models and the channel are listed', measure: 'rows', op: 'gte', value: 1 },
       { label: 'the budget is stated', measure: 'facts', op: 'gte', value: 1 },
+      { label: 'the model hierarchy lists the models the office can serve', measure: 'modelRows', op: 'gte', value: 1 },
+      { label: 'the removed free route is not offered', measure: 'kiroRows', op: 'eq', value: 0 },
+      { label: 'the free tier is still offered', measure: 'freeRows', op: 'gte', value: 1 },
     ],
   },
 

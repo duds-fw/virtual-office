@@ -25,7 +25,6 @@ const MODEL_POLICY_FILE = path.join(OFFICE_ROOT, 'config', 'model-policy.json');
 /** Free first, paid last. */
 const MODEL_POLICY = {
   free: [
-    'kiro/claude-sonnet-4.5-1m',
     'ollama-cloud/beam',
     'ollama-cloud/gemma4:31b',
     'ollama-cloud/gpt-oss:20b',
