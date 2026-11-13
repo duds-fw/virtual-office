@@ -369,6 +369,36 @@ function paceAlphaVantage() {
   return slot;
 }
 
+// The API key, resolved once per process and cached. It comes from
+// ALPHAVANTAGE_API_KEY, or from a credential file the owner keeps beside
+// this checkout — the desk runs bare, with no shell wrapper to export the
+// variable, so the file is what carries the key into the process. The key
+// is never logged or echoed here: it is read, kept and used, nothing else.
+let avApiKeyCache = null;
+
+/** The key in use, or '' when none can be found. Never throws, never logs. */
+function alphaVantageApiKey() {
+  if (avApiKeyCache !== null) return avApiKeyCache;
+  let key = '';
+  try {
+    key = (process.env.ALPHAVANTAGE_API_KEY || '').trim();
+  } catch (e) { key = ''; }
+  if (!key) {
+    try {
+      const raw = fs.readFileSync('/home/stocks/alphavantage.env', 'utf8');
+      const line = raw.split(/\r?\n/).find((l) => l.startsWith('ALPHAVANTAGE_API_KEY='));
+      if (line) key = line.slice('ALPHAVANTAGE_API_KEY='.length).trim();
+    } catch (e) { key = ''; }
+  }
+  if (!key) {
+    try {
+      key = fs.readFileSync('/home/stocks/alphavantage.secret', 'utf8').trim();
+    } catch (e) { key = ''; }
+  }
+  avApiKeyCache = key;
+  return key;
+}
+
 // The entitlement of this process: null until the key's tier is settled.
 // It is NOT reset per refresh — a tier that is already known is not paid
 // for again, so a refresh costs no probe. A different key is a different
