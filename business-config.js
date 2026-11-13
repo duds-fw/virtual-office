@@ -124,6 +124,9 @@ const MARKETS = {
     traditional: {
       provider: 'alphavantage',
       enabled: true,
+      // CL is WTI crude, XAUUSD is gold spot: commodities, not crypto — the
+      // asset class picks the session-move limit the integrity verdict uses.
+      assetClass: 'commodity',
       symbols: ['CL', 'XAUUSD'],  // AlphaVantage tickers (CL=WTI crude, XAUUSD=gold spot — GC futures not served by AlphaVantage). ES dropped: AlphaVantage 'ES' is not S&P500 futures.
       requires: 'ALPHAVANTAGE_API_KEY',
       note: 'Traditional futures feed needs one provider key; crypto perpetuals are trading today.',
@@ -215,6 +218,9 @@ const DATA_INTEGRITY = {
     index: 0.3,
     fx: 0.05,
     crypto: 0.5,
+    // WTI crude and gold spot: a commodity can gap hard in a crisis but a
+    // 50% single-session move (the crypto limit) is not a credible print.
+    commodity: 0.2,
   },
 };
 

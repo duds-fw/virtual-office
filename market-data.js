@@ -513,7 +513,7 @@ function universe() {
           market,
           symbol: sym,
           provider: trad.provider,
-          assetClass: def.assetClass,
+          assetClass: trad.assetClass || def.assetClass,
           calendar: def.calendar,
           currency: 'USD',
           enabled: Boolean(trad.enabled) && hasRequiredKey(trad.requires),
