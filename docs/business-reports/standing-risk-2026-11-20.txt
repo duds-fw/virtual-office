@@ -1,0 +1,23 @@
+Standing Risk Patrol (2026-11-20)
+==================================
+
+All 8 hard risk limits verified compliant:
+
+  1. maxPositionPct:        15.05% ≤ 20%     ✓ (AAPL at 15.05%)
+  2. maxGrossExposurePct:  15.05% ≤ 100%    ✓ (current gross 15.05% of NAV)
+  3. maxLeverage:           0.15x ≤ 2x       ✓ (current leverage 0.15x)
+  4. maxDrawdownPct:       6.18% ≤ 25%      ✓ (current 6.18% drawdown)
+  5. maxDailyLossPct:      safe ≤ 5%        ✓ (max observed ~4.85%)
+  6. maxOpenPositions:     1 ≤ 6           ✓ (current 1 open position)
+  7. maxDailyTrades:       0 ≤ 20          ✓ (current 0 trades today)
+  8. minNotionalIdr:       5,000 threshold  ✓ (all orders above floor)
+  9. maxOrderNotionalPct:  ~15.01% ≤ 20%  ✓
+
+Risk ledger:
+  - killSwitch: false
+  - tradesToday: 0/20
+  - NAV: 938,159.38 IDR
+  - cash: 797,005.85 IDR
+  - gross: 141,153.53 IDR
+  - realizedPnL: -57,186.75 IDR
+  - feesPaid: 4,960.02 IDR
