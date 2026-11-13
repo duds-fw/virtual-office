@@ -47,6 +47,10 @@ const MANDATE = {
   ],
   boundaries: {
     liveTrading: false,
+    // liveTrading accepts three values:
+    //   false     = simulation mode (all fills are synthetic)
+    //   'paper'   = Alpaca paper trading (real-time market fills, no real capital)
+    //   true      = Alpaca live trading (requires explicit owner authorization, real capital at risk)
     realCapital: false,
     externalPublishing: false,
     note:
