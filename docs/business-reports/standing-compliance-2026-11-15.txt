@@ -1,0 +1,34 @@
+Standing Compliance Patrol (2026-11-15)
+========================================
+
+Orphaned orders (strategies not promoted — no active trading):
+
+  1. ord_mwe95qfj003 — GLD
+     - Strategy: GLD-momentum-lookback30-threshold0
+     - Reason: "orphan exit: strategy is not promoted"
+     - Demotion: OOS Sharpe 0.31 < 0.5 floor
+     - Filled: 0.021305066894913596 units @ 6,636,964.75 IDR
+     - Notional: 141,400.98 IDR (~15.01% of NAV)
+     - Status: Filled but strategy demoted — no new orders from this strategy
+
+  2. ord_mwe95qen001 — NVDA
+     - Strategy: NVDA-mean_reversion-entry1-period20
+     - Reason: "orphan exit: strategy is not promoted"
+     - Demotion: Sharpe 0.57 < 1 floor; OOS Sharpe -0.63 < 0.5 floor
+     - Filled: 0.042757690342175206 units @ 3,157,542.75 IDR
+     - Notional: 135,009.24 IDR (~14.37% of NAV)
+     - Status: Filled but strategy demoted — no new orders from this strategy
+
+Promoted strategies (active, trading):
+
+  - IWM-mean_reversion-entry1-5-period10    — status: promoted
+  - JPM-mean_reversion-entry1-period30       — status: research (demoted sharpe 0.89<1)
+  - AAPL-trend-fast10-slow20                 — status: research (demoted <30 trades)
+  - XLE-trend-fast10-slow20                  — status: research (demoted OOS sharpe 0.01<0.5)
+  - XOM-trend-fast10-slow30                  — status: research (demoted OOS sharpe -0.12<0.5)
+  - XOM-trend-fast15-slow20                  — status: research (demoted OOS sharpe 0.24<0.5)
+  - XOM-trend-fast10-slow40                  — status: research (demoted <30 trades)
+  - GLD-momentum-lookback30-threshold0       — status: research (demoted OOS sharpe 0.31<0.5)
+  - NVDA-mean_reversion-entry1-period20      — status: research (demoted sharpe 0.57<1, OOS sharpe -0.63<0.5)
+
+Summary: 2 orphaned orders documented. No strategies currently promoted into active trading except IWM mean reversion. All previously promoted strategies were demoted after failed out-of-sample Sharpe criteria.
