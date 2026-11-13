@@ -27,6 +27,33 @@ const fs = require('fs');
 const path = require('path');
 const config = require('./business-config');
 
+// Wire the AlphaVantage credential into the process when it is supplied as a
+// file rather than an exported variable: the owner keeps the key in
+// /home/stocks/alphavantage.env (or .secret), and the service must carry it
+// into process.env so the traditional-futures family can be enabled. This is
+// skipped in the test harness (AGENCY_STATE_DIR set) so the gap assertions
+// stay deterministic.
+function loadAlphaVantageKeyFromFile() {
+  const candidates = [
+    '/home/stocks/alphavantage.env',
+    '/home/stocks/alphavantage.secret',
+    '/home/stocks/live-secret/alphavantage.secret',
+  ];
+  for (const f of candidates) {
+    try {
+      const raw = fs.readFileSync(f, 'utf8').trim();
+      const line = raw.split(/\r?\n/).find((l) => l.startsWith('ALPHAVANTAGE_API_KEY='));
+      const val = line ? line.slice('ALPHAVANTAGE_API_KEY='.length).trim() : raw;
+      if (val) return val;
+    } catch (e) { /* try next */ }
+  }
+  return '';
+}
+if (!process.env.AGENCY_STATE_DIR && !process.env.ALPHAVANTAGE_API_KEY) {
+  const k = loadAlphaVantageKeyFromFile();
+  if (k) process.env.ALPHAVANTAGE_API_KEY = k;
+}
+
 const { STATE: STATE_DIR } = require('./site-paths');
 const CACHE_DIR = path.join(STATE_DIR, 'market');
 const UA =
@@ -384,16 +411,7 @@ function alphaVantageApiKey() {
     key = (process.env.ALPHAVANTAGE_API_KEY || '').trim();
   } catch (e) { key = ''; }
   if (!key) {
-    try {
-      const raw = fs.readFileSync('/home/stocks/alphavantage.env', 'utf8');
-      const line = raw.split(/\r?\n/).find((l) => l.startsWith('ALPHAVANTAGE_API_KEY='));
-      if (line) key = line.slice('ALPHAVANTAGE_API_KEY='.length).trim();
-    } catch (e) { key = ''; }
-  }
-  if (!key) {
-    try {
-      key = fs.readFileSync('/home/stocks/alphavantage.secret', 'utf8').trim();
-    } catch (e) { key = ''; }
+    key = loadAlphaVantageKeyFromFile();
   }
   avApiKeyCache = key;
   return key;
