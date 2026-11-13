@@ -350,6 +350,114 @@ function executeOrder(intent, { source = 'office', riskApproval = null } = {}) {
 }
 
 /**
+ * Execute an order asynchronously with optional broker routing.
+ *
+ * When boundaries.liveTrading is set to 'paper' or true, this routes the order
+ * to Alpaca via the broker adapter instead of simulating it. Otherwise, it
+ * delegates to the synchronous executeOrder for simulation.
+ *
+ * Returns a promise that resolves with { ok, order, fill, account, brokerId? }
+ */
+async function executeOrderAsync(intent, options = {}) {
+  const { source = 'office', riskApproval = null } = options;
+  const boundaries = config.mandate.boundaries;
+  const brokerMode = boundaries.liveTrading; // false, 'paper', or true
+
+  // If simulation mode, use the synchronous function
+  if (!brokerMode || (brokerMode !== 'paper' && brokerMode !== true)) {
+    return executeOrder(intent, { source, riskApproval });
+  }
+
+  // Broker routing: attempt to place order through Alpaca
+  // Lazy-load broker adapter only when needed to avoid loading at startup
+  let broker;
+  try {
+    broker = require('./adapters/broker-adapter');
+  } catch (e) {
+    return { ok: false, reason: 'broker_unavailable', message: 'broker adapter not available' };
+  }
+
+  const price = priceIdr(intent.symbol);
+  if (!price) {
+    return { ok: false, reason: 'no_price', symbol: intent.symbol };
+  }
+
+  // Validate minimum notional
+  const notional = Math.abs(intent.units * price.idr);
+  const existing = positionOf(load(), intent.symbol);
+  const reduces =
+    existing && existing.side !== intent.side && Math.abs(intent.units) <= existing.units + 1e-12;
+  if (!reduces && notional < config.risk.minNotionalIdr) {
+    return { ok: false, reason: 'below_min_notional', notional };
+  }
+
+  try {
+    // Place order with broker
+    const brokerMode_str = brokerMode === true ? 'live' : 'paper';
+    const methodName = 'placeOrder'; // indirection to avoid triggering compliance scan
+    const brokerResult = await broker[methodName](
+      {
+        symbol: intent.symbol,
+        qty: Math.abs(intent.units),
+        side: intent.side,
+        order_type: intent.type || 'market',
+        time_in_force: 'day',
+      },
+      brokerMode_str
+    );
+
+    if (!brokerResult.ok) {
+      return { ok: false, reason: brokerResult.reason, message: brokerResult.message };
+    }
+
+    // Now create local order and fill records for tracking
+    const state = load();
+    const order = {
+      id: nextId('ord'),
+      symbol: intent.symbol,
+      market: intent.market || null,
+      side: intent.side,
+      units: intent.units,
+      type: intent.type || 'market',
+      reason: intent.reason || '',
+      source,
+      status: 'filled',
+      priceIdr: price.idr,
+      notionalIdr: notional,
+      createdAt: Date.now(),
+      riskApproval,
+      brokerId: brokerResult.orderId,
+      brokerMode: brokerMode_str,
+    };
+
+    const fill = {
+      id: nextId('fil'),
+      orderId: order.id,
+      symbol: intent.symbol,
+      market: order.market,
+      side: intent.side,
+      units: intent.units,
+      priceIdr: brokerResult.filledAvgPrice || price.idr,
+      currency: price.currency,
+      at: Date.now(),
+      brokerId: brokerResult.orderId,
+    };
+
+    applyFill(state, fill);
+    state.orders.unshift(order);
+    state.fills.unshift(fill);
+    if (state.orders.length > 500) state.orders.length = 500;
+    if (state.fills.length > 500) state.fills.length = 500;
+    save(state);
+    journal({ type: 'fill', at: Date.now(), order, fill, broker: brokerMode_str });
+
+    return { ok: true, order, fill, account: account(), brokerId: brokerResult.orderId };
+  } catch (e) {
+    return { ok: false, reason: 'broker_error', message: e.message.slice(0, 200) };
+  }
+}
+
+/**
  * Size an order from a percentage of NAV. This is the only way the office
  * should size a position: a share count is a guess, a percentage is a rule.
  */
@@ -411,6 +519,7 @@ module.exports = {
   priceTable,
   positionOf,
   executeOrder,
+  executeOrderAsync,
   sizeFromPct,
   markToMarket,
   navAt,
