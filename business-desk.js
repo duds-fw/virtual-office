@@ -883,11 +883,14 @@ function trade(tradability = new Map(market.summary({ today: clock.dateKey() }).
       }
 
       if (Math.abs(delta) * price.idr < config.risk.minNotionalIdr) {
+        // A flat book and a flat target is no signal, not a sizing problem:
+        // the two read the same under the floor, so say which one it is.
+        const noSignal = !existing && Math.abs(weight) < 1e-9;
         decisions.push({
           strategyId: s.id,
           symbol,
           action: 'skipped',
-          reason: 'below the notional floor',
+          reason: noSignal ? 'no entry signal' : 'below the notional floor',
         });
         continue;
       }
