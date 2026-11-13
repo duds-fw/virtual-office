@@ -14,5 +14,3 @@ All other instruments (AAPL, MSFT, NVDA, AMZN, GOOGL, META, JPM, XOM, SPY, QQQ, 
   - missingSessions: 10 each (normalized FX/crypto gaps)
   - longestHole: 1-2 days
   - Status: All tradable
-
-Gaps directory: 1 file — standing-data-2026-11-14.txt

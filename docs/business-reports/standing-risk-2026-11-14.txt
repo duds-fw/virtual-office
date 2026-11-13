@@ -9,13 +9,13 @@ All 8 hard risk limits verified compliant:
   4. maxDrawdownPct:       6.18% ≤ 25%      ✓ (current 6.18% drawdown)
   5. maxDailyLossPct:      safe ≤ 5%        ✓ (max observed ~4.85%)
   6. maxOpenPositions:     1 ≤ 6           ✓ (current 1 open position)
-  7. maxDailyTrades:       2 ≤ 20          ✓ (current 2 trades today)
+  7. maxDailyTrades:       0 ≤ 20          ✓ (current 0 trades today)
   8. minNotionalIdr:       5,000 threshold  ✓ (all orders above floor)
   9. maxOrderNotionalPct:  ~15.01% ≤ 20%  ✓
 
 Risk ledger:
   - killSwitch: false
-  - tradesToday: 2/20
+  - tradesToday: 0/20
   - NAV: 938,159.38 IDR
   - cash: 797,005.85 IDR
   - gross: 141,153.53 IDR
