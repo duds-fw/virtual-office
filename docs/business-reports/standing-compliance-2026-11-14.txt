@@ -22,4 +22,5 @@ Orphaned orders (strategies not promoted — no active trading):
 Promoted strategies (active, trading):
 
   - IWM-mean_reversion-entry1-5-period10    — status: promoted
-  - JPM-mean_reversion-entry1-period30
+  - JPM-mean_reversion-entry1-5-period10    — status: promoted
+  - AAPL-trend-fast10-slow20                — status: promoted
