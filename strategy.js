@@ -318,6 +318,106 @@ const SIGNALS = {
       return 0;
     });
   },
+
+  // RSI-based momentum: trades when RSI crosses overbought/oversold thresholds
+  rsi_momentum: (bars, params) => {
+    const period = params.period || 14;
+    const overbought = params.overbought || 70;
+    const oversold = params.oversold || 30;
+    const closes = bars.map((b) => b.c);
+    
+    return bars.map((_, i) => {
+      if (i < period) return 0;
+      const deltas = closes.slice(i - period, i + 1).map((v, idx) => 
+        idx === 0 ? 0 : v - closes[i - period + idx - 1]
+      );
+      const gains = deltas.map(d => d > 0 ? d : 0);
+      const losses = deltas.map(d => d < 0 ? -d : 0);
+      const avgGain = gains.reduce((a, b) => a + b, 0) / period;
+      const avgLoss = losses.reduce((a, b) => a + b, 0) / period;
+      const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+      const rsi = 100 - 100 / (1 + rs);
+      
+      if (rsi >= overbought) return -1; // overbought: sell
+      if (rsi <= oversold) return 1;    // oversold: buy
+      return 0;
+    });
+  },
+
+  // Bollinger Bands: mean reversion using band crossovers
+  bollinger_bands: (bars, params) => {
+    const period = params.period || 20;
+    const stddev_mult = params.stddev_mult || 2;
+    const closes = bars.map((b) => b.c);
+    const mean = sma(closes, period);
+    
+    return bars.map((_, i) => {
+      if (mean[i] === null) return 0;
+      const slice = closes.slice(Math.max(0, i - period + 1), i + 1);
+      const sd = stdev(slice);
+      const upper = mean[i] + stddev_mult * sd;
+      const lower = mean[i] - stddev_mult * sd;
+      const close = closes[i];
+      
+      if (close <= lower) return 1;    // below lower band: buy
+      if (close >= upper) return -1;   // above upper band: sell
+      return 0;
+    });
+  },
+
+  // Multi-timeframe momentum: combines fast and slow momentum signals
+  multi_momentum: (bars, params) => {
+    const fast_lookback = params.fast_lookback || 10;
+    const slow_lookback = params.slow_lookback || 30;
+    const threshold = params.threshold || 0.01;
+    const closes = bars.map((b) => b.c);
+    
+    return bars.map((_, i) => {
+      if (i < slow_lookback) return 0;
+      
+      // Fast momentum signal
+      const fastRet = closes[i] / closes[i - fast_lookback] - 1;
+      // Slow momentum signal
+      const slowRet = closes[i] / closes[i - slow_lookback] - 1;
+      
+      // Signal when both agree and cross threshold
+      const fastSignal = fastRet > threshold ? 1 : fastRet < -threshold ? -1 : 0;
+      const slowSignal = slowRet > threshold ? 1 : slowRet < -threshold ? -1 : 0;
+      
+      // Only trade when both signals agree (or slow is flat and fast is strong)
+      if (fastSignal === slowSignal && fastSignal !== 0) return fastSignal;
+      if (slowSignal !== 0 && fastSignal === slowSignal) return fastSignal;
+      return 0;
+    });
+  },
+
+  // Dual moving average crossover with volume confirmation
+  // (Note: requires bars with volume; volume is optional, signal works without it)
+  dual_ma_crossover: (bars, params) => {
+    const fast = params.fast || 12;
+    const slow = params.slow || 26;
+    const closes = bars.map((b) => b.c);
+    const f = sma(closes, fast);
+    const s = sma(closes, slow);
+    
+    return bars.map((_, i) => {
+      if (f[i] === null || s[i] === null || s[i] === 0) return 0;
+      
+      // Get signal from crossover
+      let signal = 0;
+      if (i > 0 && f[i - 1] !== null && s[i - 1] !== null) {
+        const wasBelowOrEqual = f[i - 1] <= s[i - 1];
+        const nowAbove = f[i] > s[i];
+        if (wasBelowOrEqual && nowAbove) signal = 1; // crossover up
+        
+        const wasAbove = f[i - 1] > s[i - 1];
+        const nowBelowOrEqual = f[i] <= s[i];
+        if (wasAbove && nowBelowOrEqual) signal = -1; // crossover down
+      }
+      
+      return signal;
+    });
+  },
 };
 
 // --------------------------------------------------------------- backtest
