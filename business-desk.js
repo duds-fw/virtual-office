@@ -723,6 +723,69 @@ function promoteQualifying(candidates, tradability = new Map()) {
   return { promoted, skipped };
 }
 
+// ------------------------------------------------------------- orphan exit
+
+/**
+ * Exit every position no promoted strategy stands behind.
+ *
+ * The risk engine refuses to OPEN risk without a promoted strategy, so a
+ * position without one can only be a survivor of an earlier cycle — a
+ * strategy that was demoted after its orders filled. The office's rule is
+ * that such a position should not exist, and that a risk-reducing order is
+ * never blocked, so the desk closes it reduce-only on its own clock. The
+ * strategy behind a position is read from its most recent order; a position
+ * whose strategy is gone from the registry, or was never recorded, is an
+ * orphan by the same rule.
+ */
+function exitOrphans() {
+  const state = portfolio.load();
+  const registry = strategy.list();
+  const decisions = [];
+  let orders = 0;
+
+  // The most recent order per symbol carries the strategy that placed it.
+  const backing = new Map();
+  for (const o of state.orders || []) {
+    const prev = backing.get(o.symbol);
+    if (!prev || (o.createdAt || 0) > (prev.createdAt || 0)) backing.set(o.symbol, o);
+  }
+
+  for (const pos of state.positions || []) {
+    const order = backing.get(pos.symbol);
+    const strategyId = order
+      ? order.strategyId || String(order.reason || '').split(':')[0].trim()
+      : '';
+    const behind = registry.find((s) => s.id === strategyId);
+    if (behind && behind.status === 'promoted') continue;
+
+    const close = riskEngine.submitOrder(
+      {
+        symbol: pos.symbol,
+        market: pos.market,
+        side: pos.side === 'buy' ? 'sell' : 'buy',
+        units: pos.units,
+        type: 'market',
+        reason: strategyId
+          ? `orphan exit: strategy "${strategyId}" is not promoted`
+          : 'orphan exit: no strategy found behind the position',
+      },
+      { source: 'desk' }
+    );
+    decisions.push({
+      strategyId: strategyId || null,
+      symbol: pos.symbol,
+      action: close.ok ? 'closed' : 'refused',
+      side: pos.side,
+      units: pos.units,
+      reason: close.ok ? '' : close.reason,
+      violations: close.ok ? [] : (close.verdict || {}).violations,
+    });
+    if (close.ok) orders += 1;
+  }
+
+  return { orders, decisions };
+}
+
 // ------------------------------------------------------------------- trade
 
 /**
@@ -983,10 +1046,22 @@ async function run({ now = Date.now(), forceRefresh = false } = {}) {
   // cleared the criteria and is not promoted earns nothing.
   const promotions = promoteQualifying(swept.candidates, tradability);
 
+  // A position no promoted strategy stands behind should not exist. The
+  // exits run after the re-measurement gate — a strategy demoted in this
+  // cycle cannot leave its position behind it — and before the trade step,
+  // so the freed slot and notional are visible to the strategies.
+  const orphans = exitOrphans();
+  if (orphans.decisions.length) {
+    console.error(
+      `[business] ${orphans.decisions.length} orphan position(s): ` +
+        orphans.decisions.map((d) => `${d.symbol} (${d.action})`).join(', ')
+    );
+  }
+
   const traded = trade(tradability);
   portfolio.markToMarket(clock.dateKey());
 
-  const decisions = traded.decisions;
+  const decisions = [...orphans.decisions, ...traded.decisions];
   writeJson(MARKET_FILE, marketSnapshot());
   writeJson(SNAPSHOT_FILE, accountSnapshot(decisions, promotions.promoted, demotions));
 
@@ -1011,7 +1086,7 @@ async function run({ now = Date.now(), forceRefresh = false } = {}) {
     // its standing is reported, never applied quietly.
     demotions,
     reconciliation: reconciliation.decisions,
-    orders: traded.orders,
+    orders: traded.orders + orphans.orders,
     placed,
     refused,
     durationMs: Date.now() - started,
