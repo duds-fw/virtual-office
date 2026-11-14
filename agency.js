@@ -1480,6 +1480,17 @@ function advanceTask(taskId, caller = null) {
   const idx = sequence.indexOf(t.phase);
   if (idx === -1) return { ok: false, reason: 'bad_phase' };
   if (idx === sequence.length - 1) {
+    // F-03: the completion lane does not open a gate the phase still holds.
+    // The phase being completed must have its own gate signed off, or the
+    // sign-off means nothing.
+    const doneGate = GATES[t.phase] || null;
+    if (doneGate && !(t.gates && t.gates[doneGate.id] === 'approved')) {
+      t.status = 'blocked';
+      t.blockedReason = `awaiting ${doneGate.label}`;
+      logActivity('Orchestrator', `"${t.title}" blocked — awaiting ${doneGate.label}`);
+      save();
+      return { ok: false, reason: 'gate_pending', gate: doneGate.id, label: doneGate.label, task: t };
+    }
     // P3: a task reaches done only with a deliverable naming what it produced.
     const dv = t.deliverable;
     const summary = dv && typeof dv.summary === 'string' ? dv.summary.trim() : '';

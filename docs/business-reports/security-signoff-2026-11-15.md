@@ -1,0 +1,53 @@
+# Security sign-off — Deployment gate (`security_signoff`), 2026-11-15
+
+**Scope:** the office's Deployment-gate sign-off for board task `task_03vs2z` ("Wire ALPHAVANTAGE_API_KEY into service and enable futures"), covering the AlphaVantage/futures change (commit `b541233`, `business-config.js` + `market-data.js`) and the code paths that gate a Deployment-phase task from completing without sign-off. Judgement is made from the current code, not from any document's claim that a fix landed.
+
+## Findings
+
+| Finding | Status now | Decided by (file + function) | Evidence |
+|---|---|---|---|
+| **F-01** — no authentication, wildcard CORS on a state-mutating API | **Closed** | `server.js:2558-2564` `authenticateRequest` (guard); `server.js:2543-2553` origin check; `server.js:270-305` `authenticateToken` | Every `/api/*` path runs behind one credential guard; CORS echoes an allow-listed origin only; secrets stored as SHA-256 digests in a 0600 file inside a 0700 dir (`assertCredentialPermissions`, `server.js:137-163`); compare is length-checked then `timingSafeEqual`; default bind `127.0.0.1` (`server.js:11`). |
+| **F-02** — `approveGate` trusts a caller-supplied `role`, unbound from the task's phase | **Closed** | `agency.js:1814-1852` `approveGate`; `server.js:2969-2981` `/api/agency/approve` | The approver identity comes from the authenticated principal (`c.matrixRole`), never the body; the gate must be the current phase's own gate or the next phase's (`gate_not_for_phase`); `phaseGate.approverRoles` must contain the caller's matrix role; a body `role` that differs is refused `role_mismatch`. Approval records role, agent id and timestamp. |
+| **F-03** — a task can complete with no sign-off for its phase | **Partially open** | `agency.js:1517-1529` and `1482-1514` `advanceTask`; `agency.js:1280-1328` `createTask`; routes `server.js:2924`, `server.js:2953` | The status/PATCH lane is closed (`agency.js:1639-1722`: fixed vocabulary, acceptor-only, self-acceptance refused, `gate_pending` when the phase gate is unsigned). **But** `advanceTask` consults only the *next* phase's gate, and `GATES` (`site.json:22-43`) has no `Operations` entry, so the terminal branch (`agency.js:1482-1514`) sets `status='done'` with only a deliverable. A task **created directly in `Deployment`** (`createTask` accepts any phase, `gates: {}`; `POST /api/agency/task` and `POST /api/agency/advance` carry **no scope check**) advances to `Operations` and then to `done` with `security_signoff` never approved. See "Blocking path" below. |
+| **F-06** — owner-channel takeover | **Closed (residual noted)** | `server.js:3633-3649` `/api/client/notify`; `server.js:3575-3596` `/api/client/setup` | Sending to the owner channel requires scope `client` (owner token or console session only); re-pairing requires the `re-pair` scope (owner token only) plus a single-use confirmation code read from the server console. Residual: any agent credential with `board` scope can push a decision-request message into the owner's channel via `POST /api/client/decision` (`server.js:3651-3663`); the text is not owner-attributed, so it is an injection surface, not a takeover. |
+| **F-07** — owner-decision forgery | **Closed** | `agency.js:2466-2490` `answerDecision`; `server.js:3665-3678` `/api/client/decision/answer` | Answering requires scope `client` (owner/console); `answeredBy` is taken from the authenticated caller and any body-supplied attribution is ignored; the answer is recorded with actor and timestamp. |
+
+### Blocking path (F-03, still open in the current code)
+
+1. `POST /api/agency/project` (`server.js:3111`) — no scope check; a project with no `phases` walks `DEFAULT_PHASES` (`agency.js:1459-1467`), which contains `Deployment` then `Operations`.
+2. `POST /api/agency/task` (`server.js:2924` → `agency.js:1280`) — no scope check; `phase:'Deployment'` is accepted, `gates:{}`.
+3. `POST /api/agency/advance` (`server.js:2953` → `agency.js:1517-1529`) — no scope check; `GATES['Operations']` is undefined, so the transition proceeds. The **current** phase's gate (`Deployment` / `security_signoff`) is never consulted.
+4. `PATCH /api/agency/task/:id` (`agency.js:2271-2294`) sets a deliverable; a second `advance` (`agency.js:1482-1514`) marks the task `done`.
+
+An agent-scoped credential — not the owner, not NetSec — can therefore complete a Deployment-phase task with no security sign-off. This is the exact scenario F-03 named.
+
+### Other open items in the office's own gate artifact
+
+`docs/agency-api-security-review.md` (DoD §1 and checklist) states the gate stays closed while any High is open. The single High — the static handler (`F-09`/`F-10`) — is **still open**: `server.js:3685-3691` calls `decodeURIComponent(pathname)` with no `try/catch` (a `/%` request raises an unhandled `URIError` inside the async request handler → unhandled rejection → process exit; the office is reachable through the Cloudflare tunnel), containment is a `startsWith(ROOT)` prefix test with no `realpath`, `fs.readFile` follows symlinks, unknown extensions are served as `text/plain`, and dotfiles are not denied. `ROOT` is `public/` (`server.js:12`), which holds only static assets, so no credential is exposed by it — but the DoS remains. Mediums `F-11` (body limit destroys the socket instead of returning 413, `server.js:1769`) and `F-08` (unclamped autonomy budgets) also remain open and un-risk-accepted.
+
+## Futures / AlphaVantage change (commit `b541233`)
+
+- **Key loaded from a file, never hardcoded.** `market-data.js:36-55` `loadAlphaVantageKeyFromFile()` and `market-data.js:404-418` `alphaVantageApiKey()`; candidates in order: `/home/stocks/alphavantage.env`, `/home/stocks/alphavantage.secret`, `/home/stocks/live-secret/alphavantage.secret`. The tree contains no literal key — only variable names and harness dummies (`tools/business_test.js:1233-1299`). The `requires: 'ALPHAVANTAGE_API_KEY'` mechanism is real and enforced: `market-data.js:515-519` `hasRequiredKey` and `567` switch the family on only when the env var is present, and `gaps()` (`market-data.js:596-609`) reports the family as a gap otherwise.
+- **Key not logged.** No console output carries the key; `logMutation` (`server.js:421-428`) writes method, path, principal and status only. The key appears only inside the provider query URL (`market-data.js:469-474`) and in error text as the name, never the value (`market-data.js:486`).
+- **Key not written into state files or reports.** Cache writes carry bars only (`market-data.js:801-811`); the pace file stores only `lastRequestAt` (`market-data.js:345-366`); the state directory holds no key.
+- **Fallback key files.** Three candidates, first non-empty wins. A stale or empty `/home/stocks/alphavantage.env` would shadow the live-secret file with no warning — the candidates should be ordered live-secret first, or the first hit should be logged as a path (not a value).
+- **File permissions.** The orchestrator changed `/home/stocks/live-secret/alphavantage.secret` and `alpaca.secret` from 0644 to 0600 (stated as fact; I read neither file). The code does **not** check the mode or owner of a key file — unlike `assertCredentialPermissions` for `state/credentials.json` (`server.js:137-163`) — so a re-created 0644 file is silently used. `*.secret` is also absent from `.gitignore` (only `*.env` is listed); the file sits outside the checkout, so nothing was committed, but the pattern should be ignored.
+- **Residual secret-handling defect introduced by this change (High).** The key must be in `process.env` for the feed to run (`market-data.js:486`) and for the family to be enabled (`market-data.js:515-519`), and the office spawns the OpenCode CLI with `execFile` and **no scrubbed environment** (`server.js:1343`, `server.js:1717`). Every spawned subagent therefore inherits `ALPHAVANTAGE_API_KEY`, where a transcript, a `process.env` dump or a report could capture it. Fix: keep the key in a module-local variable and pass an explicitly filtered `env` to `execFile`.
+- **Risk of the enabled CL/GC universe.** `business-config.js:117-138` sets the traditional family `enabled: true` with `symbols: ['CL','GC']` and `assetClass: 'commodity'`. The switch is driven purely by the presence of the env var, not by data quality: the office's own standing reports still record CL as ~31% missing sessions and days stale and GC as zero bars, with standing instructions to exclude both from new desk signals, and the parent `futures` block is `assetClass: 'crypto'` — the metadata mismatch the data-integrity patrol flagged. Enabling the family widens the tradable universe onto a feed the patrol has not cleared. The CL candidate in the thesis sweep failed the trade-count gate (19 total / 7 OOS trades). Data must be refreshed and the metadata mismatch closed before CL/GC enter any desk signal.
+
+## Conditions and limits
+
+This sign-off, if granted, **does** authorise only the deployment of the AlphaVantage key wiring and the futures family as a *data* feed.
+
+It does **not** authorise:
+
+- live trading, real capital, real brokers or real-money credentials — `business-config.js:48-58` keeps `liveTrading: false` and `realCapital: false`, and nothing in this office may enable them;
+- any trade, in CL, GC or any other instrument. Trading still requires a strategy that was **promoted after independent validation** and an order that the **deterministic risk engine has approved** (`business-config.js:42-43`);
+- the F-03 bypass path above, the open static-handler High, or the open Mediums (`F-11`, `F-08`, the XSS sink audit) — those need their own fixes or an explicit owner risk acceptance, not this sign-off;
+- any claim that the office is certified, compliant or audit-ready.
+
+## Verdict
+
+VERDICT: REFUSE
+
+Two findings block the Deployment gate and both are open in the current code. **F-03** is only partially closed: `advanceTask` (`agency.js:1517-1529`, `1482-1514`) consults only the *next* phase's gate, and because `POST /api/agency/task` and `POST /api/agency/advance` carry no scope check, a task created directly in `Deployment` can be advanced to `done` with `security_signoff` never approved — exactly the scenario F-03 named. The office's own gate artifact (`docs/agency-api-security-review.md`, DoD §1) also requires the static-handler High to be closed, and it is open at `server.js:3685-3691` (unguarded `decodeURIComponent` → unhandled rejection → process exit, no `realpath` containment, no extension allow-list). The futures change itself introduces one High secret-handling defect that must be fixed regardless of the verdict: the key is carried in `process.env` and is inherited by every spawned OpenCode child process (`server.js:1343`, `server.js:1717`).

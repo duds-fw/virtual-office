@@ -355,6 +355,23 @@ function sendError(res, status, code, message) {
   return res.end(JSON.stringify({ ok: false, error: { code, message } }));
 }
 
+/**
+ * A sanitised environment for a spawned OpenCode child.
+ *
+ * A child process inherits the whole parent environment by default, so the
+ * office's own provider and broker credentials must be stripped before the
+ * spawn. Only these five names are removed; everything the CLI needs for its
+ * own provider is left untouched.
+ */
+function childEnv() {
+  const env = { ...process.env };
+  const secretNames = ['ALPHAVANTAGE_API_KEY', 'ALPACA_API_KEY', 'ALPACA_SECRET_KEY', 'ALPACA_API_SECRET', 'TELEGRAM_BOT_TOKEN'];
+  for (const name of secretNames) {
+    if (name in env) delete env[name];
+  }
+  return env;
+}
+
 let consoleDisabledLogged = false;
 
 /**
@@ -1340,7 +1357,7 @@ async function promptAutopilot({ sessionID, model, args }) {
   let stdout = '';
   try {
     stdout = await new Promise((resolve, reject) => {
-      execFile(OPENCODE_BIN, args, { cwd: '/home/opencode', timeout: 180000 }, (err, out, stderr) => {
+      execFile(OPENCODE_BIN, args, { cwd: '/home/opencode', timeout: 180000, env: childEnv() }, (err, out, stderr) => {
         if (err) return reject(new Error(stderr || err.message));
         resolve(out || '');
       });
@@ -1714,7 +1731,7 @@ if (require.main === module) {
 
 function runOpenCode(args, cwd = '/home/opencode') {
   return new Promise((resolve, reject) => {
-    execFile(OPENCODE_BIN, args, { cwd, timeout: 60000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(OPENCODE_BIN, args, { cwd, timeout: 60000, maxBuffer: 8 * 1024 * 1024, env: childEnv() }, (err, stdout, stderr) => {
       if (err) return reject(new Error(stderr || err.message));
       resolve(stdout);
     });
@@ -3682,7 +3699,15 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({ pending: agency.pendingDecisions(), all: agency.listDecisions(), policy: agency.DECISION_POLICY }));
   }
 
-  let filePath = path.join(ROOT, pathname === '/' ? 'index.html' : decodeURIComponent(pathname));
+  // A malformed percent sequence makes decodeURIComponent throw; the throw
+  // used to escape the handler and could take the office down.
+  let decoded;
+  try {
+    decoded = pathname === '/' ? 'index.html' : decodeURIComponent(pathname);
+  } catch (e) {
+    return sendError(res, 400, 'bad_path', 'malformed URL path');
+  }
+  let filePath = path.join(ROOT, decoded);
   if (!filePath.startsWith(ROOT)) { res.writeHead(403); return res.end('Forbidden'); }
   fs.readFile(filePath, (err, content) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
