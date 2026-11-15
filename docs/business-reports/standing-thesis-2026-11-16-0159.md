@@ -1,0 +1,7 @@
+# Standing Thesis Refresh — 2026-11-16 01:59
+
+Source: `/home/stocks/state/business-candidates.json` (`date: "2026-11-16"`, `menuSize: 41`, `evaluated: 1107`).
+
+The strongest candidate now is **IWM-mean_reversion-entry1-5-period10** (IWM, etfs, mean_reversion, params `{period: 10, entry: 1.5}`): the only passer that leads the five `passes: true` candidates on in-sample Sharpe at `metrics.sharpe` = 1.6507396106245902, with `metrics.maxDrawdown` = 0.04369570821762152 (under 0.25), `metrics.trades` = 67, `metrics.totalReturn` = 0.2008314720454143, and out-of-sample support of `metrics.outOfSample.sharpe` = 1.3318936157011425 over `metrics.outOfSample.trades` = 21 (above the 0.5 / 10 gates), versus the next-best passer XOM-trend-fast30-slow40 at 1.2302132729955586 in-sample Sharpe.
+
+The one fact that would change the call: IWM's `metrics.outOfSample.sharpe` of 1.3318936157011425 is measured over the fixed split ending `to: "2026-11-13"`; if extending the out-of-sample window past that date dropped it below `criteria.requireOutOfSampleSharpe` (0.5) or `metrics.outOfSample.trades` below `criteria.minOutOfSampleTrades` (10), IWM would fail the gate and the call would move to XOM-trend-fast30-slow40 (or AAPL-trend-fast10-slow20, whose out-of-sample Sharpe of 1.857979607494573 rests on only 11 trades).
