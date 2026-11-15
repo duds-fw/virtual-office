@@ -1,0 +1,1 @@
+Standing settlement patrol 2026-11-16 02:33 — CLEAR: NAV=cash+gross (938,368.55 IDR), 2 open positions reconcile to fills, cash matches fills±fees (diff 0). No mismatch.
