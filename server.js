@@ -10,6 +10,17 @@ const PORT = process.env.PORT ? Number(process.env.PORT) : 9012;
 // the Cloudflare tunnel, not a listening socket on every NIC.
 const HOST = process.env.HOST || '127.0.0.1';
 const ROOT = path.join(__dirname, 'public');
+// Only these types are ever served. An allow-list, not a deny-list: a file the
+// office did not put there is not handed out because its extension is unknown.
+const STATIC_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+};
 const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
 
 const agency = require('./agency');
@@ -2549,6 +2560,38 @@ async function fetchLiveData() {
   }
 }
 
+/**
+ * Resolve a decoded request path to a file inside the public root.
+ *
+ * Containment is checked on the real path, not on a string prefix: a prefix
+ * test admits a sibling directory whose name starts with the root's, and it
+ * cannot see a symlink inside the root that points outside it. Dotfiles and
+ * empty segments are refused, and only a known static type is served, so an
+ * unrecognised file is never handed out as text/plain.
+ *
+ * Returns the real path, or null when the request may not be served.
+ */
+function staticFileFor(decoded) {
+  if (typeof decoded !== 'string' || !decoded) return null;
+  const rel = decoded.replace(/^\/+/, '');
+  if (!rel) return null;
+  const segments = rel.split('/');
+  if (segments.some((s) => !s || s.startsWith('.'))) return null;
+  if (!STATIC_TYPES[path.extname(rel).toLowerCase()]) return null;
+  let real;
+  let rootReal;
+  try {
+    real = fs.realpathSync(path.join(ROOT, rel));
+    rootReal = fs.realpathSync(ROOT);
+  } catch (e) {
+    return null;
+  }
+  const fromRoot = path.relative(rootReal, real);
+  if (!fromRoot || fromRoot.startsWith('..') || path.isAbsolute(fromRoot)) return null;
+  if (!STATIC_TYPES[path.extname(real).toLowerCase()]) return null;
+  return real;
+}
+
 const server = http.createServer(async (req, res) => {
   const parsed = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = parsed.pathname;
@@ -3707,13 +3750,11 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     return sendError(res, 400, 'bad_path', 'malformed URL path');
   }
-  let filePath = path.join(ROOT, decoded);
-  if (!filePath.startsWith(ROOT)) { res.writeHead(403); return res.end('Forbidden'); }
+  const filePath = staticFileFor(decoded);
+  if (!filePath) { res.writeHead(404); return res.end('Not found'); }
   fs.readFile(filePath, (err, content) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
-    const ext = path.extname(filePath).toLowerCase();
-    const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
-    const headers = { 'Content-Type': types[ext] || 'text/plain' };
+    const headers = { 'Content-Type': STATIC_TYPES[path.extname(filePath).toLowerCase()] };
     // S6 — the console session is minted on the page load, on a loopback
     // bind only. The page itself stays exempt from the credential check.
     if (pathname === '/' && req.method === 'GET') {
@@ -3755,6 +3796,7 @@ module.exports = {
   AUTONOMY,
   STEP_COUNTERS,
   server,
+  staticFileFor,
   initCredentialStore,
   autonomyBudget,
   hourlyTickCap,
