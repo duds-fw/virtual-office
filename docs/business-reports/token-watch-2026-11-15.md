@@ -13,7 +13,7 @@ rtk wrappers · caveman compression · free-first routing (minimax-coding-plan s
 | Claim | Source | Expected token effect | Risk |
 |---|---|---|---|
 | The primary free model serving this tick is `opencode/big-pickle`; the 11-12 watch recorded `nemotron-3.5-lightning-free` | **this session's own runtime identity** — not a web source | None by itself. Confirms the churn flagged 11-14: a pinned primary that dies mid-tick wastes every token already spent in that run | **Proposal (carried)** — the 11-14 pre-tick "pinned primary still exists" check remains the mitigation; no router change |
-| MiniMax M2.5/M2.7 retire 2026-11-18 — now 3 days out | platform.minimax.io/docs/faq/models, as recorded in token-watch-2026-11-14.md | Avoids failed-call re-work if anything still names M2.x | **Proposal (carried)** — re-verify the unused Kiro gateway entry before the date; not re-checked this tick |
+| MiniMax M2.5/M2.7 retire 2026-11-18 — now 3 days out | platform.minimax.io/docs/faq/models, as recorded in token-watch-2026-11-14.md | Avoids failed-call re-work if anything still names M2.x | **Verified 2026-11-15 (idle tick)** — see carry closure below; nothing routes to M2.x |
 
 ## Rejected or unverified this tick
 
@@ -23,5 +23,13 @@ rtk wrappers · caveman compression · free-first routing (minimax-coding-plan s
 - **No token-watch evidence added in-repo**: grep `caveman|rtk |compact|prompt-cach|token` across docs dated `*2026-11-15*` → 1 incidental hit (an unrelated security finding).
 
 No config file, routing policy, autonomy budget, agent skill allow-list or skill was changed. The two proposals remain owner decisions.
+
+## Carry closure — MiniMax M2.5/M2.7 retirement (checked 2026-11-15)
+
+Verified against the live config (`/home/opencode/.config/opencode/opencode.jsonc`, outside this office's root and therefore not editable from here):
+
+- `minimax-m2.5` and `minimax-m2.1` appear **only** as catalogue entries under the `kiro` provider block; no agent, alias, `small_model`, `model.default` or plugin references them.
+- Live routes are `kiro / claude-sonnet-4.5-1m` (default) and `minimax-coding-plan / MiniMax-M3.1-Flash` (small model) — neither is a retiring M2.x model.
+- **Conclusion:** the 2026-11-18 retirement breaks nothing in this office's routing. The stale Kiro catalogue entries can be pruned later at zero risk; no owner decision and no action this date.
 
 *This office is not a licensed broker, investment adviser or fund manager and does not present itself as one. Live trading, real capital and external publishing are OFF.*
