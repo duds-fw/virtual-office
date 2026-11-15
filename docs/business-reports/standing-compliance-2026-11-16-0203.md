@@ -1,0 +1,2 @@
+Compliance snapshot 2026-11-16: kill switch false; all limits compliant (NAV 938368.55 IDR, gross 282441.81, leverage 0.301, drawdown 6.16%, 2/6 positions, 0/20 daily trades). Open positions: AAPL buy 0.02179093985297899, XOM buy 0.04523739329330378. Orders: 21 filled, 0 risk warnings. Decisions: 4 skipped (2 no entry signal, 2 already at target). Live trading, real capital, external publishing remain off.
+Source: /home/stocks/state/business-snapshot.json
