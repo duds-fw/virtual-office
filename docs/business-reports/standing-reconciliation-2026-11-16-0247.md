@@ -1,0 +1,1 @@
+Standing settlement patrol 2026-11-16 02:47 — CLEAR: NAV 938,368.55 IDR = cash 655,926.73 + gross 282,441.81; 2 open positions (AAPL 0.02179094u, XOM 0.04523739u) reconcile to fills; 21/21 orders filled; cash matches fills±fees (diff 0). No mismatch.
