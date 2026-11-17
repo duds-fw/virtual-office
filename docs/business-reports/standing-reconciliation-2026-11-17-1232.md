@@ -1,0 +1,1 @@
+Reconciliation 2026-11-17 12:32: no cash or position mismatch — NAV 933,848.32 = cash 793,483.94 + position value 140,364.38; gross/leverage/openPositions (1) consistent with single AAPL long; drawdown 6.62% within 25% limit.
