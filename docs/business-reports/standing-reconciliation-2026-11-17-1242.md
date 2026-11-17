@@ -1,0 +1,1 @@
+Standing reconciliation 2026-11-17 12:42: CLEAR — cash 793,483.94 IDR and single open position AAPL 0.0217909399 units reconcile to fills (net trade cash -200,998.78 + 1,000,000 capital - 5,517.28 fees = 793,483.94); no mismatch.
