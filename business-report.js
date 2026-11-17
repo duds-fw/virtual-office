@@ -72,13 +72,22 @@ function esc(s) {
  * The brief is the one piece of the digest that is judgement rather than
  * arithmetic, so it is quoted rather than summarised — but only if it is
  * there, and only as much of it as fits on a phone.
+ *
+ * The brief is a file that is written once and then quoted for the rest of
+ * the day, so it carries the time it was written. The book does not stand
+ * still: a brief written before the last desk run may describe a position
+ * that has since been closed, or a strategy that has since lost its
+ * standing. The time is returned so the digest can say so rather than let
+ * an old brief pass as the current one.
  */
 function ownerBrief(date) {
   const file = path.join(REPORT_DIR, `brief-${date}.md`);
   if (!fs.existsSync(file)) return null;
   let text;
+  let writtenAt = null;
   try {
     text = fs.readFileSync(file, 'utf8');
+    writtenAt = fs.statSync(file).mtimeMs;
   } catch (e) {
     return null;
   }
@@ -90,7 +99,72 @@ function ownerBrief(date) {
     .replace(/\s+/g, ' ')
     .trim();
   if (!body) return null;
-  return body.length > 700 ? `${body.slice(0, 700)}…` : body;
+  return {
+    text: fitBrief(body),
+    writtenAt,
+  };
+}
+
+/**
+ * The brief, trimmed to what the owner's channel can carry.
+ *
+ * A brief that is cut in the middle of a sentence reads as a broken report,
+ * and the cut often lands on the failure the owner most needs to read, so
+ * the cut is made at a sentence boundary. The quota is generous enough for
+ * a full day's brief: the digest itself is still well inside the channel's
+ * limit, and the whole brief stays a file the owner can open.
+ */
+const BRIEF_QUOTA = 1200;
+function fitBrief(body) {
+  if (body.length <= BRIEF_QUOTA) return body;
+  const cut = body.lastIndexOf('. ', BRIEF_QUOTA);
+  const kept = cut > 200 ? body.slice(0, cut + 1) : body.slice(0, BRIEF_QUOTA);
+  return `${kept}…`;
+}
+
+/** A moment on the office's clock, as YYYY-MM-DD HH:MM. */
+function stamp(ts) {
+  const p = clock.parts(ts);
+  return `${p.date} ${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
+}
+
+/**
+ * The brief's promotion claims, checked against the registry.
+ *
+ * The brief is prose written by an agent, so it can say something the
+ * registry no longer supports — for instance that a strategy clears the
+ * promotion criteria after that strategy has been measured and demoted.
+ * The owner reads the digest as the office's word, so a claim about the
+ * promotion gate is checked against the gate itself: every strategy the
+ * brief says qualifies must actually be promoted now.
+ *
+ * Only affirmative claims are checked. A sentence that reports a failure
+ * ("did not clear", "no longer qualifies", "was demoted") is the office
+ * reporting a bad result, which is what the brief is for.
+ *
+ * Names are compared with the punctuation normalised: prose writes a strategy
+ * id with a typographic dash, the registry with a plain one, and the two
+ * are the same strategy.
+ */
+function briefPromotionClaims(briefText, strategies) {
+  if (!briefText) return [];
+  const norm = (s) =>
+    String(s)
+      .replace(/[\u2010-\u2015\u2212]/g, '-')
+      .toLowerCase();
+  const sentences = briefText.split(/(?<=[.!?])\s+/);
+  const out = [];
+  for (const sentence of sentences) {
+    if (!/promot/i.test(sentence)) continue;
+    if (/\b(not|no longer|never|failed|fail|refus|demot|reject)\w*\b/i.test(sentence)) continue;
+    const said = norm(sentence);
+    for (const s of strategies) {
+      if (!s.id || !said.includes(norm(s.id))) continue;
+      if (s.status === 'promoted') continue;
+      out.push({ id: s.id, status: s.status, notes: s.notes || '' });
+    }
+  }
+  return out;
 }
 
 function todayLabel() {
@@ -136,6 +210,7 @@ function gather(board) {
   const byStatus = { research: 0, validated: 0, promoted: 0, retired: 0 };
   for (const s of strategies) byStatus[s.status] = (byStatus[s.status] || 0) + 1;
   const deskState = deskSnapshot();
+  const brief = ownerBrief(todayLabel());
 
   const positions = acct.positions.map((p) => ({
     symbol: p.symbol,
@@ -189,7 +264,11 @@ function gather(board) {
           demotions: deskState.demotions || [],
         }
       : null,
-    brief: ownerBrief(todayLabel()),
+    brief,
+    // When the book state was last written. The desk snapshot is that
+    // write: it is the moment the figures in the digest became true.
+    bookStateAt: deskState && deskState.generatedAt ? Number(deskState.generatedAt) : null,
+    briefClaims: briefPromotionClaims(brief ? brief.text : null, strategies),
   };
 }
 
@@ -272,8 +351,24 @@ function dailyDigest(board) {
   }
 
   if (d.brief) {
-    lines.push('<b>Owner brief</b>');
-    lines.push(`  ${esc(d.brief)}`);
+    // The brief is quoted as written, and it is dated: a brief older than
+    // the current book state is marked, so the owner is never left
+    // believing a morning read is the current one.
+    const written = d.brief.writtenAt ? stamp(d.brief.writtenAt) : 'an unknown time';
+    const behind = d.brief.writtenAt && d.bookStateAt && d.brief.writtenAt < d.bookStateAt;
+    lines.push(
+      `<b>Owner brief</b> (written ${esc(written)}${
+        behind ? ` — older than the book state of ${esc(stamp(d.bookStateAt))}, read it as of that time` : ''
+      })`
+    );
+    lines.push(`  ${esc(d.brief.text)}`);
+    for (const claim of d.briefClaims || []) {
+      lines.push(
+        `  ⚠ the brief says ${esc(claim.id)} qualifies for promotion; the registry has it as ${esc(
+          claim.status
+        )}${claim.notes ? ` (${esc(claim.notes)})` : ''}`
+      );
+    }
     lines.push('');
   }
 

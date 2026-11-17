@@ -477,6 +477,63 @@ console.log('\nAC8  the reports carry the truth');
   fs.rmSync(file.file, { force: true });
 }
 
+// The owner's brief is prose written by an agent, so it can drift from the
+// book and from the registry. The digest must not carry a drifted brief as
+// if it were current.
+{
+  const briefFile = path.join(process.env.AGENCY_REPORT_DIR, `brief-${clock.dateKey()}.md`);
+  const snapshotFile = path.join(STATE, 'business-snapshot.json');
+  const savedBrief = fs.existsSync(briefFile) ? fs.readFileSync(briefFile, 'utf8') : null;
+  const savedSnapshot = fs.existsSync(snapshotFile) ? fs.readFileSync(snapshotFile, 'utf8') : null;
+
+  strategy.upsert({
+    id: 'brief_probe_strategy',
+    name: 'Brief probe',
+    market: 'equities',
+    symbols: ['AAPL'],
+    status: 'research',
+    metrics: { sharpe: 0.2, maxDrawdown: 0.3, trades: 3, outOfSample: { sharpe: 0.1, trades: 1 } },
+    validation: { result: 'fail', validatedBy: 'desk-remeasurement' },
+  });
+  const claim = 'Research confirms that the brief_probe_strategy satisfies all promotion criteria.\n';
+  fs.writeFileSync(
+    snapshotFile,
+    JSON.stringify({ generatedAt: Date.now(), date: clock.dateKey(), decisions: [], orders: [], promotions: [], demotions: [] }),
+    'utf8'
+  );
+
+  fs.writeFileSync(briefFile, claim, 'utf8');
+  const past = new Date(Date.now() - 3600 * 1000);
+  fs.utimesSync(briefFile, past, past);
+  const stale = report.dailyDigest(null);
+  check('a brief older than the book state is dated',
+    /Owner brief<\/b> \(written/.test(stale.text), stale.text.slice(0, 300));
+  check('a brief older than the book state is marked as older',
+    /older than the book state/.test(stale.text), stale.text.slice(0, 300));
+  check('a brief that claims promotion for an unpromoted strategy is flagged',
+    /brief_probe_strategy/.test(stale.text) && /qualifies for promotion/.test(stale.text),
+    stale.text.slice(0, 400));
+
+  fs.writeFileSync(briefFile, claim, 'utf8');
+  const fresh = report.dailyDigest(null);
+  check('a brief written after the book state is not marked older',
+    !/older than the book state/.test(fresh.text), fresh.text.slice(0, 300));
+
+  fs.writeFileSync(
+    briefFile,
+    'The brief reports that brief_probe_strategy did not qualify for promotion.\n',
+    'utf8'
+  );
+  const negative = report.dailyDigest(null);
+  check('a brief reporting a failure is not flagged as a claim',
+    !/qualifies for promotion/.test(negative.text), negative.text.slice(0, 300));
+
+  if (savedBrief) fs.writeFileSync(briefFile, savedBrief, 'utf8');
+  else fs.rmSync(briefFile, { force: true });
+  if (savedSnapshot) fs.writeFileSync(snapshotFile, savedSnapshot, 'utf8');
+  else fs.rmSync(snapshotFile, { force: true });
+}
+
 // --------------------------------------------------------------------- AC9
 console.log('\nAC9  the standing work is booked once, on a business day');
 
