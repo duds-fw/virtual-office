@@ -153,9 +153,13 @@ function isUnavailableError(message) {
  * The office's own opencode CLI could not be reached, or the office's own
  * probe budget ran out. This is a fault of this host, not of the provider:
  * the model was never proven bad.
+ *
+ * Only the CLI being unreachable counts. A reset or a hung-up socket is a
+ * broken route to a provider, not proof that this host is down: it is a
+ * transient failure of that candidate, not a local one.
  */
 function isLocalError(message) {
-  return /could not reach server|econnrefused|econnreset|socket hang up|connection refused|epipe/i
+  return /could not reach server|econnrefused|connection refused/i
     .test(String(message || ''));
 }
 
@@ -295,7 +299,7 @@ async function probeCandidate(c, { deadline = 0 } = {}) {
  */
 function noteRefusal(key, message) {
   const c = candidate(key);
-  if (!c || !isQuotaError(message)) return false;
+  if (!c || classifyFailure(message) !== 'quota') return false;
   noteFailure(key, message);
   return true;
 }
@@ -351,6 +355,10 @@ async function selectModel({ probe = true, probeFn = null } = {}) {
     // whole probe window; if they do, the one route that can still serve must
     // still be tried, or the office sits blind next to a working route.
     const paid = !MODEL_POLICY.free.includes(c.key);
+    // The free models share one budget. Once it is spent the remaining free
+    // candidates are skipped — they are not probed and not marked failed,
+    // because the office ran out of time, not the provider.
+    if (!paid && Date.now() > deadline) continue;
     const probeDeadline = paid ? now() + PROBE_TOTAL_BUDGET_MS : deadline;
     const r = await (probeFn || probeCandidate)(c, { deadline: probeDeadline });
     if (r.healthy) {
@@ -364,7 +372,7 @@ async function selectModel({ probe = true, probeFn = null } = {}) {
   // than blinding the office, try a candidate that has served before. If the
   // provider really is down the tick fails and is queued, so nothing is lost.
   const recent = state.candidates
-    .filter((c) => c.served > 0 && nowTs - c.lastChecked < 60 * 60 * 1000)
+    .filter((c) => c.served > 0 && c.exhaustedUntil <= nowTs && nowTs - c.lastChecked < 60 * 60 * 1000)
     .sort((a, b) => {
       const prefA = prefRank(a.key);
       const prefB = prefRank(b.key);

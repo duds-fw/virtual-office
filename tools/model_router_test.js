@@ -318,6 +318,70 @@ function prober(table) {
       JSON.stringify(other.map((c) => c.key + ':' + c.exhausted)));
   }
 
+  console.log('--- an exhausted candidate is never the last resort ---');
+  {
+    router.resetState();
+    // A candidate that has served before, but whose provider quota has just
+    // been exhausted. The last resort must not pick it: the office would
+    // hammer the dead account the quota rule exists to park.
+    router.simulateOutcome(PAID_KEY, {
+      healthy: false,
+      served: 4,
+      lastChecked: Date.now() - 60 * 1000,
+      exhaustedUntil: Date.now() + 5 * 60 * 1000,
+      lastError: 'usage limit reached',
+    });
+    const p = prober({});
+    const m = await router.selectModel({ probeFn: p });
+    check('the exhausted candidate is not returned as the last resort',
+      !m || m.key !== PAID_KEY, JSON.stringify(m));
+    check('the router reports that nothing can serve', m === null, JSON.stringify(m));
+  }
+
+  console.log('--- a reset or hung-up socket is transient, not a local CLI failure ---');
+  {
+    router.resetState();
+    check('ECONNRESET is classified as transient',
+      router.classifyFailure('ECONNRESET') === 'transient', router.classifyFailure('ECONNRESET'));
+    check('a hung-up socket is classified as transient',
+      router.classifyFailure('socket hang up') === 'transient', router.classifyFailure('socket hang up'));
+    check('the office CLI being unreachable is still local',
+      router.classifyFailure('Could not reach server at http://127.0.0.1:4099') === 'local',
+      router.classifyFailure('Could not reach server at http://127.0.0.1:4099'));
+
+    router.recordOutcome(FREE_KEY, false, 'socket hang up');
+    const st = router.status();
+    const free = st.candidates.find((c) => c.key === FREE_KEY);
+    check('the candidate is out of the ladder', free.exhausted === true);
+    check('it is out for the transient window, not the cooldown',
+      free.exhaustedForMs > 0 && free.exhaustedForMs <= router.TRANSIENT_BACKOFF_MS,
+      String(free.exhaustedForMs));
+    check('the candidate is marked unhealthy', free.healthy === false, String(free.healthy));
+    const others = st.candidates.filter((c) => c.key !== FREE_KEY);
+    check('no other candidate is exhausted by it', others.every((c) => !c.exhausted),
+      JSON.stringify(others.filter((c) => c.exhausted).map((c) => c.key)));
+  }
+
+  console.log('--- noteRefusal asks the classifier about the quota rule ---');
+  {
+    router.resetState();
+    const provider = MULTI_FREE_KEY.split('/')[0];
+    check('a quota refusal is still a quota refusal',
+      router.noteRefusal(MULTI_FREE_KEY, 'Free usage limit reached. Connect a provider to keep going.') === true);
+    const st = router.status();
+    const sameProvider = st.candidates.filter((c) => c.key.split('/')[0] === provider);
+    check('every model on that provider is still exhausted',
+      sameProvider.length > 1 && sameProvider.every((c) => c.exhausted),
+      JSON.stringify(sameProvider.map((c) => c.key + ':' + c.exhausted)));
+
+    router.resetState();
+    check('a transient failure is not a quota refusal',
+      router.noteRefusal(FREE_KEY, 'no response in time') === false);
+    check('a transient failure exhausts no candidate',
+      router.status().candidates.every((c) => !c.exhausted),
+      JSON.stringify(router.status().candidates.filter((c) => c.exhausted).map((c) => c.key)));
+  }
+
   console.log('--- the policy is the hierarchy the office documents ---');
   {
     check('there is a free tier', FREE.length > 0);
