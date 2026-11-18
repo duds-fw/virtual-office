@@ -73,6 +73,27 @@ function approvedStrategies() {
 }
 
 /**
+ * The promoted strategy that stands behind an order, with the promotion
+ * evidence the check saw.
+ *
+ * The approval has to be self-contained: the id of the strategy and the
+ * moment it was promoted are read here, at check time, so the order can be
+ * audited against the promotion without a free-text reason or a registry
+ * that may have changed since. When no promoted strategy stands behind the
+ * order, the same shape says so rather than being absent.
+ */
+function backingStrategy(intent) {
+  const promoted = approvedStrategies();
+  const found =
+    intent && intent.strategyId ? promoted.find((s) => s.id === intent.strategyId) : null;
+  return {
+    id: found ? found.id : null,
+    promotedAt: found && found.promotedAt ? found.promotedAt : null,
+    promotedBy: found && found.promotedBy ? found.promotedBy : null,
+  };
+}
+
+/**
  * Check one order against every limit.
  *
  * Returns the verdict and the list of what was measured, so the rejection
@@ -85,6 +106,9 @@ function checkOrder(intent, { account = null } = {}) {
   const violations = [];
   const warnings = [];
   const measured = {};
+  // The strategy behind the order is read once, here, so the approval and
+  // the rule below can never disagree about it.
+  const backing = backingStrategy(intent);
 
   const price = portfolio.priceIdr(intent.symbol);
   if (!price) {
@@ -93,7 +117,7 @@ function checkOrder(intent, { account = null } = {}) {
       severity: 'violation',
       detail: `no current price for ${intent.symbol}`,
     });
-    return { allowed: false, violations, warnings, measured };
+    return { allowed: false, violations, warnings, measured, backingStrategy: backing };
   }
 
   const state = portfolio.load();
@@ -120,7 +144,7 @@ function checkOrder(intent, { account = null } = {}) {
   // --- only a promoted strategy may open risk --------------------------
   if (opens > 0) {
     const promoted = approvedStrategies().map((s) => s.id);
-    if (!intent.strategyId || !promoted.includes(intent.strategyId)) {
+    if (!backing.id) {
       violations.push({
         rule: 'approved_strategy',
         severity: 'violation',
@@ -270,6 +294,10 @@ function checkOrder(intent, { account = null } = {}) {
     warnings,
     measured,
     checkedAt: Date.now(),
+    // The strategy that stands behind the order, and the promotion the check
+    // saw. It travels with the approval, so the order carries its own
+    // evidence.
+    backingStrategy: backing,
   };
 }
 
@@ -282,7 +310,11 @@ function checkOrder(intent, { account = null } = {}) {
 function submitOrder(intent, { source = 'office' } = {}) {
   const verdict = checkOrder(intent);
   if (!verdict.allowed) {
-    return { ok: false, reason: 'risk_rejected', verdict };
+    // A refused order leaves a record. The mandate says a rejected order is
+    // reported, never hidden, and an order that was never written leaves
+    // nothing behind to report.
+    const refusal = portfolio.recordRefusal(intent, verdict, { source });
+    return { ok: false, reason: 'risk_rejected', verdict, refusal };
   }
   const result = portfolio.executeOrder(intent, {
     source,
@@ -290,6 +322,9 @@ function submitOrder(intent, { source = 'office' } = {}) {
       checkedAt: verdict.checkedAt,
       warnings: verdict.warnings,
       measured: verdict.measured,
+      // The approval carries the strategy that stands behind the order and
+      // the promotion evidence the check saw.
+      backingStrategy: verdict.backingStrategy,
     },
   });
   return { ...result, verdict };

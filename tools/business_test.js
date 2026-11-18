@@ -27,6 +27,10 @@
  *        bar for a session that is still running
  *   AC17 the market feed never bursts a provider's rate limit, and never
  *        spends the same probe twice
+ *   AC18 the office can evidence its own rules: a risk-opening order names
+ *        the promoted strategy behind it and the promotion the check saw, a
+ *        refused order leaves a record naming the rule that refused it, and
+ *        a demotion names the actor that made it
  *
  * The harness runs against an isolated state directory and seeds its own
  * market prices, so it never touches live office data and never calls a
@@ -1221,6 +1225,7 @@ console.log('\nAC16 the series carries the session that has just closed');
   }
 })()
   .then(() => alphavantageSection())
+  .then(() => evidenceSection())
   .then(
     () => {
       console.log(`\n${pass} passed, ${fail} failed`);
@@ -1356,4 +1361,178 @@ async function alphavantageSection() {
     delete process.env.ALPHAVANTAGE_API_KEY;
     delete process.env.ALPHAVANTAGE_MIN_INTERVAL_MS;
   }
+}
+
+// -------------------------------------------------------------------- AC18
+
+/**
+ * The office's own rules have to be provable from the office's own records.
+ *
+ * Three things are checked here, and they are the three a compliance reader
+ * would ask for:
+ *
+ *   - a risk-opening order names the promoted strategy that stands behind
+ *     it, and the promotion the risk engine saw when it checked;
+ *   - a refused order leaves a record that names the rule that refused it,
+ *     and the desk surfaces the refusals and how many there are;
+ *   - a demotion names the actor that made it, and the promotion and the
+ *     demotion are both retained.
+ */
+function evidenceSection() {
+  const desk = require(path.join(ROOT, 'business-desk.js'));
+
+  portfolio.reset();
+
+  // --- a strategy that earns promotion, promoted by a named role ---------
+  strategy.upsert({
+    id: 'evidence_strat',
+    name: 'Evidence strategy',
+    market: 'equities',
+    symbols: ['AAPL'],
+    status: 'research',
+    metrics: { sharpe: 1.4, maxDrawdown: 0.12, trades: 42, outOfSample: { sharpe: 0.8, trades: 14 } },
+    validation: { result: 'pass', validatedBy: 'quality_assurance', at: Date.now() },
+  });
+  const promoted = strategy.promote('evidence_strat', { validatedBy: 'quality_assurance' });
+  check('the strategy is promoted', promoted.ok === true, JSON.stringify(promoted.failures || []));
+  check('the promotion names the role that made it',
+    promoted.ok && promoted.strategy.promotedBy === 'quality_assurance',
+    String(promoted.ok && promoted.strategy.promotedBy));
+
+  // --- the approval carries the backing strategy and its evidence --------
+  const res = riskEngine.submitOrder({
+    symbol: 'AAPL', market: 'equities', side: 'buy', units: 0.01,
+    strategyId: 'evidence_strat', reason: 'harness',
+  });
+  check('the order is filled', res.ok === true, JSON.stringify(res.verdict && res.verdict.violations));
+  const approval = (res.order || {}).riskApproval || {};
+  check('the approval names the strategy that stands behind the order',
+    Boolean(approval.backingStrategy) && approval.backingStrategy.id === 'evidence_strat',
+    JSON.stringify(approval.backingStrategy));
+  check('the approval carries the promotion evidence the check saw',
+    Boolean(approval.backingStrategy) &&
+      approval.backingStrategy.promotedAt === promoted.strategy.promotedAt,
+    JSON.stringify(approval.backingStrategy));
+  check('the order carries the strategy as a typed field',
+    Boolean(res.order) && res.order.strategyId === 'evidence_strat',
+    JSON.stringify(res.order && res.order.strategyId));
+  check('the order carries the promotion it was placed under',
+    Boolean(res.order) && res.order.strategyPromotedAt === promoted.strategy.promotedAt,
+    JSON.stringify(res.order && res.order.strategyPromotedAt));
+
+  // --- no promoted strategy behind the order says so in the same shape ---
+  const bare = riskEngine.checkOrder({ symbol: 'MSFT', side: 'buy', units: 0.01 });
+  check('an order with no promoted strategy says so in the same shape',
+    Boolean(bare.backingStrategy) &&
+      bare.backingStrategy.id === null &&
+      bare.backingStrategy.promotedAt === null,
+    JSON.stringify(bare.backingStrategy));
+
+  // --- a refused order leaves a record that names the rule -------------
+  const tooBig = riskEngine.submitOrder({
+    symbol: 'AAPL', market: 'equities', side: 'buy', units: 0.5,
+    strategyId: 'evidence_strat', reason: 'the harness asked for too much',
+  });
+  check('the oversized order is refused', tooBig.ok === false,
+    JSON.stringify(tooBig.verdict && tooBig.verdict.violations));
+  const refusals = portfolio.load().refusals || [];
+  check('the refused order left a record', refusals.length === 1, String(refusals.length));
+  const row = refusals[0] || {};
+  check('the record names the instrument and the side',
+    row.symbol === 'AAPL' && row.side === 'buy', JSON.stringify(row));
+  check('the record names the rule that refused it',
+    row.rule === 'max_order_notional', String(row.rule));
+  check('the record carries the reason and the time',
+    Boolean(row.reason) && Number(row.refusedAt) > 0, JSON.stringify(row));
+
+  const snapshot = desk.accountSnapshot([], [], []);
+  check('the snapshot exposes the refusal',
+    (snapshot.refusals || []).some((r) => r.symbol === 'AAPL' && r.rule === 'max_order_notional'),
+    JSON.stringify(snapshot.refusals));
+  check('the snapshot counts the refusals', snapshot.refusalCount === 1, String(snapshot.refusalCount));
+
+  // --- the desk surfaces the refusals it produced -----------------------
+  // A rising series for one instrument, so the desk has something to trade
+  // and something to be refused.
+  const rising = [];
+  const from = Date.now() - 200 * 24 * 3600 * 1000;
+  for (let i = 0; i < 200; i += 1) {
+    const c = 100 * (1 + i * 0.003);
+    rising.push({
+      t: new Date(from + i * 24 * 3600 * 1000).toISOString().slice(0, 10),
+      o: c, h: c, l: c, c, v: 1000,
+    });
+  }
+  const msftSpec = market.universe().find((s) => s.symbol === 'MSFT');
+  const msftFile = path.join(market.CACHE_DIR, `${msftSpec.provider}-${msftSpec.symbol}.json`);
+  const msftBefore = fs.readFileSync(msftFile, 'utf8');
+  fs.writeFileSync(
+    msftFile,
+    JSON.stringify({
+      symbol: 'MSFT', market: msftSpec.market, provider: msftSpec.provider,
+      currency: msftSpec.currency, fetchedAt: Date.now(), bars: rising,
+    }),
+    'utf8'
+  );
+
+  // One strategy stands on the desk, so the refusal count is deterministic.
+  strategy.upsert({
+    id: 'evidence_trade', name: 'Trading strategy', market: 'equities',
+    symbols: ['MSFT'], type: 'momentum', params: { lookback: 20, threshold: 0 },
+    status: 'promoted',
+  });
+  for (const s of strategy.list()) {
+    if (s.status === 'promoted' && s.id !== 'evidence_trade') {
+      strategy.demote(s.id, 'the harness closed its fixture');
+    }
+  }
+
+  // The book is deep under water, so new risk is refused.
+  const state = portfolio.load();
+  state.peakNav = state.capital * 2;
+  portfolio.save(state);
+
+  const traded = desk.trade();
+  const refusedDecision = traded.decisions.find((d) => d.action === 'refused');
+  check('the desk surfaces the refusals it produced',
+    traded.refusalCount === traded.refusals.length && traded.refusalCount >= 1,
+    JSON.stringify(traded.refusals));
+  check('the desk decision names the rule that refused the order',
+    Boolean(refusedDecision) && refusedDecision.rule === 'max_drawdown',
+    JSON.stringify(refusedDecision));
+  check('the desk decision carries the refusal record',
+    Boolean(refusedDecision) && Boolean(refusedDecision.refusal) &&
+      refusedDecision.refusal.symbol === 'MSFT',
+    JSON.stringify(refusedDecision && refusedDecision.refusal));
+
+  fs.writeFileSync(msftFile, msftBefore, 'utf8');
+
+  // --- a demotion names the actor that made it -------------------------
+  const demoted = strategy.demote('evidence_strat', 'the harness closed its fixture', {
+    by: 'harness-actor',
+  });
+  check('the demotion records the accountable actor',
+    demoted.strategy.demotedBy === 'harness-actor', String(demoted.strategy.demotedBy));
+  const withoutActor = strategy.demote('evidence_strat', 'the harness closed its fixture again');
+  check('a demotion never carries a null actor',
+    Boolean(withoutActor.strategy.demotedBy), String(withoutActor.strategy.demotedBy));
+
+  const history = strategy.history();
+  check('the promotion is retained in the history',
+    history.some((h) => h.action === 'promoted' && h.id === 'evidence_strat' && h.by === 'quality_assurance'),
+    JSON.stringify(history.slice(0, 3)));
+  check('the demotion is retained in the history',
+    history.some((h) => h.action === 'demoted' && h.id === 'evidence_strat' && h.by === 'harness-actor'),
+    JSON.stringify(history.slice(0, 3)));
+
+  const withDemotions = desk.accountSnapshot([], [], [{
+    id: 'evidence_strat', action: 'demoted', ok: true, reason: 'the harness closed its fixture',
+    demotedAt: demoted.strategy.demotedAt, demotedBy: demoted.strategy.demotedBy,
+  }]);
+  check('the snapshot names the demotion and its actor',
+    (withDemotions.demotions || []).some((d) => d.id === 'evidence_strat' && d.by === 'harness-actor'),
+    JSON.stringify(withDemotions.demotions));
+  check('the snapshot keeps the promotion on record',
+    (withDemotions.promotions || []).some((p) => p.id === 'evidence_strat' && p.by === 'quality_assurance'),
+    JSON.stringify(withDemotions.promotions));
 }

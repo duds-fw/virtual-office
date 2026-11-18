@@ -356,7 +356,16 @@ function applyReconciliation(decisions) {
         validation: d.validation,
         by: 'desk-remeasurement',
       });
-      applied.push({ id: d.id, action: 'demoted', ok: result.ok, reason: d.reason });
+      applied.push({
+        id: d.id,
+        action: 'demoted',
+        ok: result.ok,
+        reason: d.reason,
+        // The accountable actor and the moment it happened: a demotion with
+        // no actor is a demotion nobody can be asked about.
+        demotedAt: result.ok ? result.strategy.demotedAt : null,
+        demotedBy: result.ok ? result.strategy.demotedBy : null,
+      });
       continue;
     }
     if (d.action === 'refresh') {
@@ -716,6 +725,10 @@ function promoteQualifying(candidates, tradability = new Map()) {
       params: c.params,
       oosSharpe: Number(oos.sharpe) || 0,
       oosTrades: oos.trades || 0,
+      // Who promoted it and when: a promotion the office cannot name an
+      // actor for is a promotion the office cannot be audited on.
+      promotedAt: result.strategy.promotedAt || null,
+      promotedBy: result.strategy.promotedBy || null,
       clearance: clearance.checks,
     });
   }
@@ -741,6 +754,7 @@ function exitOrphans() {
   const state = portfolio.load();
   const registry = strategy.list();
   const decisions = [];
+  const refusals = [];
   let orders = 0;
 
   // The most recent order per symbol carries the strategy that placed it.
@@ -778,12 +792,16 @@ function exitOrphans() {
       side: pos.side,
       units: pos.units,
       reason: close.ok ? '' : close.reason,
+      rule: close.ok ? null : (close.refusal || {}).rule || null,
+      detail: close.ok ? '' : (close.refusal || {}).reason || '',
+      refusal: close.ok ? null : close.refusal || null,
       violations: close.ok ? [] : (close.verdict || {}).violations,
     });
     if (close.ok) orders += 1;
+    else if (close.refusal) refusals.push(close.refusal);
   }
 
-  return { orders, decisions };
+  return { orders, decisions, refusals, refusalCount: refusals.length };
 }
 
 // ------------------------------------------------------------------- trade
@@ -800,6 +818,7 @@ function exitOrphans() {
 function trade(tradability = new Map(market.summary({ today: clock.dateKey() }).map((m) => [m.symbol, m]))) {
   const acct = portfolio.account();
   const decisions = [];
+  const refusals = [];
   let orders = 0;
 
   for (const s of strategy.list()) {
@@ -875,9 +894,15 @@ function trade(tradability = new Map(market.summary({ today: clock.dateKey() }).
           side: existing.side,
           units: closeUnits,
           reason: close.ok ? '' : close.reason,
+          rule: close.ok ? null : (close.refusal || {}).rule || null,
+          detail: close.ok ? '' : (close.refusal || {}).reason || '',
+          refusal: close.ok ? null : close.refusal || null,
           violations: close.ok ? [] : (close.verdict || {}).violations,
         });
-        if (!close.ok) continue;
+        if (!close.ok) {
+          if (close.refusal) refusals.push(close.refusal);
+          continue;
+        }
         orders += 1;
         delta = targetUnits;
       }
@@ -913,13 +938,17 @@ function trade(tradability = new Map(market.summary({ today: clock.dateKey() }).
         weight,
         notionalIdr: Math.abs(delta * price.idr),
         reason: result.ok ? '' : result.reason,
+        rule: result.ok ? null : (result.refusal || {}).rule || null,
+        detail: result.ok ? '' : (result.refusal || {}).reason || '',
+        refusal: result.ok ? null : result.refusal || null,
         violations: result.ok ? [] : (result.verdict || {}).violations,
       });
       if (result.ok) orders += 1;
+      else if (result.refusal) refusals.push(result.refusal);
     }
   }
 
-  return { orders, decisions };
+  return { orders, decisions, refusals, refusalCount: refusals.length };
 }
 
 // ---------------------------------------------------------------- snapshot
@@ -935,10 +964,74 @@ function marketSnapshot() {
   };
 }
 
+/**
+ * The promotion record the snapshot carries.
+ *
+ * The cycle's own promotions carry the measured evidence; the retained
+ * history carries what happened before it. The array is therefore never
+ * empty just because this cycle promoted nothing, and every entry names the
+ * actor that promoted.
+ */
+function promotionRecords(cycle = []) {
+  const rows = [];
+  const seen = new Set();
+  const add = (row) => {
+    const key = `${row.id}@${row.at || 0}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    rows.push(row);
+  };
+  for (const c of cycle || []) {
+    add({
+      id: c.id,
+      symbol: c.symbol || null,
+      at: c.promotedAt || null,
+      by: c.promotedBy || null,
+      oosSharpe: c.oosSharpe ?? null,
+      oosTrades: c.oosTrades ?? null,
+    });
+  }
+  for (const h of strategy.history()) {
+    if (h.action !== 'promoted') continue;
+    add({ id: h.id, at: h.at || null, by: h.by || null, reason: h.reason || '' });
+  }
+  return rows.slice(0, 50);
+}
+
+/**
+ * The demotion record the snapshot carries: what lost its standing, when,
+ * and which actor took it away. A demotion with no actor is a demotion the
+ * office cannot be audited on, so the actor is part of the record.
+ */
+function demotionRecords(cycle = []) {
+  const rows = [];
+  const seen = new Set();
+  const add = (row) => {
+    const key = `${row.id}@${row.at || 0}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    rows.push(row);
+  };
+  for (const d of cycle || []) {
+    add({
+      id: d.id,
+      at: d.demotedAt || null,
+      by: d.demotedBy || null,
+      reason: d.reason || '',
+    });
+  }
+  for (const h of strategy.history()) {
+    if (h.action !== 'demoted') continue;
+    add({ id: h.id, at: h.at || null, by: h.by || null, reason: h.reason || '' });
+  }
+  return rows.slice(0, 50);
+}
+
 /** What the agents read about the account, the risk state and the day's work. */
 function accountSnapshot(decisions = [], promotions = [], demotions = []) {
   const acct = portfolio.account();
   const state = portfolio.load();
+  const refusals = (state.refusals || []).slice(0, 50);
   return {
     date: clock.dateKey(),
     generatedAt: Date.now(),
@@ -972,10 +1065,15 @@ function accountSnapshot(decisions = [], promotions = [], demotions = []) {
     },
     strategies: strategy.list(),
     decisions,
-    promotions,
-    // The strategies that lost their standing this cycle. They are on the
-    // record because a demotion is a decision, not a quiet edit.
-    demotions,
+    // The refusals: what the risk engine turned away and why. A rejected
+    // order is reported, never hidden.
+    refusals,
+    refusalCount: (state.refusals || []).length,
+    // The strategies that were promoted, and the ones that lost their
+    // standing. The retained history is in them, so a cycle that promoted
+    // nothing does not leave an empty record behind.
+    promotions: promotionRecords(promotions),
+    demotions: demotionRecords(demotions),
   };
 }
 
@@ -1065,6 +1163,7 @@ async function run({ now = Date.now(), forceRefresh = false } = {}) {
   portfolio.markToMarket(clock.dateKey());
 
   const decisions = [...orphans.decisions, ...traded.decisions];
+  const refusals = [...orphans.refusals, ...traded.refusals];
   writeJson(MARKET_FILE, marketSnapshot());
   writeJson(SNAPSHOT_FILE, accountSnapshot(decisions, promotions.promoted, demotions));
 
@@ -1088,6 +1187,10 @@ async function run({ now = Date.now(), forceRefresh = false } = {}) {
     // The demotions are part of the desk's own output: a strategy that lost
     // its standing is reported, never applied quietly.
     demotions,
+    // The refusals are part of it too: what the risk engine turned away,
+    // with the rule that turned it away.
+    refusals,
+    refusalCount: refusals.length,
     reconciliation: reconciliation.decisions,
     orders: traded.orders + orphans.orders,
     placed,
@@ -1112,6 +1215,7 @@ module.exports = {
   applyReconciliation,
   reconcilePromoted,
   trade,
+  accountSnapshot,
   refreshData,
   run,
 };

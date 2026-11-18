@@ -262,6 +262,10 @@ function gather(board) {
           // A strategy that lost its standing is a decision the owner reads,
           // not an edit the office makes quietly.
           demotions: deskState.demotions || [],
+          // The orders the risk engine refused, and how many: a rejected
+          // order is reported, never hidden.
+          refusals: deskState.refusals || [],
+          refusalCount: Number(deskState.refusalCount) || (deskState.refusals || []).length,
         }
       : null,
     brief,
@@ -329,11 +333,31 @@ function dailyDigest(board) {
             : dec.action === 'refused'
               ? `refused ${dec.symbol}`
               : `skipped ${dec.symbol}`;
-      const why = dec.reason ? ` — ${dec.reason}` : '';
+      const why =
+        dec.action === 'refused' && dec.rule
+          ? ` — ${dec.rule}`
+          : dec.reason
+            ? ` — ${dec.reason}`
+            : '';
       lines.push(`  ${esc(verb)} · ${esc(dec.strategyId || 'no strategy')}${esc(why)}`);
     }
   }
   lines.push('');
+
+  // The refusals, with the rule that refused them. An order the office turned
+  // away is part of what the owner is told, not a gap in the record.
+  const refusals = (d.desk && d.desk.refusals) || [];
+  const refusalCount = (d.desk && d.desk.refusalCount) || refusals.length;
+  if (refusalCount) {
+    lines.push('<b>Refused orders</b>');
+    lines.push(`  ${refusalCount} order(s) refused on record`);
+    for (const r of refusals.slice(0, 3)) {
+      lines.push(
+        `  ${esc(r.symbol)} ${esc(r.side || '')} — ${esc(r.rule || 'refused')}: ${esc(r.reason || '')}`
+      );
+    }
+    lines.push('');
+  }
 
   // The demotions are reported where the owner reads the trading: a strategy
   // that no longer clears the promotion criteria has lost the right to open
@@ -342,10 +366,11 @@ function dailyDigest(board) {
   if (demotions.length) {
     lines.push('<b>Demoted</b>');
     lines.push(
-      `  ${demotions.length} strategy(s) lost their standing: ${demotions.map((x) => esc(x.id)).join(', ')}`
+      `  ${demotions.length} strategy(s) lost their standing on record: ${demotions.map((x) => esc(x.id)).join(', ')}`
     );
     for (const dem of demotions.slice(0, 3)) {
-      lines.push(`  ${esc(dem.id)} — ${esc(dem.reason || 'no reason recorded')}`);
+      const actor = dem.by ? ` (${dem.by})` : '';
+      lines.push(`  ${esc(dem.id)}${esc(actor)} — ${esc(dem.reason || 'no reason recorded')}`);
     }
     lines.push('');
   }
@@ -502,12 +527,35 @@ function weeklyReport(board) {
   lines.push('## Demotions');
   lines.push('');
   if (!weekDemotions.length) {
-    lines.push('No strategy lost its standing on the last run.');
+    lines.push('No strategy has lost its standing on record.');
   } else {
-    lines.push('| Strategy | Reason |');
-    lines.push('| --- | --- |');
+    lines.push('| Strategy | Actor | Reason |');
+    lines.push('| --- | --- | --- |');
     for (const dem of weekDemotions) {
-      lines.push(`| ${(dem.id || '').replace(/\|/g, '/')} | ${(dem.reason || '').replace(/\|/g, '/')} |`);
+      lines.push(
+        `| ${(dem.id || '').replace(/\|/g, '/')} | ${(dem.by || '—').replace(/\|/g, '/')} | ${(dem.reason || '').replace(/\|/g, '/')} |`
+      );
+    }
+  }
+  lines.push('');
+
+  // The refusals: what the risk engine turned away, and the rule that
+  // turned it away.
+  const weekRefusals = (d.desk && d.desk.refusals) || [];
+  const weekRefusalCount = (d.desk && d.desk.refusalCount) || weekRefusals.length;
+  lines.push('## Refused orders');
+  lines.push('');
+  if (!weekRefusalCount) {
+    lines.push('No order has been refused on record.');
+  } else {
+    lines.push(`${weekRefusalCount} order(s) refused on record.`);
+    lines.push('');
+    lines.push('| Instrument | Side | Rule | Reason | When |');
+    lines.push('| --- | --- | --- | --- | --- |');
+    for (const r of weekRefusals) {
+      lines.push(
+        `| ${(r.symbol || '').replace(/\|/g, '/')} | ${(r.side || '—').replace(/\|/g, '/')} | ${(r.rule || '—').replace(/\|/g, '/')} | ${(r.reason || '').replace(/\|/g, '/')} | ${r.refusedAt ? new Date(r.refusedAt).toISOString().slice(0, 10) : '—'} |`
+      );
     }
   }
   lines.push('');
@@ -607,10 +655,23 @@ function weeklyDigest(board) {
   if (weeklyDemotions.length) {
     lines.push('<b>Demoted</b>');
     lines.push(
-      `  ${weeklyDemotions.length} strategy(s) lost their standing: ${weeklyDemotions.map((x) => esc(x.id)).join(', ')}`
+      `  ${weeklyDemotions.length} strategy(s) lost their standing on record: ${weeklyDemotions.map((x) => esc(x.id)).join(', ')}`
     );
     for (const dem of weeklyDemotions.slice(0, 3)) {
-      lines.push(`  ${esc(dem.id)} — ${esc(dem.reason || 'no reason recorded')}`);
+      const actor = dem.by ? ` (${dem.by})` : '';
+      lines.push(`  ${esc(dem.id)}${esc(actor)} — ${esc(dem.reason || 'no reason recorded')}`);
+    }
+    lines.push('');
+  }
+  const weeklyRefusals = (d.desk && d.desk.refusals) || [];
+  const weeklyRefusalCount = (d.desk && d.desk.refusalCount) || weeklyRefusals.length;
+  if (weeklyRefusalCount) {
+    lines.push('<b>Refused orders</b>');
+    lines.push(`  ${weeklyRefusalCount} order(s) refused on record`);
+    for (const r of weeklyRefusals.slice(0, 3)) {
+      lines.push(
+        `  ${esc(r.symbol)} ${esc(r.side || '')} — ${esc(r.rule || 'refused')}: ${esc(r.reason || '')}`
+      );
     }
     lines.push('');
   }

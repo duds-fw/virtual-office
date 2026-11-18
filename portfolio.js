@@ -42,6 +42,7 @@ function emptyState() {
     positions: [],
     orders: [],
     fills: [],
+    refusals: [],
     realizedPnl: 0,
     feesPaid: 0,
     equityCurve: [],
@@ -97,6 +98,7 @@ function rebuildFromJournal() {
     }
     if (entry.type === 'fill') applyFill(state, entry.fill);
     else if (entry.type === 'nav') state.equityCurve.push(entry.point);
+    else if (entry.type === 'refusal' && entry.refusal) state.refusals.unshift(entry.refusal);
   }
   state.peakNav = state.equityCurve.reduce((m, p) => Math.max(m, p.nav), state.capital);
   return state;
@@ -289,6 +291,41 @@ function applyFill(state, fill) {
 }
 
 /**
+ * Record an order the risk engine refused.
+ *
+ * A refusal is an event the office owns: the mandate says a rejected order
+ * is reported, never hidden, and an order that was never written leaves
+ * nothing behind to report. The record names the instrument, the side, the
+ * rule that refused it and the moment it happened, so the trail can be
+ * audited and cited. It goes into the journal with the snapshot, like every
+ * other change to the book.
+ */
+function recordRefusal(intent = {}, verdict = {}, { source = 'office' } = {}) {
+  const state = load();
+  const violations = Array.isArray(verdict.violations) ? verdict.violations : [];
+  const first = violations[0] || null;
+  const refusal = {
+    id: nextId('ref'),
+    symbol: intent.symbol || null,
+    market: intent.market || null,
+    side: intent.side || null,
+    units: intent.units == null ? null : Math.abs(intent.units),
+    strategyId: intent.strategyId || null,
+    orderReason: intent.reason || '',
+    rule: first ? first.rule : 'risk_rejected',
+    reason: first ? first.detail : 'the order was refused by the risk engine',
+    violations,
+    source,
+    refusedAt: Date.now(),
+  };
+  state.refusals.unshift(refusal);
+  if (state.refusals.length > 500) state.refusals.length = 500;
+  save(state);
+  journal({ type: 'refusal', at: refusal.refusedAt, refusal });
+  return refusal;
+}
+
+/**
  * Execute an order that the risk engine has already approved.
  *
  * Fills happen at the current price, because this is a simulation: the
@@ -327,6 +364,13 @@ function executeOrder(intent, { source = 'office', riskApproval = null } = {}) {
     notionalIdr: notional,
     createdAt: Date.now(),
     riskApproval,
+    // The strategy behind the order, as a typed field: the free-text reason
+    // describes the trade, it does not record it. The promotion evidence
+    // the risk engine saw travels with it.
+    strategyId: intent.strategyId || null,
+    strategyPromotedAt:
+      (riskApproval && riskApproval.backingStrategy && riskApproval.backingStrategy.promotedAt) ||
+      null,
   };
   const fill = {
     id: nextId('fil'),
@@ -426,6 +470,10 @@ async function executeOrderAsync(intent, options = {}) {
       notionalIdr: notional,
       createdAt: Date.now(),
       riskApproval,
+      strategyId: intent.strategyId || null,
+      strategyPromotedAt:
+        (riskApproval && riskApproval.backingStrategy && riskApproval.backingStrategy.promotedAt) ||
+        null,
       brokerId: brokerResult.orderId,
       brokerMode: brokerMode_str,
     };
@@ -520,6 +568,7 @@ module.exports = {
   positionOf,
   executeOrder,
   executeOrderAsync,
+  recordRefusal,
   sizeFromPct,
   markToMarket,
   navAt,

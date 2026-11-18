@@ -45,20 +45,47 @@ if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
 // ---------------------------------------------------------------- registry
 
 function readRegistry() {
-  if (!fs.existsSync(REGISTRY_FILE)) return { strategies: [] };
+  if (!fs.existsSync(REGISTRY_FILE)) return { strategies: [], history: [] };
   try {
     const body = JSON.parse(fs.readFileSync(REGISTRY_FILE, 'utf8'));
-    return { strategies: Array.isArray(body) ? body : body.strategies || [] };
+    if (Array.isArray(body)) return { strategies: body, history: [] };
+    return { strategies: body.strategies || [], history: body.history || [] };
   } catch (e) {
-    return { strategies: [] };
+    return { strategies: [], history: [] };
   }
 }
 
 function writeRegistry(body) {
+  const rows = {
+    strategies: body.strategies || [],
+    history: Array.isArray(body.history) ? body.history : [],
+  };
   const tmp = `${REGISTRY_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(body, null, 2), 'utf8');
+  fs.writeFileSync(tmp, JSON.stringify(rows, null, 2), 'utf8');
   fs.renameSync(tmp, REGISTRY_FILE);
-  return body;
+  return rows;
+}
+
+/**
+ * The retained promotion and demotion history.
+ *
+ * A strategy record keeps one promotedAt and one demotedAt, so the office
+ * cannot say which promotion stood behind an order that was placed before
+ * the last one. The history is the retained record: every promotion and
+ * every demotion, with the actor that made it, so the trail survives the
+ * strategy being promoted again.
+ */
+function history() {
+  return readRegistry().history;
+}
+
+/** Append one event to the retained history. */
+function recordHistory(entry) {
+  const body = readRegistry();
+  body.history.unshift(entry);
+  if (body.history.length > 500) body.history.length = 500;
+  writeRegistry(body);
+  return entry;
 }
 
 /** Every strategy the office knows about. */
@@ -185,22 +212,32 @@ function promote(id, { validatedBy = null, notes = '' } = {}) {
   if (failures.length) {
     if (s.status === 'promoted') {
       // The strategy was standing on a measurement that no longer holds:
-      // the standing goes, and the reason goes with it.
+      // the standing goes, and the reason goes with it. The actor is the
+      // one that asked for the promotion, or the promotion check itself.
       const demoted = demote(id, `promotion refused: ${failures.join('; ')}`, {
         metrics: s.metrics,
         validation: s.validation,
+        by: validatedBy || 'promotion-criteria',
       });
       return { ok: false, reason: 'criteria_not_met', failures, demoted: true, strategy: demoted.strategy };
     }
     upsert({ ...s, status: 'research', notes: failures.join('; ') });
     return { ok: false, reason: 'criteria_not_met', failures };
   }
+  const promotedAt = Date.now();
   const promoted = upsert({
     ...s,
     status: 'promoted',
-    promotedAt: Date.now(),
+    promotedAt,
     promotedBy: validatedBy,
     notes,
+  });
+  recordHistory({
+    action: 'promoted',
+    id,
+    at: promotedAt,
+    by: validatedBy,
+    reason: notes || '',
   });
   return { ok: true, strategy: promoted };
 }
@@ -217,10 +254,12 @@ function retire(id, reason = '') {
  * Drop a promoted strategy's standing back to research.
  *
  * Demotion is a decision, so it is recorded: the strategy goes back to
- * research, the reason is kept in its notes, and the moment it happened is
- * kept in demotedAt. It is never implicit — upsert() will not do it, because
- * a record written by an agent must not silently take a promoted strategy
- * off the desk. Only this operation, and the callers that state why, can.
+ * research, the reason is kept in its notes, the moment it happened is kept
+ * in demotedAt and the actor that made it is kept in demotedBy. The event is
+ * also appended to the retained history, so the trail outlives the record it
+ * was written on. It is never implicit — upsert() will not do it, because a
+ * record written by an agent must not silently take a promoted strategy off
+ * the desk. Only this operation, and the callers that state why, can.
  */
 function demote(id, reason = '', { metrics = null, validation = null, by = null, at = Date.now() } = {}) {
   const s = get(id);
@@ -228,6 +267,9 @@ function demote(id, reason = '', { metrics = null, validation = null, by = null,
   const body = readRegistry();
   const idx = body.strategies.findIndex((x) => x.id === id);
   if (idx < 0) return { ok: false, reason: 'unknown_strategy', id };
+  // A demotion is a decision, so it always names the actor that made it: a
+  // demotion with no accountable actor breaks the trail it exists to keep.
+  const actor = by || 'office';
   const record = buildRecord(
     {
       ...s,
@@ -236,12 +278,13 @@ function demote(id, reason = '', { metrics = null, validation = null, by = null,
       validation: validation || s.validation,
       notes: reason || s.notes,
       demotedAt: at,
-      demotedBy: by,
+      demotedBy: actor,
     },
     body.strategies[idx]
   );
   body.strategies[idx] = record;
   writeRegistry(body);
+  recordHistory({ action: 'demoted', id, at, by: actor, reason: reason || '' });
   return { ok: true, strategy: record };
 }
 
@@ -639,6 +682,7 @@ module.exports = {
   SIGNALS,
   list,
   get,
+  history,
   upsert,
   evaluateCriteria,
   promote,
