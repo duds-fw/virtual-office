@@ -16,6 +16,10 @@
  *      has served before is still offered rather than blinding the office
  *   5. when nothing can serve, the router says so (null) instead of guessing
  *   6. a preferred model is offered before the free ladder
+ *   7. a failure is classified: a quota refusal exhausts the provider, an
+ *      unavailable model exhausts only itself, a local CLI failure exhausts
+ *      nothing, and a transient failure parks only that candidate for the
+ *      short transient window — never for the whole cooldown
  *
  * The prober is injected, so no provider is contacted.
  *
@@ -220,6 +224,98 @@ function prober(table) {
     const sameProvider = st.candidates.filter((c) => c.key.split('/')[0] === provider);
     check('the provider is not exhausted by it', sameProvider.every((c) => !c.exhausted),
       JSON.stringify(sameProvider.map((c) => c.key + ':' + c.exhausted)));
+  }
+
+  console.log('--- a transient failure parks only its own candidate, briefly ---');
+  {
+    router.resetState();
+    const kind = router.classifyFailure('no response in time');
+    check('a timeout is classified as transient', kind === 'transient', kind);
+    check('the transient window is far shorter than the cooldown',
+      router.TRANSIENT_BACKOFF_MS < router.COOLDOWN_MS,
+      `${router.TRANSIENT_BACKOFF_MS} vs ${router.COOLDOWN_MS}`);
+
+    router.recordOutcome(FREE_KEY, false, 'no response in time');
+    const st = router.status();
+    const free = st.candidates.find((c) => c.key === FREE_KEY);
+    check('the failed free candidate is out of the ladder', free.exhausted === true);
+    check('it is out for the short window, not the cooldown',
+      free.exhaustedForMs > 0 && free.exhaustedForMs <= router.TRANSIENT_BACKOFF_MS,
+      String(free.exhaustedForMs));
+    const others = st.candidates.filter((c) => c.key !== FREE_KEY);
+    check('no other candidate is exhausted by it', others.every((c) => !c.exhausted),
+      JSON.stringify(others.filter((c) => c.exhausted).map((c) => c.key)));
+
+    // While the window is open the free route must not be tried, so the
+    // office falls to the paid fallback for those ticks.
+    const p1 = prober({ [FREE_KEY]: { healthy: true }, [PAID_KEY]: { healthy: true } });
+    const m1 = await router.selectModel({ probeFn: p1 });
+    check('the cooling free route is not selected', !!m1 && m1.key !== FREE_KEY, JSON.stringify(m1));
+    check('the cooling free route is not even probed', !p1.calls.includes(FREE_KEY), p1.calls.join(','));
+    check('the paid fallback serves the tick', !!m1 && m1.key === PAID_KEY, JSON.stringify(m1));
+
+    // Once the window has passed the free route is tried again, ahead of the
+    // paid fallback — a transient failure must not cost the office its free
+    // route for the whole cooldown.
+    router.simulateOutcome(FREE_KEY, { exhaustedUntil: Date.now() - 1 });
+    const p2 = prober({ [FREE_KEY]: { healthy: true }, [PAID_KEY]: { healthy: true } });
+    const m2 = await router.selectModel({ probeFn: p2 });
+    check('once the window has passed the free route is served again',
+      !!m2 && m2.key === FREE_KEY, JSON.stringify(m2));
+    check('the free route is served ahead of the paid fallback',
+      !p2.calls.includes(PAID_KEY), p2.calls.join(','));
+    check('the free route is not degraded', !!m2 && m2.degraded === false);
+  }
+
+  console.log('--- an unavailable model exhausts only that model ---');
+  {
+    router.resetState();
+    const UNAVAILABLE_KEY = 'opencode/glm-5.3-flash-free';
+    const kind = router.classifyFailure(`Model unavailable: ${UNAVAILABLE_KEY}`);
+    check('an unavailable model is classified as unavailable', kind === 'unavailable', kind);
+
+    router.recordOutcome(UNAVAILABLE_KEY, false, `Model unavailable: ${UNAVAILABLE_KEY}`);
+    const st = router.status();
+    const target = st.candidates.find((c) => c.key === UNAVAILABLE_KEY);
+    check('that model is exhausted', target.exhausted === true);
+    const others = st.candidates.filter((c) => c.key !== UNAVAILABLE_KEY);
+    check('no other model is exhausted — not even on the same provider',
+      others.every((c) => !c.exhausted),
+      JSON.stringify(others.filter((c) => c.exhausted).map((c) => c.key)));
+  }
+
+  console.log('--- a local CLI failure exhausts no candidate at all ---');
+  {
+    router.resetState();
+    const kind = router.classifyFailure('Could not reach server at http://127.0.0.1:4099');
+    check('an unreachable CLI is classified as local', kind === 'local', kind);
+
+    router.simulateOutcome(FREE_KEY, { healthy: true, lastChecked: Date.now() - 5000, served: 3 });
+    router.recordOutcome(FREE_KEY, false, 'Could not reach server at http://127.0.0.1:4099');
+    const st = router.status();
+    check('no candidate is exhausted by a local failure',
+      st.candidates.every((c) => !c.exhausted),
+      JSON.stringify(st.candidates.filter((c) => c.exhausted).map((c) => c.key)));
+    const free = st.candidates.find((c) => c.key === FREE_KEY);
+    check('the candidate is not marked unhealthy by a local failure',
+      free.healthy === true, String(free.healthy));
+    check('the failure is still recorded for the operator',
+      typeof free.lastError === 'string' && free.lastError.includes('Could not reach server'),
+      String(free.lastError));
+  }
+
+  console.log('--- a quota refusal exhausts the provider through the same path ---');
+  {
+    router.resetState();
+    const provider = MULTI_FREE_KEY.split('/')[0];
+    router.recordOutcome(MULTI_FREE_KEY, false, 'usage limit reached');
+    const st = router.status();
+    const sameProvider = st.candidates.filter((c) => c.key.split('/')[0] === provider);
+    check('every model on that provider is exhausted', sameProvider.length > 1 && sameProvider.every((c) => c.exhausted),
+      JSON.stringify(sameProvider.map((c) => c.key + ':' + c.exhausted)));
+    const other = st.candidates.filter((c) => c.key.split('/')[0] !== provider);
+    check('the other provider is not exhausted', other.every((c) => !c.exhausted),
+      JSON.stringify(other.map((c) => c.key + ':' + c.exhausted)));
   }
 
   console.log('--- the policy is the hierarchy the office documents ---');

@@ -48,6 +48,18 @@ const MODEL_POLICY = {
 /** How long a failed candidate stays marked exhausted. */
 const COOLDOWN_MS = 10 * 60 * 1000;
 
+/**
+ * How long a candidate stays out of the ladder after a TRANSIENT failure
+ * (a timeout, "no response in time", anything that is neither a refusal nor
+ * an explicit unavailability).
+ *
+ * One unlucky timeout used to park the office's only working free route for
+ * COOLDOWN_MS — ten minutes of paying for a provider the office did not
+ * need. A transient failure is not evidence that a route is dead, so it only
+ * buys a short backoff: the route is retried long before the cooldown ends.
+ */
+const TRANSIENT_BACKOFF_MS = 60 * 1000;
+
 /** How long a candidate's health is trusted before it is probed again. */
 const HEALTH_TTL_MS = 5 * 60 * 1000;
 
@@ -132,6 +144,90 @@ function isQuotaError(message) {
   return /usage limit|quota|credits?|subscribe|insufficient|free usage/i.test(String(message || ''));
 }
 
+/** The model or provider says it is not available to serve. */
+function isUnavailableError(message) {
+  return /\bunavailable\b|not available|no such model|model not found|does not exist/i.test(String(message || ''));
+}
+
+/**
+ * The office's own opencode CLI could not be reached, or the office's own
+ * probe budget ran out. This is a fault of this host, not of the provider:
+ * the model was never proven bad.
+ */
+function isLocalError(message) {
+  return /could not reach server|econnrefused|econnreset|socket hang up|connection refused|epipe/i
+    .test(String(message || ''));
+}
+
+/**
+ * Classify a failure into the four kinds the router acts on.
+ *
+ *   quota      — the provider account refused; every model of that provider
+ *                is spent for COOLDOWN_MS.
+ *   unavailable— the model or provider is explicitly unavailable; only that
+ *                candidate is out for COOLDOWN_MS.
+ *   local      — the office's own CLI was unreachable; nothing is exhausted
+ *                and the candidate's health is left alone.
+ *   transient  — everything else, including a timeout; only that candidate is
+ *                out, for TRANSIENT_BACKOFF_MS.
+ */
+function classifyFailure(message) {
+  const m = String(message || '');
+  if (isQuotaError(m)) return 'quota';
+  if (isUnavailableError(m)) return 'unavailable';
+  if (isLocalError(m)) return 'local';
+  return 'transient';
+}
+
+/**
+ * Apply a classified failure to the ladder and report which kind it was.
+ *
+ * The effect of a kind is the only thing that decides how long a route is out
+ * of the ladder:
+ *   quota      → every model of the provider, for COOLDOWN_MS
+ *   unavailable→ that one candidate, for COOLDOWN_MS
+ *   local      → nothing at all (the office's own CLI failed)
+ *   transient  → that one candidate, for TRANSIENT_BACKOFF_MS
+ */
+function noteFailure(key, message) {
+  const kind = classifyFailure(message);
+  const c = candidate(key);
+  if (!c) return kind;
+  if (kind === 'quota') {
+    const until = now() + COOLDOWN_MS;
+    for (const x of state.candidates) {
+      if (x.providerID === c.providerID && x.exhaustedUntil < until) x.exhaustedUntil = until;
+    }
+  } else if (kind === 'unavailable') {
+    const until = now() + COOLDOWN_MS;
+    if (c.exhaustedUntil < until) c.exhaustedUntil = until;
+  } else if (kind === 'transient') {
+    const until = now() + TRANSIENT_BACKOFF_MS;
+    if (c.exhaustedUntil < until) c.exhaustedUntil = until;
+  }
+  // kind === 'local': the office's own CLI failed; no candidate is exhausted.
+  return kind;
+}
+
+/**
+ * Bookkeeping for a failed probe.
+ *
+ * Every kind of failure keeps the existing bookkeeping (lastChecked,
+ * lastError, failures++) — and marks the candidate unhealthy — except a
+ * local one. A local failure is the office's own CLI being unreachable: it
+ * says nothing about the model, so the candidate's health flag is left alone
+ * and no candidate is exhausted.
+ */
+function recordProbeFailure(c, message) {
+  const msg = String(message || '').slice(0, 200);
+  const kind = noteFailure(c.key, msg);
+  if (kind !== 'local') c.healthy = false;
+  c.lastChecked = now();
+  c.lastError = msg;
+  c.failures++;
+  return kind;
+}
+
 /** Probe one candidate end to end: create a session, ask, read the answer.
  *
  * The reply window used to be 20 seconds (8 polls of 2.5s). That is shorter
@@ -149,11 +245,7 @@ async function probeCandidate(c, { deadline = 0 } = {}) {
     title: 'router-probe', model: { providerID: c.providerID, id: c.modelID },
   })], 30000);
   if (!created.ok || !created.json || !created.json.data) {
-    c.healthy = false;
-    c.lastChecked = now();
-    c.lastError = created.error || 'session create failed';
-    c.failures++;
-    noteRefusal(c.key, created.error || '');
+    recordProbeFailure(c, created.error || 'session create failed');
     return c;
   }
   const sessionID = created.json.data.id;
@@ -163,10 +255,10 @@ async function probeCandidate(c, { deadline = 0 } = {}) {
   const polls = Math.max(1, Math.floor(PROBE_REPLY_WINDOW_MS / PROBE_POLL_MS));
   for (let i = 0; i < polls; i++) {
     if (deadline && Date.now() > deadline) {
-      c.healthy = false;
-      c.lastChecked = now();
-      c.lastError = 'probe budget exhausted';
-      c.failures++;
+      // The office's own budget ran out. It is a timeout, so it is treated
+      // like any other transient failure: one short backoff, not a long
+      // exclusion of a route that may be perfectly good.
+      recordProbeFailure(c, 'probe budget exhausted');
       return c;
     }
     await new Promise((r) => setTimeout(r, PROBE_POLL_MS));
@@ -175,12 +267,7 @@ async function probeCandidate(c, { deadline = 0 } = {}) {
     const assistant = list.filter((m) => m.type === 'assistant').pop();
     if (!assistant) continue;
     if (assistant.error) {
-      const msg = assistant.error.message || '';
-      c.healthy = false;
-      c.lastChecked = now();
-      c.lastError = msg.slice(0, 200);
-      c.failures++;
-      noteRefusal(c.key, msg);
+      recordProbeFailure(c, assistant.error.message || '');
       return c;
     }
     const text = (assistant.content || []).filter((x) => x.type === 'text').map((x) => x.text).join(' ');
@@ -192,10 +279,7 @@ async function probeCandidate(c, { deadline = 0 } = {}) {
       return c;
     }
   }
-  c.healthy = false;
-  c.lastChecked = now();
-  c.lastError = 'no response in time';
-  c.failures++;
+  recordProbeFailure(c, 'no response in time');
   return c;
 }
 
@@ -212,10 +296,7 @@ async function probeCandidate(c, { deadline = 0 } = {}) {
 function noteRefusal(key, message) {
   const c = candidate(key);
   if (!c || !isQuotaError(message)) return false;
-  const until = now() + COOLDOWN_MS;
-  for (const x of state.candidates) {
-    if (x.providerID === c.providerID && x.exhaustedUntil < until) x.exhaustedUntil = until;
-  }
+  noteFailure(key, message);
   return true;
 }
 
@@ -256,7 +337,6 @@ async function selectModel({ probe = true, probeFn = null } = {}) {
     // to the same dead account, and it spends the budget the paid fallback
     // needs.
     if (c.exhaustedUntil > now()) continue;
-    if (c.healthy === false && nowTs - c.lastChecked < COOLDOWN_MS) continue;
     if (!probe && c.healthy === true) {
       state.active = c.key;
       return { ...c, degraded: !MODEL_POLICY.free.includes(c.key) };
@@ -345,12 +425,15 @@ function recordOutcome(key, ok, error) {
     c.healthy = true;
     c.failures = 0;
     c.served++;
-  } else {
-    c.healthy = false;
-    c.failures++;
-    c.lastError = String(error || '').slice(0, 200);
-    if (isQuotaError(error)) c.exhaustedUntil = now() + COOLDOWN_MS;
+    return;
   }
+  const msg = String(error || '').slice(0, 200);
+  const kind = noteFailure(c.key, error);
+  // A local failure is the office's own CLI failing: it says nothing about
+  // the model, so the candidate keeps its health flag.
+  if (kind !== 'local') c.healthy = false;
+  c.failures++;
+  c.lastError = msg;
 }
 
 /**
@@ -413,8 +496,11 @@ function isFreeModel(key) { return Array.isArray(MODEL_POLICY.free) && MODEL_POL
 module.exports = {
   MODEL_POLICY,
   COOLDOWN_MS,
+  TRANSIENT_BACKOFF_MS,
   HEALTH_TTL_MS,
   noteRefusal,
+  noteFailure,
+  classifyFailure,
   isFreeModel,
   PROBE_TOTAL_BUDGET_MS,
   selectModel,
