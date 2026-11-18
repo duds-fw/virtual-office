@@ -63,6 +63,27 @@ further work until the next local day.
   contents back.
 - **Do not re-read what you already read.** Cache the conclusion.
 
+## No overthinking. No overlooping. (binding on every role and subagent)
+
+The office is billed per token. Two rules bind every task:
+
+- **No overthinking.** Do the smallest thing that fully answers the request.
+  Reason before acting, once, and write the reasoning into the artefact
+  (record, report, task comment) rather than into the deliberation. Analysis
+  past the point where the evidence settles the question is cost, not
+  rigour. If the answer is already in a file, a record or the last message,
+  use it — do not re-derive it.
+- **No overlooping.** Do not re-read a file you have already read; do not
+  re-run an unchanged measurement, test or command; do not re-open a
+  validated decision without new evidence; do not enter a self-review or
+  re-planning cycle that produces no new evidence; do not repeat an
+  identical tool call. A failing step gets **two** attempts — a different
+  hypothesis counts as a different attempt — and the third is a blocker to
+  report, not a retry. Stop when the acceptance criteria are met and report.
+
+The deliverable is a correct, committed, reported result. Deep work belongs
+in the artefact, not in the agent's private reasoning.
+
 ## API contract
 The office API is the source of truth; do not read the JSON state files
 directly while the server is running — the server holds that state in memory
