@@ -1,0 +1,11 @@
+# Standing thesis refresh — 2026-11-20
+
+Source: `state/business-candidates.json` (date 2026-11-20, 41-entry shortlist of 1107 evaluated candidates, criteria minSharpe 1, maxDrawdown 0.25, minTrades 30, minOutOfSampleTrades 10, requireOutOfSampleSharpe 0.5) and `state/business-snapshot.json` (promoted book: IWM-mean_reversion-entry1-5-period10, AAPL-trend-fast10-slow20). Simulated capital only.
+
+## The strongest candidate now
+
+The strongest candidate in the book is `IWM-mean_reversion-entry1-5-period10`. Its measured in-sample figures are Sharpe 1.6415006713584772, Sortino 2.7636939778046083, total return 0.20079424872455642, max drawdown 0.04369570821762152, 68 trades; out of sample it measures Sharpe 1.264340554040155 over 21 out-of-sample trades, with total return 0.039863044545616066 and max drawdown 0.03698036649509932. The criterion that would change this call is the out-of-sample Sharpe floor of 0.5: a re-measurement that put that out-of-sample number below 0.5 would take the strategy out of the book, while the trade-count and drawdown floors are met with wide margins. One caution on ranking: the other promoted entry, `AAPL-trend-fast10-slow20` (in-sample Sharpe 1.1559392863519238, out-of-sample Sharpe 1.6677585991707182 over 11 out-of-sample trades), and the unpromoted `CL-mean_reversion-entry1-5-period20` (in-sample Sharpe 1.2249937689832997) sit within a whisker of one another on measured Sharpe, so the ordering among that pair should not be read as a clean separation.
+
+## The strongest candidate not yet promoted
+
+`CL-mean_reversion-entry1-5-period10` leads the shortlist on measured in-sample Sharpe at 2.4039766663307516, with Sortino 5.431550239020549, total return 0.09570581134610334 and max drawdown 0.01854013640595863, and an out-of-sample Sharpe of 2.8085792250051433 on 6 out-of-sample trades. It is not promotable because it fails two of the five criteria: the in-sample trade count, 22 against a floor of 30, and the out-of-sample trade count, 6 against a floor of 10. It also rests on a shorter sample, 111 bars from 2026-06-12 to 2026-11-18, than the 298-bar window behind the equity and ETF measurements. Its in-sample and out-of-sample numbers agree with each other, but the trade counts do not yet establish that the edge is repeatable, and that is the evidence that would have to change before it could enter the book.

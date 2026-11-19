@@ -1,0 +1,1 @@
+{"id":"CL-mean_reversion-entry1-5-period10","name":"CL 10-bar mean reversion 1.5 sigma","market":"futures","symbols":["CL"],"type":"mean_reversion","params":{"period":10,"entry":1.5},"thesis":"/home/stocks/virtual-office/docs/business-reports/thesis-2026-11-20.md"}
