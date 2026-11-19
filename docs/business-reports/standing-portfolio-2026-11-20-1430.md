@@ -1,19 +1,13 @@
-# Standing Portfolio Patrol: 2026-11-20 14:30
+# Standing Portfolio Patrol - 2026-11-20 14:30
 
 ## Account Summary
-
-Current NAV: IDR 933,543.73 | Cash: IDR 793,349.05 | Gross: IDR 140,194.68 | Net: IDR 140,194.68 | Leverage: 0.15x | Realized PnL: -IDR 59,725.28 | Fees Paid: IDR 6,078.29 | Drawdown: 6.65%
+Current NAV: 933,543.73 IDR; cash: 793,349.05 IDR; gross: 140,194.68 IDR; net: 140,194.68 IDR; leverage: 0.15x; realized PnL: -59,725.28 IDR; fees paid: 6,078.29 IDR; drawdown: 6.65%.
 
 ## Positions
-
-AAPL: buy 0.02179 units @ IDR 6,433,622.30 = IDR 140,194.68 | Unrealised PnL: -IDR 652.70
+Open position: AAPL (equities, buy), 0.02179 units at 6,433,622.30 IDR/unit, position value: 140,194.68 IDR, unrealised PnL: -652.70 IDR.
 
 ## Risk
-
-All limits intact: leverage 0.15/2.0, gross 15.02%/100%, drawdown 6.65%/25%, 1/6 open positions, 0/20 daily trades. No limits close to binding.
+Leverage at 0.15x well below 2x limit; gross exposure 15.02% of NAV below 100% max; max position AAPL at 15.02% of NAV approaching 20% limit; drawdown 6.65% within 25% limit; 1 open position within 6 max; 0 trades today within 5% daily loss limit; no risk limits critically binding but maxPositionPct at 20% warrants monitoring.
 
 ## Summary
-
-Portfolio NAV IDR 933.5k, AAPL long the only open position, modest drawdown within limits.
-
-Portfolio NAV IDR 933.5k, AAPL long the only open position, all risk limits intact.
+NAV 933.5K, modest 6.65% drawdown, AAPL long the sole position at 15% of NAV, risk metrics comfortable with max position limit the closest constraint.
