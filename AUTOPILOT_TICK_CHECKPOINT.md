@@ -1,31 +1,32 @@
 AUTOPILOT TICK — Virtual Stockbroker Company
 
 TICK SUMMARY:
-- NAV: 933,314 IDR | Cash: 653,165 IDR | Gross: 30.0% of NAV | Leverage: 0.30x | Drawdown: 6.7% | Positions: 2/6 | Trades today: 0/20 | Kill switch: off
-- Promoted strategies: 2 (IWM-mean_reversion-entry1-5-period10, AAPL-trend-fast10-slow20) — both skipped today: "already at target"
-- Desk run: 0 orders placed, 0 refused by risk, 5 candidates refused at the validation gate (JPM-mean_reversion-entry1-5-period10 Sharpe 0.98 < 1; XLE/XOM trend variants fail OOS Sharpe or trade count); 0 promoted, 0 demoted
-- Book reconciles: cash + market value = NAV exactly, 23 orders / 23 fills matched 1:1, fees = 0.2% of traded notional
+- NAV: 933,314 IDR | Cash: 653,165 IDR | Gross: 280,149 IDR (30.0% of NAV) | Leverage: 0.30x | Drawdown: 6.67% (limit 25%) | Positions: 2/6 | Trades today: 0/20 | Kill switch: off
+- Desk run: 0 orders placed, 0 refused by risk, 0 promoted, 0 demoted; 2 promoted strategies skipped as "already at target" (AAPL-trend-fast10-slow20, IWM-mean_reversion-entry1-5-period10); 5 candidates refused at the validation gate (Sharpe < 1, or OOS Sharpe / trade count below the promotion bar)
+- Book reconciles: cash + market value = NAV exactly; AAPL and IWM both priced; no orphan positions
+- Live book: AAPL long 15.01% of NAV (AAPL-trend-fast10-slow20), IWM long 15.00% (IWM-mean_reversion-entry1-5-period10); realised -60,151 IDR, fees 5,797 IDR; nearest limit is the 20% per-instrument cap
+- Daily digest regenerated (node business-report.js digest): NAV 933,314, -0.06% today, AAPL -0.52%, IWM 0.00%
 
 CHECKS (all passed):
-- SOP consistency: 327 passed, 0 failed (server-reported)
+- SOP consistency: 327 passed, 0 failed
 - Business test: 185 passed, 0 failed
-- Agency rules: 93 passed, 0 failed | Agency transition: 52 passed, 0 failed
+- Agency rules: 93 passed, 0 failed | Agency transition: 52 passed, 0 failed | Project pipeline: 99 passed, 0 failed | State: 28 passed, 0 failed
 
 TASK STATUS:
-- Review lane: none — the three tasks taken this tick were read, accepted and closed in the same tick
-- 12 ready tasks remain for the next ticks (max 3 subagent calls per tick): position review, strategy thesis, market data integrity, cross-market scan, and the 8 standing patrols
+- Review lane: empty — the three tasks taken this tick were delivered, reviewed, accepted and closed in the same tick
+- In progress: empty | Backlog: empty
+- Board: 3510 done, 12 ready (standing patrols + 3 named deliverables: strategy thesis, market-data integrity, cross-market scan)
 - No owners over capacity; no tasks blocked by approval gates
-- Git status: clean (no uncommitted files in /home/stocks/virtual-office)
 
-DELEGATION (3, the per-tick maximum):
-- task_f31uel "Standing portfolio patrol" -> documenter (po) -> docs/business-reports/standing-portfolio-2026-11-19-0149.md (accepted, commit c17945d)
-- task_zdlwmz "Token optimisation watch" -> devops (iti) -> docs/business-reports/token-watch-2026-11-19.md (accepted, commit e2235b0)
-- task_a5mchg "Trade, position and cash reconciliation" -> performance (fin) -> docs/business-reports/reconciliation-2026-11-19.md (accepted, commit 98c1d9f)
+DELEGATION (3, the per-tick maximum; each to the subagent named for the task owner):
+- task_enpefe "Cross-market opportunity scan" -> researcher -> docs/business-reports/scan-2026-11-19.md (accepted, commit bad6b98) — 10 ranked tradable candidates; CL and GC excluded as untradable
+- task_o5a4dg "Standing portfolio patrol" -> documenter -> docs/business-reports/standing-portfolio-2026-11-19-1150.md (accepted, commit 773a363) — capital, exposure, one risk, NVDA opportunity, re-measure action
+- task_l7g5do "Position review" -> researcher -> docs/business-reports/positions-2026-11-19.md (accepted, commit 773a363) — AAPL -737.14 IDR, IWM flat, no orphan positions
 
-OWNER DECISION RAISED: dec_lceg9 — /root/AGENTS.md is a stale duplicate loaded into every office request (~3.5k tokens/turn, ~1-3.5M tokens/day); the office may not edit the harness config, so the owner chooses: remove it, authorise the office to edit it, or keep it.
+OWNER DECISIONS: none raised this tick — no pending owner decision existed and no strategic fork arose. dec_lceg9 (harness AGENTS.md duplicate) remains answered by the owner: option b, the office is authorised to make that one-line edit, to be applied in a later tick.
 
 OPEN FINDINGS:
-- A strategy can carry a stale validation "pass" (XLE-trend-fast10-slow20, evidence 2026-11-03) while its current metrics fail the promotion gate (OOS Sharpe -0.53). It stays in "research", so no risk was opened; the registry should invalidate a validation when its metrics change.
-- 12 ready tasks wait for capacity on the 3-delegation ceiling; the desk and the book are healthy while they queue.
+- XLE-trend-fast10-slow20 still carries a validation "pass" (evidence docs/business-reports/validation-2026-11-03.md, OOS Sharpe -0.53) while its current metrics fail the promotion gate. It remains in "research", so no risk was opened; the registry should invalidate a validation when the metrics behind it change.
+- 12 ready tasks wait on the 3-delegation-per-tick ceiling; the desk and the book are healthy while they queue.
 
-BLOCKED: none — the office is healthy and operating within all risk limits; live trading, real capital and external publishing remain off and unenabled.
+BLOCKED: none — the office is healthy and operating within all risk limits. Live trading, real capital and external publishing remain off and unenabled.
