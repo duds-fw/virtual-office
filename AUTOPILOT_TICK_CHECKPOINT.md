@@ -16,7 +16,7 @@ CHECKS (all passed):
 TASK STATUS:
 - Review lane: empty — the one item left in review (task_ypibd9) was delivered, reviewed, accepted and closed in this tick
 - In progress: task_tn854e (Standing risk patrol) — owned by the office server's own concurrent autopilot tick, not this tick's
-- Ready: 10 (standing patrols + strategy thesis, market-data integrity, cross-market scan, thesis refresh, intelligence refresh)
+- Ready: 10 at this tick's close (11 a minute later, after the office server's own concurrent autopilot tick opened a new standing portfolio patrol) — standing patrols + strategy thesis, market-data integrity, cross-market scan, thesis refresh, intelligence refresh
 - No owners over capacity; no tasks blocked by approval gates
 
 DELEGATION (3, the per-tick maximum; each to the subagent named for the task owner):
