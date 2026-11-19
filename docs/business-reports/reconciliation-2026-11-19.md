@@ -2,6 +2,8 @@
 
 Source: `state/business-snapshot.json` (generatedAt 1795024133301). All amounts in IDR.
 
+**Re-verified at 10:30, 2026-11-19** against the regenerated snapshot (generatedAt 1795054630664): account block, positions, orders (23) and fills (23) are byte-identical to the 01:51 pass — no new order since 2026-11-18 12:57, every figure below still current. Simulated book, no real capital.
+
 ## Cash and account
 
 | Item | Value |
