@@ -1,0 +1,46 @@
+# Standing Intelligence Refresh — 2026-11-20 18:47
+
+## Verdict
+**NORMAL.** Coverage is complete (`gaps: []`); the two untradable instruments are pre-existing standing exclusions, not a new degradation; candidate criteria and all 10 risk limits are unchanged.
+
+Sources: market `date 2026-11-20`, `generatedAt 1795171630891`; candidates `date 2026-11-20`, `generatedAt 1795154863576`; snapshot `date 2026-11-20`, `generatedAt 1795171630913`.
+
+## Instrument coverage
+- Total instruments **28**; tradable **26**; untradable **2** (CL, GC).
+- `gaps: []` — no coverage gaps this refresh. Verdict NORMAL, not DEGRADED.
+
+## Data integrity — untradable instruments
+| Symbol | Bars | Reason | Standing exclusion |
+|---|---|---|---|
+| CL | 112 | `30.4% of expected sessions missing` (49 missing sessions, longestHole 3) | Yes — pre-existing; not a new DEGRADED event |
+| GC | 0 | `no cached series` | Yes — pre-existing; not a new DEGRADED event |
+
+Both are `tradable: false` in the market catalogue and are excluded from the gap set, so neither is a new coverage failure.
+
+## Worst returns — PER-INSTRUMENT MARKET RETURNS, NOT book P&L / strategy losses
+- Worst 1d: **AMZN -3.87%** (`ret1d -0.038731605288713`).
+- Worst 20d: **NVDA -31.21%** (`ret20d -0.31209650817586365`).
+
+These are single-instrument market returns from the market snapshot, not realised/unrealised book P&L or strategy drawdowns.
+
+## Candidate shortlist
+Menu **41**; evaluated **1107**; **40** entries; **4** pass all five checks. Criteria unchanged, none loosened: `minSharpe 1`, `maxDrawdown 0.25`, `minTrades 30`, `minOutOfSampleTrades 10`, `requireOutOfSampleSharpe 0.5`.
+
+| id | Sharpe | Max DD | Trades | OOS Sharpe | OOS trades |
+|---|---|---|---|---|---|
+| AAPL-trend-fast10-slow20 | 1.1109 | 0.1237 | 40 | 1.5159 | 11 |
+| IWM-mean_reversion-entry1-5-period10 | 1.6209 | 0.0437 | 68 | 1.2007 | 21 |
+| GLD-momentum-lookback30-threshold0 | 1.3937 | 0.1387 | 95 | 0.5500 | 24 |
+| XOM-trend-fast10-slow30 | 1.1611 | 0.2266 | 35 | 0.5469 | 14 |
+
+## Risk limits — all 10 UNCHANGED
+All ten `risk.limits` are unchanged this refresh; none loosened: `maxPositionPct`, `maxGrossExposurePct`, `maxLeverage`, `maxDrawdownPct`, `maxDailyLossPct`, `maxOpenPositions`, `maxDailyTrades`, `minNotionalIdr`, `maxOrderNotionalPct`, `killSwitchFile`.
+
+## Promoted strategies (snapshot)
+4 promoted; current `promotedAt` (epoch ms, read fresh):
+- XOM trend 10/30 — `1795171630537`
+- GLD 30-Day Momentum (threshold 0) — `1795154863611`
+- IWM Mean Reversion Entry1-5 period10 — `1795171630529`
+- AAPL 10/20 trend — `1795171630522`
+
+These timestamps refresh on each desk run; no new promotion is claimed in this refresh pending validation.
