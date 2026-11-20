@@ -1,0 +1,7 @@
+{
+  "id": "CL-mean_reversion-entry1-5-period10",
+  "result": "fail",
+  "validatedBy": "quality_assurance",
+  "evidence": "/home/stocks/virtual-office/docs/business-reports/validation-2026-11-20.md",
+  "notes": "Fails 2 of 5 promotion criteria: trades 22 < 30 (minTrades) and out-of-sample trades 6 < 10 (minOutOfSampleTrades). Passes Sharpe 2.393 >= 1, maxDrawdown 0.0185 <= 0.25, out-of-sample Sharpe 2.809 >= 0.5. Verdict measured against state/business-candidates.json; thesis figures are slightly stale but do not change the outcome. Not promoted."
+}
