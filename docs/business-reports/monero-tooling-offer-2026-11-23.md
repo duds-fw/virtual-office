@@ -1,6 +1,6 @@
 # Monero treasury tooling — one-off offer sheet — 2026-11-23
 
-**Status: PROPOSAL — awaiting owner approval.** No price here is approved, no client has been quoted, nothing has been published, and no payment has been received. Prepared for board task `task_idi0ly` (project `proj_mz1jq6`) — the second revenue line named in owner decision D12 (`docs/agency-decisions.md:763-765`): one-off tooling priced in XMR, for a holder, delivered by Harbor (origination, quote, acceptance) and Foundry (implementation, over the interoffice handoff).
+**Status: the 0.05 XMR report is APPROVED; the 0.30 XMR dashboard price is HELD.** The owner answered board decision `dec_potdo` on 2026-11-23 (option a — recorded as `docs/agency-decisions.md` D13): 0.05 XMR may be quoted for Offer 1; 0.30 XMR may **not** be quoted for Offer 2, and no other figure may be quoted for it either, until the crypto-native segment research (`task_dgtt4q`) reports comparable prices. No client has been quoted, nothing has been published, and no payment has been received. Prepared for board task `task_idi0ly` (project `proj_mz1jq6`) — the second revenue line named in owner decision D12 (`docs/agency-decisions.md:763-765`): one-off tooling priced in XMR, for a holder, delivered by Harbor (origination, quote, acceptance) and Foundry (implementation, over the interoffice handoff).
 
 ## 0. What this sheet is built from
 
@@ -34,7 +34,7 @@
 - a flag on any output the client marks as possibly too small to spend — the office applies no dust threshold of its own and quotes none (§6);
 - the arithmetic shown, so the client can check every line.
 
-**Price: 0.05 XMR — PROPOSED, not approved.** Reasoning: a written deliverable using machinery the office already has (the report writer and the markdown report files under `docs/business-reports/`, `business-config.js:166-169`), about 6 hours of office capacity — inside the 4h–8h board estimates recorded for comparable research deliverables (`new-projects-triage-plan-2026-11-22.md:95-111`). It is five times the office's own proposed 0.01 XMR monthly subscription point (`revenue-engine-plan-2026-11-22.md:71-73`), because a one-off artifact takes capacity away from the daily product. **The figure is a proposal awaiting owner approval; the owner sets the final number.**
+**Price: 0.05 XMR — APPROVED by the owner (D13, 2026-11-23).** Reasoning: a written deliverable using machinery the office already has (the report writer and the markdown report files under `docs/business-reports/`, `business-config.js:166-169`), about 6 hours of office capacity — inside the 4h–8h board estimates recorded for comparable research deliverables (`new-projects-triage-plan-2026-11-22.md:95-111`). It is five times the office's own approved 0.01 XMR monthly subscription point (D13; `revenue-engine-plan-2026-11-22.md:71-73`), because a one-off artifact takes capacity away from the daily product. **The owner approved this figure on 2026-11-23; any change to it is the owner's.**
 
 **Delivery time: 3 business days**, from the day the client provides the materials and the payment is confirmed. The office's business day is the digest day (`ac_digest`, `business-config.js:162-165`).
 
@@ -64,7 +64,7 @@
 - a treasury panel fed by the client's own read-only source — a view-only address or the client's own node — with the office holding no key and never asking for one;
 - a weekly written summary in the office's report format.
 
-**Price: 0.30 XMR — PROPOSED, not approved.** Reasoning: a build, not a written deliverable — roughly 20–30 hours of office capacity, spanning the Harbor to Foundry handoff, plus configuration and a week of handover support. The effort figure is anchored on the board's recorded estimates for comparable XMR work (10h for the Kraken adapter, the `xmr` family, digest fields and alerting, plus 8h, in `new-projects-triage-plan-2026-11-22.md:103-109`) and the 16h estimate for the offer / registry / delivery build (`revenue-engine-plan-2026-11-22.md:120-122`). **The figure is a proposal awaiting owner approval; the owner sets the final number.**
+**Price: 0.30 XMR — NOT APPROVED; the price is HELD by the owner (D13, 2026-11-23).** Reasoning: a build, not a written deliverable — roughly 20–30 hours of office capacity, spanning the Harbor to Foundry handoff, plus configuration and a week of handover support. The effort figure is anchored on the board's recorded estimates for comparable XMR work (10h for the Kraken adapter, the `xmr` family, digest fields and alerting, plus 8h, in `new-projects-triage-plan-2026-11-22.md:103-109`) and the 16h estimate for the offer / registry / delivery build (`revenue-engine-plan-2026-11-22.md:120-122`). **The owner held this figure on 2026-11-23: no price may be quoted for Offer 2 — including 0.30 XMR — until the segment research reports comparable prices. The offer may be described; it may not be priced.**
 
 **Delivery time: 10 business days**, from payment confirmation and the client's materials. The calendar includes the bridge: a request travels `project_proposal → proposal_ack → status_update → build_question → uatt_result → delivery_ready → accepted` (`docs/interoffice-operations.md:54-60,129-148`).
 
@@ -109,7 +109,7 @@
 
 ## 7. Owner decisions this sheet needs before any quote goes out
 
-1. **The price.** Both XMR figures are proposals; the owner records the number (`revenue-engine-plan-2026-11-22.md:86-96`).
+1. **The price — decided for Offer 1, open for Offer 2.** The owner approved 0.05 XMR for Offer 1 on 2026-11-23 (D13) and held the Offer 2 price until `task_dgtt4q` reports comparable prices. Offer 2 may be described but not priced.
 2. **Publication authority.** Nothing may be posted to a crypto-native venue, a forum or a channel under the owner's name until the owner authorizes it; `externalPublishing` is `false`.
 3. **Payment confirmation.** Decide whether a read-only explorer lookup is authorized, so a payment can be confirmed without a person reading a wallet screen (§4).
 4. **A client-facing page.** If the one-off line is sold publicly it needs its own page and its own registry entries; `public/offer.html` is the subscription draft and must not be edited to carry a one-off price.
@@ -117,4 +117,4 @@
 
 ## 8. Verification
 
-A reviewer should confirm: (1) the address in both offers matches `business-config.js` `wallet.address` character for character and `canSign` is strictly `false`; (2) no price is stated as approved — each carries "PROPOSED"; (3) every claim about what the office can build names the file and line it comes from, and anything else is marked UNVERIFIED with the date checked; (4) the three boundary flags are still `false` and `ac_no_live` still holds; (5) nothing here asserts a client, a quote, a payment received or a publication; (6) `public/offer.html` is unchanged and still PROVISIONAL.
+A reviewer should confirm: (1) the address in both offers matches `business-config.js` `wallet.address` character for character and `canSign` is strictly `false`; (2) Offer 1 states 0.05 XMR as approved and Offer 2 states 0.30 XMR as held and not quotable, which is what D13 decides; (3) every claim about what the office can build names the file and line it comes from, and anything else is marked UNVERIFIED with the date checked; (4) the three boundary flags are still `false` and `ac_no_live` still holds; (5) nothing here asserts a client, a quote, a payment received or a publication; (6) `public/offer.html` is unchanged and still PROVISIONAL.

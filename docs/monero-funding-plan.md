@@ -99,6 +99,6 @@ subscriber registry and no delivery loop for customers. The work is:
 
 1. **Which engine leads.** Recommendation: A + C together (A for ceiling, C for cash in
    week one), B only when the owner is willing to sell.
-2. **The price point** and the currency customers pay in (XMR, USDT, USD, IDR).
+2. **The price point** and the currency customers pay in (XMR, USDT, USD, IDR). — **Decided: XMR (D12). The 0.01 XMR/month subscription and the 0.05 XMR one-off report are approved (D13, 2026-11-23); the 0.30 XMR dashboard price is held until the segment research reports comparable prices.**
 3. **What the office may publish** under the owner's name — the reports are produced by
    the office but the voice, the liability and the customer relationship are the owner's.

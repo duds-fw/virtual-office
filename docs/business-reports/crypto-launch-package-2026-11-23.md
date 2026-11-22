@@ -3,15 +3,15 @@
 **Task** `task_nt4heg` · **Project** `proj_mz1jq6` · **Author** Head of Portfolio Strategy (po)
 **Read from:** `public/offer.html`, `business-config.js`, `docs/monero-funding-plan.md`, `docs/business-reports/monero-acquisition-runbook.md`, `docs/agency-decisions.md` (D12), `docs/business-reports/new-projects-triage-plan-2026-11-22.md`, `docs/business-reports/revenue-engine-plan-2026-11-22.md`, `server.js`. Read-only: nothing published, no payment taken, no wallet contacted.
 
-## Status: awaiting owner approval
+## Status: price approved by the owner (D13) — the posting is still the owner's
 
-**The PO proposes; the owner decides.** This file is a proposal to approve, amend or reject. It approves nothing.
+**The PO proposes; the owner decides.** The owner decided on 2026-11-23 (board decision `dec_potdo`, option a — recorded as `docs/agency-decisions.md` D13): **0.01 XMR per month is approved and may be quoted.** The rest of this file is unchanged by that decision.
 
-- The price below is **PROPOSED**. No price is approved until the owner decides and records it.
+- The price below is **APPROVED** (D13). It may be quoted as `0.01 XMR per month`.
 - The three messages are **drafts**. `externalPublishing` is `false` (`business-config.js` → `MANDATE.boundaries`), so the office may not post them or publish under the owner's name. The owner posts from their own accounts.
 - The office holds **no key, no custody, no client funds**. It cannot accept a payment, issue a payment request, or connect a wallet.
 
-## Proposed price: 0.01 XMR per month — PROPOSED, awaiting owner approval
+## Price: 0.01 XMR per month — APPROVED by the owner (D13, 2026-11-23)
 
 | Source | What it says |
 | --- | --- |
@@ -22,7 +22,7 @@
 
 The two numbered sources agree: **0.01 XMR per month**. No file states a different number, so there is nothing to reconcile. The PO proposes it because it is the number already carried by the offer page and the revenue plan, it is a single multiple of XMR as D12 requires, and it is small enough that a buyer who finds the product poor is not exposed. It is **not benchmarked** — see §Unverified / open.
 
-**Status of this number: PROPOSED / AWAITING OWNER APPROVAL.** Not an approved price, and not to be advertised as final until the owner approves it.
+**Status of this number: APPROVED (owner decision `dec_potdo`, option a — D13, 2026-11-23).** The office may quote 0.01 XMR per month. It is still not benchmarked — see §Unverified / open — and any change to it is the owner's.
 
 ## What the buyer receives
 
@@ -59,24 +59,24 @@ Recorded properties (`business-config.js` → `WALLET`): `network: monero`, `kin
 
 ## Ready-to-post messages (X, Nostr, Telegram)
 
-**Two slots the owner fills before posting.** `{URL}` — the office's offer page on the tunnel origin plus `/offer.html`; the local server serves it at `http://127.0.0.1:9013/offer.html`, and the public tunnel origin is `https://stocks.duddev.my.id/offer.html` — both verified 2026-11-23 (HTTP 200, same PROVISIONAL 0.01 XMR page). The price reads `0.01 XMR/month (proposed, owner approval pending)`: posting it is the owner's approval of that price — if a different number is approved, change it first; if the price is not yet approved, leave the parenthetical in, because the post then says what is true.
+**Two slots the owner fills before posting.** `{URL}` — the office's offer page on the tunnel origin plus `/offer.html`; the local server serves it at `http://127.0.0.1:9013/offer.html`, and the public tunnel origin is `https://stocks.duddev.my.id/offer.html` — both verified 2026-11-23 (HTTP 200, same PROVISIONAL 0.01 XMR page). The price reads `0.01 XMR/month` — approved by the owner on 2026-11-23 (D13), so the "(proposed, owner approval pending)" parenthetical has been dropped from all three drafts. If the owner later changes the price, change it in all three before posting, because the posts then say what is true.
 
 ### 1. X post — 280-character limit
 
 ```
-Daily Monero brief + price and flow alerts from an AI research desk. Price: 0.01 XMR/month (proposed, owner approval pending). Pay by XMR to the published receive address — no checkout, no wallet connection. Details: {URL}
+Daily Monero brief + price and flow alerts from an AI research desk. Price: 0.01 XMR/month. Pay by XMR to the published receive address — no checkout, no wallet connection. Details: {URL}
 ```
 
-- **Length:** 220 characters as written, including the 5-character `{URL}` placeholder — the real URL must be **65 characters or fewer** to fit.
+- **Length:** 187 characters as written, including the 5-character `{URL}` placeholder — the real URL may be up to **98 characters** and still fit; the verified URL is 38.
 - **Points to:** the offer page (`{URL}` → `/offer.html`), which carries the price, the terms and the receive address; it buys the daily Monero brief plus price and flow alerts. If the post is rejected for the link, post the text without `{URL}` and put it in the first reply.
 
 ### 2. Nostr note — no fixed platform limit (relays may set their own)
 
 ```
-Monero research subscription: a daily XMR brief with price and flow alerts from an AI research desk. 0.01 XMR/month (proposed, owner approval pending). Pay by XMR to the published receive address — manual payment, no checkout, no wallet connection. Read the offer and subscribe: {URL}
+Monero research subscription: a daily XMR brief with price and flow alerts from an AI research desk. 0.01 XMR/month. Pay by XMR to the published receive address — manual payment, no checkout, no wallet connection. Read the offer and subscribe: {URL}
 ```
 
-- **Length:** 283 characters as written — short by any standard.
+- **Length:** 249 characters as written — short by any standard.
 - **Points to:** the offer page (`{URL}`), which states the price in XMR, the terms and the Monero receive address; it buys the daily Monero brief plus price and flow alerts. The receive address is public information and may be quoted; it is a destination, not a credential.
 
 ### 3. Telegram channel post — 4,096-character limit
@@ -86,7 +86,7 @@ Monero research subscription — a daily XMR brief with price and flow alerts.
 
 What you get: a Monero-specific research brief every business day (Mon–Fri, on the office's Asia/Jakarta cycle) — the market read, data-integrity notes, a strategy thesis where one is produced, and exchange/venue notes. Plus XMR price alerts when the daily XMR/USD close crosses the office's recorded threshold, and flow notes where the office has the data.
 
-Price: 0.01 XMR/month (proposed, owner approval pending).
+Price: 0.01 XMR/month.
 
 How to pay: send XMR to the Monero mainnet receive address below. Payment is manual — there is no checkout, no wallet connection and no payment request. The office holds no key and no client funds and cannot move money. Verify the address in your own wallet before sending; a misdirected send cannot be undone by anyone here.
 
@@ -133,6 +133,6 @@ Checked **2026-11-23**. Every item below is either not recorded in the office's 
 ## Verification
 
 1. The address in §Monero payment instructions matches `business-config.js` → `wallet.address` character for character, and `kind`, `custody`, `canSign`, `purpose` match the `WALLET` record.
-2. The proposed price matches the PROVISIONAL line in `public/offer.html` and `revenue-engine-plan-2026-11-22.md` §2, and is marked PROPOSED / awaiting owner approval everywhere it appears.
+2. The price matches the PROVISIONAL line in `public/offer.html` and `revenue-engine-plan-2026-11-22.md` §2. The owner approved 0.01 XMR per month on 2026-11-23 (D13), so it is stated as approved in this file and in the three post drafts; `public/offer.html` still says PROVISIONAL and is rebuilt under `task_qkbzck`.
 3. No message promises an unapproved price as final; no message says the office can accept a payment automatically, hold funds, or connect a wallet.
 4. `liveTrading`, `realCapital` and `externalPublishing` are still all `false`; every claim in §Unverified / open is still accurate, and nothing outside it is asserted as verified. This file is the only artifact of `task_nt4heg`; no code or config was changed.

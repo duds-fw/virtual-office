@@ -782,3 +782,48 @@ research subscription for three reasons:
 Measure it. Every business day the digest carries: revenue collected in XMR, amount spent,
 amount net, number of paying subscribers, and the channels that produced them. The number
 is reported on the days it is zero, exactly like every other figure the office reports.
+
+## D13 — XMR prices: the subscription and the 0.05 XMR report are approved; the dashboard price is held (2026-11-23)
+
+**The owner decides.** Board decision `dec_potdo` — "Which XMR prices does the office quote
+for the two Monero revenue lines?" — answered by the owner on 2026-11-23 with option (a).
+
+### What is approved
+
+- **The subscription: 0.01 XMR per month.** The office may quote it. It is the number already
+  carried by `public/offer.html` and `revenue-engine-plan-2026-11-22.md` §2; the owner
+  approved it as proposed.
+- **The one-off XMR treasury report: 0.05 XMR.** The office may quote it.
+
+### What is held
+
+- **The self-hosted XMR price and treasury dashboard: 0.30 XMR is NOT approved.** The owner
+  holds that figure until the crypto-native segment research (`task_dgtt4q`) reports
+  comparable prices. Until then the office may not quote 0.30 XMR, and may not quote any
+  other figure for the dashboard either. The offer may be described; it may not be priced.
+
+### Why the owner answered this way
+
+Smallest commitment while demand evidence is missing: no buyer has been quoted, no competitor
+price has been verified, and no XMR/USD price is on record to convert the figures to fiat.
+The two approved figures are the ones the office's existing machinery supports; the dashboard
+is the one that takes 20–30 hours of Harbor→Foundry capacity plus a week of handover.
+
+### What this does not change
+
+- **The office still posts nothing.** `externalPublishing` stays `false`; the three
+  ready-to-post messages in `crypto-launch-package-2026-11-23.md` are drafts the owner posts
+  from their own accounts.
+- **The office still holds no key, no custody and no client funds.** The price is quoted; the
+  payment lands in the owner's receive address and the office never touches it.
+- **The desk stays simulated.** Live trading and real capital stay off; this is service
+  revenue, never trading profit.
+- **The offer page still says PROVISIONAL.** `public/offer.html` is rebuilt under
+  `task_qkbzck`; until that lands the page and the approved price do not agree, and the
+  office reports that difference rather than hiding it.
+
+### The office's duty under this decision
+
+Quote only the two approved figures and report revenue against them. When the segment
+research reports comparable prices, bring the dashboard price back to the owner with that
+evidence rather than waiting for a nudge.
