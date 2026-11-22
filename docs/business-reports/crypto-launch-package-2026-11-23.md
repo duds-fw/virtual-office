@@ -59,7 +59,7 @@ Recorded properties (`business-config.js` → `WALLET`): `network: monero`, `kin
 
 ## Ready-to-post messages (X, Nostr, Telegram)
 
-**Two slots the owner fills before posting.** `{URL}` — the office's offer page on the tunnel origin plus `/offer.html`; the local server serves it at `http://127.0.0.1:9012/offer.html`, and the public tunnel origin is recorded in no office file (see §Unverified). The price reads `0.01 XMR/month (proposed, owner approval pending)`: posting it is the owner's approval of that price — if a different number is approved, change it first; if the price is not yet approved, leave the parenthetical in, because the post then says what is true.
+**Two slots the owner fills before posting.** `{URL}` — the office's offer page on the tunnel origin plus `/offer.html`; the local server serves it at `http://127.0.0.1:9013/offer.html`, and the public tunnel origin is `https://stocks.duddev.my.id/offer.html` — both verified 2026-11-23 (HTTP 200, same PROVISIONAL 0.01 XMR page). The price reads `0.01 XMR/month (proposed, owner approval pending)`: posting it is the owner's approval of that price — if a different number is approved, change it first; if the price is not yet approved, leave the parenthetical in, because the post then says what is true.
 
 ### 1. X post — 280-character limit
 
@@ -116,9 +116,9 @@ Subscribe by paying, then messaging the account that posted this. A subscriber i
 
 ## Unverified / open
 
-Checked **2026-11-23**. Every item is either not recorded in the office's files or not yet built; none is asserted as fact anywhere above.
+Checked **2026-11-23**. Every item below is either not recorded in the office's files, not yet built, or resolved on 2026-11-23 (item 1); none of the open items is asserted as fact anywhere above.
 
-1. **Public URL of the offer page — UNVERIFIED.** The server binds `127.0.0.1:9012` by default and serves `/offer.html` from `public/offer.html`; the tunnel's public origin comes from `AGENCY_CORS_ORIGINS` and is recorded in no file. The owner supplies `{URL}`.
+1. **Public URL of the offer page — RESOLVED 2026-11-23.** The stockbroker office binds `127.0.0.1:9013` (`PORT=9013` in `virtual-office-stocks.service`) and serves `/offer.html` from `public/offer.html`; the public origin `https://stocks.duddev.my.id/offer.html` returns 200 and shows the same PROVISIONAL 0.01 XMR page. `http://127.0.0.1:9012/offer.html` is a different office (the main business-ops site) and returns 404. `{URL}` = `https://stocks.duddev.my.id/offer.html`.
 2. **Channel reachability, audience size, posting rights — UNVERIFIED.** No X, Nostr or Telegram account for this line was checked; no follower, impression or subscriber figure is asserted. The dedicated crypto-native segment research (channels, live reachability, competitor prices) is a separate, not-yet-done task.
 3. **Competitor pricing — UNVERIFIED.** 0.01 XMR/month has not been compared with comparable market-intelligence or crypto-research subscriptions.
 4. **Fiat value of 0.01 XMR — UNVERIFIED.** No XMR/USD price figure or price history is recorded in the files read here, so this package states no fiat equivalent.
