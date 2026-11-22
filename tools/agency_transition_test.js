@@ -331,7 +331,7 @@ console.log('--- D3: the review lane has one way in and two ways out ---');
     selfVerdict.ok === false && selfVerdict.reason === 'self_acceptance_forbidden', JSON.stringify(selfVerdict.errors));
 
   // The acceptor closes the lane, and the verdict is recorded.
-  agency.updateTask(lane.id, { deliverable: { kind: 'doc', summary: 'The lane artifact', ref: 'docs/artifact.md' } }, CLIENT);
+  agency.updateTask(lane.id, { deliverable: { kind: 'doc', summary: 'The lane artifact', ref: 'agency.js' } }, CLIENT);
   agency.setTaskStatus(lane.id, 'in_progress', 'working', CLIENT);
   agency.setTaskStatus(lane.id, 'review', 'ready', CLIENT);
   const accepted = agency.setTaskStatus(lane.id, 'done', 'accepted', CLIENT);
@@ -409,7 +409,7 @@ console.log('--- D3: the review lane has one way in and two ways out ---');
   agency.setTaskStatus(patched.id, 'in_progress', 'working', CLIENT);
   agency.setTaskStatus(patched.id, 'review', 'ready', CLIENT);
   const patchAccepted = agency.updateTask(patched.id, {
-    deliverable: { kind: 'doc', summary: 'Patched artifact', ref: 'docs/patched.md' },
+    deliverable: { kind: 'doc', summary: 'Patched artifact', ref: 'agency.js' },
     status: 'done',
   }, CLIENT);
   check('D3 a PATCH that carries the deliverable closes the lane',

@@ -18,6 +18,9 @@ const journal = require('./activity-journal');
 // the engine, the HTTP layer and the credential CLI cannot disagree about
 // where the office keeps its book.
 const { STATE_DIR, OFFICE_ROOT } = require('./office-paths');
+// What a deliverable's ref may be is owned by deliverable-ref.js, so every
+// route that writes or accepts a deliverable asks the same rule.
+const { resolveRef } = require('./deliverable-ref');
 
 const FILE = path.join(STATE_DIR, 'agency.json');
 if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
@@ -1976,6 +1979,17 @@ function advanceTask(taskId, caller = null) {
         task: t,
       };
     }
+    // The ref must resolve to something the office can find: a task cannot
+    // close on a deliverable nobody can open.
+    const refCheck = resolveRef(ref);
+    if (!refCheck.ok) {
+      return {
+        ok: false,
+        reason: refCheck.reason,
+        errors: refCheck.errors,
+        task: t,
+      };
+    }
     t.status = 'done';
     t.completedAt = Date.now();
     // Backfill startedAt so lead time (completed - started) is measurable.
@@ -2159,6 +2173,11 @@ function checkStatusTransition(t, next, c, prospectiveDeliverable) {
     if (kind === 'code' && !ref) {
       return { ok: false, reason: 'missing_deliverable_ref', errors: ['a code deliverable must carry the commit SHA in ref'] };
     }
+    // The ref must resolve, whoever wrote the deliverable: one planted
+    // straight into the state is checked the same way as one written through
+    // the API.
+    const refCheck = resolveRef(ref);
+    if (!refCheck.ok) return { ok: false, reason: refCheck.reason, errors: refCheck.errors };
     return { ok: true, move: 'acceptor_accepts' };
   }
   if (from === 'review') {
@@ -2781,6 +2800,10 @@ function updateTask(taskId, patch, caller) {
         errors: ['a code deliverable must carry the commit SHA in ref'],
       };
     }
+    // A ref that names nothing the office can find is a claim the office
+    // cannot check, so it is refused rather than stored.
+    const refCheck = resolveRef(ref);
+    if (!refCheck.ok) return { ok: false, reason: refCheck.reason, errors: refCheck.errors };
     nextDeliverable = {
       kind,
       summary,

@@ -7,12 +7,31 @@
  *   - updateTask with kind 'code', summary and ref is accepted
  *   - advanceTask completion without a deliverable summary is refused (missing_deliverable)
  *   - advanceTask completion succeeds once a ref has been added (code task)
+ *   - a doc deliverable whose ref names a file that does not exist is refused
+ *     (unresolved_deliverable_ref), and the same ref is accepted once the
+ *     file exists
+ *   - a ref outside the office root, an absolute ref and a ref naming a
+ *     directory are refused
+ *   - a doc deliverable with no ref, and a code deliverable with a SHA ref,
+ *     are accepted
+ *   - a deliverable planted straight into the state is refused at acceptance
  *
- * Run against an isolated state directory (never touches live office data).
- *   AGENCY_STATE_DIR=/tmp/deliverable-ref-test node tools/deliverable_ref_check.js
+ * Run against an isolated state directory AND an isolated office root: the
+ * harness never touches live office data and writes nothing into the
+ * checkout.
+ *   node tools/deliverable_ref_check.js
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+
+// The office root is resolved once, when office-paths.js loads, so the
+// harness points it at a scratch tree before any office module loads. Every
+// deliverable ref is resolved against that tree, and the tree is removed again
+// when the run ends.
+const SCRATCH_ROOT = path.join(os.tmpdir(), `deliverable-ref-office-${process.pid}`);
+fs.mkdirSync(path.join(SCRATCH_ROOT, 'docs'), { recursive: true });
+process.env.AGENCY_ROOT = SCRATCH_ROOT;
 
 // The state dir, wired through the same AGENCY_STATE_DIR mechanism agency.js
 // reads at load time. The guard decides: the live office state is never
@@ -97,6 +116,96 @@ console.log('--- deliverable.ref handling for code tasks ---');
     !stored2.deliverable || stored2.deliverable.kind !== 'code' || !!stored2.deliverable.ref,
     JSON.stringify(stored2 && stored2.deliverable));
 }
+
+console.log('--- deliverable.ref must resolve to a file in the office root ---');
+
+const DOC_ROLE = roleFor('Planning', 'product_owner_product_manager');
+
+// 5. A doc deliverable whose ref names a file that does not exist is refused,
+//    and the same ref is accepted once the file appears.
+{
+  const t = agency.createTask({ title: 'Doc ref resolves', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const missing = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'The artifact', ref: 'docs/artifact.md' } }, CALLER);
+  check('a doc deliverable whose ref names a missing file is refused',
+    missing.ok === false && missing.reason === 'unresolved_deliverable_ref', JSON.stringify(missing));
+  const stored = agency.load().tasks.find((x) => x.id === t.id);
+  check('a refused deliverable is not stored on the task',
+    !stored || !stored.deliverable, JSON.stringify(stored && stored.deliverable));
+  // The office's "the file appears later" case: the same ref, the file now
+  // written into the office root.
+  fs.writeFileSync(path.join(SCRATCH_ROOT, 'docs', 'artifact.md'), '# the artifact\n');
+  const appears = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'The artifact', ref: 'docs/artifact.md' } }, CALLER);
+  check('the same ref is accepted once the file appears in the office root',
+    appears.ok === true, JSON.stringify(appears));
+}
+
+// 6. A ref that resolves outside the office root is refused.
+{
+  const t = agency.createTask({ title: 'Doc ref outside the root', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const outside = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Elsewhere', ref: '../outside.md' } }, CALLER);
+  check('a ref outside the office root is refused',
+    outside.ok === false && outside.reason === 'unresolved_deliverable_ref', JSON.stringify(outside));
+}
+
+// 7. An absolute ref is refused, even when the file it names exists.
+{
+  const t = agency.createTask({ title: 'Doc ref absolute', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const absolute = agency.updateTask(t.id, {
+    deliverable: { kind: 'doc', summary: 'Absolute', ref: path.join(SCRATCH_ROOT, 'docs', 'artifact.md') },
+  }, CALLER);
+  check('an absolute ref is refused',
+    absolute.ok === false && absolute.reason === 'unresolved_deliverable_ref', JSON.stringify(absolute));
+}
+
+// 8. A ref naming a directory is refused.
+{
+  const t = agency.createTask({ title: 'Doc ref is a directory', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const dir = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'A directory', ref: 'docs' } }, CALLER);
+  check('a ref naming a directory is refused',
+    dir.ok === false && dir.reason === 'unresolved_deliverable_ref', JSON.stringify(dir));
+}
+
+// 9. A doc deliverable with no ref is still accepted: nothing is claimed, so
+//    nothing is checked.
+{
+  const t = agency.createTask({ title: 'Doc without a ref', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const noRef = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Described in words' } }, CALLER);
+  check('a doc deliverable with no ref is still accepted', noRef.ok === true, JSON.stringify(noRef));
+}
+
+// 10. A code deliverable with a commit SHA is still accepted: a commit is not
+//     a path in the tree.
+{
+  const t = agency.createTask({ title: 'Code ref is a commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const sha = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'abc1234' } }, CALLER);
+  check('a code deliverable with a SHA ref is still accepted', sha.ok === true, JSON.stringify(sha));
+}
+
+// 11. A deliverable planted straight into the state is refused at acceptance:
+//     the write path is not the only way a deliverable arrives.
+{
+  const t = agency.createTask({ title: 'Planted deliverable', phase: 'Analysis', role: roleFor('Analysis', 'product_owner_product_manager'), estimateHours: 4 });
+  agency.setTaskStatus(t.id, 'in_progress', 'working', 'client');
+  agency.setTaskStatus(t.id, 'review', 'ready', 'client');
+  const state = agency.load();
+  const planted = state.tasks.find((x) => x.id === t.id);
+  planted.deliverable = {
+    kind: 'doc',
+    summary: 'A claim nobody can open',
+    ref: 'docs/phantom.md',
+    url: null,
+    at: Date.now(),
+  };
+  agency.save();
+  const verdict = agency.setTaskStatus(t.id, 'done', 'accepted', 'client');
+  check('a deliverable planted straight into the state is refused at acceptance',
+    verdict.ok === false && verdict.reason === 'unresolved_deliverable_ref', JSON.stringify(verdict));
+  check('the planted task is not accepted',
+    agency.load().tasks.find((x) => x.id === t.id).status !== 'done');
+}
+
+// The scratch office root belongs to this run alone: nothing is left behind.
+fs.rmSync(SCRATCH_ROOT, { recursive: true, force: true });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
