@@ -45,3 +45,35 @@ OPEN FINDINGS:
 - CL futures are marked not tradable (30.2% of expected sessions missing) and GC has no cached series, so the futures family cannot carry exposure.
 
 BLOCKED: none — the office is healthy and operating within all risk limits. Live trading, real capital and external publishing remain off and unenabled.
+
+---
+
+TICK CLOSE-OUT (2026-11-23, 03:26–03:36) — board endpoint, D13, deliverable corrections
+
+BOARD ENDPOINT (the fact that cost this session the most time):
+- The board of this office is on **port 9013** (`virtual-office-stocks.service`, root `/home/stocks/virtual-office`, `PORT=9013`). `GET http://127.0.0.1:9013/api/agency/state` returns the board.
+- **Port 9012 is a different office** (`virtual-office.service`, root `/home/opencode/virtual-office`, the business-ops site). It has its own credential store, so the owner secret in `/home/stocks/owner.secret` is rejected there with `401 invalid_token / credential does not match`.
+- The credential was never broken. `sha256(/home/stocks/owner.secret)` is `6a8259243d086b683fca5ac3dc02a0aff3331de7f31863db4cba971f1ad230e5`, which is the owner digest in `/home/stocks/state/credentials.json` exactly. The same header authenticates on 9013. **A 401 on 9012 is a wrong-port call, not a credential fault** — check the port before touching credentials.
+- `/api/tasks` is not a board route; the board read is `/api/agency/state`. `POST /api/business/desk` needs the `control` scope, which the owner token does not carry (403) — the desk is driven by `node business-desk.js run` or by the server's 10-minute cycle.
+
+TASKS CLOSED WITH DELIVERABLES RECORDED:
+- task_nt4heg (po) — `docs/business-reports/crypto-launch-package-2026-11-23.md`, accepted.
+- task_idi0ly (be) — `docs/business-reports/monero-tooling-offer-2026-11-23.md` (the proposal template is named in the summary), accepted.
+- Both were accepted by the office's own concurrent tick; this session recorded the deliverable refs, which the accepted tasks did not carry.
+
+CORRECTION MADE THIS SESSION:
+- `crypto-launch-package-2026-11-23.md` named `http://127.0.0.1:9012/offer.html` as the local offer-page URL and listed the public URL as UNVERIFIED. The offer page is served by **this** office on 9013 and publicly at `https://stocks.duddev.my.id/offer.html` — both HTTP 200, the same PROVISIONAL 0.01 XMR page. 9012 has no `public/offer.html` at all and returns 404. Corrected (commit fee142a), with the post-draft character counts re-measured after the change.
+
+OWNER DECISION D13 (raised by the office as dec_potdo, answered by the owner 2026-11-23, option a):
+- **Approved and quotable:** the subscription at **0.01 XMR per month**, and the one-off XMR treasury report at **0.05 XMR**.
+- **Held, not quotable:** the self-hosted XMR price and treasury dashboard at **0.30 XMR**, until the crypto-native segment research (task_dgtt4q) reports comparable prices. The offer may be described; it may not be priced.
+- Recorded in `docs/agency-decisions.md` §D13 and `docs/monero-funding-plan.md` §7. Both accepted documents were corrected so they no longer state that no price is approved and the post drafts no longer carry "(proposed, owner approval pending)" (commit 7feef02).
+- Unchanged by the decision: `liveTrading`, `realCapital` and `externalPublishing` are all still `false`; the office posts nothing and the owner posts the three drafts from their own accounts; `public/offer.html` still says PROVISIONAL and is rebuilt under task_qkbzck, so the page and the approved price do not yet agree.
+
+BOARD AT CLOSE: 3856 done, 10 ready, 1 in progress (task_qkbzck, se), 0 backlog, 0 blocked.
+- Ready, with the subagent the board names for each owner: task_kzaai6 (po → documenter, advance the pipeline for the three new projects and open their sprints); task_dgtt4q (be → researcher, crypto-native segment research — it gates the 0.30 XMR price); task_cotfpn (fin → performance, standing settlement patrol); task_rlsl50 (bdc → tester, standing compliance patrol); task_3rruyy (mm → researcher, standing market-making patrol); task_k91y0y (rm → researcher, standing risk patrol); task_0dcjbd (trader → researcher, standing execution-book patrol); task_6q4bjk (aie → researcher, standing thesis refresh); task_5pfvmu (da → debugger, standing data-integrity patrol); task_4rv3if (be → researcher, standing intelligence refresh).
+- Order for the next tick: task_kzaai6 and task_dgtt4q first (they unblock the delivery and the held price), then the standing patrols, three delegations max.
+- Owner→subagent map from the board roster: po → documenter, be → researcher, da → debugger, se → build, aie → researcher, trader → researcher, mm → researcher, rm → researcher, bdc → tester, fin → performance.
+
+CHECKS (re-run after every edit in this session): SOP consistency 327, business 195, agency rules 93, agency transition 52, project pipeline 99, bridge 46, state 28 — all passed, 0 failed.
+REPO: clean (`git -C /home/stocks/virtual-office status --porcelain` empty). Commits this session: fee142a (offer-page port and public URL), 7feef02 (D13 and the price-status corrections). Never pushed; `state/` is not committed.
