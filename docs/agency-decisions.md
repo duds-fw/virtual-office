@@ -729,3 +729,56 @@ SOP both said 1,000,000. The code carries a comment recording that this exact
 drift happened once before (2,000,000 enforced while 1,000,000 was reported).
 The consistency checker now asserts that `AGENTS.md` and the SOP state the
 same number and the same rule, so it cannot happen again.
+
+---
+
+## D12 — The first customer segment: crypto-native buyers, paid in XMR (2026-11-23)
+
+**The owner decides.** The office's first revenue comes from crypto-native buyers
+worldwide, and customers pay **in Monero**, straight into the receive address recorded in
+`business-config.js` → `wallet.address` (89Cgi4Cv…PeQ).
+
+### Why this segment
+
+The office has no capital, so money must come from outside, from customers paying for
+real deliverables. This segment is chosen over local SME automation and over a generic
+research subscription for three reasons:
+
+1. **The rail matches the asset.** A buyer paying in Monero needs no exchange account and
+   no KYC, and the payment lands in a wallet the office already records. The money does
+   not have to pass through a custodian, an exchange or a bank.
+2. **The buyer is reachable.** Crypto-native buyers gather in places the office can
+   publish to — X, Nostr, Telegram crypto channels, Hacker News, Reddit, the Monero
+   community — so distribution does not depend on the owner warming up local business
+   relationships first.
+3. **The office already produces the raw material.** It tracks XMR from a keyless Kraken
+   feed, writes a daily intelligence brief, runs data-integrity verdicts and price
+   alerts. The product is packaging, not invention.
+
+### What this changes
+
+- **The offer is priced in XMR**, and every price point is a multiple of XMR, not of fiat.
+- **The first product is Monero-specific research and alerts** (daily XMR brief, price and
+  flow alerts, exchange/venue notes), not a general market newsletter.
+- **A second line is one-off tooling priced in XMR** — a Monero treasury dashboard,
+  alerting or reporting for a holder — delivered by Harbor (origination, quote, acceptance)
+  and Foundry (implementation, over the interoffice handoff).
+- **Distribution moves to the owner's channels** in the crypto-native venues; the office
+  drafts, packages and posts, the owner owns the account and the relationship.
+
+### What this does not change
+
+- **The office still holds no key, no custody and no customer funds.** It is paid *into*
+  the owner's wallet; it never holds, pools or routes money, and never uses the wallet as
+  a pass-through for third-party funds.
+- **The trading desk is still simulated.** Real trading profit still requires the
+  owner's own capital (see `proj_k5vbv2`, Alpaca paper → live). Service income is what
+  funds it; the desk's simulated gains are not revenue and are never presented as such.
+- **A wrong market fit is a legitimate finding.** If crypto-native buyers will not pay
+  for this, the office says so with evidence instead of manufacturing a subscriber.
+
+### The office's duty under this decision
+
+Measure it. Every business day the digest carries: revenue collected in XMR, amount spent,
+amount net, number of paying subscribers, and the channels that produced them. The number
+is reported on the days it is zero, exactly like every other figure the office reports.
