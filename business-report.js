@@ -26,6 +26,7 @@ const riskEngine = require('./risk-engine');
 const strategy = require('./strategy');
 const market = require('./market-data');
 const desk = require('./business-desk');
+const revenueRegistry = require('./subscriber-registry');
 
 const OFFICE_ROOT = process.env.AGENCY_ROOT || path.join(__dirname);
 const REPORT_DIR = process.env.AGENCY_REPORT_DIR
@@ -38,6 +39,13 @@ if (!fs.existsSync(REPORT_DIR)) fs.mkdirSync(REPORT_DIR, { recursive: true });
 function idr(n) {
   const v = Math.round(Number(n) || 0);
   return `IDR ${v.toLocaleString('en-US')}`;
+}
+
+/** XMR amounts, without trailing zeroes. Registry figures, never a wallet balance. */
+function xmr(n) {
+  const v = Number(n) || 0;
+  const text = v.toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
+  return `${text} XMR`;
 }
 
 function pct(n, digits = 2) {
@@ -252,6 +260,9 @@ function gather(board) {
     },
     board: boardSummary(board),
     capital: config.capital,
+    // Only confirmed registry entries are counted. No intent, no claim and no
+    // wallet balance is reported as income.
+    revenue: revenueRegistry.summary(),
     gaps: market.gaps(),
     desk: deskState
       ? {
@@ -308,6 +319,16 @@ function dailyDigest(board) {
       );
     }
   }
+  lines.push('');
+
+  // Revenue is what the confirmed-entry registry records, not money the office
+  // holds or has received. A zero registry is reported as zero, every day.
+  lines.push('<b>Revenue (registry)</b>');
+  const rev = d.revenue;
+  lines.push(
+    `  collected on record ${esc(xmr(rev.collected))} · spent ${esc(xmr(rev.spent))} · net ${esc(xmr(rev.net))} · subscribers ${esc(rev.subscriberCount)}`
+  );
+  lines.push('  confirmed entries only — not a wallet balance; the office holds and moves no funds');
   lines.push('');
 
   lines.push('<b>Risk</b>');

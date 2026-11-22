@@ -2592,6 +2592,30 @@ function staticFileFor(decoded) {
   return real;
 }
 
+/**
+ * Render the static offer page with the owner's recorded receive address.
+ *
+ * The address is read from business-config.js at render time and injected into
+ * the page's token; it is never written into the HTML file. This only serves a
+ * local draft: no checkout, no wallet connection, no payment request, no
+ * publishing and no external call. Returns null when the page cannot be read.
+ */
+function offerPageHtml() {
+  try {
+    const raw = fs.readFileSync(path.join(ROOT, 'offer.html'), 'utf8');
+    const address = String(businessConfig.wallet.address || '');
+    const escaped = address
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+    return raw.split('{{WALLET_ADDRESS}}').join(escaped);
+  } catch (e) {
+    return null;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const parsed = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = parsed.pathname;
@@ -3768,6 +3792,14 @@ const server = http.createServer(async (req, res) => {
   }
   const filePath = staticFileFor(decoded);
   if (!filePath) { res.writeHead(404); return res.end('Not found'); }
+  // The offer page is the one static file with a runtime value: the owner's
+  // recorded receive address is injected from config, never stored in the HTML.
+  if (decoded === '/offer.html' && req.method === 'GET') {
+    const html = offerPageHtml();
+    if (html === null) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(html);
+  }
   fs.readFile(filePath, (err, content) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
     const headers = { 'Content-Type': STATIC_TYPES[path.extname(filePath).toLowerCase()] };

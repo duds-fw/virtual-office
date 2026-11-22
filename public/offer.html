@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>duDDev — Daily Intelligence (PROVISIONAL offer)</title>
+<link rel="icon" type="image/png" href="assets/duDdev-icon.png?v=4" />
+<style>
+  :root {
+    --bg:#0a0f1e; --panel:rgba(15,23,42,0.78); --accent:#38bdf8;
+    --warn:#f59e0b; --text:#f1f5f9; --muted:#94a3b8; --border:rgba(148,163,184,0.18);
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); line-height:1.6;
+    font-family:'Inter',system-ui,sans-serif; padding:24px 16px; }
+  main { max-width:720px; margin:0 auto; }
+  h1 { font-size:22px; margin-bottom:4px; }
+  h2 { font-size:16px; margin:20px 0 6px; color:var(--accent); }
+  p, li { color:var(--muted); font-size:14px; }
+  ul { padding-left:20px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px;
+    padding:18px 20px; margin-top:14px; }
+  .draft { border-color:var(--warn); color:var(--warn); font-size:13px; }
+  .provisional { color:var(--warn); font-weight:600; }
+  code { display:block; word-break:break-all; background:rgba(0,0,0,0.35);
+    border:1px solid var(--border); border-radius:8px; padding:10px 12px;
+    margin-top:8px; font-family:ui-monospace,monospace; font-size:12px; color:var(--text); }
+  footer { margin-top:22px; font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="card draft">
+    <strong>NOT PUBLISHED — PROVISIONAL DRAFT.</strong>
+    This is internal scaffolding, not an authorized public offer. Which engine
+    leads, the price, and what may be said under the owner's name are open owner
+    decisions. Do not rely on or act on anything on this page.
+  </div>
+
+  <div class="card">
+    <h1>Daily Intelligence — subscription offer</h1>
+    <p><span class="provisional">PROVISIONAL wording — pending owner decision.</span>
+       No offer, price or publication right is approved by this page.</p>
+
+    <h2>What a buyer gets</h2>
+    <ul>
+      <li><span class="provisional">PROVISIONAL:</span> the office's daily research
+        output — a market brief, a data-integrity note and a strategy thesis where
+        one is produced that day.</li>
+      <li>The content is produced by the office; the voice, liability and customer
+        relationship remain the owner's.</li>
+    </ul>
+
+    <h2>How often</h2>
+    <p><span class="provisional">PROVISIONAL:</span> once per business day, on the
+       office's own schedule. No delivery is connected yet.</p>
+
+    <h2>Plan price</h2>
+    <p><span class="provisional">PROVISIONAL: 0.01 XMR per month.</span>
+       This is a proposal, not an approved price. No price is authorized until the
+       owner decides and records it.</p>
+
+    <h2>Delivery channel</h2>
+    <p><span class="provisional">PROVISIONAL:</span> the office's daily brief.
+       No external channel is connected. Nothing is sent to any subscriber
+       without separate owner authorization; this page does not send anything.</p>
+
+    <h2>How to pay</h2>
+    <p><span class="provisional">PROVISIONAL:</span> if the owner authorizes XMR
+       collection, payment goes to the owner's recorded receive address below.
+       The address is read from the office's own configuration when this page is
+       served. There is no checkout, no wallet connection and no payment request
+       on this page.</p>
+    <code id="receive-address">{{WALLET_ADDRESS}}</code>
+    <p>If the token above is still visible, this file was opened without the
+       office server. No address is available in that case — do not send anything.</p>
+
+    <h2>Refund and cancellation</h2>
+    <p><span class="provisional">PROVISIONAL:</span> a subscriber may cancel at
+       any time. Refunds, if any, are decided by the owner case by case. The
+       office holds no wallet key, cannot move funds and performs no automatic
+       refunds or transfers.</p>
+  </div>
+
+  <footer>
+    Boundary-safe scaffolding only: no payment is collected here, no order is
+    placed, nothing is published externally, and no money is moved or held by
+    the office.
+  </footer>
+</main>
+</body>
+</html>
