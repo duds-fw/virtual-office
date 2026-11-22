@@ -62,9 +62,9 @@ const MANDATE = {
 /**
  * The traded universe.
  *
- * Four market families are in scope. Each names the provider adapter that
- * serves it, so a market without a working feed is visibly disabled instead
- * of quietly empty. `provider` values map to the adapters in market-data.js.
+ * The market families in scope. Each names the provider adapter that serves
+ * it, so a market without a working feed is visibly disabled instead of
+ * quietly empty. `provider` values map to the adapters in market-data.js.
  */
 const MARKETS = {
   equities: {
@@ -113,6 +113,17 @@ const MARKETS = {
     calendar: 'daily',
     currency: 'USDT',
     symbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
+  },
+  xmr: {
+    label: 'Monero',
+    provider: 'kraken',
+    assetClass: 'crypto',
+    calendar: 'daily',
+    currency: 'USD',
+    // Owner-alert level, not a trade trigger: notify when a daily XMR/USD
+    // close crosses this price. No order follows from it.
+    ownerAlertPriceUsd: 500,
+    symbols: ['XMRUSD'],
   },
   futures: {
     label: 'Futures',

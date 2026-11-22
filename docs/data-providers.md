@@ -20,9 +20,16 @@ family and which symbols it carries — lives in `business-config.js` under `mar
 | FX | Frankfurter (ECB reference) | EUR, JPY, GBP, SGD, AUD against USD | Quoted as USD per one unit of the currency. Daily reference rates, no key |
 | Crypto spot | Binance | BTCUSDT, ETHUSDT, SOLUSDT | Daily bars, no key |
 | Crypto perpetuals | Binance futures | BTCUSDT, ETHUSDT | Daily bars, no key |
+| Monero | Kraken public OHLC | XMRUSD | Daily bars, no key; quoted in USD directly, not USDT |
 
 The USD/IDR rate comes from the same Frankfurter feed (`fx-usdidr.json` in the cache) and
 is what makes the book's base currency the rupiah. Every instrument is valued through it.
+
+Monero is tracked for price only. The `xmr` family is served by Kraken's keyless public
+OHLC endpoint (`interval=1440`, daily candles, no account). Its `ownerAlertPriceUsd` field
+in `business-config.js` is an owner-notification crossing level, not a trade trigger: no
+order is opened by it. A failed Kraken refresh keeps the previous cached series and is
+reported as a stale fetch like every other provider.
 
 The cache lives in `state/market/` as one JSON file per instrument. It is a cache, not
 state: it can be deleted and refetched at any time.

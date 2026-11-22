@@ -17,6 +17,7 @@
  *   frankfurter   FX reference rates (ECB)
  *   binance       crypto spot
  *   binance_perp  crypto perpetual futures
+ *   kraken        XMR/USD spot, keyless public OHLC
  *   alphavantage  daily OHLCV for any symbol — disabled until a key is set
  *
  * A provider that fails returns an error for that symbol and leaves the
@@ -180,6 +181,7 @@ const SESSIONS = {
   frankfurter: { tz: 'Europe/Berlin', close: [16, 0] },
   binance: { tz: 'UTC', close: [0, 0], nextDay: true },
   binance_perp: { tz: 'UTC', close: [0, 0], nextDay: true },
+  kraken: { tz: 'UTC', close: [0, 0], nextDay: true },
   alphavantage: { tz: 'America/New_York', close: [16, 0] },
 };
 
@@ -293,6 +295,37 @@ async function fetchBinance(symbol, market, now = Date.now()) {
     bars: normalizeBars(bars, { session: market === 'futures' ? 'binance_perp' : 'binance', now }),
     currency: 'USDT',
   };
+}
+
+/**
+ * XMR/USD daily OHLCV from Kraken's keyless public OHLC endpoint.
+ *
+ * Kraken quotes this pair in USD directly, unlike the USDT spot feeds, so no
+ * conversion is needed. The response key carries Kraken's legacy asset
+ * prefixes (XMRUSD comes back as XXMRZUSD), so the rows are found by shape
+ * rather than by name. A row is [time, open, high, low, close, vwap, volume,
+ * count]; `time` is the UTC start of the daily candle.
+ */
+async function fetchKraken(symbol, now = Date.now()) {
+  const url =
+    `https://api.kraken.com/0/public/OHLC?pair=${encodeURIComponent(symbol)}&interval=1440`;
+  const body = await httpGet(url);
+  if (Array.isArray(body && body.error) && body.error.length) {
+    throw new Error(body.error.join('; '));
+  }
+  const result = body && body.result;
+  if (!result || typeof result !== 'object') throw new Error('no result');
+  const rows = Object.values(result).find((v) => Array.isArray(v) && v.length);
+  if (!rows) throw new Error('no ohlc');
+  const bars = rows.map((k) => ({
+    t: isoDate(new Date(Number(k[0]) * 1000)),
+    o: k[1],
+    h: k[2],
+    l: k[3],
+    c: k[4],
+    v: k[6],
+  }));
+  return { bars: normalizeBars(bars, { session: 'kraken', now }), currency: 'USD' };
 }
 
 /**
@@ -823,6 +856,7 @@ async function refresh(spec) {
     else if (spec.provider === 'frankfurter') fetched = await fetchFrankfurter(spec.base, spec.quote);
     else if (spec.provider === 'binance') fetched = await fetchBinance(spec.binanceSymbol || spec.symbol, 'spot');
     else if (spec.provider === 'binance_perp') fetched = await fetchBinance(spec.binanceSymbol || spec.symbol, 'futures');
+    else if (spec.provider === 'kraken') fetched = await fetchKraken(spec.symbol);
     else if (spec.provider === 'alphavantage') {
       // The free tier's pace and the entitlement live in the adapter, so the
       // keyless providers are not slowed down by the one provider that needs it.
@@ -925,6 +959,25 @@ function toIdr(price, currency) {
   return null;
 }
 
+/**
+ * Pure price-threshold crossing check for the owner-notify path.
+ *
+ * True only when two consecutive closes finish on opposite sides of the
+ * threshold. This module has no notify channel, and importing server.js here
+ * would be circular, so the check stays pure and the desk owns the message.
+ * Wire it in `server.js` from the daily market refresh: read the level from
+ * `config.markets.xmr.ownerAlertPriceUsd`, the previous close from
+ * `series('XMRUSD')`, and send one owner message through
+ * `notifyOwnerOfProviderState` / the `/api/client/notify` channel.
+ */
+function crossThreshold(price, threshold, previous) {
+  const p = num(price);
+  const t = num(threshold);
+  const prev = num(previous);
+  if (p === null || t === null || prev === null) return false;
+  return (p - t) * (prev - t) < 0;
+}
+
 module.exports = {
   universe,
   gaps,
@@ -943,7 +996,9 @@ module.exports = {
   // measure them against a stubbed provider instead of a live one.
   fetchNasdaq,
   fetchFrankfurter,
+  fetchKraken,
   fetchAlphaVantage,
+  crossThreshold,
   ALPHAVANTAGE_MIN_INTERVAL_MS,
   ALPHAVANTAGE_PACE_FILE,
   readCache,

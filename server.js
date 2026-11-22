@@ -3617,7 +3617,23 @@ const server = http.createServer(async (req, res) => {
     if (denyScope(res, req.agencyCaller, 'control')) return;
     try {
       await businessMarket.refreshFxRate();
+      // Owner alert: a daily XMR/USD close crossing the level in
+      // config.markets.xmr.ownerAlertPriceUsd is reported on the owner
+      // channel. Price notification only — no order follows from it.
+      const xmrConfig = businessConfig.markets && businessConfig.markets.xmr;
+      const xmrThreshold = xmrConfig && xmrConfig.ownerAlertPriceUsd;
+      const xmrPrevious = businessMarket.lastPrice('XMRUSD');
       const rows = await businessMarket.refreshAll();
+      if (xmrThreshold != null) {
+        const xmrPrice = businessMarket.lastPrice('XMRUSD');
+        if (businessMarket.crossThreshold(xmrPrice, xmrThreshold, xmrPrevious)) {
+          try {
+            await client.send(`XMR/USD daily close crossed $${xmrThreshold}: now $${xmrPrice}. Price alert only — no order was placed.`);
+          } catch (e) {
+            console.error('[business] XMR owner alert failed:', e.message);
+          }
+        }
+      }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({
         ok: true,
