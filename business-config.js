@@ -320,6 +320,37 @@ const PATHS = {
   exchange: path.join(ROOT, 'docs', 'business-reports', 'exchange'),
 };
 
+/**
+ * The owner's wallet — a destination, never a capability.
+ *
+ * The address below is a **receive** address for the owner's own Monero
+ * account. It is recorded here so that any future acquisition work has one
+ * named destination instead of an address pasted into a prompt. It is public
+ * information: anyone can send to it.
+ *
+ * What this record is not: it is not a key, and it grants the office nothing.
+ * The office holds no signing key, no seed phrase and no withdrawal
+ * credential, so it cannot move anything to this address or out of it. The
+ * office's role is research, monitoring, automation of the *acquisition* leg
+ * the owner authorizes, and reporting — never custody.
+ *
+ * `canSign: false` is the invariant in one field. Any future code that wants
+ * to spend from this address must fail closed, and the office's own standing
+ * criterion `ac_no_live` ("no live trading credential and no real-money order
+ * exists anywhere in the office") still holds: a receive address is not a
+ * credential.
+ */
+const WALLET = {
+  network: 'monero',
+  address: '89Cgi4CvHx7Xd5AHizYnUea8mpk3KVbBjC9x5Jn51uNDAd1aBGaJbRhXX1QQBb8z47M4a6nri2zd85CRzVzm7ZVYCB6aPeQ',
+  kind: 'receive',
+  custody: 'owner',
+  canSign: false,
+  note:
+    'Destination for owner-authorized acquisition withdrawals. The office holds no key for it, ' +
+    'cannot sign for it, and never moves funds to or from it on its own initiative.',
+};
+
 /** The trading lifecycle. A project's phase list orders its own work. */
 const PHASES = {
   trading: ['Research', 'Thesis', 'Validation', 'Risk Approval', 'Execution', 'Promotion', 'Monitoring', 'Review'],
@@ -364,4 +395,5 @@ module.exports = {
   phases: PHASES,
   gates: GATES,
   paths: PATHS,
+  wallet: WALLET,
 };
