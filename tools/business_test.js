@@ -31,6 +31,9 @@
  *        the promoted strategy behind it and the promotion the check saw, a
  *        refused order leaves a record naming the rule that refused it, and
  *        a demotion names the actor that made it
+ *   AC19 the registry states both what a validator said and what the
+ *        measured criteria said about it, and the evidence a re-measurement
+ *        leaves behind stays bounded
  *
  * The harness runs against an isolated state directory and seeds its own
  * market prices, so it never touches live office data and never calls a
@@ -1051,6 +1054,123 @@ console.log('\nAC15 the office re-measures what it promoted');
 
   if (had) fs.writeFileSync(snapFile, before, 'utf8');
   else fs.rmSync(snapFile, { force: true });
+}
+
+// -------------------------------------------------------------------- AC19
+console.log('\nAC19 the registry says both what was validated and what refused it');
+
+{
+  const desk = require(path.join(ROOT, 'business-desk.js'));
+  const exchangeRoot = path.join(STATE, 'exchange');
+  const verdicts = path.join(exchangeRoot, 'verdicts');
+  fs.mkdirSync(verdicts, { recursive: true });
+
+  // A verdict that asks for a promotion the measured criteria refuse.
+  strategy.upsert({
+    id: 'refused_verdict_strategy',
+    name: 'Refused verdict',
+    market: 'equities',
+    symbols: ['AAPL'],
+    type: 'momentum',
+    params: { lookback: 20, threshold: 0 },
+    status: 'research',
+    metrics: { sharpe: 0.4, maxDrawdown: 0.12, trades: 12, outOfSample: { sharpe: 0.1, trades: 2 } },
+  });
+  fs.writeFileSync(
+    path.join(verdicts, 'refused_verdict_strategy.json'),
+    JSON.stringify({
+      id: 'refused_verdict_strategy',
+      result: 'pass',
+      validatedBy: 'quality_assurance',
+      evidence: 'docs/business-reports/validation-refused.md',
+      notes: 'the candidate clears the floor',
+    }),
+    'utf8'
+  );
+  const imported = desk.importDecisions({
+    proposalsDir: path.join(exchangeRoot, 'strategies'),
+    verdictsDir: verdicts,
+  });
+  const refusal = imported.find((o) => o.kind === 'verdict' && o.id === 'refused_verdict_strategy');
+  check('the office refuses the promotion the criteria do not support',
+    Boolean(refusal) && refusal.action === 'refused', JSON.stringify(refusal));
+
+  const refused = strategy.get('refused_verdict_strategy');
+  check('the refusal is recorded beside the validation',
+    Boolean(refused.validation && refused.validation.refused),
+    JSON.stringify(refused.validation));
+  check('the refusal names the criteria that failed',
+    /out-of-sample sharpe/.test(JSON.stringify((refused.validation || {}).refused || {})),
+    JSON.stringify((refused.validation || {}).refused));
+  check('the validator\'s verdict is left as the validator wrote it',
+    (refused.validation || {}).result === 'pass' &&
+      (refused.validation || {}).validatedBy === 'quality_assurance' &&
+      /validation-refused\.md/.test((refused.validation || {}).evidence || ''),
+    JSON.stringify(refused.validation));
+  check('the strategy stays in research', refused.status === 'research', JSON.stringify(refused.status));
+  check('the strategy opens no risk', riskEngine.approvedStrategies().every((s) => s.id !== 'refused_verdict_strategy'));
+
+  // The verdict is read again on every desk run, so the record must settle
+  // on the same truth however many times the file is replayed: the
+  // validation keeps the moment it was recorded and the refusal does not
+  // grow a line per cycle.
+  const recordedAt = (refused.validation || {}).at;
+  const refusalCount = ((refused.validation || {}).refused || {}).failures.length;
+  desk.importDecisions({
+    proposalsDir: path.join(exchangeRoot, 'strategies'),
+    verdictsDir: verdicts,
+  });
+  const again = strategy.get('refused_verdict_strategy');
+  check('the validation keeps the moment it was recorded when it is read again',
+    (again.validation || {}).at === recordedAt,
+    `${recordedAt} -> ${(again.validation || {}).at}`);
+  check('the refusal does not grow when the same verdict is read again',
+    (((again.validation || {}).refused || {}).failures || []).length === refusalCount &&
+      (again.validation || {}).notes === (refused.validation || {}).notes,
+    JSON.stringify((again.validation || {}).refused));
+}
+
+{
+  const desk = require(path.join(ROOT, 'business-desk.js'));
+
+  // A strategy the desk re-measures every cycle: its evidence must name the
+  // validation it came from and the measurement that stands now, without
+  // growing a clause per cycle.
+  strategy.upsert({
+    id: 'bounded_evidence_strategy',
+    name: 'Bounded evidence',
+    market: 'equities',
+    symbols: ['AAPL'],
+    type: 'momentum',
+    params: { lookback: 20, threshold: 0 },
+    status: 'promoted',
+    metrics: { sharpe: 1.4, maxDrawdown: 0.12, trades: 42, outOfSample: { sharpe: 0.8, trades: 14 } },
+    validation: {
+      result: 'pass',
+      validatedBy: 'quality_assurance',
+      evidence: 'docs/business-reports/validation-bounded.md',
+      notes: 'the candidate clears the floor',
+      at: Date.now(),
+    },
+  });
+  const row = {
+    id: 'bounded_evidence_strategy',
+    symbol: 'AAPL',
+    bars: 300,
+    from: '2025-01-01',
+    to: '2026-10-29',
+    metrics: { sharpe: 1.57, maxDrawdown: 0.11, trades: 48, outOfSample: { sharpe: 0.93, trades: 16 } },
+  };
+  desk.applyReconciliation(desk.reconcilePromotions([row], strategy.list()));
+  const once = strategy.get('bounded_evidence_strategy');
+  desk.applyReconciliation(desk.reconcilePromotions([row], strategy.list()));
+  const twice = strategy.get('bounded_evidence_strategy');
+  check('the re-measured evidence keeps the validation it came from',
+    /validation-bounded\.md/.test((twice.validation || {}).evidence || ''),
+    (twice.validation || {}).evidence);
+  check('a repeated re-measurement does not grow the evidence without bound',
+    ((twice.validation || {}).evidence || '').length <= ((once.validation || {}).evidence || '').length,
+    `${((once.validation || {}).evidence || '').length} -> ${((twice.validation || {}).evidence || '').length}`);
 }
 
 // -------------------------------------------------------------------- AC16

@@ -234,16 +234,63 @@ function measurementNotes(metrics) {
 function remeasuredValidation(metrics, { result = 'pass', previous = null, evidence = '', failures = [] } = {}) {
   const parts = [measurementNotes(metrics), `re-measured by the desk on ${evidence}`];
   if (failures.length) parts.push(`failed: ${failures.join('; ')}`);
+  // The evidence names the validation that put the strategy on the desk and
+  // the re-measurement that stands now. The re-measurement clause replaces
+  // the last one instead of joining it, so a strategy the desk re-measures
+  // every cycle keeps a record of bounded length instead of growing one
+  // clause per cycle.
+  const carried = result === 'pass' && previous && previous.evidence ? String(previous.evidence) : '';
+  const origin = carried.split('; re-measured on ')[0].trim();
   return {
     result,
     validatedBy: result === 'pass' ? ((previous && previous.validatedBy) || 'desk-remeasurement') : 'desk-remeasurement',
-    evidence:
-      result === 'pass' && previous && previous.evidence
-        ? `${previous.evidence}; re-measured on ${evidence}`
-        : `re-measured on ${evidence}`,
+    evidence: origin ? `${origin}; re-measured on ${evidence}` : `re-measured on ${evidence}`,
     notes: parts.join('; '),
     at: Date.now(),
   };
+}
+
+/**
+ * The refusal of a promotion, recorded beside the validation it refuses.
+ *
+ * A validation is the validator's verdict and the validator owns it: the
+ * office does not rewrite what a validator said. What the office owns is
+ * what its own measurement says about that verdict, so a refusal is written
+ * down with the criteria that failed and the moment they failed — beside
+ * the verdict, not in place of it, and not hidden behind a verdict that
+ * newer data has overtaken. The field is replaced, never appended, so a
+ * verdict the desk reads on every cycle leaves a record of bounded length.
+ */
+function recordRefusedPromotion(id, failures) {
+  const current = strategy.get(id);
+  if (!current) return null;
+  const reasons = (failures || []).map((f) => String(f));
+  if (!reasons.length) return current;
+  const base = current.validation || {};
+  return strategy.upsert({
+    ...current,
+    validation: {
+      ...base,
+      refused: {
+        at: new Date().toISOString(),
+        failures: reasons,
+      },
+    },
+  });
+}
+
+/**
+ * The validation of a verdict that stands behind a promotion.
+ *
+ * The refusal is cleared: the promotion happened, so the record of the
+ * promotion's refusal is no longer the state of the validation.
+ */
+function clearRefusedPromotion(id) {
+  const current = strategy.get(id);
+  if (!current || !current.validation || !current.validation.refused) return current;
+  const validation = { ...current.validation };
+  delete validation.refused;
+  return strategy.upsert({ ...current, validation });
 }
 
 /**
@@ -519,13 +566,23 @@ function importDecisions({ proposalsDir = PROPOSALS_DIR, verdictsDir = VERDICTS_
       void retired;
       continue;
     }
-    const validation = {
+    const verdict = {
       result,
       validatedBy: String(body.validatedBy || ''),
       evidence: String(body.evidence || ''),
       notes: String(body.notes || ''),
-      at: Date.now(),
     };
+    // The same verdict read again is the same validation. The desk reads the
+    // verdict file on every cycle, and the validation happened once, so the
+    // timestamp of the validation is the time it was recorded and not the
+    // time it was last read.
+    const onRecord = existing.validation || null;
+    const sameVerdict = Boolean(onRecord) &&
+      onRecord.result === verdict.result &&
+      onRecord.validatedBy === verdict.validatedBy &&
+      onRecord.evidence === verdict.evidence &&
+      onRecord.notes === verdict.notes;
+    const validation = sameVerdict ? onRecord : { ...verdict, at: Date.now() };
     strategy.upsert({ ...existing, validation });
     if (result !== 'pass') {
       outcomes.push({ kind: 'verdict', file: file.file, ok: true, id, action: 'recorded' });
@@ -535,6 +592,14 @@ function importDecisions({ proposalsDir = PROPOSALS_DIR, verdictsDir = VERDICTS_
       validatedBy: validation.validatedBy,
       notes: validation.notes,
     });
+    if (!promoted.ok) {
+      // The verdict asked for a promotion and the measured criteria refused
+      // it. The refusal is recorded beside the verdict, so the registry
+      // states both what the validator said and what the measurement says.
+      recordRefusedPromotion(id, promoted.failures || []);
+    } else {
+      clearRefusedPromotion(id);
+    }
     outcomes.push({
       kind: 'verdict',
       file: file.file,
@@ -708,6 +773,10 @@ function promoteQualifying(candidates, tradability = new Map()) {
       notes: `cleared the compliance policy: ${clearance.checks.map((x) => x.id).join(', ')}`,
     });
     if (!result.ok) {
+      // The sweep's own measurement refused the promotion, so the refusal is
+      // recorded beside the validation: the registry states both what was
+      // validated and what the measurement says.
+      recordRefusedPromotion(c.id, result.failures || []);
       skipped.push({
         id: c.id,
         symbol: c.symbol,
