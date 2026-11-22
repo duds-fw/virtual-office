@@ -1,0 +1,97 @@
+# Plan — how money gets into the owner's Monero wallet
+
+**The constraint that shapes everything.** The office has no capital. The trading book is
+simulated rupiah; simulated P&L is not money and cannot be withdrawn, converted or
+declared as revenue. So the office cannot make money *by trading* on the owner's behalf —
+it can make money by **selling what it produces** and by **being paid for what it does**.
+
+That is the whole answer: **Harbor's output is the product, and the office's agent capacity
+is the labour.** Revenue has to arrive from outside, from customers who pay for something
+real, and the payout rail can be XMR paid straight into the recorded receive address
+(`business-config.js` → `wallet.address`) — which means no exchange account, no KYC
+conversion step, and the wallet becomes the treasury rather than a destination.
+
+**What this office will not do** (stated once, so the plan is unambiguous): it will not be
+used as a pass-through for third-party funds, will not pool customer money, will not mix
+incoming payments, and will not present simulated trading results as income. Every ring
+below involves a real customer paying for a real deliverable.
+
+---
+
+## 1. The engines, ranked by time to first money with zero capital
+
+| # | Engine | First money | Ceiling | Capital | Why it fits Harbor |
+| --- | --- | --- | --- | --- | --- |
+| **A** | Paid intelligence subscription — the office already writes daily research (market briefs, data-integrity audits, strategy theses, standing intel). Package it, price it, deliver it daily, take XMR. | 2–6 weeks | $500–5,000/mo | 0 | The content pipeline already runs every business day; it needs packaging, a price, a distribution list and a payment rail — not new research |
+| **B** | Paid engineering work for external clients — Harbor originates the commercial side (the need, the quote, the acceptance), Foundry implements under the existing interoffice handoff. | 3–8 weeks (needs one human sale) | $1k–20k per job | 0 | The Harbor→Foundry handoff protocol already exists (`project_proposal → proposal_ack → … → accepted`) |
+| **C** | Bounties and paid issues — the office ships real PRs against real repos and claims the bounty. Small, repeatable, no sales. | 1–2 weeks | $50–800/job | 0 | The build role is productive unattended; this is the fastest cash-per-hour engine |
+| **D** | Signal/alert API tier — the desk's machine work (integrity verdicts, candidate sweeps, XMR alerts) sold as a paid feed on top of the free brief. | after A | $50–300/mo | 0 | Reuses the desk's existing output; a paid tier on top of a free product |
+
+A is the ceiling, C is the near-term cash, B is the big checks, D is a margin on A.
+
+## 2. The payout rail (the part that makes the wallet the point)
+
+- **Price in XMR.** The buyer pays XMR; it lands in `wallet.address`. No exchange account,
+  no KYC, no fiat conversion step, no exposure of the owner's other accounts. This is the
+  one structural advantage a Monero wallet gives the office, and it should be used.
+- **Fiat into XMR, if a buyer insists on fiat:** P2P venues (Bisq is the reference: XMR
+  is a first-class pair, no account) rather than a KYC exchange. The office's research
+  role verifies which route is live and what it costs on the day.
+- **Minimums and dust:** Monero's dust rules apply to a withdrawal; the runbook
+  (`task_um32so`, `proj_pmzhpx`) records them before the first payout.
+- **Small first test:** the first payment is deliberately tiny, to prove the rail before
+  any larger amount moves.
+
+## 3. What has to be built (the gap)
+
+Nothing in this office can charge money yet: there is no offer, no payment rail, no
+subscriber registry and no delivery loop for customers. The work is:
+
+1. **The offer** — one page: what the buyer gets, how often, the price, how to pay in XMR
+   to the recorded address, and the refund/cancel rule.
+2. **The registry** — a file naming each subscriber, the plan bought, the amount paid and
+   the payment confirmation. **No entry before a payment is confirmed.** The registry is
+   the proof of revenue; the office never counts intent as income.
+3. **The delivery loop** — the daily brief written once and delivered to every subscriber's
+   channel, with a delivery log.
+4. **The reconciliation** — a monthly statement per subscriber, and a statement to the
+   owner: gross collected, minus platform fees, minus what the office spent, net into the
+   wallet.
+5. **The distribution** — where the subscribers come from. This is the part the office
+   cannot do alone and the part the owner is best placed to do (channels, communities,
+   existing network). The office can publish, draft and post; it cannot be a person in a
+   Telegram group.
+
+## 4. First two weeks
+
+| Day | Move | Who |
+| --- | --- | --- |
+| 1–2 | Research task: scan platforms that pay for agent-executable work (bounties, paid issues) and confirm which pay out in XMR or stablecoin. Ship one real PR to a repo with a live bounty. | Engineering + Research |
+| 2–3 | Research task: price the intelligence product against what comparable market-intelligence subscriptions charge, and name the distribution channels reachable from here. | Research |
+| 3–5 | Build task: offer page, subscriber registry, XMR payment instructions, delivery loop for the daily brief. | Engineering |
+| 5–7 | Owner: open the payout account(s), publish the offer, take the first subscriber. The first payout is deliberately small. | Owner |
+| 8–14 | Second engine starts (B: one client brief priced and sent; C: two more bounty PRs). | Office + Owner |
+
+## 5. What success looks like, honestly
+
+- 14 days: the office has *earned* (not simulated) its first XMR, in the wallet, with a
+  confirmation and a registry entry behind it.
+- 30 days: one engine is producing repeatable revenue and the others are priced.
+- The measured figures land in the owner's digest every business day, like every other
+  number the office reports — including the days they are zero.
+
+## 6. Related work already on the board
+
+- `proj_cv1cjp` — memecoin discovery feed and scanner role (Phase 1, simulation only).
+- `proj_pmzhpx` — XMR price tracking, venue verification, funding runbook, dry-run
+  acquisition connector. **That project buys Monero; this plan earns it.** They are
+  complementary, and the acquisition connector in `proj_pmzhpx` is exactly the tool that
+  converts a fiat balance into the wallet once this plan produces a fiat balance.
+
+## 7. Open owner decisions
+
+1. **Which engine leads.** Recommendation: A + C together (A for ceiling, C for cash in
+   week one), B only when the owner is willing to sell.
+2. **The price point** and the currency customers pay in (XMR, USDT, USD, IDR).
+3. **What the office may publish** under the owner's name — the reports are produced by
+   the office but the voice, the liability and the customer relationship are the owner's.

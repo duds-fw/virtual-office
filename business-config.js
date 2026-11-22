@@ -346,9 +346,11 @@ const WALLET = {
   kind: 'receive',
   custody: 'owner',
   canSign: false,
+  purpose: 'treasury',
   note:
-    'Destination for owner-authorized acquisition withdrawals. The office holds no key for it, ' +
-    'cannot sign for it, and never moves funds to or from it on its own initiative.',
+    'Destination for owner-authorized acquisition withdrawals and for the revenue the office ' +
+    'earns from selling what it produces. The office holds no key for it, cannot sign for it, ' +
+    'never moves funds to or from it on its own initiative, and never holds customer money.',
 };
 
 /** The trading lifecycle. A project's phase list orders its own work. */
