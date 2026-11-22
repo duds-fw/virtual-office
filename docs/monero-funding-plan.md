@@ -1,5 +1,12 @@
 # Plan — how money gets into the owner's Monero wallet
 
+> **Owner decision, 2026-11-23 (D12):** the first customers are **crypto-native buyers
+> worldwide, paid in Monero** into the receive address in `business-config.js`
+> → `wallet.address`. The engines below stand; the segment and the rail are now fixed:
+> price in XMR, distribution in the crypto-native channels, first product a Monero-specific
+> research and alert subscription, second line one-off Monero tooling priced in XMR. Live in
+> `proj_mz1jq6`.
+
 **The constraint that shapes everything.** The office has no capital. The trading book is
 simulated rupiah; simulated P&L is not money and cannot be withdrawn, converted or
 declared as revenue. So the office cannot make money *by trading* on the owner's behalf —
