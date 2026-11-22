@@ -77,3 +77,52 @@ BOARD AT CLOSE: 3856 done, 10 ready, 1 in progress (task_qkbzck, se), 0 backlog,
 
 CHECKS (re-run after every edit in this session): SOP consistency 327, business 195, agency rules 93, agency transition 52, project pipeline 99, bridge 46, state 28 — all passed, 0 failed.
 REPO: clean (`git -C /home/stocks/virtual-office status --porcelain` empty). Commits this session: fee142a (offer-page port and public URL), 7feef02 (D13 and the price-status corrections). Never pushed; `state/` is not committed.
+
+---
+
+TICK RECORD (2026-11-23, 02:45–03:40) — three delegations, the XMR feed proven live, D13 answered, one task handed on
+
+DELEGATIONS (3, the per-tick maximum; each to the subagent the board names for the task owner):
+- task_nt4heg (po → documenter) — "Prepare the launch package for the owner to approve and post". Deliverable `docs/business-reports/crypto-launch-package-2026-11-23.md`: the price in XMR, what the buyer receives in one paragraph, the Monero payment instructions with the address quoted from `business-config.js` wallet.address, three ready-to-post messages (X, Nostr, Telegram channel) with where each should point, and the one thing only the owner can do. Commits ac34b21 (package), fee142a (offer-page port and public URL), 7feef02 (price status after D13). Accepted, and handed to the owner through `POST /api/client/notify` (messageID 243).
+- task_idi0ly (be → researcher) — "Productize a one-off Monero tooling offer priced in XMR". Deliverables `docs/business-reports/monero-tooling-offer-2026-11-23.md` (offer sheet: client problem in one line, the deliverable and what is in it, the price in XMR, delivery time, what the client must provide, acceptance terms, payment terms, and plainly that Harbor originates and Foundry implements over the interoffice handoff while the office holds no client funds and no keys) and `docs/business-reports/monero-tooling-proposal-template-2026-11-23.md` (the reusable quote template). Commits bf21e55, 7feef02. Accepted.
+- task_lnf4ik (qa → tester) — "Verify the acceptance criteria of the three delivered projects against their evidence". The delegation was interrupted by the harness ("interrupted a stalled delegation to tester — it waited for an approval that never came"), so the acceptor ran the verification itself: 27 criteria across proj_tmetsm (8), proj_pmzhpx (9) and proj_cv1cjp (10), each marked met or unmet on the board through `POST /api/agency/project/<id>/verify` with its evidence. Result: **9 met, 18 unmet**. Deliverable `docs/business-reports/acceptance-verification-2026-11-23.md`, commit 9261824. Task accepted; the three projects stay unaccepted because 18 criteria are still open.
+
+ACCEPTED FROM THE SERVER'S OWN AUTOPILOT:
+- task_qmaqw1 (fin → performance, standing settlement patrol) — deliverable `docs/business-reports/standing-reconciliation-2026-11-23-0300.md`. Accepted after the acceptor corrected two factual errors: the positive net was described as "due to unrealised gains" (it is net long-minus-short exposure, +1,602.98 IDR, not unrealised PnL of +601.83 IDR) and the parenthetical derivation did not produce its own number. Correction recorded in the file, not hidden. Commit 6414b13.
+
+MARKET AND DESK (the reason the XMR feed only came alive this tick):
+- The kraken XMR adapter committed in 20718c2 had never executed: the long-running service (PID 569878) held a copy of the pre-feed module in memory from its start, so the refresh path never saw the adapter. `node market-data.js refresh` was run, the service restarted (PID 569878 → 610500) and `node business-desk.js run` re-run from the current code. XMRUSD is now `tradable: true` — 720 bars, last 491.59 USD.
+- Desk result: 3 strategies evaluated, all skipped, 0 orders placed, 0 refused by the risk engine. Every order that reached the book this tick passed `risk-engine.js`; no order was placed at all.
+- Risk state (business-snapshot.json, 03:32:16): NAV 929,954.26 IDR | cash 928,351.29 | gross 271,052.81 (29.15% of NAV, limit 100%) | net +1,602.98 | leverage 0.29x (limit 2x) | drawdown 7.00% (limit 25%) | positions 2/6 | trades today 0/20 | kill switch off. Live trading, real capital and external publishing remain off.
+- The XMR owner alert (`ownerAlertPriceUsd: 500`) is **not** triggered — XMR last 491.59 USD — so the price-crossing notification path is still unevidenced by a real crossing.
+
+OWNER DECISION D13: `dec_potdo` was answered by the owner during this tick (option a): the **0.01 XMR/month subscription is approved**, the **0.05 XMR treasury report is approved**, and the **0.30 XMR dashboard price is held** — it may be described but not quoted until task_dgtt4q reports comparable prices. Recorded in `docs/agency-decisions.md` §D13 and `docs/monero-funding-plan.md` §7; the accepted documents were corrected to match (commit 7feef02). Details in the close-out section above.
+
+CORRECTIONS MADE THIS TICK:
+- Launch package: the net-versus-P&L wording, a wrong task id (`task_i0ly` → `task_idi0ly`), and the hardcoded wallet address in the proposal template, replaced with a placeholder the reader fills from `business-config.js`.
+- Settlement patrol: the net exposure described as unrealised gains, and the derivation that did not produce its own number (above).
+
+HANDED ON, NOT DUPLICATED — task_qkbzck (se, "Rebuild the offer for crypto-native buyers and add the daily Monero brief"):
+- The task sits `in_progress` with **no deliverable**. It was picked up by the office server's own autopilot session (`/home/stocks/state/autopilot_session.json` → session `ses_dfb4496b3ffeVSPQYGePEjQR3z`), which dispatched a build subagent that returned "I couldn't find any source code ... No changes were made", then wrote a stray stub at `/home/opencode/public/offer.html` (469 bytes, wrong working directory: the price and address placeholders are empty and the page references `/subscriber-registry.js`) and ran `git -C /home/stocks/virtual-office add public/offer.html`, which was a no-op — the office file is unchanged since 22:34:34.
+- The stub is inert: it sits outside the office root and nothing serves it (the other office on 9012 serves `/home/opencode/virtual-office/public`, where `/offer.html` is 404). It was left in place, not deleted, and is reported here rather than quietly tidied away.
+- The board's transition table (D3) allows only `in_progress → review`, `review → done` and `review → in_progress`, so the task cannot be rolled back to `ready` through the API. It stays `in_progress` for the server's autopilot to finish, and **no second implementation of the same files was started** — a second writer on `public/offer.html`, `subscriber-registry.js`, `delivery-log.js` and the brief generator would race the first.
+- The page-versus-price gap is real and is reported, not hidden: `public/offer.html` still reads "PROVISIONAL: 0.01 XMR per month. This is a proposal, not an approved price. No price is authorized until …". After D13 the 0.01 XMR price **is** approved, so the live page contradicts the decision. Rebuilding that page is task_qkbzck's own work; it is not patched from the side.
+
+CHECKS (all passed): SOP consistency 327/0, business 195/0, agency rules 93/0, agency transition 52/0, project pipeline 99/0.
+
+BOARD AT THIS TICK'S CLOSE: 3856 done, 11 ready, 1 in progress (task_qkbzck), 0 backlog, 0 blocked. The owner booked one more task at 03:36, after this record's board read: **task_hdq2hu** (se → build, 8h, Development) — "Watch-only payment watcher: detect incoming XMR to the owner wallet and credit subscribers automatically". Ready, with the subagent the board names: task_hdq2hu (se → build, watch-only XMR payment watcher), task_dgtt4q (be → researcher, crypto-native segment research — it gates the held 0.30 XMR price), task_kzaai6 (po → documenter, advance the three new projects and open their sprints), task_cotfpn (fin → performance, standing settlement patrol), task_rlsl50 (bdc → tester, standing compliance patrol), task_3rruyy (mm → researcher, standing market-making patrol), task_k91y0y (rm → researcher, standing risk patrol), task_0dcjbd (trader → researcher, standing execution-book patrol), task_6q4bjk (aie → researcher, standing thesis refresh), task_5pfvmu (da → debugger, standing data-integrity patrol), task_4rv3if (be → researcher, standing intelligence refresh).
+
+NEXT TICK, three delegations maximum, in this order:
+1. task_dgtt4q (be → researcher) — the segment research unblocks the held 0.30 XMR price.
+2. task_kzaai6 (po → documenter) — the three projects carry no attached tasks (`GET /api/agency/project/<id>` returns empty task lists) and sit at stage 0/6: attach tasks and sprints, then advance through `POST /api/agency/advance` before any project acceptance is possible.
+3. task_qkbzck (se → build) — only if the server's autopilot has not produced the deliverable; a fresh brief must name the exact files and forbid shell commands, because the last dispatch lost the working directory. task_hdq2hu (se → build, 8h) is the next substantive build item after it and lands in the tick following, because the budget is three delegations.
+
+OPEN FINDINGS (carried, none blocking):
+- No delivery log or subscriber registry data file exists yet (`docs/business-reports/data/` does not exist); the registry and log exist as code only.
+- No acquisition connector exists for the Monero line — the first slice of one is now booked as task_hdq2hu, the watch-only XMR payment watcher.
+- No memecoin code exists anywhere in the office — the name appears only in documents (the feed spec, the plans, the triage plan).
+- `ownerAlertPriceUsd: 500` has not been crossed, so the XMR alert path has no real evidence yet.
+- GC gold futures still fails to load (AlphaVantage "Invalid API call"), so the futures family cannot carry exposure.
+- `dec_af90q` (how the office should handle market making) has been pending with the owner since 2026-11-20.
+
+BLOCKED: none — the office is healthy and inside every risk limit. Live trading, real capital and external publishing remain off and unenabled. Nothing was pushed; `state/` is not committed.
