@@ -12,6 +12,12 @@
  *   false = simulation (no broker calls)
  *   'paper' = Alpaca paper trading
  *   true = Alpaca live trading (requires explicit owner authorization)
+ *
+ * Failures are reported with a named reason (BROKER_CREDENTIAL_MISSING,
+ * BROKER_CREDENTIAL_MALFORMED, BROKER_CREDENTIAL_INCOMPLETE,
+ * BROKER_CREDENTIAL_UNREADABLE, or "Alpaca API error <code>") and never as a
+ * bare upstream rejection: the broker path fails closed with an explanation
+ * the owner can act on.
  */
 
 const fs = require('fs');
@@ -24,6 +30,20 @@ let credentialsCacheTime = 0;
 const CREDENTIAL_CACHE_MS = 60000; // 1 minute cache
 
 /**
+ * The one credential file the office holds for the broker, and the named
+ * reasons a credential load can fail closed. A missing or malformed credential
+ * file must stop the broker path with a reason the owner can act on, never with
+ * a bare upstream rejection.
+ */
+const ALPACA_SECRET_PATH = '/home/stocks/live-secret/alpaca.secret';
+
+function brokerCredentialError(code, message) {
+  const e = new Error(`${code}: ${message}`);
+  e.code = code;
+  return e;
+}
+
+/**
  * Load Alpaca credentials from /home/stocks/live-secret/alpaca.secret
  * Format: CliendId=<key>, ClientSecret=<secret>
  * (Note: "CliendId" is a typo in the original file, but we handle both variants)
@@ -34,17 +54,29 @@ function loadCredentials() {
     return credentialsCache;
   }
 
-  const secretPath = '/home/stocks/live-secret/alpaca.secret';
+  const secretPath = ALPACA_SECRET_PATH;
   if (!fs.existsSync(secretPath)) {
-    throw new Error(`Alpaca credential file not found: ${secretPath}`);
+    throw brokerCredentialError(
+      'BROKER_CREDENTIAL_MISSING',
+      `Alpaca credential file not found at ${secretPath} (expected key=value pairs, e.g. "CliendId=<key>, ClientSecret=<secret>")`
+    );
   }
 
-  const content = fs.readFileSync(secretPath, 'utf8');
+  let content;
+  try {
+    content = fs.readFileSync(secretPath, 'utf8');
+  } catch (e) {
+    throw brokerCredentialError('BROKER_CREDENTIAL_UNREADABLE', `Alpaca credential file at ${secretPath} could not be read: ${e.message}`);
+  }
+
   const lines = content.split('\n').map((l) => l.trim()).filter(Boolean);
   const creds = {};
 
   for (const line of lines) {
-    const [key, value] = line.split('=').map((s) => s.trim());
+    const eq = line.indexOf('=');
+    if (eq < 0) continue;
+    const key = line.slice(0, eq).trim();
+    const value = line.slice(eq + 1).trim();
     if (key && value) {
       creds[key] = value;
     }
@@ -54,9 +86,17 @@ function loadCredentials() {
   const clientId = creds.CliendId || creds.ClientId || creds.keyId || creds.KEY_ID;
   const clientSecret = creds.ClientSecret || creds.SECRET_KEY || creds.secret;
 
+  if (Object.keys(creds).length === 0) {
+    throw brokerCredentialError(
+      'BROKER_CREDENTIAL_MALFORMED',
+      `Alpaca credential file at ${secretPath} holds no parsable key=value pairs`
+    );
+  }
+
   if (!clientId || !clientSecret) {
-    throw new Error(
-      `Alpaca credentials incomplete. Found keys: ${Object.keys(creds).join(', ')}. ` +
+    throw brokerCredentialError(
+      'BROKER_CREDENTIAL_INCOMPLETE',
+      `Alpaca credentials incomplete in ${secretPath}. Found keys: ${Object.keys(creds).join(', ') || '(none)'}. ` +
         `Expected: CliendId and ClientSecret (or ClientId and ClientSecret, or keyId and secret)`
     );
   }
@@ -103,7 +143,15 @@ function alpacaRequest(method, path, body, isLive = false) {
           if (res.statusCode >= 200 && res.statusCode < 300) {
             resolve(parsed);
           } else {
-            reject(new Error(`Alpaca API error ${res.statusCode}: ${data.slice(0, 200)}`));
+            const error = new Error(
+              res.statusCode === 401
+                ? `Alpaca API error 401 (unauthorized): ${method} ${path} at https://${baseUrl} rejected the credential pair for key ${clientId ? clientId.slice(0, 4) + '…' + clientId.slice(-4) : 'unknown'} (the key may be stale, rotated, or issued for a different Alpaca account; a fresh paper API key is the remedy). Credential file: ${ALPACA_SECRET_PATH}`
+                : `Alpaca API error ${res.statusCode}: ${data.slice(0, 200)}`
+            );
+            error.statusCode = res.statusCode;
+            error.endpoint = `https://${baseUrl}${path}`;
+            error.method = method;
+            reject(error);
           }
         } catch (e) {
           reject(new Error(`Failed to parse Alpaca response: ${data.slice(0, 200)}`));
@@ -159,10 +207,13 @@ async function healthCheck(mode) {
       };
     }
   } catch (e) {
+    const statusCode = e && e.statusCode ? e.statusCode : null;
     return {
       ok: false,
-      mode: null,
-      message: `health check failed: ${e.message.slice(0, 100)}`,
+      mode: isLive || isPaper ? (isLive ? 'live' : 'paper') : null,
+      statusCode: statusCode || null,
+      message: `health check failed: ${e.message.slice(0, 200)}`,
+      reason: statusCode ? 'broker_rejected' : 'broker_unavailable',
     };
   }
 }
@@ -225,6 +276,8 @@ async function placeOrder(order, mode) {
       ok: false,
       reason: 'broker_error',
       message: e.message.slice(0, 200),
+      statusCode: (e && e.statusCode) || null,
+      endpoint: (e && e.endpoint) || null,
     };
   }
 }
@@ -246,7 +299,7 @@ async function getOrder(orderId, mode) {
     const result = await alpacaRequest('GET', `/v2/orders/${orderId}`, null, isLive);
     return { ok: true, order: result };
   } catch (e) {
-    return { ok: false, reason: 'broker_error', message: e.message };
+    return { ok: false, reason: 'broker_error', message: e.message, statusCode: (e && e.statusCode) || null, endpoint: (e && e.endpoint) || null };
   }
 }
 
@@ -267,7 +320,7 @@ async function cancelOrder(orderId, mode) {
     await alpacaRequest('DELETE', `/v2/orders/${orderId}`, null, isLive);
     return { ok: true, cancelled: orderId };
   } catch (e) {
-    return { ok: false, reason: 'broker_error', message: e.message };
+    return { ok: false, reason: 'broker_error', message: e.message, statusCode: (e && e.statusCode) || null, endpoint: (e && e.endpoint) || null };
   }
 }
 
