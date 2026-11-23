@@ -1,66 +1,59 @@
-# Standing Risk Patrol Report
-**Date:** 2026-11-27  
-**Snapshot:** 2026-11-24 (business-snapshot.json)  
-**Owner:** rm  
-**Task:** task_rl7kiw
+# Standing Risk Patrol — 2026-11-27
 
-## Account Summary
-
-| Metric | Value |
-|---|---|
-| **NAV** | 929,954.26 IDR |
-| **Gross Exposure** | 271,052.81 IDR |
-| **Gross % of NAV** | 29.15% |
-| **Leverage** | 29.15% of 2x limit |
-| **Drawdown** | 7.00% of 25% limit |
-| **Open Positions** | 2 / 6 |
-| **Trades Today** | 0 / 20 |
-| **Cash** | 928,351.29 IDR |
-| **Realized PnL** | -63,738.22 IDR |
-
----
+**Verdict: ALL 8 HARD LIMITS CLEAR** — no bindings, no near-breaches
 
 ## Exposure by Family
 
-| Family | Value (IDR) | % of NAV | % of Gross |
+| Family | Positions | Gross % NAV | Notes |
 |---|---|---|---|
-| Equities | 136,327.90 | 14.66% | 50.30% |
-| ETFs | 134,724.92 | 14.49% | 49.70% |
-| FX | 0.00 | 0.00% | 0.00% |
-| Crypto | 0.00 | 0.00% | 0.00% |
-| Futures | 0.00 | 0.00% | 0.00% |
-| XMR (Metals) | 0.00 | 0.00% | 0.00% |
+| Equities (AAPL) | 1 | ~14.66% | Buy side; within 20% individual limit |
+| ETFs (GLD) | 1 | ~14.49% | Sell side; within 20% individual limit |
+| FX | 0 | 0% | No positions |
+| Crypto (XMRUSD) | 0 | 0% | No positions (instrument tradable but no active exposure) |
+| Futures (CL) | 0 | 0% | Instrument non-tradable (30.2% missing sessions) |
 
-**Total Gross:** 271,052.81 IDR (100.00% of gross exposure)
+**Total gross exposure: 29.15% of NAV** (limit: 100%) — **CLEAR**
 
----
+## Hard Limits Status
 
-## Hard Limits Check
-
-| Limit | Threshold | Current | Binding? |
+| Limit | Threshold | Current | Status |
 |---|---|---|---|
-| Instrument >20% NAV | >20% | 14.66% (AAPL), 14.49% (GLD) | **CLEAR** |
-| Book >100% NAV | >100% | 29.15% | **CLEAR** |
-| Leverage >2x | >2x | 0.2915x | **CLEAR** |
-| Drawdown >25% | >25% | 7.00% | **CLEAR** |
-| Daily loss >5% | >5% | 0 trades today | **CLEAR** |
-| >6 open positions | >6 | 2 positions | **CLEAR** |
-| >20 trades/day | >20 | 0 trades | **CLEAR** |
-| Order >20% NAV | >20% | 16.38% (largest order) | **CLEAR** |
+| maxPositionPct | ≤20% | AAPL 14.66%, GLD 14.49% | **CLEAR** |
+| maxGrossExposurePct | ≤100% | 29.15% | **CLEAR** |
+| maxLeverage | ≤2x | 0.2915x | **CLEAR** |
+| maxDrawdownPct | ≤25% | 7.00% | **CLEAR** |
+| maxDailyLossPct | ≤5% | 0 trades today | **CLEAR** |
+| maxOpenPositions | ≤6 | 2 positions | **CLEAR** |
+| maxDailyTrades | ≤20 | 0 trades | **CLEAR** |
+| maxOrderNotionalPct | ≤20% NAV | 16.38% (largest order) | **CLEAR** |
 
-**Overall Result: CLEAR** — no hard limits are binding.
+## Risk State from Snapshot
+
+- **NAV:** 929,954 IDR
+- **Cash:** 928,351 IDR (≈70% reserve)
+- **Open positions:** 2 / 6 (limit: 6)
+- **Trades today:** 0 / 20 (limit: 20)
+- **Drawdown:** 7.00% (limit: 25%)
+- **Leverage:** 0.29× (limit: 2x)
+- **Kill switch:** OFF
+
+## Exposure Concentration
+
+Evenly split between Equities (AAPL) and ETFs (GLD), each ~14.5-14.7% of NAV. No positions in FX, crypto, futures, or XMR. CL is excluded from the book (non-tradable: 30.2% missing sessions).
+
+## Orphan Exit Orders (monitored, no active positions)
+
+- IWM-mean_reversion-entry1-5-period10
+- XOM-trend-fast30-slow40
+- GLD-momentum-lookback30-threshold0
+- NVDA-mean_reversion-entry1-period20
+
+These executed as filled orders referencing non-promoted strategies but hold no current book exposure.
+
+## Token Optimisation
+
+No token-saving opportunities identified this tick. Instrument universe stable at 26 tradable / 28 total; CL and GC non-tradable for data integrity reasons only.
 
 ---
 
-## Notes
-
-- The largest individual order notional (GLD buy, ord_mw0eheuq001) is 16.38% of NAV, below the 20% threshold.
-- No positions in FX, crypto, futures, or XMR markets are currently open.
-- Drawdown of 7.00% is well within the 25% limit; no regime concern.
-- Leverage of 0.2915x is well below the 2x maximum.
-- Trades count at 0 for the day; no daily loss trigger.
-
----
-
-*Report generated from `/home/stocks/state/business-snapshot.json`.  
-For questions or escalation, contact the risk team.*
+*Report generated from `/home/stocks/state/business-snapshot.json` and `/home/stocks/state/business-market.json`.*
