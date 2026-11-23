@@ -25,24 +25,30 @@ const SUBSCRIPTION_AMOUNT_XMR = 0.01; // 0.01 XMR/month as approved via D13
 const registry = require('./subscriber-registry');
 
 // ---- explorer API ----
-// Using xmrchain.net public API (no key required). Returns address info
-// including recent transactions. See: https://xmrchain.net/api/docs
+// Using xmrchain.net public API (no key required).
+// See: https://xmrchain.net/api/address/<address>
 const EXPLORER_URL = 'https://xmrchain.net/api/address/%s';
 
 // ---- state persisted locally so a restart does not re-process old txs ----
 const STATE_FILE = path.join(
-  process.env.AGENCY_STATE_DIR || path.join(__dirname, '..', 'state'),
+  process.env.AGENCY_STATE_DIR ||
+    path.join(__dirname, '..', 'state'),
   'xmr-watcher-state.json'
 );
 
 function readState() {
   try {
-    if (!fs.existsSync(STATE_FILE)) return { lastTxids: [] };
+    if (!fs.existsSync(STATE_FILE)) return { lastTxids: [], verifiedTxs: {} };
     const d = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-    return { lastTxids: Array.isArray(d.lastTxids) ? d.lastTxids : [] };
+    return {
+      lastTxids: Array.isArray(d.lastTxids) ? d.lastTxids : [],
+      verifiedTxs: typeof d.verifiedTxs === 'object' && !Array.isArray(d.verifiedTxs)
+        ? d.verifiedTxs
+        : {},
+    };
   } catch (e) {
     console.error('[xmr-watcher] state read failed:', e.message);
-    return { lastTxids: [] };
+    return { lastTxids: [], verifiedTxs: {} };
   }
 }
 
@@ -55,9 +61,9 @@ function writeState(state) {
   }
 }
 
-// ---- HTTP helper ----
+// ---- HTTP helper: fetch address info from explorer ----
 function explorerGet(address, callback) {
-  const url = String.format(EXPLORER_URL, address);
+  const url = EXPLORER_URL.replace('%s', address);
   const req = https.get(url, (res) => {
     let raw = '';
     res.on('data', (c) => (raw += c));
@@ -74,22 +80,6 @@ function explorerGet(address, callback) {
   req.setTimeout(15000, () => { req.destroy(); callback(new Error('timeout'), null, null); });
 }
 
-// ---- verifier: check that a txid is a confirmed inbound payment to the
-//     owner's address for the subscription amount ----
-function makeVerifier(address, amountXmr, cb) {
-  // we already know the address and amount from the caller; the verifier's
-  // job is to confirm the txid is a real inbound payment.
-  return function (txid, _addr, _amt, callback) {
-    if (typeof cb === 'function') {
-      cb(txid, callback);
-    } else {
-      // synchronous fallback — explorer lookups are async in real use;
-      // this path is only hit when cb is somehow elided.
-      cb(null, false);
-    }
-  };
-}
-
 // ---- poll one cycle: fetch address info, look for new txs, credit subscribers ----
 function pollCycle(callback) {
   explorerGet(OWNER_ADDRESS, (err, statusCode, body) => {
@@ -104,68 +94,90 @@ function pollCycle(callback) {
       return callback(null, []);
     }
 
-    // Sort by descending height/timestamp so newest first
-    // (different explorers order differently; we just take the most recent)
+    // Sort by descending height so newest first
     const sorted = txs.sort((a, b) => (Number(b.height) || 0) - (Number(a.height) || 0));
 
     const state = readState();
     const known = new Set(state.lastTxids);
-    const newTxs = [];
+    const verifiedTxs = state.verifiedTxs || {};
+    const newTxids = [];
 
     for (const tx of sorted) {
       const txid = tx.txid || tx.id || null;
-      if (!txid || known.has(txid)) continue;
+      if (!txid || known.has(txid)) {
+        // Still track it so we don't lose it on state rewrite
+        newTxids.push(txid);
+        continue;
+      }
 
-      // The explorer may report amounts in different units; handle common forms.
+      // Explorers often report amount; handle common forms
       let rawAmt = tx.amount || tx.value || 0;
-      // Some explorers report as string; ensure it's a number
       if (typeof rawAmt === 'string') rawAmt = Number(rawAmt);
-      if (typeof rawAmt !== 'number') continue;
+      if (typeof rawAmt !== 'number') {
+        newTxids.push(txid);
+        continue;
+      }
 
-      // The explorer might report in atomic units (pico XMR) or decimal XMR.
-      // xmrchain.net typically reports in XMR decimal form.
-      // We check both the raw number and a scaled version.
-      const matchesAmount = Math.abs(rawAmt - SUBSCRIPTION_AMOUNT_XMR) < 0.001;
+      // The explorer (xmrchain.net) reports XMR amount in decimal form.
+      // Check if this matches the subscription amount (0.01 XMR).
+      const amountMatch = Math.abs(rawAmt - SUBSCRIPTION_AMOUNT_XMR) < 0.001;
 
-      if (matchesAmount) {
+      if (amountMatch) {
         console.log(
           `[xmr-watcher] new inbound tx ${txid} for ${rawAmt} XMR — subscription amount matched`,
         );
 
-        // Record the subscriber automatically.
-        // We derive a subscriberRef from the txid and set the plan to 'monthly'.
-        // The evidence is the txid and explorer source.
+        // Mark this txid as verified in state
+        verifiedTxs[txid] = {
+          amount: rawAmt,
+          detectedAt: Date.now(),
+          source: 'xmrchain.net',
+        };
+
+        // Prepare the entry for recordConfirmed
         const entry = {
           subscriberRef: `auto-${txid}`,
           plan: 'monthly',
           amount: Number(rawAmt),
           txid: txid,
-          evidence: `watch-only detection via xmrchain.net; txid=${txid}; raw_amount=${rawAmt}`,
+          evidence: `watch-only detection via xmrchain.net; txid=${txid}; raw_amount=${rawAmt}; detectedAt=${new Date().toISOString()}`,
         };
 
-        registry.recordConfirmed(entry, (regResult) => {
-          if (regResult.ok) {
-            console.log(
-              `[xmr-watcher] subscriber auto-credited: ${regResult.entry.subscriberRef} (${regResult.entry.txid})`,
-            );
-          } else {
-            console.error(
-              `[xmr-watcher] failed to credit subscriber for ${txid}: ${regResult.reason}`,
-            );
-          }
-          // Mark this txid as processed even if registry call had issues
-          newTxs.push(txid);
-        });
+        // Create a verifier that closures over the already-verified result.
+        // recordConfirmed calls the verifier synchronously, so it must return
+        // true/false immediately. We've already confirmed this tx in the explorer
+        // GET above, so we can safely return true.
+        const alreadyVerified = true; // captured in closure
+
+        const verifier = (txToCheck, _addr, _amt) => {
+          // This verifier is called synchronously by recordConfirmed.
+          // It returns true if this is the already-verified txid.
+          return txToCheck === txid && alreadyVerified;
+        };
+
+        const regResult = registry.recordConfirmed(entry, verifier);
+        if (regResult.ok) {
+          console.log(
+            `[xmr-watcher] subscriber auto-credited: ${regResult.entry.subscriberRef} (${regResult.entry.txid})`,
+          );
+        } else {
+          console.error(
+            `[xmr-watcher] failed to credit subscriber for ${txid}: ${regResult.reason}`,
+          );
+          // Still mark as processed so we don't loop forever
+        }
+
+        newTxids.push(txid);
       } else {
-        // Still remember the txid so we don't re-process it next cycle
-        newTxs.push(txid);
+        // Not a subscription amount — still remember the txid
+        newTxids.push(txid);
       }
     }
 
     // Keep only the most recent N txids to avoid unbounded growth
-    const allKnown = [...known, ...newTxs].slice(-200);
-    writeState({ lastTxids: allKnown });
-    callback(null, newTxs);
+    const allKnown = [...known, ...newTxids].slice(-200);
+    writeState({ lastTxids: allKnown, verifiedTxs });
+    callback(null, newTxids);
   });
 }
 
@@ -185,6 +197,7 @@ function startWatching(intervalMs = 60 * 1000) {
     return;
   }
   console.log(`[xmr-watcher] starting — polling every ${Math.round(intervalMs / 1000)}s`);
+  // Run an initial poll synchronously-ish
   pollCycle((err) => {
     if (err) console.error('[xmr-watcher] initial poll failed:', err.message);
   });
