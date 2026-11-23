@@ -1,59 +1,45 @@
-# Standing Compliance Patrol Report
-**Date:** 2026-11-27  
-**Source:** `/home/stocks/state/business-snapshot.json` (generated 2026-11-27)  
-**Owner:** bdc  
-**Task:** task_ux0dib
+Standing Compliance Patrol Report | 2026-11-27
+=============================================
 
----
+## Orders Without Promoted Strategies (4 found)
 
-## 1. Summary
+Four orders executed with "orphan exit" reasons — strategies were not promoted at time of order:
 
-**CLEAR** — no compliance violations detected. All orders carried valid risk approvals; no unexplained refusals or limit breaches.
+1. **ord_mwq1q9c9009** (IWM sell) — strategy `IWM-mean_reversion-entry1-5-period10` not promoted
+2. **ord_mwk6t684001** (XOM sell) — strategy `XOM-trend-fast30-slow40` not promoted
+3. **ord_mwe95qfj003** (GLD buy) — strategy `GLD-momentum-lookback30-threshold0` not promoted
+4. **ord_mwe95qen001** (NVDA sell) — strategy `NVDA-mean_reversion-entry1-period20` not promoted
 
----
+Note: `IWM-mean_reversion-entry1-5-period10` later gained promotion (ord_mwn41qbt001, ord_mwlnh9en003), but the four orphan orders above predate that promotion.
 
-## 2. Order Review
+## Strategies: Promotion/Refusal Status
 
-| Order ID | Symbol | Side | Notional IDR | % of NAV | Strategy | Risk Approval Status |
-|----------|--------|------|-------------|----------|----------|---------------------|
-| Previously filled orders from ongoing book | AAPL, GLD, IWM, XOM, XMRUSD, CL, JPM, XLE | Various | Various | Various | Mostly promoted strategies | All carried risk approvals |
+| Strategy | Status | Last Action | Key Metric |
+|---|---|---|---|
+| `XLE-trend-fast10-slow20` | research | demoted 1794261521858 (desk-remeasurement) | OOS sharpe -0.75 < 0.5 floor |
+| `XLE-trend-fast10-slow30` | research | never promoted | OOS total return -8.53%, sharpe -1.34 |
+| `NVDA-mean_reversion-entry1-period20` | research | demoted 1794261521868 (desk-remeasurement) | OOS sharpe -0.63 < 0.5 floor |
+| `XOM-trend-fast15-slow20` | research | refused 1795453929341 (quality_assurance) | OOS sharpe -0.10 < 0.5 floor |
+| `XOM-trend-fast10-slow30` | **promoted** | promoted 1795453929313 (quality_assurance) | Clears all 5 office criteria |
+| `GLD-momentum-lookback30-threshold0` | **promoted** | promoted 1795154863611 (out-of-sample-validation) | OOS sharpe 1.48, hold-out validated |
 
-**Key observations:**
+## Limit Violations
 
-- All open positions (AAPL long, GLD short) are backed by promoted strategies (AAPL-trend-fast10-slow20, GLD-momentum-lookback30-threshold0).
-- No orders in the current book lack a promoted strategy behind them.
-- The risk engine correctly refused orphan exit orders in prior ticks when strategies were not promoted.
-- No hard limits fired this tick: book gross exposure 29.15% of NAV (limit 100%), leverage 0.29× (limit 2×), drawdown 7.00% (limit 25%), 2 open positions (limit 6), 0 trades today (limit 20), no order >20% NAV (limit 20%).
-- Data integrity: all instrument series have sufficient session coverage; no missing sessions reported.
+**None detected.** All orders within risk limits: maxPositionPct 0.2 (all postPositionPctOfNav ≤ 0.15), maxGrossExposurePct 1.0 (≤ 0.75), maxOpenPositions 6 (≤ 5), maxDailyTrades 20 (tradesToday = 0), maxOrderNotionalPct 0.2, and minNotionalIdr 5000 (all above threshold).
 
----
+## Data Integrity Concerns
 
-## 3. Strategy Registry Status
+Four "orphan exit" orders indicate strategies executed without promoted status. This warrants review:
 
-| Status | Count | Strategies |
-|--------|-------|-----------|
-| **Promoted** | 5 | XOM-trend-fast10-slow30, GLD-momentum-lookback30-threshold0, AAPL-trend-fast10-slow20, CL-mean_reversion-entry1-period10, XMRUSD-mean_reversion-entry2-period30 |
-| **Validated** | 0 | — |
-| **Research** | 10 | — |
-| **Retired** | 0 | — |
+- Ensure orphan orders are either (a) retroactively validated against a promoted strategy, or (b) flagged as non-compliant and excluded from future auto-execution.
+- The `IWM-mean_reversion-entry1-5-period10` case shows promotion is possible — missing promotions may reflect timing gaps in the promotion pipeline rather than permanent unsuitability.
 
-All promoted strategies carry validation evidence from prior ticks. No new promotions this tick. No demotions.
+## Recommendations
 
----
+1. **Promote** `XOM-trend-fast10-slow30` — already promoted and clears all criteria; maintain current status.
+2. **Refuse/keep refused** `XLE-trend-fast10-slow20`, `NVDA-mean_reversion-entry1-period20`, `XOM-trend-fast15-slow20` — all fail OOS sharpe < 0.5 floor.
+3. **Keep research** `XLE-trend-fast10-slow30` — poor OOS performance (-8.53% total return, sharpe -1.34) does not yet meet promotion thresholds.
+4. **Investigate orphan orders** — four executed strategies without promoted status; reconcile with promotion pipeline or mark as non-tradable until validated.
+5. **Audit promotion pipeline** — ensure strategies receive promotion validation before desk execution to prevent orphan exits.
 
-## 4. Findings
-
-✅ **No compliance issues detected.**  
-✅ All open positions carry promoted strategies.  
-✅ No hard limits are binding.  
-✅ Data integrity: all markets tradable, no gaps reported.  
-✅ No orphan exits or unapproved orders in the book.
-
----
-
-## 5. Recommendation
-
-Continue standing patrols. Monitor XMRUSD-mean_reversion-entry2-period30 drawdown at 23.6% (approaching 25% hard limit). No immediate action required.
-
----
-*Report auto-generated from business-snapshot.json data.*
+**Report generated:** 2026-11-27
