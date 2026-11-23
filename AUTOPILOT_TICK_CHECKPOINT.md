@@ -7,7 +7,7 @@ DELEGATED THIS TICK: 3 subagent calls (within the max 3 limit)
 - performance → standing settlement patrol task_cotfpn ✅
 
 DELIVERABLES WRITTEN AND COMMITTED:
-- standing-compliance-2026-11-25.md — compliance patrol (task_ux0dib) ✅ committed
+- standing-compliance-2026-11-25-1430.md — compliance patrol (task_ux0dib) ✅ committed
 - standing-risk-2026-11-25-1700.md — risk patrol (task_rl7kiw) ✅ committed
 - standing-settlement-2026-11-25-0900.md — settlement patrol (task_cotfpn) ✅ committed
 
@@ -29,7 +29,6 @@ NOTES:
 - All three standing patrols completed: compliance CLEAR, risk CLEAR, settlement CLEAN (all 39 fills reconciled)
 - No new limit bindings or near-breaches observed
 - Knowledge graph gap (xmr-watcher.js) documented across ticks; `graphify . --update` will resolve when cycle completes
-- Old standing-risk-2026-11-25.md deleted, replaced by detailed standing-risk-2026-11-25-1700.md
 
 NEXT TICK:
 - Resolve knowledge graph gap (xmr-watcher.js node via `graphify . --update`)
