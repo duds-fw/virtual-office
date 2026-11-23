@@ -5,7 +5,7 @@ Source: `state/business-snapshot.json` (date 2026-11-24). No order placed, nothi
 ## Book
 - NAV 929,954.26 IDR; cash 928,351.29 (99.83%); gross 271,052.81 (29.15%); net 1,602.98 (0.17%); leverage 0.2915x = gross/NAV.
 - Realised −63,738.22; fees 6,909.34; open positions 2; trades today 0; kill switch off.
-- Drawdown 7.00% = 65,235.79 IDR below the 1,000,000 peak.
+- Drawdown 7.00% = 70,045.74 IDR below the 1,000,000 peak.
 
 ## Exposure by instrument family (open positions)
 - equities: 136,327.90 IDR — 50.30% of gross, 14.66% of NAV (AAPL long).
