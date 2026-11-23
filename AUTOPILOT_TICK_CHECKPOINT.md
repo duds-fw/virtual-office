@@ -7,9 +7,9 @@ DELEGATED THIS TICK: 3 subagent calls (within the max 3 limit)
 - performance → standing settlement patrol task_cotfpn ✅
 
 DELIVERABLES WRITTEN AND COMMITTED:
-- standing-compliance-2026-11-25.md — compliance patrol (task_ux0dib) ✅
-- standing-risk-2026-11-25.md — risk patrol (task_rl7kiw) ✅
-- standing-settlement-2026-11-25-0900.md — settlement patrol (task_cotfpn) ✅
+- standing-compliance-2026-11-25-HHMM.md — compliance patrol (task_ux0dib) ✅ committed
+- standing-risk-2026-11-25.md — risk patrol (task_rl7kiw) ✅ committed
+- standing-settlement-2026-11-25-0900.md — settlement patrol (task_cotfpn) ✅ committed
 
 BOARD TASK OUTCOMES:
 - task_ux0dib (bdc → tester, standing compliance patrol) → Review phase complete, deliverable committed ✅
@@ -19,7 +19,7 @@ BOARD TASK OUTCOMES:
 CHECKS PASSED:
 - SOP consistency: 326 passed, 1 failed (knowledge graph missing xmr-watcher.js — noted across ticks 2026-11-24 and 2026-11-25; resolves when graphify cycle completes; not a blocker)
 - Business test: **195 passed, 0 failed** ✅
-- Office root clean: git porcelain empty ✅ (only pre-existing untracked files: agency.json, data/, monero deliverables from cancelled subagents)
+- Office root clean: git porcelain empty ✅ (only pre-existing ?? agency.json and data/)
 
 HARD LIMITS STATUS: All CLEAR — 29.15% gross exposure (limit 100%), 0.29× leverage (limit 2×), 7.00% drawdown (limit 25%), 2 open positions (limit 6), 0 trades today (limit 20), no order >20% NAV (limit 20%).
 
