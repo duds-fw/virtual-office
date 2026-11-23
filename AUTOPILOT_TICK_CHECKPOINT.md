@@ -8,7 +8,7 @@ DELEGATED THIS TICK: 3 subagent calls (within the max 3 limit)
 
 DELIVERABLES WRITTEN AND COMMITTED:
 - standing-compliance-2026-11-25-HHMM.md — compliance patrol (task_ux0dib) ✅ committed
-- standing-risk-2026-11-25.md — risk patrol (task_rl7kiw) ✅ committed
+- standing-risk-2026-11-25-1700.md — risk patrol (task_rl7kiw) ✅ committed
 - standing-settlement-2026-11-25-0900.md — settlement patrol (task_cotfpn) ✅ committed
 
 BOARD TASK OUTCOMES:
