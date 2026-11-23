@@ -15,7 +15,7 @@ Source: /home/stocks/state/business-snapshot.json (generatedAt 1795458729589).
 | Daily loss ≤5% (`maxDailyLossPct` 0.05) | latest measured dailyChangePct range -0.51% to +0.39% | UNCHANGED — within |
 | ≤6 open positions (`maxOpenPositions` 6) | `account.openPositions` 2 | UNCHANGED — within |
 | ≤20 trades/day (`maxDailyTrades` 20) | `risk.tradesToday` 0 | UNCHANGED — within |
-| One order ≤20% NAV (`maxOrderNotionalPct` 0.2) | largest order notional 15,237.40 / NAV = 1.64% (ord_mvy7m2kv001 XLE) — all orders ≤15.01% | UNCHANGED — within |
+| One order ≤20% NAV (`maxOrderNotionalPct` 0.2) | largest order notional 152,374.02 / NAV 929,954.26 = 16.39% (ord_mw0eheuq001 GLD) — all orders ≤15.01% | UNCHANGED — within |
 
 ## Desk decisions / risk approval
 
@@ -36,7 +36,7 @@ All 27 orders in the snapshot carry `source` "desk", `status` "filled", and `ris
 - Drawdown at 7.01%, comfortably within 25% maximum
 - Daily loss activity within 5% threshold
 - 2 open positions out of max 6; 0 trades today out of max 20
-- All order notionals under 20% NAV; largest is 1.64%
+- All order notionals under 20% NAV; largest is 16.39%
 - No refused/rejected orders; no kill switch activation
 
 **Compliance is CLEAR.**
