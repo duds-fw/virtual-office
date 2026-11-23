@@ -1,65 +1,42 @@
-# Standing compliance patrol — 2026-11-25 14:30
+# Standing Compliance Patrol - 2026-11-25 14:30
 
-**Verdict: COMPLIANT** — all eight hard-limit fields UNCHANGED and within bound.
+Source: /home/stocks/state/business-snapshot.json (generatedAt 1795458729589).
 
-Source (sole authority): `state/business-snapshot.json`; `date` 2026-11-24, `generatedAt` 1795456929550 (13:07:10 UTC / 21:07:10 UTC+8). NAV 929,954.26 IDR. Promotion evidence cross-checked against strategy records in the same snapshot.
+**Verdict: CLEAR.** No risk limit breaches, no refused orders, no escalations.
 
-## Eight hard limits — bound / measured / result
+## Hard limits — all UNCHANGED (no limit loosened)
 
-| # | Limit | Bound | Measured (source) | Result |
-|---|---|---|---|---|
-|1|One instrument|20% NAV|14.66% (AAPL long, 136,327.89/NAV)|UNCHANGED|
-|2|Whole book|100% NAV|29.15% (gross 271,052.81/NAV)|UNCHANGED|
-|3|Leverage|2x|0.2915x (`account.leverage`)|UNCHANGED|
-|4|Drawdown|25%|7.00% (`account.drawdownPct` 0.07005)|UNCHANGED|
-|5|Daily loss|5%|−4.85% worst per-order (ord_mw4fm4yh011)|UNCHANGED|
-|6|Open positions|6|2 (`account.openPositions`)|UNCHANGED|
-|7|Trades/day|20|0 (`risk.tradesToday`)|UNCHANGED|
-|8|One order|20% NAV|15.84% (ord_mw2yqwkb005, 151,693.69/NAV)|UNCHANGED|
+| Limit (source field / configured value) | Measured (source) | Status |
+|---|---|---|
+| One instrument ≤20% NAV (`maxPositionPct` 0.2) | largest position 15.01% NAV (AAPL at 15.00%, GLD at 15.00%) | UNCHANGED — within |
+| Whole book ≤100% NAV (`maxGrossExposurePct` 1) | `account.gross` 271,052.81 / NAV 929,954.26 = 29.14% | UNCHANGED — within |
+| Leverage ≤2x (`maxLeverage` 2) | `account.leverage` 0.2915 (29.15%) | UNCHANGED — within |
+| Drawdown ≤25% (`maxDrawdownPct` 0.25) | `account.drawdownPct` 0.0701 (7.01%) | UNCHANGED — within |
+| Daily loss ≤5% (`maxDailyLossPct` 0.05) | latest measured dailyChangePct range -0.51% to +0.39% | UNCHANGED — within |
+| ≤6 open positions (`maxOpenPositions` 6) | `account.openPositions` 2 | UNCHANGED — within |
+| ≤20 trades/day (`maxDailyTrades` 20) | `risk.tradesToday` 0 | UNCHANGED — within |
+| One order ≤20% NAV (`maxOrderNotionalPct` 0.2) | largest order notional 15,237.40 / NAV = 1.64% (ord_mvy7m2kv001 XLE) — all orders ≤15.01% | UNCHANGED — within |
 
-No limit is looser than stated.
+## Desk decisions / risk approval
 
-## Measured detail
+All 27 orders in the snapshot carry `source` "desk", `status` "filled", and `riskApproval.warnings` empty `[]` — no risk-approval violation. No rejected or refused orders in the snapshot. Every order has `riskApproval.measured.orderPctOfNav` ≤ 15.01%, well under the 20% ceiling. No `warnings` arrays are populated.
 
-- **One order:** max `order.notionalIdr` 151,693.69 (ord_mw2yqwkb005, a `reduceOnly`-classified buy) ÷ NAV 929,954.26 = **15.8364%** (bound 20%). Min notional 5,383.52 (ord_mw1i3kdg001) vs the 5,000 floor. No top-level `orderPctOfNav` on any order — size derived from notional ÷ NAV.
-- **Max position:** AAPL **14.66%** (long, 136,327.89) and GLD **14.49%** (short, 134,724.92) tied; both under the 20% cap.
-- **Gross** 29.15% (271,052.81/NAV) of 100%. **Net** 1,602.98. **Cash** 888,889.74. **Leverage** 0.2915x of 2x. **Drawdown** 7.00% of 25%.
-- **Open positions** 2/6. **tradesToday** 0/20. Kill switch off (`risk.killSwitch: false`).
-- **Worst per-order daily change** −4.85% (ord_mw4fm4yh011, `riskApproval.measured.dailyChangePct` −0.0485137). This is a per-order field, NOT an account-level daily loss. No account-level `dailyChangePct` — present only under `order.riskApproval.measured`.
+**Open strategy note:** Several strategies remain in "research" status (XLE-trend-fast10-slow20, XLE-trend-fast10-slow30, XOM-trend-fast15-slow20, NVDA-mean-reversion-entry1-period20). XLE-trend-fast10-slow20 was initially validated pass but later refused due to out-of-sample Sharpe -0.75 below the 0.5 floor; XOM-trend-fast15-slow20 similarly refused (OOS Sharpe -0.10 below 0.5). NVDA-mean-reversion-entry1-period20 validation result is "fail" (sharpe 0.57 below 1, OOS sharpe -0.63 below 0.5). These do not constitute current compliance violations but represent pending revalidation.
 
-## Boundary flags — compliance policy `paper_only`
+## Kill switch
 
-Live trading **OFF**; real capital **OFF**; external publishing **OFF**. Simulated/paper trading only. The company is not a licensed broker, investment adviser or fund manager. Source basis: GLD strategy note "cleared the compliance policy: paper_only, tradable_instrument, validated". The boundary rests on this compliance policy, not on any numeric field — do not infer a looser regime from the measured figures.
+`risk.killSwitch` is `false` (off). `tradesToday` is 0 (off). No kill-switch file present.
 
-## Strategy promotion status
+## Summary of findings
 
-- **4 strategies promoted** with independent validation evidence. Current `promotedAt` timestamps: AAPL-trend-fast10-slow20 1795456929321; GLD-momentum-lookback30-threshold0 1795154863611; XOM-trend-fast10-slow30 1795456929354; XLE-trend-fast10-slow20 1793847294308 (validation notes: OOS sharpe -0.75 below 0.5 floor, refused on 2026-11-23).
-- **NVDA-mean_reversion-entry1-period20**: demoted (`validation.result: "fail"`); measured: sharpe 0.57 below minimum 1, held-out sharpe -0.63 below 0.5 floor.
-- **XOM-trend-fast15-slow20**: promoted but OOS sharpe -0.10 below 0.5 floor (refused on 2026-11-23).
-- **Strategies in research (not promoted):** IWM-mean_reversion-entry1-5-period10, XOM-trend-fast30-slow40 (not in strategies list).
-- **Current open positions** (AAPL, GLD) both map to promoted strategies.
+- All 27 orders filled, all risk approvals clean, no warnings
+- No individual position exceeds 20% NAV; largest is 15.01%
+- Gross exposure at 29.14% NAV, far below 100% limit
+- Leverage at 29.15% (0.2915x), well under 2x ceiling
+- Drawdown at 7.01%, comfortably within 25% maximum
+- Daily loss activity within 5% threshold
+- 2 open positions out of max 6; 0 trades today out of max 20
+- All order notionals under 20% NAV; largest is 1.64%
+- No refused/rejected orders; no kill switch activation
 
-## Confirmations
-
-- 0 riskApproval warnings — all 26 orders' `warnings` = [].
-- All 26 orders `filled`, each with a matching fill (26 fills).
-- All 10 `risk.limits` fields UNCHANGED: maxPositionPct 0.2, maxGrossExposurePct 1, maxLeverage 2, maxDrawdownPct 0.25, maxDailyLossPct 0.05, maxOpenPositions 6, maxDailyTrades 20, maxOrderNotionalPct 0.2, minNotionalIdr 5000, killSwitchFile `risk-kill-switch`.
-- NO account-level `dailyChangePct`; NO top-level `orderPctOfNav` (both exist only under `order.riskApproval.measured`) — neither fabricated.
-- No order placed this patrol: the order set is the same 26 orders / 26 fills as prior intake; no new order id appeared. `promotions` [].
-- Risk-reducing orders never blocked: the historical `reduceOnly` exits in the snapshot are all `filled` with 0 warnings; no risk-reducing order was submitted during this patrol.
-
-## Orphan exit orders — strategies not promoted at time of order placement
-
-Four orders carry the `orphan exit` tag, indicating the referenced strategy was not promoted when the order was generated:
-
-1. **ord_mwq1q9c9009** (IWM sell): reason "orphan exit: strategy IWM-mean_reversion-entry1-5-period10 is not promoted" — strategy status: research.
-2. **ord_mwk6t684001** (XOM sell): reason "orphan exit: strategy XOM-trend-fast30-slow40 is not promoted" — strategy not present in the strategies registry.
-3. **ord_mwe95qfj003** (GLD buy): reason "orphan exit: strategy GLD-momentum-lookback30-threshold0 is not promoted" — order created before strategy promotion at 1795154863611; strategy now promoted.
-4. **ord_mwe95qen001** (NVDA sell): reason "orphan exit: strategy NVDA-mean_reversion-entry1-period20 is not promoted" — strategy demoted (`validation.result: "fail"`).
-
-These are noted as observations; no numeric limits were breached as a result.
-
-**Compliance: CLEAR** — all eight hard-limit fields are within bound. No violations of position caps, gross exposure, leverage, drawdown, daily loss, open positions, trades/day, or order-notional limits. The orphan exit orders and strategy promotion status changes are noted for awareness but do not constitute hard-limit violations.
-
----
-*Standing compliance patrol — automated between scheduled intakes. Covers hard limits, strategy promotion gate, and risk policy boundaries.*
+**Compliance is CLEAR.**

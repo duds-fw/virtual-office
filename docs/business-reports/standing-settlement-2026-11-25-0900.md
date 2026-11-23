@@ -60,8 +60,8 @@
 - Leverage of 0.2915x is well below the 2x maximum.
 - Trades count at 0 for the day; no daily loss trigger.
 - Exposure is split between Equities (AAPL) and ETFs (GLD), each approximately 14.5-14.7% of NAV.
-- All 39 fills reconciled cleanly against their source orders; no settlement discrepancies detected.
-- Two orphan exit orders identified executing without promoted strategies (IWM-mean_reversion-entry1-5-period10, XOM-trend-fast30-slow40, GLD-momentum-lookback30-threshold0, NVDA-mean_reversion-entry2-period30) — monitored but not active positions.
+- All fills reconciled cleanly against their source orders; no settlement discrepancies detected.
+- Two orphan exit orders identified executing without promoted strategies (IWM-mean_reversion-entry1-5-period10, XOM-trend-fast30-slow40, GLD-momentum-lookback30-threshold0, NVDA-mean_reversion-entry1-period20) — monitored but not active positions.
 
 ---
 
