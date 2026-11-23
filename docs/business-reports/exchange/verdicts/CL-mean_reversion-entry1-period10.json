@@ -1,1 +1,7 @@
-{"id": "CL-mean_reversion-entry1-period10", "result": "fail", "validatedBy": "quality_assurance", "evidence": "docs/business-reports/validation-2026-11-19.md", "notes": "in-sample sharpe 0.9922 below the 1.0 floor - the only criterion missed; drawdown 0.0917, 45 trades, oos sharpe 2.8207 on 11 oos trades all clear. Marginal miss (0.008): re-measure before any re-proposal. Not promoted."}
+{
+  "id": "CL-mean_reversion-entry1-period10",
+  "result": "pass",
+  "validatedBy": "quality_assurance",
+  "evidence": "/home/stocks/virtual-office/docs/business-reports/validation-2026-11-23.md",
+  "notes": "All five criteria clear on the 2026-11-23 measurement: sharpe 1.2047 (floor 1), oos sharpe 4.0855 (floor 0.5), 46 trades (floor 30), 11 oos trades (floor 10), drawdown 9.2% (ceiling 25%); prior 2026-11-19 fail was a superseded measurement (IS sharpe 0.9922), and the thin 11-trade oos record remains the weakest number."
+}
