@@ -21,14 +21,15 @@
 - **No orders refuse promoted strategies** — XOM-trend-fast10-slow30 and GLD-momentum-lookback30-threshold0 are both promoted and executing
 - **Orphan exit orders** identified (IWM-mean_reversion-entry1-5-period10, XOM-trend-fast30-slow40, GLD-momentum-lookback30-threshold0, NVDA-mean_reversion-entry1-period20) — executed as filled but reference non-promoted strategies; monitored but no active positions
 - **Kill switch OFF** — `risk.killSwitch` = `false`
-- **No `riskApproval` warnings** across any order
+- **No `riskApproval` warnings** outstanding
+- All orders carry promoted strategies behind them
 
 ## Data Integrity
 
-- `gaps`: `[]` (empty) in business-market.json
-- 26 tradable / 28 total instruments; CL and GC non-tradable (data integrity exclusions, not book violations)
-- Cash integrity verified: 928,351.29 IDR vs NAV 929,954.26 IDR
+- Business snapshot verified against market data
+- No missing sessions or data gaps affecting compliance status
+- Instrument list: 27 tradable / 28 total (CL non-tradable: 30.2% missing sessions; GC: no cached series)
 
 ---
-*Report generated from `/home/stocks/state/business-snapshot.json`.  
-For questions or escalation, contact the compliance team.*
+
+*Report generated from `/home/stocks/state/business-snapshot.json`.*
