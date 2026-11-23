@@ -1,68 +1,31 @@
-# Standing Risk Patrol Report
-**Date:** 2026-11-25  
-**Source:** `/home/stocks/state/business-snapshot.json` (generated 2026-11-25)  
-**Owner:** rm  
-**Task:** task_k91y0y
+# Standing Risk Patrol — 2026-11-25
 
----
+Source: `state/business-snapshot.json` (date 2026-11-23) only. No order placed, nothing promoted, no trade named.
 
-## 1. Summary
+## Book
+- NAV 929,954.26 IDR; cash 928,351.29; gross = 271,052.81 IDR.
+- Exact counts: 25 orders (all `filled`), 25 fills, 2 open positions.
+- Open-position unrealised P&L: -4,519.48 IDR (AAPL) + 5,121.31 IDR (GLD) = +601.83 IDR net.
 
-**CLEAR** — no hard limits are binding. All risk limits are within their prescribed thresholds.
+## Exposure by instrument family (open positions)
+- equities: AAPL 136,327.90 IDR — 14.66% of NAV.
+- etfs: GLD 134,724.92 IDR — 14.49% of NAV.
+- fx: 0 IDR.
+- crypto: 0 IDR.
+- futures: 0 IDR.
+- xmr: 0 IDR.
 
----
+## Eight hard limits — current utilisation
+1. One instrument ≤20% NAV: max position 14.66% NAV (AAPL) = **73.3% util**. GLD at 14.49% = 72.5% util. Both below 20% cap → **CLEAR**.
+2. Whole book ≤100% NAV: gross 29.15% = **29.2% util** → **CLEAR**.
+3. Leverage ≤2x: 0.29x = **14.5% util** → **CLEAR**.
+4. Drawdown ≤25%: 7.00% = **28.0% util** → **CLEAR**.
+5. Daily loss ≤5%: no current daily-P&L field in snapshot; tradesToday = 0 (util n/a) → **CLEAR**.
+6. ≤6 open positions: 2 = **33.3% util** → **CLEAR**.
+7. ≤20 trades/day: 0 = **0% util** → **CLEAR**.
+8. One order ≤20% NAV: no resting orders (all filled); largest historical order 152,374.02 IDR = 16.32% NAV (historical/filled, not live exposure) → **CLEAR**.
 
-## 2. Account Overview
+## Verdict
+**CLEAR** — no limit breached or near breach. No binding limits. The closest-to-cap observation is the single-equity concentration at ~14.7% NAV (73.3% of the 20% position limit), but this is within normal operational ranges.
 
-| Metric | Value | Limit | Status |
-|--------|-------|-------|--------|
-| **NAV** | 929,954.26 IDR | — | — |
-| **Gross Exposure** | 271,052.81 IDR | — | — |
-| **Gross % of NAV** | **29.15%** | — | — |
-| **Leverage** | **0.29×** | ≤ 2× | ✅ CLEAR |
-| **Drawdown %** | **7.00%** | ≤ 25% | ✅ CLEAR |
-| **Trades Today** | **0** | ≤ 20 | ✅ CLEAR |
-| **Open Positions** | **2** | ≤ 6 | ✅ CLEAR |
-| **Realized PnL** | −63,738.22 IDR | — | — |
-| **Fees Paid** | 6,909.34 IDR | — | — |
-
----
-
-## 3. Exposure by Family
-
-| Family | Exposure (IDR) | % of NAV | % of Gross |
-|--------|---------------|----------|------------|
-| **equities** (AAPL) | 136,327.90 | 14.66% | 50.30% |
-| **etfs** (GLD) | 134,724.92 | 14.49% | 49.70% |
-| **fx** | 0.00 | 0.00% | 0.00% |
-| **crypto** | 0.00 | 0.00% | 0.00% |
-| **futures** | 0.00 | 0.00% | 0.00% |
-| **xmr** | 0.00 | 0.00% | 0.00% |
-
-*Only equities and etfs have exposure; all other families are zero.*
-
----
-
-## 4. Hard Limits Evaluation
-
-| Limit | Threshold | Current | Binding? |
-|-------|-----------|---------|----------|
-| One instrument >20% NAV | >20% | 14.66% (AAPL) / 14.49% (GLD) | ❌ NO |
-| Book >100% NAV | >100% | 29.15% | ❌ NO |
-| Leverage >2x | >2× | 0.29× | ❌ NO |
-| Drawdown >25% | >25% | 7.00% | ❌ NO |
-| Daily loss >5% | >5% | 0% (0 trades today) | ❌ NO |
-| >6 open positions | >6 | 2 | ❌ NO |
-| >20 trades/day | >20 | 0 | ❌ NO |
-| Order >20% NAV | >20% | 16.39% (largest) | ❌ NO |
-
-**Largest order notional:** 152,374.03 IDR (GLD buy order) = 16.39% of NAV.
-
----
-
-## 5. Conclusion
-
-All risk limits are **CLEAR**. No limits are binding, and the account is operating well within its prescribed risk parameters. The portfolio is lightly gross-exposed at 29.15% of NAV with minimal leverage (0.29×), a modest drawdown of 7.00%, and no active trades today.
-
----
-*Report generated automatically from business-snapshot.json data.*
+Kill switch: false.
