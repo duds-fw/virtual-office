@@ -1,0 +1,1 @@
+{"id":"GLD-momentum-lookback30-threshold0-02","name":"GLD 30-day momentum (+2%)","market":"etfs","symbols":["GLD"],"type":"momentum","params":{"lookback":30,"threshold":0.02},"thesis":"/home/stocks/virtual-office/docs/business-reports/thesis-2026-11-24-0113.md"}
