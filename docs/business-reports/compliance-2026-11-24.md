@@ -1,0 +1,13 @@
+# Compliance and Policy Check — 2026-11-24
+
+**Status of the entity.** This office is an AI research and simulated-trading organisation. It is **NOT** a licensed broker, investment adviser or fund manager, and does not present itself as one. All "orders" and "positions" below are simulated records in `state/business-snapshot.json`; no real capital, custody or client funds are involved.
+
+**Recorded hard limits (unchanged).** Single instrument 20% of NAV; whole book (gross exposure) 100%; leverage 2x; drawdown 25%; daily loss 5%; at most 6 open positions; 20 trades/day; one order at most 20% of NAV. The kill switch is off.
+
+**Orders placed today and their risk approvals.** None. The newest order in the snapshot is `ord_mwq1q9c9009` (IWM sell, 21 Nov), and `risk.tradesToday` is 0, so there is no today-dated order or risk approval to attest. The full ledger holds 27 filled orders; every one carries a `riskApproval` with `warnings: []`. The largest single order was 0.1501 of NAV and the highest post-trade leverage was 0.75 — both inside the recorded limits.
+
+**Orders refused, and the rule that refused them.** No order was refused: `refusals` is empty and `refusalCount` is 0. One **decision-level** refusal is recorded — `CL-mean_reversion-entry1-period10` was refused by the data-integrity rule ("30.2% of expected sessions missing"). Five promotion attempts were refused today at 00:32:09 UTC by the validation criteria: `XLE-trend-fast10-slow20` (OOS Sharpe -0.75 < 0.5); `XOM-trend-fast15-slow20` (-0.10); `XOM-trend-fast10-slow40` (0.32 < 0.5 and 24 trades < 30); `IWM-mean_reversion-entry1-5-period10` (-0.01); `JPM-mean_reversion-entry1-5-period10` (Sharpe 0.41 < 1 and OOS 0.09 < 0.5).
+
+**Open risk and strategy backing.** Two positions are open: AAPL long (IDR 136,327.90, 14.7% of NAV) and GLD short (IDR 134,724.92, 14.5%). Both strategies are marked `promoted` in the snapshot, so **no open position sits in a non-promoted strategy**; earlier orphan exits closed risk in IWM, XOM, GLD and NVDA under non-promoted strategies.
+
+**Gaps found.** (1) The AAPL entry (`ord_mwd8hwod005`, 12 Nov) predates its strategy's `promotedAt` stamp of 24 Nov 00:32:09 UTC, so promotion-at-entry is not evidenced for that position. (2) No ledger order records a `backingStrategy`: all 27 order records lack that field. The single `backingStrategy` occurrence in the snapshot is outside the order ledger, so no order carries strategy-evidence in its own record. (3) Several strategies (e.g. `XLE-trend-fast10-slow20`) still hold `validation.result: pass` beside a same-day refusal, and today's promotion list repeats the same three entries many times — the record is not a clean audit trail. (4) No today-dated risk approval exists to pair with today's promotions.
