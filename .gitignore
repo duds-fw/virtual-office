@@ -1,6 +1,8 @@
 # Live office state — the server owns this and rewrites it in memory.
 # Never commit it: it changes on every tick and would drown real history in noise.
 state/
+# A stray dump of the board state at the office root. Same live data, never a deliverable.
+agency.json
 
 # Credentials and local secrets.
 state/client.json
