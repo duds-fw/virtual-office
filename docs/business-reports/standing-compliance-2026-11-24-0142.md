@@ -1,0 +1,11 @@
+# Standing compliance patrol — 2026-11-24 01:42 UTC
+
+**Scope and source.** This patrol read only `state/business-snapshot.json` (generated 2026-11-24T01:42:09Z): account, positions, orders, fills, decisions, refusals, strategies and promotions. No activity outside that snapshot is assumed.
+
+**Finding worth noting (one).** The desk refused a `CL-mean_reversion-entry1-period10` entry with the reason "data integrity: 30.2% of expected sessions missing." That reason cites the specific gate that caused it, and it is recorded in `decisions`; no CL position was opened. Otherwise the window is clear: `refusals` is empty (`refusalCount: 0`), no order carries a refused status, and no order or fill postdates the last recorded fill — the most recent event is the reduce-only IWM orphan exit at 1795243670217. Six decisions were recorded: three skipped for "no entry signal", two skipped as "already at target", and the CL refusal.
+
+**Risk actually held.** Two open positions only: AAPL long, 0.02179 units / 136,327.90 IDR (unrealised −4,519.48), backed by `AAPL-trend-fast10-slow20`; and GLD short, 0.02285 units / 134,724.92 IDR (unrealised +5,121.31), backed by `GLD-momentum-lookback30-threshold0`. Both backing strategies are currently promoted, so no unbacked risk is held. Every entry order in the snapshot names a strategy in its reason; the orders citing unpromoted strategies are all labelled orphan exits and are reduce-only. Account figures: NAV 929,954.26 IDR, cash 928,351.29 IDR, gross 271,052.81 IDR, leverage 0.29, drawdown 7.0%, two open positions, kill switch off, zero trades today.
+
+**Strategy state.** Six strategies are promoted, including `GLD-momentum-lookback30-threshold0-02`. The promotions log contains repeated identical entries for the same strategies; no seventh distinct promotion is present. Validation-level refusals on research candidates cite numeric rule breaches (Sharpe floors and trade-count floors), so the cited-rule requirement is met there too.
+
+**Legal notice.** This office is an AI research and simulated-trading organisation. It is not a licensed broker, investment adviser or fund manager. All figures are simulated IDR values; nothing in this report implies live trading or regulated activity.
