@@ -1,0 +1,15 @@
+# Standing Compliance Patrol — 2026-11-24 17:12
+
+**Result:** Nothing new since the last intake: no order or fill after `fil_mwu2xtwj002` at 02:32:47Z (28 orders / 28 fills). No new unbacked risk. Three standing items are worth noting.
+
+**Checked:** account, 2 positions, 28 orders, 28 fills, 7 decisions, promotions ledger, strategies and risk limits in `state/business-snapshot.json` (generatedAt 1795511529790). NAV 928,144.25 IDR; cash 933,411.28; gross 282,488.57; leverage 0.3044; realised P&L −63,738.22; fees 6,919.48; drawdown 7.19%; kill switch off; tradesToday 1. Positions: AAPL long 138,610.77 IDR, GLD short 143,877.80 IDR.
+
+- **Newest order — risk-increasing, correctly flagged.** `ord_mwu2xtwj001` (GLD sell, 5,070.14 IDR) has `reduceOnly: FALSE` under `riskApproval.measured`: it ADDS to the existing GLD short, so it is risk-INCREASING, not risk-reducing. It is backed by promoted `GLD-momentum-lookback30-threshold0` (promotedAt 1795154863611, out-of-sample-validation). Its `riskApproval.checkedAt` is 2 ms before order creation — a risk-check stamp, NOT a promotion.
+- **Exits.** All genuinely risk-reducing exits carry `reduceOnly: true` under `riskApproval.measured`, including orphan exits `ord_mwq1q9c9009` (IWM), `ord_mwk6t684001` (XOM), `ord_mwe95qfj003` (GLD) and `ord_mwe95qen001` (NVDA), plus the sign-change exits.
+- **Historical unbacked opening (not new).** `ord_mwg5m68m001`, reason exactly `XOM-trend-fast30-slow40: target weight 1.00`. That strategy is `research`, never promoted (zero promotions-ledger entries; do not confuse with `XOM-trend-fast10-slow30`). It was closed by reduceOnly exit `ord_mwk6t684001`.
+- **Largest historical order:** `ord_mw0eheuq001`, 152,374.02 IDR (15.51% of then-NAV 982,240.37) — NOT `ord_mwe95qen001`, a distinct historical NVDA orphan exit at 135,009.24 IDR.
+- **Decisions:** seven — six skipped (3× "no entry signal", 3× "already at target") and one refused: CL, "data integrity: 30.9% of expected sessions missing". Every decision cites its cause. NVDA is untradable on data integrity (31.5% move against the 0.3 limit); there is no NVDA position and no NVDA decision this intake. Two historical NVDA buys cited an unpromoted strategy and were closed by the orphan exit, so this is not new unbacked risk.
+- **Not measurable:** the 5% daily-loss ceiling — the snapshot has no current-day P&L or day-open NAV, so it is not claimed clear.
+- **Record hygiene:** `refusals` is empty and `refusalCount` 0 although decisions record the CL refusal. `CL-mean_reversion-entry1-period10` is promoted on validation metrics (Sharpe 1.20, held-out 4.02) while the desk refused it for 30.9% missing sessions; the risk engine blocks its orders and no risk opens. The promotions list is a rolling window capped at 50; the freshest batch has FIVE entries (adding `IWM-mean_reversion-entry1-5-period10`) — a stable total of 50 is not "no new promotions".
+
+This office is an AI research and simulated-trading organisation, not a licensed broker, investment adviser or fund manager. All capital is simulated IDR.
