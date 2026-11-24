@@ -1,0 +1,13 @@
+# Standing Compliance Patrol — 2026-11-24 14:02
+
+**Source:** `state/business-snapshot.json` (date 2026-11-24; current figures only; all capital simulated IDR). This office is an **AI research and simulated-trading organisation**, not a licensed broker, investment adviser or fund manager.
+
+**Activity:** nothing new since the last patrol. The newest order `ord_mwu2xtwj001` (GLD sell, 5,070.14 IDR, 0.0008617789 units) and its fill `fil_mwu2xtwj002` (stamped 02:32:47Z) come from an earlier desk run. There has been no new order or fill this intake; the fill is not fresh. Account: NAV 929,940.53 IDR, cash 933,411.28, gross 275,514.44, net -3,470.76, leverage 0.296, realized P&L -63,738.22, fees 6,919.48, drawdown 7.01%, 2 open positions (AAPL long, GLD short).
+
+**Reduce-only check:** `ord_mwu2xtwj001` carries `riskApproval.measured.reduceOnly: false` and adds to the existing GLD short — it is **risk-INCREASING**, not a risk-reducing exit. It is backed by promoted `GLD-momentum-lookback30-threshold0`. Genuine reductions in the record (IWM, XOM, GLD, NVDA orphan exits) are correctly marked `reduceOnly: true` and cite "orphan exit: strategy … is not promoted". Historical opening `ord_mwg5m68m001` cites `XOM-trend-fast30-slow40: target weight 1.00` while that strategy remained `research` (never promoted) — it is not `XOM-trend-fast10-slow40`, a different demoted strategy. That exposure was later closed by an orphan exit; no position remains open on unpromoted logic.
+
+**Decisions and causes:** exactly six — five skipped (three "already at target": GLD, AAPL, GLD-momentum-02; two "no entry signal": XOM-trend-fast10-slow30, XMRUSD) and one refused (`CL-mean_reversion-entry1-period10`: "data integrity: 30.9% of expected sessions missing"). Every decision cites a cause.
+
+**Limits:** kill switch off; position, gross, leverage, drawdown, open-position, daily-trade and minimum-notional ceilings clear on snapshot values. The **5% daily-loss ceiling is NOT measurable** — no current-day P&L or day-open NAV is present, so no claim is made.
+
+**Standing hygiene items (still present):** `refusals` is empty and `refusalCount` is 0 although `decisions` records a data-integrity refusal. `CL-mean_reversion-entry1-period10` is promoted on validation metrics (114 bars, OOS Sharpe 4.02) while the desk refused the same strategy for 30.9% missing sessions and the risk engine blocks its orders — no risk opens, but the registry tension remains. `promotions` is a rolling window capped at 50: fresh four-strategy batches recur at ten-minute intervals as old entries roll off, so a stable total of 50 does **not** mean no new promotions.
