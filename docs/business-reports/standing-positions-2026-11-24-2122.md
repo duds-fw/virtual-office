@@ -1,0 +1,12 @@
+# Standing execution-book patrol — 2026-11-24 21:22
+
+Source: `/home/stocks/state/business-snapshot.json`, generatedAt 1795526529815. All capital is simulated IDR. This patrol is observation only: no order was placed.
+
+Current book: NAV 928,144.25; cash 933,411.28; gross 282,488.57 (30.44% of NAV); net -5,267.03; leverage 0.3044x; drawdown 7.19%; realised P&L -63,738.22; fees 6,919.48. There are 2 open positions, tradesToday 1 and the kill switch is off. There are 28 orders and 28 fills; the newest is still `fil_mwu2xtwj002` at 02:32:47Z. Marks are unchanged from the 21:12 intake. The seven decisions are six skips and one CL data-integrity refusal (30.9% of expected sessions missing). The latest promotion batch has five fresh entries: AAPL-trend-fast10-slow20, CL-mean_reversion-entry1-period10, GLD-momentum-lookback30-threshold0-02, IWM-mean_reversion-entry1-5-period10 and XOM-trend-fast10-slow30. It does not change the backing of the two open positions.
+
+Every open position:
+
+- **AAPL buy**: 0.02179093985297899 units at 6,360,935.76 IDR = 138,610.77 IDR, **14.93% NAV**, unrealised -2,236.61. Backed by promoted `AAPL-trend-fast10-slow20`; decision was skipped, "already at target". **I would not close.** It remains strategy-backed and below the 20% single-instrument cap; the unrealised loss alone is not a retirement rule.
+- **GLD sell**: 0.023709775007278763 units at 6,068,290.44 IDR = 143,877.80 IDR, **15.50% NAV**, unrealised +1,038.57. Backed by promoted `GLD-momentum-lookback30-threshold0`; decision was skipped, "already at target". **I would not close.** It remains strategy-backed and below the 20% cap; a mark move alone is not a rule.
+
+Measured limits are intact: gross 30.44% vs 100%, leverage 0.3044x vs 2x, drawdown 7.19% vs 25%, 2 positions vs 6, 1 trade vs 20. GLD is the closest measurable constraint: about 4.5 pp / 41,751.05 IDR below the 20% single-name limit. The 5% one-day loss ceiling is **not measurable** from this snapshot; stale `dailyChangePct` values in old risk approvals are not a proxy, so it is not cleared here. The carry-forward `ord_mwu2xtwj001` is a filled GLD sell with `reduceOnly:false`: risk-increasing, not fresh, and not a risk-reducing exit. No order opens risk without promoted backing, and risk-reducing orders are never blocked. Watch item only: NVDA is untradable on data integrity (31.5% move beyond its 0.3 limit), but there is no NVDA position and no NVDA decision, so it adds no book risk. No retirement is recommended for a one-week loss or a mark move.
