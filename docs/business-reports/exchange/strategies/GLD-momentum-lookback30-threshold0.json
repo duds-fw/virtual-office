@@ -1,12 +1,1 @@
-{
-  "id": "GLD-momentum-lookback30-threshold0",
-  "name": "GLD 30-Day Momentum (threshold 0)",
-  "market": "etfs",
-  "symbols": ["GLD"],
-  "type": "momentum",
-  "params": {
-    "lookback": 30,
-    "threshold": 0
-  },
-  "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-11-05.md"
-}
+{"id":"GLD-momentum-lookback30-threshold0","name":"GLD 30-bar momentum","market":"etfs","symbols":["GLD"],"type":"momentum","params":{"lookback":30,"threshold":0},"thesis":"/home/stocks/virtual-office/docs/business-reports/thesis-2026-11-24.md"}
