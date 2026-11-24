@@ -1,12 +1,14 @@
 'use strict';
 /**
- * xmr-watcher.js — watch-only XMR payment detector and automatic subscriber crediting.
+ * xmr-watcher.js — watch-only XMR payment detector.
  *
  * Boundary-safe: never spends, never signs, never moves XMR. Only reads the
- * receive address from business-config.js and uses a read-only explorer API
- * to detect incoming payments. When a confirmed inbound payment matching the
- * subscription amount is found, it calls subscriber-registry.recordConfirmed()
- * to credit the subscriber automatically.
+ * receive address from business-config.js at the moment of each poll and uses
+ * a read-only explorer API to detect incoming payments. A payment is credited
+ * only when it (a) is observed on-chain, (b) matches a pending subscriber by
+ * amount and arrival time, and (c) passes a fresh read-only explorer lookup
+ * supplied to subscriber-registry.recordConfirmedAsync(). Unmatched and
+ * overpaid payments are recorded for the owner, never credited.
  *
  * INVARIANT: this module holds no private key, no seed phrase, and no signing
  * capability. It is watch-only. The office's ac_no_live invariant is preserved.
@@ -18,8 +20,9 @@ const fs = require('fs');
 
 // ---- config ----
 const config = require('./business-config');
-const OWNER_ADDRESS = config.wallet.address;
 const SUBSCRIPTION_AMOUNT_XMR = 0.01; // 0.01 XMR/month as approved via D13
+// OPEN GAP: business-config.js records wallet.address but has no subscription
+// settings yet. The approved amount stays here until the owner moves it there.
 
 // ---- subscriber registry ----
 const registry = require('./subscriber-registry');
@@ -28,6 +31,11 @@ const registry = require('./subscriber-registry');
 // Using xmrchain.net public API (no key required).
 // See: https://xmrchain.net/api/address/<address>
 const EXPLORER_URL = 'https://xmrchain.net/api/address/%s';
+// OPEN GAP: a public node/explorer may be unreachable from this host. When the
+// lookup fails, this watcher credits nobody and records the failure; the
+// owner's manual path (an authorized caller passing a real read-only verifier
+// to subscriber-registry.recordConfirmed) keeps working. No proxy, cached flag
+// or pasted txid is substituted for an observed payment.
 
 // ---- state persisted locally so a restart does not re-process old txs ----
 const STATE_FILE = path.join(
@@ -36,19 +44,40 @@ const STATE_FILE = path.join(
   'xmr-watcher-state.json'
 );
 
+/**
+ * Pending subscribers are supplied locally by the owner/authorized caller;
+ * this watcher only reads them. Shape:
+ *   { "subscribers": [ { "subscriberRef": "...", "plan": "monthly",
+ *       "amount": 0.01, "requestedAt": "<ISO timestamp>" } ] }
+ * A pending entry without a timestamp cannot be matched and stays uncredited.
+ */
+const PENDING_FILE = path.join(path.dirname(STATE_FILE), 'pending-subscribers.json');
+
+const MATURITY_BLOCKS = 10;
+const AMOUNT_TOLERANCE = 0.001;   // explorer amount fields are decimal XMR
+const MATCH_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // paid within a week of signup
+
+function emptyState() {
+  return { lastTxids: [], verifiedTxs: {}, payments: {} };
+}
+
 function readState() {
   try {
-    if (!fs.existsSync(STATE_FILE)) return { lastTxids: [], verifiedTxs: {} };
+    if (!fs.existsSync(STATE_FILE)) return emptyState();
     const d = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
     return {
       lastTxids: Array.isArray(d.lastTxids) ? d.lastTxids : [],
-      verifiedTxs: typeof d.verifiedTxs === 'object' && !Array.isArray(d.verifiedTxs)
+      // Kept for old-state reads; new records live in `payments`.
+      verifiedTxs: d.verifiedTxs && typeof d.verifiedTxs === 'object' && !Array.isArray(d.verifiedTxs)
         ? d.verifiedTxs
+        : {},
+      payments: d.payments && typeof d.payments === 'object' && !Array.isArray(d.payments)
+        ? d.payments
         : {},
     };
   } catch (e) {
     console.error('[xmr-watcher] state read failed:', e.message);
-    return { lastTxids: [], verifiedTxs: {} };
+    return emptyState();
   }
 }
 
@@ -61,133 +90,217 @@ function writeState(state) {
   }
 }
 
-// ---- HTTP helper: fetch address info from explorer ----
-function explorerGet(address, callback) {
-  const url = EXPLORER_URL.replace('%s', address);
-  const req = https.get(url, (res) => {
-    let raw = '';
-    res.on('data', (c) => (raw += c));
-    res.on('end', () => {
-      try {
-        const parsed = JSON.parse(raw);
-        callback(null, res.statusCode, parsed);
-      } catch (e) {
-        callback(e, res.statusCode, null);
-      }
-    });
-  });
-  req.on('error', (e) => callback(e, null, null));
-  req.setTimeout(15000, () => { req.destroy(); callback(new Error('timeout'), null, null); });
+function readPendingSubscribers() {
+  try {
+    if (!fs.existsSync(PENDING_FILE)) return [];
+    const d = JSON.parse(fs.readFileSync(PENDING_FILE, 'utf8'));
+    const rows = Array.isArray(d) ? d : (d && Array.isArray(d.subscribers) ? d.subscribers : []);
+    return rows.filter((p) => p && typeof p === 'object');
+  } catch (e) {
+    console.error('[xmr-watcher] pending subscriber read failed:', e.message);
+    return [];
+  }
 }
 
-// ---- poll one cycle: fetch address info, look for new txs, credit subscribers ----
-function pollCycle(callback) {
-  explorerGet(OWNER_ADDRESS, (err, statusCode, body) => {
-    if (err) { console.error('[xmr-watcher] explorer error:', err.message); return callback(err); }
-    if (statusCode !== 200) {
-      console.error(`[xmr-watcher] explorer returned ${statusCode}`);
-      return callback(new Error(`explorer ${statusCode}`));
-    }
-
-    const txs = (body && body.transactions) ? body.transactions : [];
-    if (!Array.isArray(txs) || txs.length === 0) {
-      return callback(null, []);
-    }
-
-    // Sort by descending height so newest first
-    const sorted = txs.sort((a, b) => (Number(b.height) || 0) - (Number(a.height) || 0));
-
-    const state = readState();
-    const known = new Set(state.lastTxids);
-    const verifiedTxs = state.verifiedTxs || {};
-    const newTxids = [];
-
-    for (const tx of sorted) {
-      const txid = tx.txid || tx.id || null;
-      if (!txid || known.has(txid)) {
-        // Still track it so we don't lose it on state rewrite
-        newTxids.push(txid);
-        continue;
-      }
-
-      // Explorers often report amount; handle common forms
-      let rawAmt = tx.amount || tx.value || 0;
-      if (typeof rawAmt === 'string') rawAmt = Number(rawAmt);
-      if (typeof rawAmt !== 'number') {
-        newTxids.push(txid);
-        continue;
-      }
-
-      // The explorer (xmrchain.net) reports XMR amount in decimal form.
-      // Check if this matches the subscription amount (0.01 XMR).
-      const amountMatch = Math.abs(rawAmt - SUBSCRIPTION_AMOUNT_XMR) < 0.001;
-
-      if (amountMatch) {
-        console.log(
-          `[xmr-watcher] new inbound tx ${txid} for ${rawAmt} XMR — subscription amount matched`,
-        );
-
-        // Mark this txid as verified in state
-        verifiedTxs[txid] = {
-          amount: rawAmt,
-          detectedAt: Date.now(),
-          source: 'xmrchain.net',
-        };
-
-        // Prepare the entry for recordConfirmed
-        const entry = {
-          subscriberRef: `auto-${txid}`,
-          plan: 'monthly',
-          amount: Number(rawAmt),
-          txid: txid,
-          evidence: `watch-only detection via xmrchain.net; txid=${txid}; raw_amount=${rawAmt}; detectedAt=${new Date().toISOString()}`,
-        };
-
-        // Create a verifier that closures over the already-verified result.
-        // recordConfirmed calls the verifier synchronously, so it must return
-        // true/false immediately. We've already confirmed this tx in the explorer
-        // GET above, so we can safely return true.
-        const alreadyVerified = true; // captured in closure
-
-        const verifier = (txToCheck, _addr, _amt) => {
-          // This verifier is called synchronously by recordConfirmed.
-          // It returns true if this is the already-verified txid.
-          return txToCheck === txid && alreadyVerified;
-        };
-
-        const regResult = registry.recordConfirmed(entry, verifier);
-        if (regResult.ok) {
-          console.log(
-            `[xmr-watcher] subscriber auto-credited: ${regResult.entry.subscriberRef} (${regResult.entry.txid})`,
-          );
-        } else {
-          console.error(
-            `[xmr-watcher] failed to credit subscriber for ${txid}: ${regResult.reason}`,
-          );
-          // Still mark as processed so we don't loop forever
+// ---- HTTP helper: fetch address info from explorer (read-only, no key) ----
+function explorerGet(address) {
+  const url = EXPLORER_URL.replace('%s', address);
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, (res) => {
+      let raw = '';
+      res.on('data', (c) => (raw += c));
+      res.on('end', () => {
+        try {
+          resolve({ statusCode: res.statusCode, body: JSON.parse(raw) });
+        } catch (e) {
+          reject(e);
         }
+      });
+    });
+    req.on('error', (e) => reject(e));
+    req.setTimeout(15000, () => { req.destroy(); reject(new Error('timeout')); });
+  });
+}
 
-        newTxids.push(txid);
+/** Normalise an explorer or pending-entry timestamp to epoch milliseconds. */
+function toTime(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? (value > 1e12 ? value : value * 1000) : null;
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const numeric = Number(value);
+    if (Number.isFinite(numeric)) return numeric > 1e12 ? numeric : numeric * 1000;
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  return null;
+}
+
+function txAmount(tx) {
+  let amt = tx.amount !== undefined ? tx.amount : tx.value;
+  if (typeof amt === 'string' && amt.trim()) amt = Number(amt);
+  return typeof amt === 'number' && Number.isFinite(amt) && amt > 0 ? amt : null;
+}
+
+/** Match by amount and arrival time only; no timestamp means no match. */
+function findPending(pending, amount, arrival, confirmedRefs) {
+  if (!arrival || typeof pending.subscriberRef !== 'string' || !pending.subscriberRef.trim()) return null;
+  if (confirmedRefs.has(pending.subscriberRef)) return null;
+  const expected = Number(pending.amount);
+  const requestedAt = toTime(pending.requestedAt || pending.createdAt || pending.date);
+  if (!Number.isFinite(expected) || !requestedAt) return null;
+  if (Math.abs(expected - amount) > AMOUNT_TOLERANCE) return null;
+  if (Math.abs(arrival - requestedAt) > MATCH_WINDOW_MS) return null;
+  return pending;
+}
+
+/**
+ * The verifier injected into the registry: a fresh read-only lookup of the
+ * address the registry read from config at call time. It returns true only if
+ * the explorer still shows this exact txid paying this exact amount. There is
+ * no boolean flag and no caller-supplied "confirmed" marker here.
+ */
+async function verifyOnChain(txid, address, amount) {
+  if (typeof address !== 'string' || !address.trim()) return false;
+  let res;
+  try {
+    res = await explorerGet(address);
+  } catch (e) {
+    console.error('[xmr-watcher] confirmation lookup failed:', e.message);
+    return false;
+  }
+  if (res.statusCode !== 200 || !res.body || !Array.isArray(res.body.transactions)) return false;
+  return res.body.transactions.some((tx) => {
+    if (!tx || (tx.txid || tx.id) !== txid) return false;
+    const observed = txAmount(tx);
+    return observed !== null && Math.abs(observed - Number(amount)) <= AMOUNT_TOLERANCE;
+  });
+}
+
+// ---- one poll cycle: observe, record, match, then confirm via the registry ----
+async function pollCycleAsync() {
+  // Read the receive address at runtime, never at module load and never inline.
+  const address = config.wallet.address;
+  if (typeof address !== 'string' || !address.trim()) {
+    throw new Error('wallet.address is not configured');
+  }
+
+  let res;
+  try {
+    res = await explorerGet(address);
+  } catch (e) {
+    console.error('[xmr-watcher] explorer error:', e.message);
+    throw e;
+  }
+  if (res.statusCode !== 200) throw new Error(`explorer ${res.statusCode}`);
+
+  const txs = res.body && Array.isArray(res.body.transactions) ? res.body.transactions : [];
+  if (txs.length === 0) return [];
+
+  // Newest first.
+  const sorted = txs.slice().sort((a, b) => (Number(b.height) || 0) - (Number(a.height) || 0));
+  const state = readState();
+  const known = new Set(state.lastTxids);
+  const payments = state.payments || {};
+  const pending = readPendingSubscribers();
+  const confirmedRefs = new Set(registry.list().map((e) => e.subscriberRef));
+  const processed = [];
+
+  for (const tx of sorted) {
+    const txid = typeof tx.txid === 'string' ? tx.txid
+      : (typeof tx.id === 'string' ? tx.id : null);
+    if (!txid) continue;
+    // Still track known txids so they are not lost on a state rewrite.
+    if (known.has(txid) || payments[txid]) {
+      processed.push(txid);
+      continue;
+    }
+
+    const amount = txAmount(tx);
+    if (amount === null) {
+      processed.push(txid);
+      continue;
+    }
+
+    const height = Number(tx.height) || 0;
+    const arrival = toTime(tx.timestamp || tx.time || tx.date || tx.t);
+    const detectedAt = new Date().toISOString();
+    const payment = {
+      txid,
+      amount,
+      height,
+      maturityBlocks: MATURITY_BLOCKS,
+      matureAtHeight: height + MATURITY_BLOCKS,
+      date: arrival ? new Date(arrival).toISOString() : detectedAt,
+      detectedAt,
+      source: 'xmrchain.net',
+      status: 'owner_review',
+      reviewReason: null,
+    };
+
+    if (amount > SUBSCRIPTION_AMOUNT_XMR + AMOUNT_TOLERANCE) {
+      payment.reviewReason = 'overpaid';
+      console.log(`[xmr-watcher] ${txid} is overpaid (${amount} XMR) — recorded for owner review, not credited`);
+    } else {
+      let match = null;
+      for (const candidate of pending) {
+        match = findPending(candidate, amount, arrival, confirmedRefs);
+        if (match) break;
+      }
+      if (!match) {
+        payment.reviewReason = 'unmatched';
+        console.log(`[xmr-watcher] ${txid} has no matching pending subscriber — recorded for owner review`);
       } else {
-        // Not a subscription amount — still remember the txid
-        newTxids.push(txid);
+        const entry = {
+          subscriberRef: String(match.subscriberRef),
+          plan: String(match.plan || 'monthly'),
+          amount: Number(match.amount),
+          txid,
+          evidence: `watch-only on-chain lookup via xmrchain.net; txid=${txid}; amount=${amount}; height=${height}; detectedAt=${detectedAt}`,
+        };
+        let regResult;
+        try {
+          regResult = await registry.recordConfirmedAsync(entry, verifyOnChain);
+        } catch (e) {
+          console.error('[xmr-watcher] registry confirmation failed:', e.message);
+          regResult = { ok: false, reason: 'registry_error' };
+        }
+        if (regResult.ok) {
+          payment.status = 'confirmed';
+          payment.subscriberRef = entry.subscriberRef;
+          confirmedRefs.add(entry.subscriberRef);
+          console.log(`[xmr-watcher] confirmed ${entry.subscriberRef} from observed payment ${txid}`);
+        } else {
+          payment.reviewReason = `registry_${regResult.reason}`;
+          console.error(`[xmr-watcher] no credit for ${txid}: ${regResult.reason}`);
+        }
       }
     }
 
-    // Keep only the most recent N txids to avoid unbounded growth
-    const allKnown = [...known, ...newTxids].slice(-200);
-    writeState({ lastTxids: allKnown, verifiedTxs });
-    callback(null, newTxids);
-  });
+    payments[txid] = payment;
+    processed.push(txid);
+  }
+
+  // Keep only the most recent N txids to avoid unbounded growth.
+  const allKnown = [...new Set([...known, ...processed])].slice(-200);
+  writeState({ lastTxids: allKnown, verifiedTxs: state.verifiedTxs || {}, payments });
+  return processed;
+}
+
+function pollCycle(callback) {
+  pollCycleAsync().then(
+    (txids) => callback(null, txids),
+    (err) => callback(err)
+  );
 }
 
 // ---- start the watcher ----
 let timer = null;
 
 /**
- * Start the watcher. Polls the XMR explorer every POLL_INTERVAL_MS.
- * On each cycle it checks for new inbound payments matching the subscription
- * amount and auto-credits subscribers via the registry.
+ * Start the watcher. Polls the XMR explorer every POLL_INTERVAL_MS. A pending
+ * subscriber is credited only after a real on-chain payment is matched and
+ * confirmed; everything else is left in state for the owner to inspect.
  *
  * The watcher is watch-only: it never sends, never signs, never moves XMR.
  */

@@ -4,15 +4,17 @@
  *
  * Boundary-safe scaffolding. This module never collects money, never moves it,
  * and never routes a payment. It has no wallet key, no signing capability and
- * no network client. The owner's receive address is read from business-config.js
- * at the moment a payment is checked; it is passed to the verifier and is never
- * stored in this registry.
+ * no network client of its own. The owner's receive address is read from
+ * business-config.js at the moment a payment is checked; it is passed to the
+ * verifier and is never stored in this registry.
  *
  * INVARIANT (a): no entry is written unless the injected read-only verifier
  * returns exactly true for verifier(txid, address, amount). The default
  * verifier FAILS CLOSED — it returns false and makes NO network request. A real
- * read-only explorer lookup must be injected explicitly by an authorized caller.
- * A claim or an intent to pay is never income; only a confirmed payment is.
+ * read-only explorer lookup must be injected explicitly by an authorized caller
+ * (recordConfirmedAsync exists for verifiers that need to await a lookup). A
+ * claim, an intent to pay, a flag or a pasted txid is never income; only a
+ * confirmed payment is.
  *
  * INVARIANT (b): this registry has no customer deposit address, no pooled-wallet
  * field and no payment-routing code. A row is built from a whitelist: subscriber
@@ -76,23 +78,8 @@ function validEntry(entry) {
   );
 }
 
-/**
- * Register a subscriber only for a payment the verifier confirms.
- *
- * `verifier` is injected, read-only, and called with (txid, address, amount),
- * where address is the owner's recorded receive address read from config now —
- * never a customer deposit address generated here. The caller supplies the
- * confirmation evidence; this module does not go looking for it.
- */
-function recordConfirmed(entry, verifier = failClosedVerifier) {
-  if (!validEntry(entry)) return { ok: false, reason: 'invalid_entry' };
-  if (typeof verifier !== 'function') return { ok: false, reason: 'verifier_required' };
-
-  const address = config.wallet.address;
-  if (verifier(entry.txid, address, Number(entry.amount)) !== true) {
-    return { ok: false, reason: 'payment_unconfirmed' };
-  }
-
+/** Commit a row only after the caller's verifier has returned exactly true. */
+function commitConfirmed(entry) {
   const entries = list();
   if (entries.some((e) => e.txid === entry.txid)) {
     return { ok: false, reason: 'duplicate_txid' };
@@ -110,6 +97,41 @@ function recordConfirmed(entry, verifier = failClosedVerifier) {
   entries.push(row);
   save(entries);
   return { ok: true, entry: row };
+}
+
+/**
+ * Register a subscriber only for a payment the verifier confirms.
+ *
+ * `verifier` is injected, read-only, and called with (txid, address, amount),
+ * where address is the owner's recorded receive address read from config now —
+ * never a customer deposit address generated here. The caller supplies the
+ * confirmation evidence; this module does not go looking for it. Use
+ * recordConfirmedAsync when the verifier must await a real read-only lookup.
+ */
+function recordConfirmed(entry, verifier = failClosedVerifier) {
+  if (!validEntry(entry)) return { ok: false, reason: 'invalid_entry' };
+  if (typeof verifier !== 'function') return { ok: false, reason: 'verifier_required' };
+
+  const address = config.wallet.address;
+  if (verifier(entry.txid, address, Number(entry.amount)) !== true) {
+    return { ok: false, reason: 'payment_unconfirmed' };
+  }
+  return commitConfirmed(entry);
+}
+
+/**
+ * Same contract as recordConfirmed, for a verifier that performs a real
+ * read-only explorer lookup and therefore returns a promise. The awaited
+ * verdict must still be exactly true; a flag or a pasted txid is not evidence.
+ */
+async function recordConfirmedAsync(entry, verifier = failClosedVerifier) {
+  if (!validEntry(entry)) return { ok: false, reason: 'invalid_entry' };
+  if (typeof verifier !== 'function') return { ok: false, reason: 'verifier_required' };
+
+  const address = config.wallet.address;
+  const verdict = await verifier(entry.txid, address, Number(entry.amount));
+  if (verdict !== true) return { ok: false, reason: 'payment_unconfirmed' };
+  return commitConfirmed(entry);
 }
 
 /**
@@ -131,6 +153,7 @@ module.exports = {
   REGISTRY_FILE,
   failClosedVerifier,
   recordConfirmed,
+  recordConfirmedAsync,
   list,
   summary,
 };
