@@ -1,0 +1,9 @@
+# Standing Liquidity Patrol — 2026-11-24 21:12
+
+**Result:** No spread or liquidity change is measurable from the available state; this is a control finding, not a clean market-making clearance. This inter-intake patrol checked the current market and snapshot files only. The instrument universe has 29 instruments; 26 are tradable. I reviewed each instrument's data-integrity verdict. Three are excluded: NVDA is `tradable:false` because a 31.5% move on 2026-11-23 exceeds its 0.3 limit (`maxMovePct` 0.3148, 301 bars, `ret1d` +31.48%, `ret20d` -23.59%); CL has 114 bars, 51 missing sessions and is excluded for “30.9% of expected sessions missing”; GC has 0 bars and is excluded for “no cached series”. No other instrument carried a disqualifying verdict in the current file.
+
+The current snapshot contains exactly 28 orders and 28 fills. Every ledger order is `type: "market"`, with one `priceIdr` per fill. A prior patrol's count of 25 is not supported by the current snapshot; the correct count is 28/28. Amounts in the ledger are simulated IDR.
+
+There is no simulation mechanism for market making in these sources. Neither file contains spread, bid, ask, depth or volume fields. Therefore a spread width, quote change, book-depth change or liquidity shift cannot be measured, compared between intakes, or reported as “unchanged” from evidence. Returns and last prices are present but are not spreads or liquidity and were not used as proxies. The defensible finding is a data gap: market-making patrol coverage is limited to instrument integrity and order-type verification until a source supplies two-sided quotes or depth. No trade is named here, and no numerical spread or liquidity claim is made.
+
+Sources: `/home/stocks/state/business-market.json` (instruments/verdicts) and `/home/stocks/state/business-snapshot.json` (orders/fills).
