@@ -32,6 +32,6 @@ Source: `/home/stocks/state/business-snapshot.json` (generatedAt 1795562529834).
 - `validation.result: "pass"` with nested `validation.refused` and `demotedAt`: 4 — XLE-trend-fast10-slow20, XOM-trend-fast15-slow20, XOM-trend-fast10-slow40, JPM-mean_reversion-entry1-5-period10. Yes, this contradicts `demotions: []`; 10 strategy records carry `demotedAt`.
 - All 16 strategy ids verified; order, decision, backing and promotion references resolve to file ids.
 
-Verdict: trading controls hold, but promotion/refusal bookkeeping is unreliable and 17 risk-opening orders lack promoted backing (16 exact).
+Verdict: trading controls hold, but promotion/refusal bookkeeping is unreliable — 16 of 17 risk-opening orders lack promoted backing.
 
 Read-only patrol: no state changed, no order placed; simulated book only, live trading and real capital off.
