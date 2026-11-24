@@ -1,0 +1,9 @@
+# Standing liquidity patrol — 2026-11-24 17:52
+
+**Answer:** No spread or liquidity change was measurable at this between-intakes patrol. Both current state files were checked as of 2026-11-24, and neither contains a bid, ask, spread, depth or volume field; a targeted grep of both files for those terms returned no matches. Every ledger fill has one price, not two-sided quotes, so no bid-ask figure can be computed or compared across intakes. This is recorded as a control finding, not as a zero spread: returns, last prices or fill-notional variation are not valid substitutes.
+
+**Universe and integrity.** `business-market.json` lists 29 instruments; 26 are `tradable: true` and three are `tradable: false`. The exclusions are documented: NVDA (301 bars, `maxMovePct` 0.3148 against a 0.3 limit; `ret1d` +31.48%, `ret20d` -23.59%, reason: 31.5% move on 2026-11-23); CL (114 bars, 51 missing sessions, reason: 30.9% of expected sessions missing); and GC (0 bars, reason: no cached series). All other 26 entries carry empty `reasons`, and the top-level `gaps` array is empty.
+
+**Orders and fills.** `business-snapshot.json` contains exactly 28 orders and 28 fills in the current arrays. Every order is `type: "market"`; every fill has a single `priceIdr`. Counts were taken from the exact current `ord_` and `fil_` ids — 28/28, not the earlier figure of 25. Amounts are simulated IDR, and no individual trade is named here. Account state at the same timestamp: NAV 928,144.25, cash 933,411.28, gross 282,488.57, net -5,267.03, leverage 0.3044, realised PnL -63,738.22, fees 6,919.48, drawdown 7.19%, with 2 open positions.
+
+**Patrol conclusion.** There is no notice-worthy spread or liquidity change to report, because the available data cannot express one. continue monitoring at the next scheduled intake; the absent quote/depth data remains the standing control gap.
