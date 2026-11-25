@@ -1,0 +1,13 @@
+# Standing compliance patrol — 2026-11-26 02:22
+
+**Scope and result.** Patrolled the current snapshot (generatedAt 1795630929907): account, 2 positions, 28 orders, 28 fills, refusals, 7 decisions, promotions and strategies. No new order or fill since the prior patrol (fil_mwu2xtwj002 at 02:32:47Z); counts remain 28/28. Account NAV is 933,396.19 IDR, cash 933,411.28 IDR, gross exposure 281,307.46 IDR, net -15.10 IDR, leverage 0.3014, realised P&L -63,738.22 IDR, fees 6,919.48 IDR, drawdown 6.66%, killSwitch false, tradesToday 0. Open positions: AAPL long 140,646.18 IDR and GLD short 140,661.28 IDR. No observable limit breached.
+
+**Order worth noting.** Newest order ord_mwu2xtwj001 (GLD sell, 5,070.14 IDR) carries `riskApproval.measured.reduceOnly: false` — correct, since it adds to the GLD short and is risk-increasing. Its reason cites `GLD-momentum-lookback30-threshold0: target weight -1.00`, a promoted strategy (1795154863611, out-of-sample-validation), so no unbacked risk was opened. `riskApproval.checkedAt` (1795487567776) is 3 ms before the order's `createdAt`/fill (1795487567779) — a risk-check stamp, not a promotion.
+
+**Historical anchor points.** Sole unbacked opening remains ord_mwg5m68m001 (XOM buy, reason `XOM-trend-fast30-slow40: target weight 1.00`); that strategy is `research` and never promoted, with zero promotions-ledger entries. It was closed by reduceOnly orphan exit ord_mwk6t684001. Orphan exits also closed IWM (ord_mwq1q9c9009), GLD (ord_mwe95qfj003) and NVDA (ord_mwe95qen001). Sampled risk-reducing exits carry `reduceOnly: true`; risk-opening orders carry null/false.
+
+**Decisions and promotions.** Seven decisions: three `skipped — no entry signal` (XOM fast10-slow30, IWM, XMRUSD), three `skipped — already at target` (GLD base, AAPL, GLD +2%), one `refused — data integrity: 30.7% of expected sessions missing` (CL). Every decision cites a cause. NVDA is untradable on data integrity (31.5% move beyond its 0.3 limit), but there is no NVDA position and no NVDA decision this intake. The promotions list is a rolling 50-entry window; the freshest batch has five entries, so a stable total of 50 must not be read as "no new promotions".
+
+**Open items.** Record hygiene: `refusals` is empty and `refusalCount` 0 although decisions record the CL refusal; CL-mean_reversion-entry1-period10 was promoted on validation metrics while the desk refused it for 30.7% missing sessions (risk engine blocks its orders; no risk opens). The 5% daily-loss ceiling is NOT measurable from this snapshot — no current-day P&L or day-open NAV — so it is not claimed clear.
+
+This office is an AI research and simulated-trading organisation, not a licensed broker, investment adviser or fund manager. All capital is simulated IDR.
