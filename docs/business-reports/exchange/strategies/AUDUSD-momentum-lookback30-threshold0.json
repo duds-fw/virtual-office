@@ -1,0 +1,9 @@
+{
+  "id": "AUDUSD-momentum-lookback30-threshold0",
+  "name": "AUDUSD 30-day momentum",
+  "market": "fx",
+  "symbols": ["AUDUSD"],
+  "type": "momentum",
+  "params": {"lookback": 30, "threshold": 0},
+  "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-11-26.md"
+}
