@@ -54,7 +54,7 @@ The desk evaluated 40 candidate strategies; 6 cleared the promotion criteria:
 
 - **Monitor** the 5 refused strategies for potential re-submission after re-measurement or data fixes.
 - **Watch** CL-mean_reversion-entry1-period10: the data integrity issue (30.2% missing sessions) must be resolved before re-promotion.
-- **Track** XMRUSD-mean_revolution-entry2-period30 drawdown at 23.6% of NAV — approaching the 25% hard limit.
+- **Track** XMRUSD-mean_reversion-entry2-period30 drawdown at 23.6% of NAV — approaching the 25% hard limit.
 - **Continue** standing patrols: risk, positions, market data, and compliance.
 - **No new orders** will be placed until a promoted strategy with a valid entry signal becomes available.
 
