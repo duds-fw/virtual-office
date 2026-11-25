@@ -25,8 +25,8 @@ Sources: `state/business-snapshot.json`, `state/business-market.json`. Simulated
 - Hold both legs at target; escalate the validation-ledger mismatch to QA before any new promotion. No order.
 
 ## Failures / integrity
-- Four records carry `validation.result: "pass"` plus nested `validation.refused` and `demotedAt`: `XLE-trend-fast10-slow20` (OOS Sharpe −0.97), `XOM-trend-fast15-slow20` (−0.24; XOM rule, not XLE), `XOM-trend-fast10-slow40` (0.40 and 24 trades), `AAPL-trend-fast10-slow20` (Sharpe 0.55). Floors: Sharpe 1, OOS 0.5, 30 trades.
+- Four records carry `validation.result: "pass"` plus nested `validation.refused` and `demotedAt`: `XLE-trend-fast10-slow20` (OOS Sharpe −0.97), `XOM-trend-fast15-slow20` (−0.24; XOM rule, not XLE), `XOM-trend-fast10-slow40` (0.40 and 24 trades), `JPM-mean_reversion-entry1-5-period10` (Sharpe 0.55). Floors: Sharpe 1, OOS 0.5, 30 trades.
 - Top-level `demotions: []` and `refusalCount: 0` / `refusals: []` disagree with those nested refusals and demotions; the `CL-mean_reversion-entry1-period10` decision is `refused` but absent from `refusals`.
-- IDs verified: `XLE-trend-fast10-slow20` is the XLE rule; `XOM-trend-fast15-slow20` is an XOM rule.
+- IDs verified: `XLE-trend-fast10-slow20` is the XLE rule; `XOM-trend-fast15-slow20` is an XOM rule; the 0.55-Sharpe refusal belongs to `JPM-mean_reversion-entry1-5-period10`, not `AAPL-trend-fast10-slow20` (prior tick mislabel corrected).
 
 Read-only patrol: no state changed, no order placed; simulated book only, live trading and real capital off.
