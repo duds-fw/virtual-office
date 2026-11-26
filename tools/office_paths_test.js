@@ -166,22 +166,24 @@ console.log('--- the CLI writes to, and prints, the resolved store ---');
 console.log('--- one owner of the office paths ---');
 {
   // The variables that name a path may only be read by office-paths.js. The
-  // exceptions are the modules that have to read them for a reason of their
-  // own: the harness guard (tools/test-state.js) and the two interoffice
-  // bridge scripts, which are not part of this office and keep their own
-  // /home/opencode/state default. The harnesses that point a scratch instance
-  // at a scratch root may set AGENCY_ROOT; no office module may read it.
-  const ALLOWED = new Set([
-    'tools/test-state.js',
-    'tools/model_router_test.js',
-    'tools/deliverable_ref_check.js',
-    'foundry-inbox.js',
-    'foundry-outbox.js',
+  // exceptions are per variable, not per file: a module that is entitled to
+  // one of them is not thereby entitled to the rest.
+  //   - the harness guard points a scratch instance at a scratch store;
+  //   - the harnesses that point a scratch instance at a scratch root;
+  //   - the two interoffice bridge scripts keep their own state default (they
+  //     are bridges to another office, not part of this one). This office's
+  //     own credential is not theirs to resolve: they take it from the owner.
+  const ALLOWED = new Map([
+    ['tools/test-state.js', ['AGENCY_STATE_DIR', 'AGENCY_CREDENTIALS_FILE', 'AGENCY_OWNER_SECRET_FILE', 'AGENCY_REPOSITORIES_FILE']],
+    ['tools/model_router_test.js', ['AGENCY_ROOT']],
+    ['tools/deliverable_ref_check.js', ['AGENCY_ROOT', 'AGENCY_STATE_DIR']],
+    ['foundry-inbox.js', ['AGENCY_STATE_DIR']],
+    ['foundry-outbox.js', ['AGENCY_STATE_DIR']],
   ]);
   const VARIABLES = ['AGENCY_STATE_DIR', 'AGENCY_ROOT', 'AGENCY_CREDENTIALS_FILE', 'AGENCY_OWNER_SECRET_FILE', 'AGENCY_REPOSITORIES_FILE'];
-  const READ = new RegExp(
-    `process\\.env(?:\\.|\\[)\\s*['"]?(${VARIABLES.join('|')})['"]?`,
-    'g');
+  /** A module reads a variable when it names it after process.env. */
+  const reads = (src, v) => new RegExp(
+    `process\\.env(?:\\.|\\[)\\s*['"]?${v}['"]?`).test(src);
 
   /** Comments do not read the environment; the code does. */
   function stripComments(src) {
@@ -204,10 +206,11 @@ console.log('--- one owner of the office paths ---');
   for (const rel of files) {
     if (rel === 'office-paths.js') continue;        // the owner
     if (rel === path.join('tools', 'office_paths_test.js')) continue; // this file
-    if (ALLOWED.has(rel)) continue;
     const src = stripComments(fs.readFileSync(path.join(OFFICE_ROOT, rel), 'utf8'));
-    READ.lastIndex = 0;
-    if (READ.test(src)) offenders.push(rel);
+    const allowed = ALLOWED.get(rel) || [];
+    for (const v of VARIABLES) {
+      if (reads(src, v) && !allowed.includes(v)) offenders.push(`${rel}:${v}`);
+    }
   }
 
   check('no office module turns the office path variables into a path',
@@ -216,10 +219,16 @@ console.log('--- one owner of the office paths ---');
   // The guard must see every variable the owner names, or it is not the guard
   // it claims to be: a module that read AGENCY_ROOT by itself would have
   // slipped through a list that left the office-root variable out.
-  READ.lastIndex = 0;
   check('the guard covers the office-root variable',
-    READ.test('const root = process.env.AGENCY_ROOT;'),
+    reads('const root = process.env.AGENCY_ROOT;', 'AGENCY_ROOT'),
     'AGENCY_ROOT is not among the guarded variables');
+
+  // The entitlement is per variable, not per file: the bridge scripts keep
+  // their own state default and are not entitled to this office's credential.
+  check('the bridge scripts are entitled to their state default only',
+    ALLOWED.get('foundry-inbox.js').join(',') === 'AGENCY_STATE_DIR'
+      && ALLOWED.get('foundry-outbox.js').join(',') === 'AGENCY_STATE_DIR',
+    `${ALLOWED.get('foundry-inbox.js')} / ${ALLOWED.get('foundry-outbox.js')}`);
 
   // The owner itself must keep reading them, or the guard above is vacuous.
   const ownerSrc = fs.readFileSync(OFFICE_PATHS, 'utf8');
@@ -230,6 +239,35 @@ console.log('--- one owner of the office paths ---');
     Object.keys(require(OFFICE_PATHS)).sort().join(',')
       === 'CREDENTIALS_FILE,OFFICE_ROOT,OWNER_SECRET_FILE,REPOSITORIES_FILE,ROOT,STATE_DIR',
     Object.keys(require(OFFICE_PATHS)).sort().join(','));
+}
+
+console.log('--- the bridge takes this office\'s credential from its owner ---');
+{
+  // The inbox calls this office's own board API as the owner, so the owner
+  // secret is this office's credential and its path belongs to the owner of
+  // the office's paths. The inbox used to keep a rule of its own: a hardcoded
+  // /root path. A deployment that does not run as root would then read no
+  // secret, and every inbound message from the other office would be dropped.
+  const script = `console.log(require(${JSON.stringify(path.join(OFFICE_ROOT, 'foundry-inbox.js'))}).ownerSecretFile);`;
+  const secretFile = path.join(SCRATCH, 'owner.secret');
+  fs.writeFileSync(secretFile, 'scratch-secret\n');
+  // The bridge module refuses to load without the interoffice secret, so the
+  // child needs one; its value is irrelevant to the path under test.
+  const bridgeEnv = (overrides) => baseEnv({ INTEROFFICE_BRIDGE_SECRET: 'test-only', ...(overrides || {}) });
+  const named = execFileSync(process.execPath, ['-e', script], {
+    env: bridgeEnv({ AGENCY_OWNER_SECRET_FILE: secretFile }), encoding: 'utf8' }).trim();
+  check('the bridge takes the owner secret file the owner names',
+    named === secretFile, named);
+
+  // With nobody naming the file, the bridge follows the office's own default:
+  // the home of the user the office runs as.
+  const home = path.join(SCRATCH, 'home');
+  fs.mkdirSync(home, { recursive: true });
+  const homeDefault = execFileSync(process.execPath, ['-e', script], {
+    env: bridgeEnv({ HOME: home }), encoding: 'utf8' }).trim();
+  check('the bridge default follows the user the office runs as',
+    homeDefault === path.join(home, '.config', 'virtual-office', 'owner.secret'),
+    homeDefault);
 }
 
 console.log('--- the model router takes the root from the owner ---');

@@ -27,21 +27,22 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const io = require('./interoffice.js');
+// This office's own credential: the path belongs to office-paths.js, the
+// office's single owner of its paths. The inbox used to keep a rule of its
+// own — a hardcoded /root path — so a deployment that does not run as
+// root would read no secret at all and drop every inbound message.
+const { OWNER_SECRET_FILE } = require('./office-paths');
 
 const DAEMON = process.argv.includes('--daemon');
 const INTERVAL = Number(process.env.INTEROFFICE_DAEMON_MS) ||
   (DAEMON ? 10 * 60 * 1000 : 0);
 
 function ownerSecret() {
-  const env = process.env.AGENCY_OWNER_SECRET_FILE;
-  const files = [env, '/root/.config/virtual-office/owner.secret']
-    .filter(Boolean);
-  for (const file of files) {
-    try {
-      return require('fs').readFileSync(file, 'utf8').trim();
-    } catch (_) {}
+  try {
+    return fs.readFileSync(OWNER_SECRET_FILE, 'utf8').trim();
+  } catch (_) {
+    return null;
   }
-  return null;
 }
 
 function agencyBase() {
@@ -372,7 +373,7 @@ async function once() {
   return { scanned: messages.length, acknowledged };
 }
 
-module.exports = { once, STATE_DIR, LOG };
+module.exports = { once, STATE_DIR, LOG, ownerSecretFile: OWNER_SECRET_FILE };
 
 if (require.main === module) {
   Promise.resolve(once()).then(() => {
