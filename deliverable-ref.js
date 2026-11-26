@@ -48,15 +48,17 @@
  * the office root.
  *
  * The office root comes from office-paths.js, its single owner: this module
- * never reads the environment, so every route resolves a ref against the same
- * tree the office serves.
+ * never reads the environment for a path, so every route resolves a ref
+ * against the same tree the office serves. The one environment it does read is
+ * the one git runs in, and `git-run.js` owns that rule: git reads the tree the
+ * call names, never the tree the environment names.
  */
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 
 const { OFFICE_ROOT, REPOSITORIES_FILE } = require('./office-paths');
+const { runGit } = require('./git-run');
 
 /** A commit SHA names a commit, not a path in the office tree. */
 const SHA_RE = /^[0-9a-f]{7,40}$/i;
@@ -191,45 +193,6 @@ function resolveInRoot(root, relPath, where, display) {
 }
 
 /**
- * Run git in a repository and say what happened.
- *
- * The environment a git check runs in is cleaned first: git reads the
- * repository, the work tree and the objects from `GIT_DIR`, `GIT_WORK_TREE`,
- * `GIT_OBJECT_DIRECTORY` and the rest when the environment names them, and a
- * check that ran with those set would read the repository the environment
- * points at instead of the one the ref names — which would make the whole
- * check void. So every `GIT_` variable is dropped, and `-C <root>` is the only
- * thing that decides which repository is read.
- *
- * `why` is null when git ran and refused: that is a different thing from git
- * not answering at all, and the two are reported differently.
- *
- * @param {string} root the repository to run in
- * @param {string[]} args the git arguments
- * @returns {{ok: true, out: string}|{ok: false, why: string|null}}
- */
-function git(root, args) {
-  const env = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (key.startsWith('GIT_')) continue;
-    env[key] = value;
-  }
-  try {
-    const out = execFileSync('git', ['-C', root, ...args], {
-      encoding: 'utf8',
-      timeout: GIT_TIMEOUT_MS,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env,
-    });
-    return { ok: true, out: out.trim() };
-  } catch (e) {
-    if (e.code === 'ENOENT') return { ok: false, why: 'git could not be run on this host' };
-    if (e.killed || e.signal) return { ok: false, why: `git did not answer within ${GIT_TIMEOUT_MS}ms` };
-    return { ok: false, why: null };
-  }
-}
-
-/**
  * Check that a commit really lives in the repository a qualified ref names.
  *
  * The ref says the commit is in that repository. A commit is not a path, so it
@@ -243,7 +206,7 @@ function git(root, args) {
  * @param {string} display how the reference is named in a refusal message
  */
 function resolveCommit(root, key, sha, display) {
-  const top = git(root, ['rev-parse', '--show-toplevel']);
+  const top = runGit(root, ['rev-parse', '--show-toplevel'], GIT_TIMEOUT_MS);
   if (!top.ok) {
     return refuse(top.why
       ? `the deliverable ref "${display}" names commit "${sha}" in the repository "${key}", and that commit could not be checked: ${top.why}`
@@ -252,7 +215,7 @@ function resolveCommit(root, key, sha, display) {
   if (realpath(top.out) !== realpath(root)) {
     return refuse(`the deliverable ref "${display}" names commit "${sha}" in the repository "${key}", but "${key}" is registered as ${root}, which is not the root of that git repository`);
   }
-  const held = git(root, ['cat-file', '-e', `${sha}^{commit}`]);
+  const held = runGit(root, ['cat-file', '-e', `${sha}^{commit}`], GIT_TIMEOUT_MS);
   if (!held.ok) {
     return refuse(held.why
       ? `the deliverable ref "${display}" names commit "${sha}" in the repository "${key}", and that commit could not be checked: ${held.why}`

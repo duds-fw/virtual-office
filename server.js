@@ -60,6 +60,7 @@ const { resolveStaticFile } = require('./static-files');
 // The office once changed its own code and kept serving the old code for
 // eight days; this is how the office learns that it has drifted.
 const serviceDrift = require('./service-drift');
+const { runGit } = require('./git-run');
 
 // The evidence a task carries: evidence/<taskId>/<file>. It is served over
 // the board's own credential, never as a static file.
@@ -1597,14 +1598,9 @@ function runOpenCode(args, cwd = '/home/opencode') {
  * prompt names the leftovers, so a tick cannot start without seeing them.
  */
 function dirtyOfficeFiles() {
-  try {
-    const out = execFileSync('git', ['-C', OFFICE_ROOT, 'status', '--porcelain'], {
-      encoding: 'utf8', timeout: 15000,
-    });
-    return out.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 25);
-  } catch (e) {
-    return [];
-  }
+  const r = runGit(OFFICE_ROOT, ['status', '--porcelain'], 15000);
+  if (!r.ok) return [];
+  return r.out.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 25);
 }
 
 /**

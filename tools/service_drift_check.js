@@ -84,6 +84,37 @@ async function main() {
   check('the running office is not serving older code than its tree', st.state !== 'stale', drift.verdictLine(st));
   const line = drift.verdictLine(st);
   check('the verdict is one line the tick can read', typeof line === 'string' && line.length > 0 && !line.includes('\n'), line);
+
+  // 5. The drift verdict reads the office root, not the repository the
+  //    environment points git at.
+  const other = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'office-drift-other-')), 'repo');
+  fs.mkdirSync(other, { recursive: true });
+  try {
+    const gitEnv = {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Drift Check', GIT_AUTHOR_EMAIL: 'check@localhost',
+      GIT_COMMITTER_NAME: 'Drift Check', GIT_COMMITTER_EMAIL: 'check@localhost',
+    };
+    execFileSync('git', ['-C', other, 'init', '-q'], { stdio: 'ignore', env: gitEnv });
+    execFileSync('git', ['-C', other, 'commit', '-q', '--allow-empty', '-m', 'another tree'], { stdio: 'ignore', env: gitEnv });
+    const otherHead = execFileSync('git', ['-C', other, 'rev-parse', 'HEAD'], { encoding: 'utf8', env: gitEnv }).trim();
+    // The office root's own commit, read before the environment is redirected.
+    const officeHead = execFileSync('git', ['-C', drift.OFFICE_ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const saved = process.env.GIT_DIR;
+    process.env.GIT_DIR = path.join(other, '.git');
+    try {
+      const redirected = drift.status();
+      check('the drift verdict still names the office root commit',
+        redirected.head === officeHead, JSON.stringify(redirected));
+      check('the drift verdict is not the other repository commit',
+        redirected.head !== otherHead, JSON.stringify(redirected));
+    } finally {
+      if (saved === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = saved;
+    }
+  } finally {
+    fs.rmSync(path.dirname(other), { recursive: true, force: true });
+  }
 }
 
 main()

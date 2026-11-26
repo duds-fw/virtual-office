@@ -24,21 +24,17 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 // The office has one owner of its paths.
 const { STATE_DIR, OFFICE_ROOT } = require('./office-paths');
+// ...and one owner of the rule that git reads the tree the office names.
+const { runGit } = require('./git-run');
 
 const RECORD_FILE = path.join(STATE_DIR, 'service.json');
 
 /** Git, in the office root. A git that cannot answer is an unknown verdict, never a crash. */
 function git(args) {
-  try {
-    return execFileSync('git', ['-C', OFFICE_ROOT, ...args], {
-      encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  } catch (e) {
-    return null;
-  }
+  const r = runGit(OFFICE_ROOT, args, 15000);
+  return r.ok ? r.out : null;
 }
 
 /** The commit the tree is on. */
