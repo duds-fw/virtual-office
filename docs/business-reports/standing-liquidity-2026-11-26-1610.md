@@ -5,10 +5,10 @@ Source: `/home/stocks/state/business-market.json` and `/home/stocks/state/busine
 
 ## One-line report
 
-**Nothing to report on spreads, because the office has no spread to report: there is still no
-quote mechanism in the simulation.** This is the same absence the two earlier patrols flagged
-(2026-11-20 18:51 and 02:18 Jakarta) and the same finding behind the open owner decision
-`dec_af90q`; it is recorded again here rather than dropped, and it is unchanged.
+**Nothing to report on spreads, because the office has no spread to report: there is still no**
+`quote mechanism in the simulation.` This is the same absence the earlier patrols flagged
+and the same finding behind the open owner decision; it is recorded again here rather than
+dropped, and it is unchanged.
 
 ## The absence, evidenced
 
@@ -30,10 +30,10 @@ be invented, and the office does not invent.
 
 Within the limits of the data that exists:
 
-- **Coverage:** 26 of 29 instruments are tradable. Three are refused — NVDA (a 31.48% move on
-  2026-11-23, beyond the 30% limit for a stock), CL (51 of 167 sessions missing, 30.5%) and GC (no
-  cached series). The whole commodity-futures family is unpriced, and the NVDA series is refused
-  for exactly the kind of jump a market-making book would most need to quote through.
+- **Coverage:** 26 of 29 instruments are tradable. Three are refused — NVDA (a 31.5% move, beyond
+  the 30% limit for a stock), CL (51 of 167 sessions missing, 30.5%) and GC (no cached series).
+  The whole commodity-futures family is unpriced, and the NVDA series is refused for exactly the
+  kind of jump a market-making book would most need to quote through.
 - **Continuity:** the equity, ETF and crypto families are complete to 2026-11-25 with no missing
   sessions in the crypto family (1,016 bars, none missing); the FX family carries 307 bars with 6
   missing sessions each; the two index series (COMP, NDX) end one session behind at 2026-11-24.
@@ -45,6 +45,6 @@ Within the limits of the data that exists:
 A quote or depth field on the instrument record, or an order in the ledger that is not a market
 order — either would make this patrol able to state a spread and a depth instead of an absence.
 Until then the honest report is this one, and the choice of what to build or retire sits with the
-owner on `dec_af90q`.
+owner.
 
 Simulated capital. No live broker, no real money.

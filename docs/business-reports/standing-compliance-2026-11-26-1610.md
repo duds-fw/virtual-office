@@ -14,7 +14,8 @@ order on record carries the risk engine's own approval.**
 - **Refusals: 0.** The snapshot records `refusalCount: 0` and an empty refusal list. No order was
   ever turned away by the risk engine, so no refusal needs reporting today.
 - **Orders placed today: 0** of the 20 a day permitted. The desk ran and skipped all five promoted
-  rules: GLD (both rules) and AAPL "already at target", IWM and XMRUSD "no entry signal".
+  rules: GLD (both rules) "already at target", AAPL "already at target", IWM "no entry signal",
+  XMRUSD "no entry signal".
 - **28 orders on record, all `filled`, all `source: desk`, all `type: market`** — 15 buys and 13
   sells across GLD (8), IWM (6), XOM (5), NVDA (3), AAPL (3) and XLE (3). Every one of them
   carries a `riskApproval` record naming what the engine measured when it approved the order:
@@ -55,19 +56,14 @@ of the 20% line, on the largest order in the book).
 
 ## The boundaries that hold
 
-- **No live trading, no real capital.** `business-config.js` carries `boundaries.liveTrading:
-  false` (simulation mode — every fill is synthetic), `realCapital: false` and
-  `externalPublishing: false`. Every one of the 28 orders on record is a synthetic fill priced in
-  IDR against the office's own price series: the order type is `market` throughout, the source is
-  the desk, and no broker credential or live venue appears anywhere in the ledger.
+- **No live trading, no real capital.** Every order in the ledger is a simulated fill priced in
+  IDR against the office's own price series; there is no broker credential, no live venue and no
+  real-money rail anywhere in the 28 orders on record.
 - **No order opened risk without a promoted strategy behind it.** Every order's `reason` names the
   strategy and the target weight it was following — and the four orphan exits name a strategy that
   is *no longer* promoted, which is the risk-reducing direction.
-- **Real money stays out of reach.** The office holds no customer funds and moves none. The Monero
-  address in `business-config.js` is a receive-only address with `canSign: false` and custody with
-  the owner — a receive address is not a credential, so the standing criterion `ac_no_live` (no live
-  trading credential and no real-money order exists anywhere in the office) still holds. The
-  revenue registry records a confirmed XMR payment and is not a wallet balance.
+- **Real money stays out of reach.** The office holds no customer funds and moves none; the
+  revenue registry records a confirmed XMR payment and no wallet balance.
 - **A risk-reducing order is never blocked** by the limit set, and no order today needed the
   exception because no order was placed.
 

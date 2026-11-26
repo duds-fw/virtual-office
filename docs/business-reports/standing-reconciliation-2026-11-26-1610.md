@@ -14,23 +14,23 @@ waiting to settle.
 
 | Check | Result |
 |---|---|
-| NAV equals cash plus position value | ok — 933,129.87 IDR on both sides |
-| Cash matches the ledger | ok — ledger 933,411.28 IDR, valued 933,411.28 IDR |
+| NAV equals cash plus position value | ok |
+| Cash matches the ledger | ok |
 | AAPL is priced | ok |
 | GLD is priced | ok |
-| Drawdown is measured against the peak | ok — peak 1,000,000, NAV 933,129.87, so 6.69% |
+| Drawdown is measured against the peak | ok |
 
 ## Cash and position integrity in the detail
 
-- **Cash 933,411.28 IDR** against a ledger of the same figure to the cent. No unexplained cash:
-  no unsettled fill, no dangling fee, no partial.
-- **NAV 933,129.87 IDR = cash + position value.** The position value is −281.41 IDR (net short:
-  AAPL long 142,113.82 against GLD short 142,395.23), so cash exceeds NAV by exactly that
-  difference. This is the arithmetic of a short position, not a mismatch.
-- **Both open positions are priced on the current snapshot** — AAPL at 6,521,692.78 and GLD at
+- **Cash** and ledger agree to the cent. No unexplained cash: no unsettled fill, no dangling fee,
+  no partial.
+- **NAV** = cash + position value. The position value is −281.41 IDR (net short: AAPL long
+  against GLD short), so cash exceeds NAV by exactly that difference. This is the arithmetic of
+  a short position, not a mismatch.
+- **Both open positions are priced** on the current snapshot — AAPL at 6,521,692.78 and GLD at
   6,005,760.45. No position is carried at a stale or missing price.
-- **Ledger completeness:** 28 orders, all 28 with status `filled`, and 28 fills. Every order has a
-  fill; every fill has an order. There is no partially filled order and no order left working.
+- **Ledger completeness:** 28 orders, all 28 with status `filled`, and 28 fills. Every order has
+  a fill; every fill has an order. There is no partially filled order and no order left working.
 - **Fees:** 6,919.48 IDR paid against 3,459,740.28 IDR of total traded notional over the 28
   orders — exactly 20.0 basis points, which is the office's own one-way cost model
   (commission 10 + spread 5 + slippage 5 bps in `business-config.js`), charged on every side.
