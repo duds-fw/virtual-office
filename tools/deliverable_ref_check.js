@@ -15,6 +15,14 @@
  *   - a doc deliverable with no ref, and a code deliverable with a SHA ref,
  *     are accepted
  *   - a deliverable planted straight into the state is refused at acceptance
+ *   - a qualified ref "<repository>:<path>" resolves against the office's
+ *     repository registry: an existing file in a registered repository is
+ *     accepted, and an unknown repository, an unavailable repository, a path
+ *     escaping the repository, an absolute path and a missing file are all
+ *     refused with the same reason
+ *   - an office-root ref is unaffected by the registry: it resolves in the
+ *     office root whether or not the registry can be read, and a path that
+ *     merely contains a colon is still an office-root path
  *
  * Run against an isolated state directory AND an isolated office root: the
  * harness never touches live office data and writes nothing into the
@@ -33,11 +41,29 @@ const SCRATCH_ROOT = path.join(os.tmpdir(), `deliverable-ref-office-${process.pi
 fs.mkdirSync(path.join(SCRATCH_ROOT, 'docs'), { recursive: true });
 process.env.AGENCY_ROOT = SCRATCH_ROOT;
 
+// The repository registry is read from the office's own tree, so the harness
+// points it at a scratch registry too. The scratch registry names a scratch
+// repository, a repository whose directory does not exist, and an entry that
+// is not an absolute path — the three ways a registry entry can be unusable.
+const SCRATCH_REPO = path.join(os.tmpdir(), `deliverable-ref-repo-${process.pid}`);
+fs.mkdirSync(path.join(SCRATCH_REPO, 'docs'), { recursive: true });
+fs.writeFileSync(path.join(SCRATCH_REPO, 'docs', 'artifact.md'), '# artifact\n');
+const SCRATCH_REGISTRY = path.join(os.tmpdir(), `deliverable-ref-registry-${process.pid}.json`);
+fs.writeFileSync(SCRATCH_REGISTRY, JSON.stringify({
+  scratch: SCRATCH_REPO,
+  gone: path.join(os.tmpdir(), `deliverable-ref-absent-${process.pid}`),
+  relative: 'not/an/absolute/path',
+}));
+
 // The state dir, wired through the same AGENCY_STATE_DIR mechanism agency.js
 // reads at load time. The guard decides: the live office state is never
 // destroyed, whatever the environment says.
-const { prepareState } = require('./test-state');
+const { prepareState, useRepositoriesFile } = require('./test-state');
 const STATE = prepareState('/tmp/deliverable-ref-test');
+// The registry is wired the same way, through the harness guard: the live
+// registry names real trees on this host, and this run's assertions must not
+// depend on what it contains.
+useRepositoriesFile(SCRATCH_REGISTRY);
 
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 
@@ -204,8 +230,108 @@ const DOC_ROLE = roleFor('Planning', 'product_owner_product_manager');
     agency.load().tasks.find((x) => x.id === t.id).status !== 'done');
 }
 
+console.log('--- a qualified ref names the repository it lives in ---');
+
+// 12. A qualified ref to an existing file in a registered repository is
+//     accepted.
+{
+  const t = agency.createTask({ title: 'Qualified ref resolves', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const ok = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'The artifact', ref: 'scratch:docs/artifact.md' } }, CALLER);
+  check('a qualified ref naming a file in a registered repository is accepted',
+    ok.ok === true, JSON.stringify(ok));
+  const stored = agency.load().tasks.find((x) => x.id === t.id);
+  check('the qualified ref is stored verbatim',
+    !!stored && stored.deliverable && stored.deliverable.ref === 'scratch:docs/artifact.md',
+    JSON.stringify(stored && stored.deliverable));
+}
+
+// 13. A qualified ref naming an unknown repository is refused.
+{
+  const t = agency.createTask({ title: 'Unknown repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const unknown = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Elsewhere', ref: 'nowhere:docs/artifact.md' } }, CALLER);
+  check('a qualified ref naming an unknown repository is refused',
+    unknown.ok === false && unknown.reason === 'unresolved_deliverable_ref', JSON.stringify(unknown));
+  check('the refusal names the unknown repository',
+    !!(unknown.errors && unknown.errors[0] && unknown.errors[0].includes('nowhere')),
+    JSON.stringify(unknown.errors));
+}
+
+// 14. A qualified ref naming a registered repository whose directory is gone
+//     is refused: the registry entry is known but not usable.
+{
+  const t = agency.createTask({ title: 'Unavailable repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const gone = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Gone', ref: 'gone:docs/artifact.md' } }, CALLER);
+  check('a qualified ref naming an unavailable repository is refused',
+    gone.ok === false && gone.reason === 'unresolved_deliverable_ref', JSON.stringify(gone));
+  const t2 = agency.createTask({ title: 'Relative registry entry', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const relative = agency.updateTask(t2.id, { deliverable: { kind: 'doc', summary: 'Relative', ref: 'relative:docs/artifact.md' } }, CALLER);
+  check('a qualified ref naming a registry entry that is not an absolute path is refused',
+    relative.ok === false && relative.reason === 'unresolved_deliverable_ref', JSON.stringify(relative));
+}
+
+// 15. A qualified ref cannot escape the repository it names.
+{
+  const t = agency.createTask({ title: 'Qualified ref escapes', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const escape = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Outside', ref: 'scratch:../../etc/hosts' } }, CALLER);
+  check('a qualified ref escaping the repository is refused',
+    escape.ok === false && escape.reason === 'unresolved_deliverable_ref', JSON.stringify(escape));
+}
+
+// 16. The path part of a qualified ref is relative, like every other ref.
+{
+  const t = agency.createTask({ title: 'Qualified ref is absolute', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const absolute = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Absolute', ref: `scratch:${SCRATCH_REPO}/docs/artifact.md` } }, CALLER);
+  check('a qualified ref with an absolute path is refused',
+    absolute.ok === false && absolute.reason === 'unresolved_deliverable_ref', JSON.stringify(absolute));
+}
+
+// 17. A qualified ref naming a file the repository does not hold is refused.
+{
+  const t = agency.createTask({ title: 'Qualified ref missing file', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const missing = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Phantom', ref: 'scratch:docs/phantom.md' } }, CALLER);
+  check('a qualified ref naming a missing file is refused',
+    missing.ok === false && missing.reason === 'unresolved_deliverable_ref', JSON.stringify(missing));
+  const t2 = agency.createTask({ title: 'Qualified ref with no path', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const empty = agency.updateTask(t2.id, { deliverable: { kind: 'doc', summary: 'Empty', ref: 'scratch:' } }, CALLER);
+  check('a qualified ref with no path is refused',
+    empty.ok === false && empty.reason === 'unresolved_deliverable_ref', JSON.stringify(empty));
+}
+
+// 18. An office-root ref is unaffected by the registry, and a path that
+//     merely contains a colon is still an office-root path.
+{
+  fs.writeFileSync(path.join(SCRATCH_ROOT, 'docs', 'odd:name.md'), '# odd\n');
+  const t = agency.createTask({ title: 'Office root ref with a colon', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const odd = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Odd name', ref: 'docs/odd:name.md' } }, CALLER);
+  check('a path containing a colon is still an office-root path',
+    odd.ok === true, JSON.stringify(odd));
+}
+
+// 19. A registry that cannot be read refuses every qualified ref, and leaves
+//     office-root refs alone.
+{
+  const saved = fs.readFileSync(SCRATCH_REGISTRY, 'utf8');
+  fs.writeFileSync(SCRATCH_REGISTRY, '{ not json');
+  const t = agency.createTask({ title: 'Registry unreadable', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const broken = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Broken registry', ref: 'scratch:docs/artifact.md' } }, CALLER);
+  check('a qualified ref is refused when the registry cannot be read',
+    broken.ok === false && broken.reason === 'unresolved_deliverable_ref', JSON.stringify(broken));
+  const t2 = agency.createTask({ title: 'Office root ref, broken registry', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  fs.writeFileSync(path.join(SCRATCH_ROOT, 'docs', 'plain.md'), '# plain\n');
+  const plain = agency.updateTask(t2.id, { deliverable: { kind: 'doc', summary: 'Plain', ref: 'docs/plain.md' } }, CALLER);
+  check('an office-root ref still resolves when the registry cannot be read',
+    plain.ok === true, JSON.stringify(plain));
+  fs.writeFileSync(SCRATCH_REGISTRY, saved);
+  const t3 = agency.createTask({ title: 'Registry restored', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const restored = agency.updateTask(t3.id, { deliverable: { kind: 'doc', summary: 'Restored', ref: 'scratch:docs/artifact.md' } }, CALLER);
+  check('a qualified ref resolves again once the registry is readable',
+    restored.ok === true, JSON.stringify(restored));
+}
+
 // The scratch office root belongs to this run alone: nothing is left behind.
 fs.rmSync(SCRATCH_ROOT, { recursive: true, force: true });
+fs.rmSync(SCRATCH_REPO, { recursive: true, force: true });
+fs.rmSync(SCRATCH_REGISTRY, { force: true });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

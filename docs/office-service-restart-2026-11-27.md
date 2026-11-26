@@ -1,6 +1,6 @@
 # Office service restart — 2026-11-27
 
-Result (one line): The office had been serving code from **2026-11-19** — the deliverable-ref guard committed on 2026-11-22 was never live, and it had already cost two task closures on a file that does not exist; the service was restarted, the guard is now enforced by the running office (verified live), the owner channel was made unable to take a tick down with it, the cause of the channel's connection failure was isolated and fixed (Node's 250 ms address-attempt window against a ~269 ms handshake), the office now reports its own drift instead of discovering it from a bad closure, and the deliverable contract for work in another repository has been put to the owner as a decision (`dec_vz6lz`).
+Result (one line): The office had been serving code from **2026-11-19** — the deliverable-ref guard committed on 2026-11-22 was never live, and it had already cost two task closures on a file that does not exist; the service was restarted, the guard is now enforced by the running office (verified live), the owner channel was made unable to take a tick down with it, the cause of the channel's connection failure was isolated and fixed (Node's 250 ms address-attempt window against a ~269 ms handshake), the office now reports its own drift instead of discovering it from a bad closure, and the deliverable contract for work in another repository was decided by the owner (`dec_vz6lz`: qualified ref) and is now implemented.
 
 ## Current state of the office (measured 2026-11-27, 00:50–01:20 CST)
 
@@ -67,7 +67,7 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 
 **Applied (section 4):** the office now records the commit it booted with and reports its own drift on every tick (`service_drift` in the tick's state block). A serving file that moved — committed or not — is STALE and says so in the lead's state block; `tools/service_drift_check.js` is the check, and it fails when the running office is stale. The office's own standard (D12.3) still holds: the fix makes the delay *visible*, it does not make the restart unnecessary.
 
-### Finding 2 — The guard resolves one root, and the office's rules allow a deliverable in another repository
+### Finding 2 — The guard resolves one root, and the office's rules allow a deliverable in another repository — **closed this tick**
 
 **Claim:** `deliverable-ref.js` resolves every ref against the office root alone. The office's own tick brief allows a task whose brief names another repository (the client repo) to write and commit there, with the ref recorded relative to *that* root — the guard would refuse such a ref as "names no file in the office root".
 
@@ -94,6 +94,16 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 
 **The implementation waits for the answer.** Nothing in the office's current work depends on it, and nothing was changed to pretend otherwise.
 
+**Owner answer (2026-11-27):** the owner chose **(b) qualified ref** — *"Qualified ref (recommended)"*. The deliverable contract for work outside the office root is now `<repository>:<path>` against a small registry; office-root refs and commit SHAs keep their meaning exactly as before, and the task shape does not move.
+
+**Applied (this tick):** the office now knows which tree a deliverable belongs to, and the ambiguity the finding named is gone — the same relative path can name two files in two repositories without either being ambiguous.
+
+- The registry is `config/repositories.json` — a flat map of repository name to the directory that repository lives in (`lims`, `stocks`). Its path is owned by `office-paths.js` (`REPOSITORIES_FILE`, overridable with `AGENCY_REPOSITORIES_FILE`), the one place the office turns the environment into paths. The registry is read from the office's own tree (`ROOT`), not from the instance's deliverables tree, so a scratch instance never inherits the live registry.
+- `deliverable-ref.js` resolves a qualified ref: the part before the colon names a registered repository, the part after it is a path relative to that repository's root. A repository name that cannot be written in a ref (it carries a slash, a dot or a space) is not a name, so an ordinary path that happens to contain a colon stays an ordinary office-root path.
+- Every refusal keeps the reason code `unresolved_deliverable_ref` and the office-root messages are unchanged. An unknown repository, a registered repository whose directory is gone, a path escaping the repository, an absolute path part and a registry that cannot be read are all refused the same way.
+- The tick brief now tells the lead how to record such a deliverable, and `docs/sop-virtual-office.md` (§4.2 and the DoD) states the qualified-ref rule beside the office-root rule.
+- Checked by `tools/deliverable_ref_check.js`: a qualified ref to an existing file in a registered repository is accepted and stored verbatim; an unknown repository, an unavailable repository, an escaping path, an absolute path, a missing file and an empty path are refused; a colon-bearing path is still an office-root path; and an office-root ref still resolves when the registry cannot be read.
+
 ### Finding 3 — The Telegram transport failure was Node's 250 ms address-attempt window against a ~269 ms handshake (fixed)
 
 **Claim:** Node 20 enables Happy Eyeballs by default, and its window is shorter than this host's handshake to Telegram. `net.getDefaultAutoSelectFamily()` is `true` and `net.getDefaultAutoSelectFamilyAttemptTimeout()` is **250 ms**; the IPv4 TCP handshake to `149.154.166.110:443` takes **~269 ms**. The first attempt is therefore aborted at 250 ms, the fallback IPv6 address `2001:67c:4e8:f004::9` has no route on this host, and the connection fails with **ETIMEDOUT**. The mechanism was **not established** when this finding was first written; it is established now, and it is fixed.
@@ -114,5 +124,7 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 - **Do not re-open the historical refs of the other repositories.** 35 closed deliverables live outside the office root, by the office's own rule; the guard does not judge them again, and none of them is a task in flight.
 - **Do not treat the restart as the fix for drift.** The restart clears today's drift; what reports the next one is the `service_drift` line in the tick's state block (Finding 1, closed).
 - **Do not ignore a `STALE` service_drift line.** It means the office is running older code than its tree — the exact condition that let a task close on a file that never existed. Restart the service (between ticks), and commit before restarting. A `moved` line is not staleness: only the office root's modules are loaded by the process.
-- **Do not start work in another repository until the owner answers `dec_vz6lz`.** The guard refuses to store a deliverable that is not a file under the office root, so such a task could do the work and then be unable to record it. The decision is with the owner; the office's answer is (b) qualified ref.
+- **Do not record a deliverable from another repository as a bare relative path.** A relative path is read against the office root, so `docs/report.md` written in the LIMS repository would be judged against a file that does not exist there. The owner's answer (`dec_vz6lz`, option b) is the qualified ref: `lims:docs/report.md`, with the repository registered in `config/repositories.json`. An unregistered repository is refused, by design.
+- **Do not add a repository to the registry speculatively.** Every entry widens what a deliverable may claim; add one when a task's brief names that repository.
+- **Do not weaken the office-root rule to fit the qualified one.** An unqualified ref still means "a file under the office root", and the refusal code stays `unresolved_deliverable_ref`; a qualified ref that cannot be resolved is refused exactly like an office-root ref that cannot be resolved.
 - **Do not re-derive the numbers in this record**: the process start time, the commit list and the probe response are the evidence, and they were measured at 00:50–01:20 CST on 2026-11-27.

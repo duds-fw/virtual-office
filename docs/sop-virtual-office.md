@@ -412,7 +412,11 @@ Outside the lane, completion stays `advanceTask()`'s job: a status write of
 `done` from any other status is refused with `completion_requires_advance`.
 Acceptance requires a deliverable naming what the work produced, and refuses
 a deliverable whose reference does not resolve to a file in the office root
-(`unresolved_deliverable_ref`). The executor **MUST NOT** accept its own work
+(`unresolved_deliverable_ref`). A deliverable committed in another repository
+is recorded as a **qualified ref**, `<repository>:<path>` — for example
+`lims:docs/13-deployment/operations-runbook.md` — and resolves against the
+office's repository registry (`config/repositories.json`); an unregistered
+repository is refused with the same reason. The executor **MUST NOT** accept its own work
 (`self_acceptance_forbidden`).
 
 ### 4.3 Gates
@@ -506,7 +510,9 @@ A task **MUST NOT** be marked `done` until:
 2. The phase gate is approved (`SOP-4.3`).
 3. A `deliverable` is recorded — summary, kind, and a reference where the kind
    is `code`. A reference that is not a commit SHA must resolve to a file in
-   the office root; one that does not is refused with
+   the office root, or — as a qualified ref `<repository>:<path>` — to a file
+   in a repository of the office's registry (`config/repositories.json`); one
+   that does not is refused with
    `unresolved_deliverable_ref`. `[designed]`
 4. The code, if any, is committed. `[shipped]` — standing rule,
    `AGENTS.md` §"Version control".

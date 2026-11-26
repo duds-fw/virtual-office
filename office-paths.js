@@ -2,12 +2,13 @@
 /**
  * office-paths.js — the one place that turns the office's environment into paths.
  *
- * The office has three environment variables that name a file or a directory:
+ * The office has four environment variables that name a file or a directory:
  *
  *   AGENCY_STATE_DIR           the state directory the office keeps its book in
  *   AGENCY_ROOT                the tree this instance owns (its deliverables)
  *   AGENCY_CREDENTIALS_FILE    the credential store
  *   AGENCY_OWNER_SECRET_FILE   the owner's plaintext credential, for automation
+ *   AGENCY_REPOSITORIES_FILE   the registry of repositories a deliverable may live in
  *
  * Every one of them used to be read in more than one module, and the modules
  * did not agree: the credential CLI resolved the store as
@@ -25,6 +26,11 @@
  *   OFFICE_ROOT        = AGENCY_ROOT      ? resolve(AGENCY_ROOT)      : <root>
  *   CREDENTIALS_FILE   = AGENCY_CREDENTIALS_FILE ? resolve(...) : <state dir>/credentials.json
  *   OWNER_SECRET_FILE  = AGENCY_OWNER_SECRET_FILE  ? resolve(...) : ~/.config/virtual-office/owner.secret
+ *   REPOSITORIES_FILE  = AGENCY_REPOSITORIES_FILE ? resolve(...) : <root>/config/repositories.json
+ *
+ * The repository registry sits with the office's own configuration rather than
+ * under OFFICE_ROOT: it names trees the office does not own, so it is not a
+ * deliverable and must not travel with the deliverables of a scratch instance.
  *
  * The environment is read once, when this module loads, and the answer is
  * cached: every module that requires it therefore reads the same path, and a
@@ -61,10 +67,24 @@ const OWNER_SECRET_FILE = process.env.AGENCY_OWNER_SECRET_FILE
   ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
   : path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
 
+/**
+ * The registry of repositories a deliverable may live in, outside the office
+ * root. It maps a repository name to the directory that repository lives in:
+ *
+ *   { "lims": "/home/lims", "stocks": "/home/stocks/virtual-office" }
+ *
+ * The registry is configuration, not a deliverable, so it is read from the
+ * office's own tree (ROOT), never from the instance's deliverables tree.
+ */
+const REPOSITORIES_FILE = process.env.AGENCY_REPOSITORIES_FILE
+  ? path.resolve(process.env.AGENCY_REPOSITORIES_FILE)
+  : path.join(ROOT, 'config', 'repositories.json');
+
 module.exports = {
   ROOT,
   STATE_DIR,
   OFFICE_ROOT,
   CREDENTIALS_FILE,
   OWNER_SECRET_FILE,
+  REPOSITORIES_FILE,
 };

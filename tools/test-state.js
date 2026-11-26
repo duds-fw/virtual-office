@@ -415,9 +415,34 @@ function useStateDir(dir) {
   return process.env.AGENCY_STATE_DIR;
 }
 
+/**
+ * Point the office's modules at a repository registry of this harness's choosing.
+ *
+ * The registry names the repositories a deliverable may live in, so it decides
+ * what a deliverable may claim. A harness that exercises qualified refs must
+ * not use the office's live registry: that one names real trees on this host,
+ * and the harness's own assertions must not depend on what they contain. The
+ * harness's registry therefore has to live in scratch space, and this function
+ * refuses any other path.
+ *
+ * Must run before any office module loads — the modules resolve the registry
+ * once, when they load.
+ */
+function useRepositoriesFile(file) {
+  const resolved = path.resolve(file);
+  if (!isScratch(resolved)) {
+    throw new Error(
+      `${resolved} is not scratch space (${scratchRoots().join(', ')}) — a harness may only name a scratch registry`
+    );
+  }
+  process.env.AGENCY_REPOSITORIES_FILE = resolved;
+  return resolved;
+}
+
 module.exports = {
   prepareState,
   useStateDir,
+  useRepositoriesFile,
   resolveStateDir,
   liveStateDirs,
   isScratch,

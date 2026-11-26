@@ -18,6 +18,9 @@
  *   4. the CLI writes to — and prints — the same store the office reads
  *   5. no office module other than office-paths.js turns those environment
  *      variables into a path
+ *   6. the repository registry follows the office's own tree, not the
+ *      deliverables tree of an instance, and AGENCY_REPOSITORIES_FILE names
+ *      it outright
  *
  * office-paths.js reads the environment once, when it loads, so every
  * environment case is evaluated in a child process. Nothing here touches the
@@ -46,6 +49,7 @@ function baseEnv(overrides) {
   delete env.AGENCY_CREDENTIALS_FILE;
   delete env.AGENCY_OWNER_SECRET_FILE;
   delete env.AGENCY_ROOT;
+  delete env.AGENCY_REPOSITORIES_FILE;
   return { ...env, ...(overrides || {}) };
 }
 
@@ -91,6 +95,24 @@ console.log('--- the resolution rule ---');
     baseEnv({ AGENCY_STATE_DIR: SCRATCH, AGENCY_CREDENTIALS_FILE: named }), 'CREDENTIALS_FILE');
   check('an explicit store wins over the state directory',
     both === named, both);
+
+  // The repository registry sits with the office's own configuration, not with
+  // the deliverables of an instance: a scratch instance must not inherit the
+  // live registry, and the office must not lose it.
+  const registry = resolveInChild(baseEnv(), 'REPOSITORIES_FILE');
+  check('the default repository registry is <office root>/config/repositories.json',
+    registry === path.join(OFFICE_ROOT, 'config', 'repositories.json'), registry);
+
+  const scratchRoot = path.join(SCRATCH, 'instance');
+  const registryElsewhere = resolveInChild(baseEnv({ AGENCY_ROOT: scratchRoot }), 'REPOSITORIES_FILE');
+  check('the registry follows the office tree, not the instance deliverables tree',
+    registryElsewhere === path.join(OFFICE_ROOT, 'config', 'repositories.json'), registryElsewhere);
+
+  const namedRegistry = path.join(SCRATCH, 'named-repositories.json');
+  const explicitRegistry = resolveInChild(
+    baseEnv({ AGENCY_REPOSITORIES_FILE: namedRegistry }), 'REPOSITORIES_FILE');
+  check('AGENCY_REPOSITORIES_FILE names the registry outright',
+    explicitRegistry === namedRegistry, explicitRegistry);
 }
 
 console.log('--- the CLI writes to, and prints, the resolved store ---');
@@ -149,7 +171,7 @@ console.log('--- one owner of the office paths ---');
     'foundry-inbox.js',
     'foundry-outbox.js',
   ]);
-  const VARIABLES = ['AGENCY_STATE_DIR', 'AGENCY_CREDENTIALS_FILE', 'AGENCY_OWNER_SECRET_FILE'];
+  const VARIABLES = ['AGENCY_STATE_DIR', 'AGENCY_CREDENTIALS_FILE', 'AGENCY_OWNER_SECRET_FILE', 'AGENCY_REPOSITORIES_FILE'];
   const READ = new RegExp(
     `process\\.env(?:\\.|\\[)\\s*['"]?(${VARIABLES.join('|')})['"]?`,
     'g');
@@ -189,9 +211,9 @@ console.log('--- one owner of the office paths ---');
   check('office-paths.js is the module that reads them',
     VARIABLES.every((v) => ownerSrc.includes(`process.env.${v}`)),
     VARIABLES.filter((v) => !ownerSrc.includes(`process.env.${v}`)).join(', '));
-  check('office-paths.js exports exactly the five office paths',
+  check('office-paths.js exports exactly the six office paths',
     Object.keys(require(OFFICE_PATHS)).sort().join(',')
-      === 'CREDENTIALS_FILE,OFFICE_ROOT,OWNER_SECRET_FILE,ROOT,STATE_DIR',
+      === 'CREDENTIALS_FILE,OFFICE_ROOT,OWNER_SECRET_FILE,REPOSITORIES_FILE,ROOT,STATE_DIR',
     Object.keys(require(OFFICE_PATHS)).sort().join(','));
 }
 
