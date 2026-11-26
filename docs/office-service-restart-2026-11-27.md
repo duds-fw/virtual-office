@@ -1,6 +1,6 @@
 # Office service restart — 2026-11-27
 
-Result (one line): The office had been serving code from **2026-11-19** — the deliverable-ref guard committed on 2026-11-22 was never live, and it had already cost two task closures on a file that does not exist; the service was restarted, the guard is now enforced by the running office (verified live), the owner channel was made unable to take a tick down with it, the cause of the channel's connection failure was isolated and fixed (Node's 250 ms address-attempt window against a ~269 ms handshake), and the office now reports its own drift instead of discovering it from a bad closure.
+Result (one line): The office had been serving code from **2026-11-19** — the deliverable-ref guard committed on 2026-11-22 was never live, and it had already cost two task closures on a file that does not exist; the service was restarted, the guard is now enforced by the running office (verified live), the owner channel was made unable to take a tick down with it, the cause of the channel's connection failure was isolated and fixed (Node's 250 ms address-attempt window against a ~269 ms handshake), the office now reports its own drift instead of discovering it from a bad closure, and the deliverable contract for work in another repository has been put to the owner as a decision (`dec_vz6lz`).
 
 ## Current state of the office (measured 2026-11-27, 00:50–01:20 CST)
 
@@ -79,7 +79,20 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 
 **Not established:** whether a task for another repository is planned; the board carries none in any status.
 
-**Proposal (not applied here):** the guard needs to know which root a task's deliverable belongs to before it can resolve a ref against it. That is a design decision about the deliverable contract, not a patch.
+**Measured further (2026-11-27, this tick):**
+
+- The refusal lands on the **deliverable write** itself — `agency.js:2805` (`setDeliverable`), and again on the transition (`agency.js:1984`) and on acceptance (`agency.js:2179`). A task delivering into another repository cannot record what it produced, so it can never be submitted and can never be closed: the block is on the work, not on the paperwork.
+- All **35** external deliverables are `kind: doc` and are recorded as **repo-relative paths** — exactly the form the brief prescribes ("a path relative to that root"). Their task briefs are empty, and **no board field names a repository**: the office has nowhere to put the root it would need.
+- **No collision today** — none of the 35 also exists under the office root — but both trees carry a `docs/` directory, so the same relative path can name two different files. An unqualified ref is therefore ambiguous the moment two repositories share a path.
+- **Affected work today: none.** The board carries no task for another repository, so this is a latent block, not a lost task.
+
+**Decision raised, not a patch (this tick): `dec_vz6lz`**, delivered to the owner over the owner channel. The guard needs to know which root a deliverable belongs to, and the shape of that answer changes the office's deliverable contract — the owner's call, not the tick's:
+
+- **(b) Qualified ref (recommended)** — an external deliverable is recorded as `<repository>:<path>`, e.g. `lims:docs/13-deployment/operations-runbook.md`, resolved against a small registry of known repositories. Office-root refs are unchanged; the deliverable stays self-describing; the task shape does not move.
+- **(a) Task declares its repository** — closest to the brief's wording (the task names the repo), but it changes the board's task shape and every task-creation path.
+- **(c) Office root only** — drop the client-repository exception from the brief; every deliverable is an office-root file or a commit SHA. Simplest and safest, and it costs the office its ability to deliver documents into another repository.
+
+**The implementation waits for the answer.** Nothing in the office's current work depends on it, and nothing was changed to pretend otherwise.
 
 ### Finding 3 — The Telegram transport failure was Node's 250 ms address-attempt window against a ~269 ms handshake (fixed)
 
@@ -101,4 +114,5 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 - **Do not re-open the historical refs of the other repositories.** 35 closed deliverables live outside the office root, by the office's own rule; the guard does not judge them again, and none of them is a task in flight.
 - **Do not treat the restart as the fix for drift.** The restart clears today's drift; what reports the next one is the `service_drift` line in the tick's state block (Finding 1, closed).
 - **Do not ignore a `STALE` service_drift line.** It means the office is running older code than its tree — the exact condition that let a task close on a file that never existed. Restart the service (between ticks), and commit before restarting. A `moved` line is not staleness: only the office root's modules are loaded by the process.
+- **Do not start work in another repository until the owner answers `dec_vz6lz`.** The guard refuses to store a deliverable that is not a file under the office root, so such a task could do the work and then be unable to record it. The decision is with the owner; the office's answer is (b) qualified ref.
 - **Do not re-derive the numbers in this record**: the process start time, the commit list and the probe response are the evidence, and they were measured at 00:50–01:20 CST on 2026-11-27.
