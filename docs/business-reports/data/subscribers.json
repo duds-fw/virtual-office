@@ -1,14 +1,6 @@
 {
   "subscribers": [
     {
-      "subscriberRef": "test-user-2",
-      "plan": "monthly",
-      "amount": 0.01,
-      "txid": "test-txid-1",
-      "evidence": "test evidence",
-      "recordedAt": "2026-11-23T17:25:32.202Z"
-    },
-    {
       "subscriberRef": "manual-user-42",
       "plan": "monthly",
       "amount": 0.01,

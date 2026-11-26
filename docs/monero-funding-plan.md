@@ -27,14 +27,19 @@ below involves a real customer paying for a real deliverable.
 
 ## 1. The engines, ranked by time to first money with zero capital
 
-| # | Engine | First money | Ceiling | Capital | Why it fits Harbor |
-| --- | --- | --- | --- | --- | --- |
-| **A** | Paid intelligence subscription — the office already writes daily research (market briefs, data-integrity audits, strategy theses, standing intel). Package it, price it, deliver it daily, take XMR. | 2–6 weeks | $500–5,000/mo | 0 | The content pipeline already runs every business day; it needs packaging, a price, a distribution list and a payment rail — not new research |
-| **B** | Paid engineering work for external clients — Harbor originates the commercial side (the need, the quote, the acceptance), Foundry implements under the existing interoffice handoff. | 3–8 weeks (needs one human sale) | $1k–20k per job | 0 | The Harbor→Foundry handoff protocol already exists (`project_proposal → proposal_ack → … → accepted`) |
-| **C** | Bounties and paid issues — the office ships real PRs against real repos and claims the bounty. Small, repeatable, no sales. | 1–2 weeks | $50–800/job | 0 | The build role is productive unattended; this is the fastest cash-per-hour engine |
-| **D** | Signal/alert API tier — the desk's machine work (integrity verdicts, candidate sweeps, XMR alerts) sold as a paid feed on top of the free brief. | after A | $50–300/mo | 0 | Reuses the desk's existing output; a paid tier on top of a free product |
+| # | Engine | First money | Ceiling | Price point | Payout rail | Capital | Why it fits Harbor |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **A** | Paid intelligence subscription — the office already writes daily research (market briefs, data-integrity audits, strategy theses, standing intel). Package it, price it, deliver it daily, take XMR. | 2–6 weeks | $500–5,000/mo | **0.01 XMR/month** (approved D13, 2026-11-23) | Buyer pays XMR straight to `wallet.address`; no exchange account, no KYC | 0 | The content pipeline already runs every business day; it needs packaging, a price, a distribution list and a payment rail — not new research |
+| **B** | Paid engineering work for external clients — Harbor originates the commercial side (the need, the quote, the acceptance), Foundry implements under the existing interoffice handoff. | 3–8 weeks (needs one human sale) | $1k–20k per job | **0.05 XMR per one-off Monero tooling report** (approved D13, 2026-11-23); larger client work is quoted per job in XMR | XMR to `wallet.address` for the tooling line; client work quoted in XMR on the same rail | 0 | The Harbor→Foundry handoff protocol already exists (`project_proposal → proposal_ack → … → accepted`) |
+| **C** | Bounties and paid issues — the office ships real PRs against real repos and claims the bounty. Small, repeatable, no sales. | 1–2 weeks | $50–800/job | **Platform-set** — the office does not price a bounty; the figure is the platform's own ($50–800/job) | Platform pays USD/USDT; it reaches the wallet only through the `proj_pmzhpx` acquisition path (P2P, no KYC exchange), unless the platform pays XMR directly | 0 | The build role is productive unattended; this is the fastest cash-per-hour engine |
+| **D** | Signal/alert API tier — the desk's machine work (integrity verdicts, candidate sweeps, XMR alerts) sold as a paid feed on top of the free brief. | after A | $50–300/mo | **0.30 XMR/month — held** until the segment research reports comparable prices (D13) | XMR to `wallet.address` | 0 | Reuses the desk's existing output; a paid tier on top of a free product |
 
 A is the ceiling, C is the near-term cash, B is the big checks, D is a margin on A.
+
+**The first payout target date is 2026-11-28.** It is the last day of the Day 5–7 window in §4,
+anchored on Day 1 = 2026-11-22, the date this plan was written (`71be0c9`). On that date the
+owner publishes the offer and takes the first subscriber; the first payout is deliberately small.
+It is a target the office reports against, not a payment the office can force.
 
 ## 2. The payout rail (the part that makes the wallet the point)
 
@@ -51,39 +56,50 @@ A is the ceiling, C is the near-term cash, B is the big checks, D is a margin on
 
 ## 3. What has to be built (the gap)
 
-Nothing in this office can charge money yet: there is no offer, no payment rail, no
-subscriber registry and no delivery loop for customers. The work is:
+*Status 2026-11-26, from the files in this repository — the gap is closing; three of the five
+items below are built and running, and what remains is stated as it is.*
 
-1. **The offer** — one page: what the buyer gets, how often, the price, how to pay in XMR
-   to the recorded address, and the refund/cancel rule.
-2. **The registry** — a file naming each subscriber, the plan bought, the amount paid and
-   the payment confirmation. **No entry before a payment is confirmed.** The registry is
-   the proof of revenue; the office never counts intent as income.
-3. **The delivery loop** — the daily brief written once and delivered to every subscriber's
-   channel, with a delivery log.
-4. **The reconciliation** — a monthly statement per subscriber, and a statement to the
-   owner: gross collected, minus platform fees, minus what the office spent, net into the
-   wallet.
-5. **The distribution** — where the subscribers come from. This is the part the office
-   cannot do alone and the part the owner is best placed to do (channels, communities,
-   existing network). The office can publish, draft and post; it cannot be a person in a
-   Telegram group.
+1. **The offer** — **built.** `public/offer.html`, served by `server.js`, states the plan price
+   (0.01 XMR/month), the delivery channel and the Monero receive address injected at request
+   time from `business-config.js` → `wallet.address`. The channel is still marked provisional:
+   no external channel is connected.
+2. **The registry** — **built, one entry.** `subscriber-registry.js` writes
+   `docs/business-reports/data/subscribers.json`; it is fail-closed — no entry is written
+   without a confirmed payment. It holds one owner-attested entry (`manual-user-42`, monthly,
+   0.01 XMR, recorded 2026-11-23). On 2026-11-26 a **test fixture** (`test-user-2`,
+   `test-txid-1`, "test evidence") was found in the live file; it recorded no payment, so it was
+   moved out to `docs/business-reports/data/subscribers-removed-fixtures.json` for the audit
+   trail. No customer has paid yet.
+3. **The delivery loop** — **built and running.** `monero-brief.js` writes the day's brief
+   (`docs/business-reports/monero-brief-<date>.md`) and records one delivery per registered
+   subscriber in `docs/business-reports/data/deliveries.log`. First record: 2026-11-26, one
+   delivery. The loop contacts no channel — a delivery record is a local log line.
+4. **The reconciliation** — **partly built.** The owner digest carries the revenue section
+   (collected, spent, net, subscribers) read from the registry. A per-subscriber monthly
+   statement is still missing.
+5. **The distribution** — **still missing.** This is the part the office cannot do alone and
+   the part the owner is best placed to do (channels, communities, existing network). The
+   office can publish, draft and post; it cannot be a person in a Telegram group.
 
 ## 4. First two weeks
 
-| Day | Move | Who |
-| --- | --- | --- |
-| 1–2 | Research task: scan platforms that pay for agent-executable work (bounties, paid issues) and confirm which pay out in XMR or stablecoin. Ship one real PR to a repo with a live bounty. | Engineering + Research |
-| 2–3 | Research task: price the intelligence product against what comparable market-intelligence subscriptions charge, and name the distribution channels reachable from here. | Research |
-| 3–5 | Build task: offer page, subscriber registry, XMR payment instructions, delivery loop for the daily brief. | Engineering |
-| 5–7 | Owner: open the payout account(s), publish the offer, take the first subscriber. The first payout is deliberately small. | Owner |
-| 8–14 | Second engine starts (B: one client brief priced and sent; C: two more bounty PRs). | Office + Owner |
+Day 1 is **2026-11-22**, the date this plan was written (`71be0c9`). Every date below is that
+anchor plus the day numbers in the plan.
+
+| Day | Dates | Move | Who | Status |
+| --- | --- | --- | --- | --- |
+| 1–2 | 2026-11-22 → 11-23 | Research task: scan platforms that pay for agent-executable work (bounties, paid issues) and confirm which pay out in XMR or stablecoin. Ship one real PR to a repo with a live bounty. | Engineering + Research | Scan done (`docs/business-reports/revenue-engine-scan-2026-11-22.md`); no bounty PR shipped yet |
+| 2–3 | 2026-11-23 → 11-24 | Research task: price the intelligence product against what comparable market-intelligence subscriptions charge, and name the distribution channels reachable from here. | Research | Done — prices approved D13 (2026-11-23): 0.01 XMR/month, 0.05 XMR one-off; 0.30 XMR held |
+| 3–5 | 2026-11-24 → 11-26 | Build task: offer page, subscriber registry, XMR payment instructions, delivery loop for the daily brief. | Engineering | Done — offer page, registry, the Monero receive address on the page, and the delivery loop (first brief and first delivery record 2026-11-26) |
+| 5–7 | 2026-11-26 → 11-28 | Owner: open the payout account(s), publish the offer, take the first subscriber. The first payout is deliberately small. | Owner | In progress — owner action. **First payout target date: 2026-11-28** |
+| 8–14 | 2026-11-29 → 12-06 | Second engine starts (B: one client brief priced and sent; C: two more bounty PRs). | Office + Owner | Not started |
 
 ## 5. What success looks like, honestly
 
-- 14 days: the office has *earned* (not simulated) its first XMR, in the wallet, with a
-  confirmation and a registry entry behind it.
-- 30 days: one engine is producing repeatable revenue and the others are priced.
+- 14 days (**by 2026-12-06**): the office has *earned* (not simulated) its first XMR, in the
+  wallet, with a confirmation and a registry entry behind it.
+- 30 days (**by 2026-12-22**): one engine is producing repeatable revenue and the others are
+  priced.
 - The measured figures land in the owner's digest every business day, like every other
   number the office reports — including the days they are zero.
 

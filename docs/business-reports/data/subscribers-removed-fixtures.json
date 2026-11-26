@@ -1,0 +1,15 @@
+{
+  "note": "Entries removed from the live subscriber registry on 2026-11-26 because they record no confirmed payment. The registry rule is: no entry before a payment is confirmed. Kept here for the audit trail, not counted as revenue.",
+  "removedBy": "orchestrator (tick 2026-11-26 16:43)",
+  "reason": "test fixture written into the live registry file: subscriberRef/txid/evidence are placeholders, not a payment confirmation",
+  "entries": [
+    {
+      "subscriberRef": "test-user-2",
+      "plan": "monthly",
+      "amount": 0.01,
+      "txid": "test-txid-1",
+      "evidence": "test evidence",
+      "recordedAt": "2026-11-23T17:25:32.202Z"
+    }
+  ]
+}
