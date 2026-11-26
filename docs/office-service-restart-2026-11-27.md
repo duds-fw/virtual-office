@@ -1,11 +1,11 @@
 # Office service restart — 2026-11-27
 
-Result (one line): The office had been serving code from **2026-11-19** — the deliverable-ref guard committed on 2026-11-22 was never live, and it had already cost two task closures on a file that does not exist; the service was restarted, the guard is now enforced by the running office (verified live), the owner channel was made unable to take a tick down with it, and the cause of the channel's connection failure was isolated and fixed (Node's 250 ms address-attempt window against a ~269 ms handshake).
+Result (one line): The office had been serving code from **2026-11-19** — the deliverable-ref guard committed on 2026-11-22 was never live, and it had already cost two task closures on a file that does not exist; the service was restarted, the guard is now enforced by the running office (verified live), the owner channel was made unable to take a tick down with it, the cause of the channel's connection failure was isolated and fixed (Node's 250 ms address-attempt window against a ~269 ms handshake), and the office now reports its own drift instead of discovering it from a bad closure.
 
 ## Current state of the office (measured 2026-11-27, 00:50–01:20 CST)
 
 - **Board:** 203 tasks, **all `done`**. No `ready`, no `in_progress`, no `backlog`. No task in the review lane. No open escalation (8 raised, all resolved). Gates present: `Development → design_approval`, `Deployment → security_signoff`, neither pending. Current sprint *Router routing rule* is completed with 0 open tasks.
-- **Office git:** HEAD was `44914a9` at the start of the tick, tree clean, nothing pushed. New commits this tick: `5c14993` (the channel verdict fix below), `67d1211` (the transport fix below), and this record's own commits.
+- **Office git:** HEAD was `44914a9` at the start of the tick, tree clean, nothing pushed. New commits this tick: `5c14993` (the channel verdict fix below), `67d1211` (the transport fix below), `fdcb033` (the drift detection below), and this record's own commits.
 - **Serving process before the restart:** `virtual-office.service`, MainPID **2278641**, started **2026-11-19 04:06:08 CST** (`ExecMainStartTimestamp`, `NRestarts=1`), i.e. **7 days 20 hours** of uptime without a restart.
 - **HEAD when that process started:** `1835bd4` ("fix(router): close the three defects the independent review found").
 - **Serving process now:** MainPID **3019097**, started **2026-11-27 01:20:48 CST** (`NRestarts=0`) — the process that serves `67d1211`, the transport fix.
@@ -42,11 +42,19 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 - **Verified live against the serving process.** Everything was committed before the service was touched, then `systemctl restart virtual-office.service` at **01:20:48 CST** (MainPID **3019097**, `NRestarts=0`, active/running) — the third restart of this tick, the first one that loads the transport fix. The live `POST /api/client/notify` that used to answer **400 "fetch failed"** and then **409 `channel_unreachable: ETIMEDOUT`** now answers **HTTP 200** with `{"ok":true,"messageID":327}` in 4.96 s. The office can tell the owner things again, and the message that carried this result was itself delivered over that channel.
 - **The board survived that restart too:** 203 tasks, all `done`, the same task ids as the pre-restart backup `/tmp/opencode/agency.json.bak-3-2026-11-27`, no task in `ready`, `in_progress`, `backlog` or the review lane, 8 escalations raised and all with a `resolvedAt` (0 open). The deliverable-ref guard still refuses the probe: `PATCH /api/agency/task/task_5lw29k` with `ref: docs/__no_such_file__.md` → **409 `unresolved_deliverable_ref`**, refused before any mutation.
 
+**4. The office now knows what it is serving (`fdcb033`, `service-drift.js`).**
+
+- Finding 1 below was recorded as a proposal. This tick applied it, with its own check. The office records the commit it booted with (`state/service.json`, written by the server at boot) and every tick's state block now carries a **`service_drift`** line — the commit being served, the commit the tree is on, and which files moved between them.
+- **What counts as drift:** the office root's `*.js` modules, because those are the modules the process loads. `public/`, `prompt/` and `config/` are read per request, and `docs/`, `tools/` and `state/` are not part of the process at all — a documentation commit is reported as *moved*, not as staleness. A serving file that moved, committed or merely edited in the working tree, is **STALE**.
+- The line the lead reads every tick: `service_drift = STALE (serving 0864f34, tree abc1234; serving code changed: server.js)`.
+- The check `tools/service_drift_check.js` proves that the record round-trips, that the classification is right, that the three verdicts are right (`clean` / `moved` / `stale`), and **that the running office is not stale** — a check that cannot run is a FAIL, never a skip.
+- **The defect proved itself on the way in.** Between this change being committed and the service being restarted, the check was red: the office was serving `0864f34` while its tree held a changed `server.js` — precisely the condition of 2026-11-19 → 2026-11-27, which nothing reported. After the restart the check is green.
+
 ## Findings
 
-### Finding 1 — A code change reaches the serving process only at a restart, and nothing in the office notices
+### Finding 1 — A code change reaches the serving process only at a restart, and nothing in the office notices — **closed this tick**
 
-**Claim:** the office has no drift detection. `9ecfd68` sat committed and unserved for **5 days**, and the harm it was written to prevent happened anyway on 2026-11-24.
+**Claim:** the office had no drift detection. `9ecfd68` sat committed and unserved for **5 days**, and the harm it was written to prevent happened anyway on 2026-11-24.
 
 **Source:** `systemctl show virtual-office.service` (`ExecMainStartTimestamp` 2026-11-19 04:06:08, `NRestarts=1`); `git log --since='2026-11-19 04:00'`; `docs/agency-decisions.md` §D12.3.
 
@@ -54,7 +62,7 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 
 **Risk:** a task can close on a claim nobody can open — the exact failure the guard was written for — while the office's own board says the guard is in place.
 
-**Proposal (not applied here):** the office should learn its own drift — record the commit SHA at boot and report a mismatch in the tick's state block, so the lead sees "the service is serving an old commit" instead of finding out from a bad closure. That is a change to `server.js` and belongs in a planned task with its own check, not in a tick that found the drift by accident.
+**Applied (section 4):** the office now records the commit it booted with and reports its own drift on every tick (`service_drift` in the tick's state block). A serving file that moved — committed or not — is STALE and says so in the lead's state block; `tools/service_drift_check.js` is the check, and it fails when the running office is stale. The office's own standard (D12.3) still holds: the fix makes the delay *visible*, it does not make the restart unnecessary.
 
 ### Finding 2 — The guard resolves one root, and the office's rules allow a deliverable in another repository
 
@@ -88,5 +96,6 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 - **Do not let the owner channel throw again.** `client.js` answers with a verdict; a notification failure is a lost message, not a failed tick.
 - **Do not narrow the transport window below the handshake.** Node's 250 ms default is shorter than this host's ~269 ms handshake to Telegram; `67d1211` sets 3000 ms. Any change that restores the default brings the failure back, and disabling IPv6 instead would remove the fallback the office needs on a host that has IPv6.
 - **Do not re-open the historical refs of the other repositories.** 35 closed deliverables live outside the office root, by the office's own rule; the guard does not judge them again, and none of them is a task in flight.
-- **Do not treat the restart as the fix for drift.** The restart cleared today's drift. Nothing detects the next one (Finding 1).
+- **Do not treat the restart as the fix for drift.** The restart clears today's drift; what reports the next one is the `service_drift` line in the tick's state block (Finding 1, closed).
+- **Do not ignore a `STALE` service_drift line.** It means the office is running older code than its tree — the exact condition that let a task close on a file that never existed. Restart the service (between ticks), and commit before restarting. A `moved` line is not staleness: only the office root's modules are loaded by the process.
 - **Do not re-derive the numbers in this record**: the process start time, the commit list and the probe response are the evidence, and they were measured at 00:50–01:20 CST on 2026-11-27.
