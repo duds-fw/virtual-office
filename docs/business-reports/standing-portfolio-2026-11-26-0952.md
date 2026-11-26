@@ -1,0 +1,9 @@
+# Standing Portfolio Patrol — 2026-11-26 09:52
+
+- **Capital:** simulated capital IDR 1,000,000; NAV IDR 933,396.19; cash IDR 933,411.28; gross exposure IDR 281,307.46 (30.14% of NAV, leverage 0.3014); realised PnL IDR -63,738.22; fees IDR 6,919.48; drawdown 6.66%. Simulated IDR capital only; compliance policy is `paper_only`; no live trading or real-money credentials are enabled.
+- **Exposure:** 2 open positions — AAPL long 0.02179093985297899 units, value IDR 140,646.18 (15.07% of NAV), unrealised PnL IDR -201.20; GLD short 0.023709775007278763 units, value IDR 140,661.28 (15.07% of NAV), unrealised PnL IDR 4,255.09. Backing promoted strategies: `AAPL-trend-fast10-slow20` and `GLD-momentum-lookback30-threshold0`. Leverage 0.3014 vs 2.00 limit; gross 30.14% vs 100% limit; 2 of 6 open-position slots used; 0 trades today vs 20 limit.
+- **Risk:** concentration — the whole book is two names at 15.07% of NAV each (30.14% gross), so a single-symbol move in AAPL or GLD decides account PnL; GLD is short into a 7.67% 5-day decline, leaving reversal exposure.
+- **Opportunity:** IDR 933,411.28 of cash is idle (≈100% of NAV) while four promoted strategies are not deployed (`XOM-trend-fast10-slow30`, `IWM-mean_reversion-entry1-5-period10`, `XMRUSD-mean_reversion-entry2-period30`, `GLD-momentum-lookback30-threshold0-02`), with capacity under the 6-position and 2.0x-leverage limits.
+- **Action:** hold both positions; place no new orders this cycle; re-check signals, position share of NAV, and unrealised PnL at the next interval.
+
+File: /home/stocks/virtual-office/docs/business-reports/standing-portfolio-2026-11-26-0952.md
