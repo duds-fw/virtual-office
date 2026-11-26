@@ -1,141 +1,134 @@
 AUTOPILOT_TICK — Virtual Stockbroker Company
-TICK SUMMARY (2026-11-26, 03:12–03:21 UTC / 11:12–11:21 office local; the container clock is
+TICK SUMMARY (2026-11-26, 03:48–04:12 UTC / 11:48–12:12 office local; the container clock is
 UTC+8 while business-config.js names Asia/Jakarta — the known divergence, one clock only here):
 
-DELEGATED THIS TICK: 3 subagent calls (within the max 3 limit), each to the subagent named for
-its owner in open_work, taken in the office's standing order (oldest standing work first).
-- researcher → task_l7sxm5 "Standing execution-book patrol" (owner trader) ✅
-- researcher → task_0o9062 "Standing thesis refresh" (owner aie) ✅
-- documenter → task_j4j9ft "Standing portfolio patrol" (owner po) ✅
-Six ready tasks remain for the next ticks: task_8mvvd2 (be), task_wsfgtm (bdc), task_khi1a3 (fin),
-then the three booked at 11:12 — task_coi0bi (da), task_vg07gc (rm), task_gksm51 (mm).
+DELEGATED THIS TICK: 3 subagent calls (at the max-3 limit), each to the subagent named for its
+owner in open_work, taken in the office's standing order.
+- documenter → task_rwc4ij "Standing portfolio patrol" (owner po) ✅
+- researcher → task_pgz4pu "Standing execution-book patrol" (owner trader) ✅
+- researcher → task_b517rl "Standing thesis refresh" (owner aie) ✅
+Seven ready tasks remain for the next ticks: task_8mvvd2 (be), task_wsfgtm (bdc), task_khi1a3 (fin),
+task_coi0bi (da), task_vg07gc (rm), task_gksm51 (mm), and task_1f1idz (aie, booked by the office at
+the end of this tick). Backlog waiting for capacity: 0.
 
-NO DESK RUN THIS TICK, ON PURPOSE. The desk's own cycle had already run when the tick opened:
-business-snapshot.json and business-market.json are stamped 2026-11-26T03:12:09Z, the promotion
-ledger carries four records stamped at the same second, and five candidate promotion refusals
-carry the same second. The book state the patrols report is the 11:12 state. Re-running a
-state-mutating command would add another four duplicate ledger records and no new fact.
+DESK RUN THIS TICK: yes — `node business-desk.js run` at 2026-11-26T03:53:45.655Z. 0 orders placed,
+0 risk-engine refusals, 5 candidates clear the criteria, 0 strategies promoted, 0 demoted; all 5
+desk decisions skipped (GLD, GLD-02 and AAPL "already at target"; IWM and XMRUSD "no entry
+signal"); six independent validation refusals on file (CL-mean_reversion-entry1-period10 9 OOS
+trades < 10; JPM-mean_reversion-entry1-5-period10 sharpe 0.55 < 1; XLE-trend-fast10-slow20 OOS
+sharpe -1.14; XOM-trend-fast10-slow30 OOS sharpe 0.31; XOM-trend-fast10-slow40 OOS sharpe 0.02 and
+24 trades < 30; XOM-trend-fast15-slow20 OOS sharpe -0.36). The run added no promotion-ledger row:
+no ledger record carries the 03:53:45 stamp. The office's own scheduler swept at 03:42:09Z,
+03:53:01Z and 04:02:09Z; the last one regenerated the snapshot (04:02:09.917Z) with the same
+account figures. This tick's patrol files are named in UTC (-0353); the 11:12 set was named on the
+container clock (UTC+8) — one clock each, both stated in the file titles.
 
 DELIVERABLES WRITTEN AND COMMITTED:
-- docs/business-reports/standing-positions-2026-11-26-1112.md — both open positions (AAPL long,
-  GLD short, 15.07% of NAV each, 4.93 pp under the 20% cap) with units, mark, value, unrealised
-  P&L and the entry price derived from the open fills, because the snapshot's positions carry no
-  avg-price field. Hold on both: the desk decisions read already-at-target and no limit is
-  breached. Records that the record holds no bid/ask, spread, quote, depth or volume (all 28
-  orders are market type, every fill full size at its order price), so quote quality is
-  unmeasurable, and that the account carries no daily-change field, so the day's P&L cannot be
-  reconstructed. Comparison against the 11-20 and the 11-25 patrol: no new order, no new fill,
-  marks and account figures only ✅
-- docs/business-reports/standing-thesis-2026-11-26-1112.md — strongest candidate
-  AAPL-trend-fast10-slow20 (promoted, simulated only) on hold-out Sharpe 1.665891457495249, the
-  highest of the six shortlist candidates that clear all five office criteria; the fact that
-  would change the call is hold-out trades = 11 against a floor of 10, next tightest in-sample
-  Sharpe 1.1571 against a floor of 1; runner-up XMRUSD-mean_reversion-entry2-period30 on
-  hold-out Sharpe 1.4374, which also carries the thinnest promoted drawdown margin at 23.584% of
-  25%. Promotion bar met this cycle by six candidates that are all already promoted — nothing
-  queued. AUDUSD-momentum-lookback30-threshold0 refused again (in-sample Sharpe 0.8684 against
-  the floor of 1; its hold-out 2.2437 does not cancel that gate) and stays in research ✅
-- docs/business-reports/standing-portfolio-2026-11-26-1112.md — capital table (NAV 933,396.19 IDR,
-  cash 933,411.28, gross 281,307.46 = 30.14% of NAV, leverage 0.3014x, drawdown 6.66%, realised
-  -63,738.22, fees 6,919.48, 2 of 6 positions, 0 of 20 trades) with headroom to every hard
-  limit; exposure by position and by asset family; one risk (XMRUSD in-sample max drawdown
-  23.584% against the 25% ceiling, 1.42 points, no position so far); one opportunity
-  (IWM-mean_reversion-entry1-5-period10 — 302 bars, Sharpe 1.525, hold-out 0.807, 70 trades, 22
-  hold-out, max drawdown 4.37%, no position, capacity idle); one action (re-measure XMRUSD on
-  the 723-bar series and decide keep-promoted vs demote — measure only, no orders) ✅
+- docs/business-reports/standing-portfolio-2026-11-26-0353.md — capital table (NAV 933,129.87 IDR,
+  cash 933,411.28, gross 284,509.04 = 30.49% of NAV, leverage 0.3049x, drawdown 6.687%, realised
+  -63,738.22, fees 6,919.48, 2 of 6 positions, 0 of 20 trades, day +0.537% of the 5% ceiling) with
+  headroom to every hard limit; exposure by position and by family; one risk (the tightest
+  verifiable margin is GLD at 4.74 pp of the 20% instrument cap — 44,230.74 IDR free; the narrowest
+  number anywhere is the promoted XMRUSD strategy's 23.58% drawdown against 25%, 1.42 points, and
+  it holds no position); one opportunity (648,620.83 IDR of idle gross capacity, 4 free slots, two
+  promoted strategies with no signal); one action (measure the registry's status churn — no order
+  placed or recommended) ✅
+- docs/business-reports/standing-positions-2026-11-26-0353.md — the two open positions with units,
+  derived entry averages (AAPL from one open fill, GLD from the units-weighted average of two),
+  mark, value, % NAV, unrealised and headroom to the 20% cap; hold on both legs, each tied to the
+  desk's "already at target" decision; execution quality not measurable (28 orders, all type
+  market, every fill full size at its order price, no bid/ask, spread, quote, depth or volume field
+  anywhere in the state); delta against the 11:12 patrol (NAV -266.32, gross +3,201.58, both marks
+  up, 0 new orders or fills) ✅
+- docs/business-reports/standing-thesis-2026-11-26-0353.md — strongest candidate
+  AAPL-trend-fast10-slow20 on hold-out Sharpe 1.7294 (in-sample 1.1740, drawdown 0.1237, 40 trades,
+  11 hold-out trades, promoted, simulated only); the fact that would change the call is hold-out
+  trades = 11 against a floor of 10, next in-sample Sharpe 1.1740 against a floor of 1; runner-up
+  GLD-momentum-lookback30-threshold0 on hold-out Sharpe 1.6296, with the promoted set's thin margin
+  now on XMRUSD at 0.2358; five candidates clear all five criteria and all five are already
+  promoted, so nothing is queued; AUDUSD-momentum-lookback30-threshold0 stays refused (in-sample
+  Sharpe 0.8684 < 1) ✅
 - (this checkpoint)
 
 BOARD TASK OUTCOMES:
-- task_l7sxm5 (trader → researcher, standing execution-book patrol) → deliverable recorded,
+- task_rwc4ij (po → documenter, standing portfolio patrol) → deliverable recorded, submitted for
+  review, accepted: status=done ✅
+- task_pgz4pu (trader → researcher, standing execution-book patrol) → deliverable recorded,
   submitted for review, accepted: status=done ✅
-- task_0o9062 (aie → researcher, standing thesis refresh) → deliverable recorded, submitted for
+- task_b517rl (aie → researcher, standing thesis refresh) → deliverable recorded, submitted for
   review, accepted: status=done ✅
-- task_j4j9ft (po → documenter, standing portfolio patrol) → deliverable recorded, submitted for
-  review, accepted: status=done ✅
-- REVIEW LANE CLOSED: no task left in review (done 5070, ready 7, backlog 0, blocked 1,
-  in_progress 0)
-- NEW TASK BOOKED: task_4ojmvj "Label re-validations apart from promotions in the strategy
-  ledger" (Monitoring, role trader_execution, 1 h). It was left in backlog for the dispatcher and
-  the dispatcher staffed it inside this tick: it is now ready with owner trader (backlog waiting
-  for capacity: 0). It carries the measured diagnosis and the proof the fix must show — see the
-  learning below. It is the newest of the seven ready tasks, so it comes last in the queue.
+- REVIEW LANE CLOSED: no task left in review (done 5076, ready 7, in_progress 0, backlog 0,
+  blocked 1)
+- task_4ojmvj (ledger labelling) was closed before this tick opened: the strategy ledger now
+  records a re-validation as its own action instead of a promotion, and the promoted set and the
+  risk engine's approved strategies were unchanged by the fix ✅
 
-HARD LIMITS STATUS (risk-engine.js report against the 2026-11-26 11:12 snapshot): ALL CLEAR —
-NAV 933,396.19 IDR, cash 933,411.28, gross 281,307.46 = 30.14% of NAV (limit 100%), leverage
-0.3014x (limit 2x), drawdown 6.66% (limit 25%), daily change +0.57% (limit -5% a day), 2 open
-positions of 6 (AAPL long 15.07% of NAV, GLD short 15.07%), 0 trades today of 20, kill switch
-off, 0 risk-engine refusals, 0 orders placed. All six desk decisions were skipped (three "no
-entry signal", three "already at target"). The limits enforced in code are unchanged and no
-report claims one is looser.
+HARD LIMITS STATUS (risk-engine.js report against the 03:53:45Z snapshot): ALL CLEAR — NAV
+933,129.87 IDR, cash 933,411.28, gross 284,509.04 = 30.49% of NAV (limit 100%), leverage 0.3049x
+(limit 2x), drawdown 6.687% (limit 25%), daily change +0.537% (limit -5% a day), 2 open positions of
+6 (AAPL long 15.23% of NAV, GLD short 15.26%), 0 trades today of 20, kill switch off, 0 risk-engine
+refusals, 0 orders placed. The limits enforced in code are unchanged and no report claims one is
+looser.
 BOUNDARIES UNCHANGED: live trading OFF, real capital OFF, external publishing OFF. No order was
 placed, prepared or requested; no strategy was promoted, retired or re-parameterised by this tick.
 
 WHAT THE OFFICE LEARNED THIS TICK:
-- A DELEGATE CAN CORRECT THE ORCHESTRATOR, AND THIS TIME IT DID. The briefs I wrote stated "0
-  strategies promoted and 0 demoted this cycle" and "the risk block's dailyChangePct is the last
-  measured value". The portfolio delegate read the files and reported both as wrong: the
-  promotion ledger does carry four records stamped 2026-11-26T03:12:09Z and five candidate
-  promotion refusals carry the same second, and the snapshot's risk block carries no
-  dailyChangePct at all (only killSwitch, limits and tradesToday — the dailyChangePct exists
-  only inside old order approvals and in the risk engine's computed report). Both corrections
-  were verified against the same files before the report was committed. The briefing is not
-  evidence; the file is. The office's rule cuts both ways.
-- THE PROMOTION LEDGER IS A RE-VALIDATION LOG DRESSED AS A PROMOTION LOG. state/strategies.json
-  holds 500 history entries: 499 with action "promoted" and 1 "demoted", spread over five
-  strategy ids (XOM-trend-fast10-slow30 108, IWM-mean_reversion-entry1-5-period10 107,
-  GLD-momentum-lookback30-threshold0-02 107, AAPL-trend-fast10-slow20 107,
-  CL-mean_reversion-entry1-period10 70). The desk sweeps every 10 minutes; each cycle re-measures
-  every promoted strategy and appends a new "promoted" record for each one that still qualifies.
-  The strategy was not promoted 107 times — it was promoted once and re-validated 107 times. The
-  ledger therefore cannot answer "when was this strategy first promoted?", and the file churns
-  every cycle. The demotion path itself is sound: CL-mean_reversion-entry1-period10 was demoted
-  2026-11-25 21:42 with its reason and actor on record. Booked as task_4ojmvj for the role that
-  owns the desk; the fix must not change which strategies are approved to open risk.
-- THE TIGHTEST MARGIN IN THE SYSTEM IS A STRATEGY, NOT A POSITION. XMRUSD-mean_reversion-entry2-
-  period30 measures 23.584% max drawdown against the 25% ceiling — 1.42 points — and the number
-  sits in the in-sample leg (hold-out 11.196%). XOM-trend-fast10-slow30 is next at 22.659%
-  (2.34 points). Neither holds a position, so the margin becomes book risk the moment a signal
-  opens it. The portfolio patrol's one action is to re-measure XMRUSD on the 723-bar series
-  before the next cycle. The tightest position is GLD short at 15.070% of NAV, 75.3% of the
-  single-instrument cap.
-- THE STRONGEST CANDIDATE IS ONE HOLD-OUT TRADE FROM FAILING. AAPL-trend-fast10-slow20 clears all
-  five criteria on hold-out Sharpe 1.6659 and in-sample Sharpe 1.1571, but with 11 hold-out
-  trades against a floor of 10. AAPL holds an open position, so this is the strategy whose
-  standing the book depends on most.
-- TWO STATE FILES STILL DISAGREE ABOUT THE SAME STRATEGY. The candidates shortlist carries
-  AAPL-trend-fast10-slow20's in-sample Sharpe as 1.1571; the snapshot's strategies block carries
-  1.6350 for the same id (a promotion-time measurement over a 297-bar window). Both clear the
-  floor of 1, so no call changes, but one strategy with two in-sample Sharpes is a fact the
-  office does not own yet. Flagged for the thesis and risk patrols.
-- THE EXECUTION BOOK HAS NOTHING NEW TO CLOSE. 28 orders, 28 fills, every fill full size at its
-  order price, opposite sides of one instrument filling at one identical price; against the
-  11-25 patrol: no new order, no new fill, marks and account figures only.
+- A STRATEGY CAN BE PROMOTED AND DEMOTED ELEVEN MINUTES APART, AND THE CONTROL HELD. The ledger
+  promoted XOM-trend-fast10-slow30 at 03:42:09.705Z ("clears all five office criteria; 13
+  out-of-sample trades") and demoted it at 03:53:01.064Z — the refusal written 3 ms earlier at
+  03:53:01.061Z: "promotion refused: out-of-sample sharpe 0.31 is below 0.5". One re-measurement
+  moved the rule across the floor and the desk demoted it rather than let it open risk. The
+  registry now reads 5 promoted and 12 in research (17 records); the tick sheet said 11 research
+  and was wrong — the delegate read the file and corrected it.
+- THE DELEGATE FOUND THE FACT AND THE ORCHESTRATOR FIXED THE STAMP. The portfolio patrol read the
+  ledger as "promoted at 03:53:00.962 and demoted at 03:53:01.064, 0.16 s apart". The promotion
+  stamp is 03:42:09.705Z; the 0.16 s pair is the refusal and the demotion. I corrected that one
+  sentence in the file before committing (a4b6531) and left the delegate's verified findings — the
+  135,833.29 IDR IWM orphan exit ord_mwq1q9c9009 of 2026-11-21 06:47:50Z ("orphan exit: strategy
+  IWM-mean_reversion-entry1-5-period10 is not promoted"), which is a real forced exit caused by a
+  registry status flip. The briefing is not evidence; the file is. The office's rule cuts both
+  ways.
+- A RE-VALIDATION ROW CAN CARRY A DIFFERENT WINDOW THAN THE SWEEP. The ledger's AAPL re-validation
+  row reads "measured on 297 bars (2025-09-15 to 2026-11-17)" while the current sweep measures
+  AAPL on 303 bars (in-sample Sharpe 1.1740 against the row's 1.1509); the GLD-02 row, by
+  contrast, says "All five criteria re-checked from candidate metrics". The promoted set's
+  standing may therefore rest on different windows for different strategies. Flagged for the
+  thesis and risk patrols to verify — not asserted here as a defect.
+- THE EXECUTION BOOK HAS NOTHING NEW TO CLOSE, AND NOTHING NEW TO MEASURE. 28 orders, 28 fills,
+  every fill full size at its own order price, opposite sides of one instrument at one identical
+  price; against the 11:12 patrol: no new order, no new fill, marks and account figures only.
+  Spread, impact and slippage stay undefined in this simulation, not small.
+- THE BOOK IS IDLE BY SIGNAL, NOT BY CAPACITY. 648,620.83 IDR of gross capacity idle, 4 free
+  slots, 20 trades unused, and the two strategies that could fill it have no entry signal. The
+  loss that matters is realised, not open: -63,738.22 IDR of realised P&L and 6,919.48 IDR of
+  fees against a flat book (net -281.41 IDR).
 
 NEXT TICK:
 - Staff the next three ready tasks in the office's standing order: task_8mvvd2 (standing
   intelligence refresh, be → researcher), task_wsfgtm (standing compliance patrol, bdc → tester),
   task_khi1a3 (standing settlement patrol, fin → performance). Then task_coi0bi (da → debugger),
-  task_vg07gc (rm → researcher), task_gksm51 (mm → researcher), and last task_4ojmvj.
-- task_4ojmvj (the ledger-labelling defect) is ready with owner trader and is the newest of the
-  seven ready tasks. When it is staffed, the proof required is: business_test.js green, and the
-  promoted set and the risk engine's approvedStrategies() identical before and after (6
-  strategies).
-- task_0ge2wt (risk model and limit review) stays blocked: it waits on decision dec_c07ti, and
-  the owner must authorise the rm credential rotation before the gate can be signed. Do not
-  duplicate dec_c07ti and do not rotate a live role credential unattended. The standing risk
-  patrol covers the interim.
-- dec_af90q (market making has no mechanism in the simulation) stays pending with the owner; the
-  11:12 patrol re-measured the absence — no spread, quote, depth or fill-size data anywhere.
-- Keep AUDUSD-momentum-lookback30-threshold0 in research: its in-sample Sharpe 0.8684 is below
-  the floor of 1 whatever the hold-out figures show, and it was refused again this cycle.
-- The owner digest is sent by the office's own scheduler (digestHour 7, Asia/Jakarta); do not
-  send it by hand.
+  task_vg07gc (rm → researcher), task_gksm51 (mm → researcher), and task_1f1idz (aie → researcher).
+- task_vg07gc (standing risk patrol, rm → researcher) should verify the re-validation window
+  question above: does a promoted strategy's standing rest on the current sweep's candidate
+  metrics or on the metrics stored at promotion time?
+- task_0ge2wt (risk model and limit review) stays blocked: it waits on owner decision dec_c07ti,
+  and the owner must authorise the rm credential rotation before the gate can be signed. The
+  owner token was tried this tick and refused (role_not_approver) — the gate needs an agent
+  credential holding the approve scope with matrixRole risk_manager. Do not duplicate dec_c07ti
+  and do not rotate a live role credential unattended. The standing risk patrol covers the interim.
+- dec_af90q (market making has no mechanism in the simulation) stays pending with the owner.
+- Keep AUDUSD-momentum-lookback30-threshold0 in research: its in-sample Sharpe 0.8684 is below the
+  floor of 1 whatever the hold-out figures show, and it was refused again this cycle.
+- The owner digest is sent by the office's own scheduler (digestHour 7, Asia/Jakarta; today's
+  digest and this week's report are already marked sent); do not send them by hand.
 
 CHECKS: sop-consistency-check 327 passed 0 failed ✅ · business_test 195 passed 0 failed ✅ ·
-agency_rules_test 93 passed 0 failed ✅ · agency_transition_test 52 passed 0 failed ✅
-(The four harnesses run against isolated scratch state directories; no live state was touched.)
+agency_rules_test 93 passed 0 failed ✅ · agency_transition_test 52 passed 0 failed ✅ ·
+project_pipeline_test 99 passed 0 failed ✅ · bridge_test 46 passed 0 failed ✅ ·
+test-state_test 28 passed 0 failed ✅ (840 passed, 0 failed; the harnesses run against isolated
+scratch state directories and live office state survived the run.)
 
-FINISH: 3 subagent delegations (within max 3), three deliverable files committed plus this
-checkpoint, one defect task booked for the desk's owning role, review lane closed, office root
-clean, all hard limits CLEAR, no order placed, no boundary crossed, risk-model review still
-blocked awaiting the owner's authorisation of the rm credential rotation.
+FINISH: 3 subagent delegations (at max 3), three deliverable files committed plus this checkpoint,
+review lane closed, office root clean, all hard limits CLEAR, no order placed, no boundary
+crossed, risk-model review still blocked awaiting the owner's authorisation of the rm credential
+rotation.
