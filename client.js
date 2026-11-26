@@ -94,17 +94,59 @@ function setChatId(id) {
   return { ok: true, chatId: config.chatId };
 }
 
+/**
+ * The transport every outbound message goes through.
+ *
+ * Telegram is reached over the public internet, and that path fails
+ * intermittently from this host: a connection to api.telegram.org times out
+ * (ETIMEDOUT) while the next attempt succeeds. A transport that throws takes
+ * the caller down with it — the office lost a tick to a notification that
+ * never arrived (2026-11-27 00:06) — so this answers with a verdict and
+ * never with an exception, and a transient failure is tried once more.
+ *
+ * The call is a seam, so a check can exercise the failure path without a
+ * network: setTransport(fn) replaces it, setTransport() puts it back.
+ */
+const TRANSIENT = new Set([
+  'ETIMEDOUT', 'ECONNRESET', 'EPIPE', 'EAI_AGAIN', 'ECONNREFUSED',
+  'ENETUNREACH', 'EHOSTUNREACH', 'TimeoutError',
+  'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT',
+]);
+// A channel that answers must not be able to hold the office hostage.
+const CHANNEL_TIMEOUT_MS = 15000;
+
+let transport = (url, init) => fetch(url, init);
+
+function setTransport(fn) {
+  transport = typeof fn === 'function' ? fn : (url, init) => fetch(url, init);
+}
+
 async function api(path, body) {
   loadConfig();
   if (!config.botToken) return { ok: false, error: 'no_bot_token' };
-  const res = await fetch(`${TELEGRAM_API}/bot${config.botToken}/${path}`, {
-    method: body ? 'POST' : 'GET',
-    headers: { 'content-type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  let payload = {};
-  try { payload = await res.json(); } catch {}
-  return { ok: res.ok, status: res.status, payload };
+  const url = `${TELEGRAM_API}/bot${config.botToken}/${path}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await transport(url, {
+        method: body ? 'POST' : 'GET',
+        headers: { 'content-type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(CHANNEL_TIMEOUT_MS),
+      });
+      let payload = {};
+      try { payload = await res.json(); } catch {}
+      return { ok: res.ok, status: res.status, payload };
+    } catch (e) {
+      const code = String((e && e.cause && e.cause.code) || (e && e.code) || (e && e.name) || '');
+      if (attempt === 0 && TRANSIENT.has(code)) {
+        await new Promise((r) => setTimeout(r, 800));
+        continue;
+      }
+      console.error('[client] channel unreachable:', code || 'unknown');
+      return { ok: false, error: 'channel_unreachable', cause: code || 'unknown' };
+    }
+  }
+  return { ok: false, error: 'channel_unreachable', cause: 'unknown' };
 }
 
 /**
@@ -137,7 +179,9 @@ async function send(text, opts = {}) {
   if (opts.buttons && opts.buttons.length) body.reply_markup = { inline_keyboard: opts.buttons };
   const res = await api('sendMessage', body);
   if (!res.ok) {
-    const detail = res.payload && res.payload.description ? res.payload.description : `HTTP ${res.status}`;
+    const detail = res.error
+      ? res.error + (res.cause ? `: ${res.cause}` : '')
+      : (res.payload && res.payload.description ? res.payload.description : `HTTP ${res.status}`);
     console.error('[client] send failed:', detail);
     return { ok: false, error: detail };
   }
@@ -184,7 +228,9 @@ async function editMessageReplyMarkup(chatId, messageId, replyMarkup) {
   else if (replyMarkup !== undefined) body.reply_markup = replyMarkup;
   const res = await api('editMessageReplyMarkup', body);
   if (!res.ok) {
-    const detail = res.payload && res.payload.description ? res.payload.description : `HTTP ${res.status}`;
+    const detail = res.error
+      ? res.error + (res.cause ? `: ${res.cause}` : '')
+      : (res.payload && res.payload.description ? res.payload.description : `HTTP ${res.status}`);
     console.error('[client] editMessageReplyMarkup failed:', detail);
     return { ok: false, error: detail };
   }
@@ -235,7 +281,12 @@ function startPolling(onCommand) {
       loadConfig();
       if (!config.botToken) { await new Promise((r) => setTimeout(r, 5000)); continue; }
       try {
-        const res = await fetch(`${TELEGRAM_API}/bot${config.botToken}/getUpdates?offset=${offset}&timeout=25`);
+        const res = await fetch(`${TELEGRAM_API}/bot${config.botToken}/getUpdates?offset=${offset}&timeout=25`, {
+          // The long poll asks Telegram to hold the request for 25 seconds; the
+          // deadline sits above it, so a stalled poll delays the channel by a
+          // known amount instead of holding it open.
+          signal: AbortSignal.timeout(40000),
+        });
         if (!res.ok) { await new Promise((r) => setTimeout(r, 5000)); continue; }
         const body = await res.json();
         const updates = body.result || [];
@@ -343,4 +394,5 @@ module.exports = {
   sendEscalation,
   sendStatusReport,
   startPolling,
+  setTransport,
 };
