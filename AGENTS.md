@@ -132,6 +132,15 @@ and will overwrite your edit.
   read, no chromium — is a FAIL, never a SKIP, so a green run always means the
   property was proved.
 
+- **The office's paths come from one owner.** `office-paths.js` is the only
+  module allowed to turn the office's environment into a path
+  (`AGENCY_ROOT`, `AGENCY_STATE_DIR`, `AGENCY_CREDENTIALS_FILE`,
+  `AGENCY_OWNER_SECRET_FILE`, `AGENCY_REPOSITORIES_FILE`). Ask it for
+  `OFFICE_ROOT`, `STATE_DIR` and the rest instead of reading those variables
+  yourself: two owners of one rule is how the credential store came to be
+  written in one place and read from another. `tools/office_paths_test.js`
+  enforces it.
+
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
 Delivery → Acceptance → Done**. The full design is `docs/design-project-pipeline.md`
