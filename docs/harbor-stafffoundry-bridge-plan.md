@@ -78,7 +78,8 @@ Foundry-side gate (Foundry-owned, must hold before handoff):
 - The accepting role is not a producer role (P7) and is an authorised acceptor
   (P8: product owner or client).
 - Each completed task carries a `deliverable` (P3); for kind `code`, the
-  deliverable ref is the commit SHA.
+  deliverable ref carries the commit — a bare SHA for the office's own
+  repository, or `<repository>:<sha>` for a commit in a client repository.
 
 Harbor acceptance handoff (Harbor-owned, after delivery):
 - Foundry emits a `delivery_ready` envelope to Harbor with evidence
@@ -124,7 +125,8 @@ D4 Envelope signature valid under `INTEROFFICE_BRIDGE_SECRET`; reply kind
 `proposal_ack`.
 D5 Foundry done-gate pass: all criteria `met === true`, non-empty
 `metBy`, all referenced tasks `done`, same project.
-D6 Commit SHA present in `deliverable.ref` for every code task.
+D6 Commit present in `deliverable.ref` for every code task — a bare SHA, or
+`<repository>:<sha>` for a commit in a client repository.
 D7 Harbor acceptance message `accepted` received and matches
 `replyTo`.
 

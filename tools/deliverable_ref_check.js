@@ -20,9 +20,11 @@
  *     accepted, and an unknown repository, an unavailable repository, a path
  *     escaping the repository, an absolute path and a missing file are all
  *     refused with the same reason
- *   - a qualified commit "<repository>:<sha>" is accepted for a code
- *     deliverable in a registered repository, and refused for one that is
- *     unknown or unavailable
+ *   - a qualified commit "<repository>:<sha>" is checked against the
+ *     repository it names: a commit that repository holds is accepted, and a
+ *     commit it does not hold, an object that is not a commit, a directory
+ *     that is not a git repository and a host that cannot run git are all
+ *     refused with the same reason
  *   - an office-root ref is unaffected by the registry: it resolves in the
  *     office root whether or not the registry can be read, and a path that
  *     merely contains a colon is still an office-root path
@@ -35,6 +37,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 // The office root is resolved once, when office-paths.js loads, so the
 // harness points it at a scratch tree before any office module loads. Every
@@ -51,9 +54,32 @@ process.env.AGENCY_ROOT = SCRATCH_ROOT;
 const SCRATCH_REPO = path.join(os.tmpdir(), `deliverable-ref-repo-${process.pid}`);
 fs.mkdirSync(path.join(SCRATCH_REPO, 'docs'), { recursive: true });
 fs.writeFileSync(path.join(SCRATCH_REPO, 'docs', 'artifact.md'), '# artifact\n');
+
+// A scratch git repository. A qualified commit is checked against the
+// repository it names, so the check needs a repository that really holds a
+// commit — and a blob, to show that holding the object is not enough — and a
+// second directory that is not a git repository at all.
+const GIT_REPO = path.join(os.tmpdir(), `deliverable-ref-git-${process.pid}`);
+fs.mkdirSync(GIT_REPO, { recursive: true });
+const GIT_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: 'Deliverable Ref Check',
+  GIT_AUTHOR_EMAIL: 'check@localhost',
+  GIT_COMMITTER_NAME: 'Deliverable Ref Check',
+  GIT_COMMITTER_EMAIL: 'check@localhost',
+};
+function gitIn(repo, args, input) {
+  return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', env: GIT_ENV, input }).trim();
+}
+gitIn(GIT_REPO, ['init', '-q']);
+gitIn(GIT_REPO, ['commit', '-q', '--allow-empty', '-m', 'the commit']);
+const GIT_COMMIT = gitIn(GIT_REPO, ['rev-parse', 'HEAD']);
+const GIT_BLOB = gitIn(GIT_REPO, ['hash-object', '-w', '--stdin'], 'an object, not a commit\n');
+
 const SCRATCH_REGISTRY = path.join(os.tmpdir(), `deliverable-ref-registry-${process.pid}.json`);
 fs.writeFileSync(SCRATCH_REGISTRY, JSON.stringify({
   scratch: SCRATCH_REPO,
+  gitrepo: GIT_REPO,
   gone: path.join(os.tmpdir(), `deliverable-ref-absent-${process.pid}`),
   relative: 'not/an/absolute/path',
 }));
@@ -301,25 +327,64 @@ console.log('--- a qualified ref names the repository it lives in ---');
 }
 
 // 18. A code deliverable delivered into another repository records its commit:
-    //     "<repository>:<sha>". A commit is not resolved as a path, but the
-//     repository it lives in is named.
+    //     "<repository>:<sha>". The commit is checked against the repository the
+//     ref names, so the ref is a claim somebody can open.
 {
   const t = agency.createTask({ title: 'Qualified commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const commit = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'scratch:9f2c41a' } }, CALLER);
-  check('a qualified commit in a registered repository is accepted',
+  const commit = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT}` } }, CALLER);
+  check('a qualified commit held by the named repository is accepted',
     commit.ok === true, JSON.stringify(commit));
   const stored = agency.load().tasks.find((x) => x.id === t.id);
   check('the qualified commit is stored verbatim',
-    !!stored && stored.deliverable && stored.deliverable.ref === 'scratch:9f2c41a',
+    !!stored && stored.deliverable && stored.deliverable.ref === `gitrepo:${GIT_COMMIT}`,
     JSON.stringify(stored && stored.deliverable));
   const t2 = agency.createTask({ title: 'Qualified commit, unknown repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const unknown = agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'nowhere:9f2c41a' } }, CALLER);
+  const unknown = agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `nowhere:${GIT_COMMIT}` } }, CALLER);
   check('a qualified commit naming an unknown repository is refused',
     unknown.ok === false && unknown.reason === 'unresolved_deliverable_ref', JSON.stringify(unknown));
   const t3 = agency.createTask({ title: 'Qualified commit, unavailable repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const gone = agency.updateTask(t3.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'gone:9f2c41a' } }, CALLER);
+  const gone = agency.updateTask(t3.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gone:${GIT_COMMIT}` } }, CALLER);
   check('a qualified commit naming an unavailable repository is refused',
     gone.ok === false && gone.reason === 'unresolved_deliverable_ref', JSON.stringify(gone));
+
+  const t4 = agency.createTask({ title: 'Qualified commit, no such commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const phantom = agency.updateTask(t4.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${'0'.repeat(40)}` } }, CALLER);
+  check('a qualified commit the repository does not hold is refused',
+    phantom.ok === false && phantom.reason === 'unresolved_deliverable_ref', JSON.stringify(phantom));
+  check('the refusal says the repository holds no such commit',
+    !!(phantom.errors && phantom.errors[0] && phantom.errors[0].includes('holds no such commit')),
+    JSON.stringify(phantom.errors));
+
+  const t5 = agency.createTask({ title: 'Qualified commit, an object that is not a commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const blob = agency.updateTask(t5.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_BLOB}` } }, CALLER);
+  check('a qualified ref naming an object that is not a commit is refused',
+    blob.ok === false && blob.reason === 'unresolved_deliverable_ref', JSON.stringify(blob));
+
+  const t6 = agency.createTask({ title: 'Qualified commit, not a git repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const notGit = agency.updateTask(t6.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'scratch:9f2c41a' } }, CALLER);
+  check('a qualified commit in a directory that is not a git repository is refused',
+    notGit.ok === false && notGit.reason === 'unresolved_deliverable_ref', JSON.stringify(notGit));
+  check('the refusal names the repository that cannot hold the commit',
+    !!(notGit.errors && notGit.errors[0] && notGit.errors[0].includes('scratch')),
+    JSON.stringify(notGit.errors));
+}
+
+// 18b. A commit that cannot be checked at all is refused, not accepted on
+//      trust: a host that cannot run git cannot say the commit is there.
+{
+  const savedPath = process.env.PATH;
+  process.env.PATH = path.join(os.tmpdir(), `deliverable-ref-no-git-${process.pid}`);
+  try {
+    const t = agency.createTask({ title: 'Qualified commit, no git', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+    const noGit = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT}` } }, CALLER);
+    check('a qualified commit is refused when git cannot answer',
+      noGit.ok === false && noGit.reason === 'unresolved_deliverable_ref', JSON.stringify(noGit));
+    check('the refusal says the commit could not be checked',
+      !!(noGit.errors && noGit.errors[0] && noGit.errors[0].includes('could not be checked')),
+      JSON.stringify(noGit.errors));
+  } finally {
+    process.env.PATH = savedPath;
+  }
 }
 
 // 19. An office-root ref is unaffected by the registry, and a path that
@@ -385,29 +450,38 @@ console.log('--- the office\'s own write path accepts a qualified commit ---');
 
   const t = agency.createTask({ title: 'HTTP qualified commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
   const accepted = await call('PATCH', `/api/agency/task/${t.id}`, {
-    deliverable: { kind: 'code', summary: 'Shipped', ref: 'scratch:9f2c41a' },
+    deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT}` },
   });
   check('the office\'s own write path accepts a qualified commit',
     accepted.status === 200 && accepted.json && accepted.json.ok === true,
     JSON.stringify(accepted.json));
   const stored = agency.load().tasks.find((x) => x.id === t.id);
   check('the qualified commit is stored through the write path',
-    !!stored && stored.deliverable && stored.deliverable.ref === 'scratch:9f2c41a',
+    !!stored && stored.deliverable && stored.deliverable.ref === `gitrepo:${GIT_COMMIT}`,
     JSON.stringify(stored && stored.deliverable));
 
   const t2 = agency.createTask({ title: 'HTTP unknown repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
   const refused = await call('PATCH', `/api/agency/task/${t2.id}`, {
-    deliverable: { kind: 'code', summary: 'Shipped', ref: 'nowhere:9f2c41a' },
+    deliverable: { kind: 'code', summary: 'Shipped', ref: `nowhere:${GIT_COMMIT}` },
   });
   check('the office\'s own write path refuses a commit in an unknown repository',
     refused.status === 409 && refused.json && refused.json.reason === 'unresolved_deliverable_ref',
     JSON.stringify(refused.json));
+
+  const t3 = agency.createTask({ title: 'HTTP commit nobody holds', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const phantom = await call('PATCH', `/api/agency/task/${t3.id}`, {
+    deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${'0'.repeat(40)}` },
+  });
+  check('the office\'s own write path refuses a commit the repository does not hold',
+    phantom.status === 409 && phantom.json && phantom.json.reason === 'unresolved_deliverable_ref',
+    JSON.stringify(phantom.json));
 
   await new Promise((resolve) => office.server.close(resolve));
 
   // The scratch office root belongs to this run alone: nothing is left behind.
   fs.rmSync(SCRATCH_ROOT, { recursive: true, force: true });
   fs.rmSync(SCRATCH_REPO, { recursive: true, force: true });
+  fs.rmSync(GIT_REPO, { recursive: true, force: true });
   fs.rmSync(SCRATCH_REGISTRY, { force: true });
 
   console.log(`\n${pass} passed, ${fail} failed`);

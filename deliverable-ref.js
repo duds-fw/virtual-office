@@ -33,12 +33,19 @@
  * The commit form exists because the office's own rule for a deliverable of
  * kind `code` is a commit, and a task whose brief names another repository
  * commits there: without it, that task could only record a path, and the
- * board would carry no commit for its code. A commit is recorded without being
- * resolved — the office does the same for its own commits — but the repository
- * it lives in is named, which a bare SHA does not say. The ref therefore says
- * which tree it lives in, and the same relative path can name two different
- * files in two repositories without ambiguity. An unqualified ref keeps its
- * meaning exactly as before: a path relative to the office root.
+ * board would carry no commit for its code. The repository it lives in is
+ * named, which a bare SHA does not say, so the ref says which tree it lives
+ * in and the same relative path can name two different files in two
+ * repositories without ambiguity.
+ *
+ * A qualified commit is **checked**, unlike the office's own bare commit SHA:
+ * the named repository must be a git repository and must hold that commit, so
+ * the ref is a claim somebody can check rather than a claim nobody can. The
+ * bare SHA of the office's own commits keeps its old meaning — recorded, not
+ * resolved — because the board carries the history of work committed in the
+ * working repositories, and resolving those would refuse legitimate delivery.
+ * An unqualified ref keeps its meaning exactly as before: a path relative to
+ * the office root.
  *
  * The office root comes from office-paths.js, its single owner: this module
  * never reads the environment, so every route resolves a ref against the same
@@ -47,11 +54,15 @@
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const { OFFICE_ROOT, REPOSITORIES_FILE } = require('./office-paths');
 
 /** A commit SHA names a commit, not a path in the office tree. */
 const SHA_RE = /^[0-9a-f]{7,40}$/i;
+
+/** How long a git check may take before it counts as a failed check. */
+const GIT_TIMEOUT_MS = 5000;
 
 /**
  * The shape of a repository name in a qualified ref: the part before the
@@ -69,6 +80,15 @@ function within(root, target) {
   const rel = path.relative(root, target);
   if (rel === '') return true;
   return !path.isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`);
+}
+
+/** The real path of a path, or the path itself when it cannot be resolved. */
+function realpath(target) {
+  try {
+    return fs.realpathSync(target);
+  } catch (e) {
+    return path.resolve(target);
+  }
 }
 
 /** The refusal shape every route returns unchanged. */
@@ -171,6 +191,63 @@ function resolveInRoot(root, relPath, where, display) {
 }
 
 /**
+ * Run git in a repository and say what happened.
+ *
+ * `why` is null when git ran and refused: that is a different thing from git
+ * not answering at all, and the two are reported differently.
+ *
+ * @param {string} root the repository to run in
+ * @param {string[]} args the git arguments
+ * @returns {{ok: true, out: string}|{ok: false, why: string|null}}
+ */
+function git(root, args) {
+  try {
+    const out = execFileSync('git', ['-C', root, ...args], {
+      encoding: 'utf8',
+      timeout: GIT_TIMEOUT_MS,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { ok: true, out: out.trim() };
+  } catch (e) {
+    if (e.code === 'ENOENT') return { ok: false, why: 'git could not be run on this host' };
+    if (e.killed || e.signal) return { ok: false, why: `git did not answer within ${GIT_TIMEOUT_MS}ms` };
+    return { ok: false, why: null };
+  }
+}
+
+/**
+ * Check that a commit really lives in the repository a qualified ref names.
+ *
+ * The ref says the commit is in that repository. A commit is not a path, so it
+ * is not resolved as one: it is checked against the repository's own history
+ * instead, which is what makes the qualified form a claim somebody can check.
+ * The repository must be a git repository, and it must hold that commit.
+ *
+ * @param {string} root the directory the registry names for this repository
+ * @param {string} key the repository name, as the ref writes it
+ * @param {string} sha the commit the ref names
+ * @param {string} display how the reference is named in a refusal message
+ */
+function resolveCommit(root, key, sha, display) {
+  const top = git(root, ['rev-parse', '--show-toplevel']);
+  if (!top.ok) {
+    return refuse(top.why
+      ? `the deliverable ref "${display}" names commit "${sha}" in the repository "${key}", and that commit could not be checked: ${top.why}`
+      : `the deliverable ref "${display}" names commit "${sha}" in the repository "${key}", but "${key}" is not a git repository`);
+  }
+  if (realpath(top.out) !== realpath(root)) {
+    return refuse(`the deliverable ref "${display}" names commit "${sha}" in the repository "${key}", but "${key}" is registered as ${root}, which is not the root of that git repository`);
+  }
+  const held = git(root, ['cat-file', '-e', `${sha}^{commit}`]);
+  if (!held.ok) {
+    return refuse(held.why
+      ? `the deliverable ref "${display}" names commit "${sha}" in the repository "${key}", and that commit could not be checked: ${held.why}`
+      : `the deliverable ref "${display}" names commit "${sha}", but the repository "${key}" holds no such commit`);
+  }
+  return { ok: true };
+}
+
+/**
  * Resolve a qualified ref: a repository name, a colon, and either a path in
  * that repository or a commit in it.
  */
@@ -189,10 +266,10 @@ function resolveQualified(key, rest, value) {
     return refuse(`the deliverable ref "${value}" names an unknown repository "${key}"${known.length ? ` (known: ${known.join(', ')})` : ' (no repository is registered)'}`);
   }
   // A commit in that repository. A commit is not a path, so it is not resolved
-  // — the office records its own commits the same way — but the repository it
-  // lives in is named, which a bare SHA does not say.
+  // as one: it is checked against the repository's own history, so that the
+  // ref names a commit somebody can open.
   if (SHA_RE.test(rest)) {
-    return { ok: true };
+    return resolveCommit(root, key, rest, value);
   }
   if (!rest) {
     return refuse(`the deliverable ref "${value}" names no file in the repository "${key}"`);

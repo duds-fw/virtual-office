@@ -197,10 +197,16 @@ own operating standard, not in anyone's judgement.
 - **A deliverable of kind `code` must carry the commit it was made in.** The
   office's own standard refuses to close a code task without a ref: the commit
   SHA when the work was committed in the office's own repository, or
-  `<repository>:<sha>` — for example `lims:9f2c41a` — when the task's brief
+  `<repository>:<sha>` — for example `lims:e6d30ba` — when the task's brief
   names another repository of `config/repositories.json`. A path is not a
   commit: the office accepts one, but the board then names a file instead of
   the code that produced it, and the commit is lost to the record.
+- **A qualified commit is checked, not trusted.** The office verifies that the
+  named repository is a git repository and that it holds that commit, and
+  refuses the ref with `unresolved_deliverable_ref` when it does not. A
+  qualified ref is therefore a claim somebody can open; a bare SHA of the
+  office's own commits is recorded, not resolved, because the board's history
+  carries work committed in the working repositories.
 - **Never push, never open a pull request, never tag a release, and never
   write to a remote** without the owner's explicit go-ahead. Those are
   client-visible actions and belong to the owner.

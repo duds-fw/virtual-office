@@ -417,8 +417,10 @@ is recorded as a **qualified ref**, `<repository>:<path>` — for example
 `lims:docs/13-deployment/operations-runbook.md` — and resolves against the
 office's repository registry (`config/repositories.json`); an unregistered
 repository is refused with the same reason. A **commit** in another repository
-is recorded the same way, `<repository>:<sha>` (for example `lims:9f2c41a`):
-a commit is not resolved as a path, but the repository it lives in is named.
+is recorded the same way, `<repository>:<sha>` (for example `lims:e6d30ba`):
+a commit is not resolved as a path, but the repository it lives in is named,
+and the named repository is checked — it must be a git repository and it must
+hold that commit, so the ref is a claim somebody can open.
 The executor **MUST NOT** accept its own work
 (`self_acceptance_forbidden`).
 
@@ -515,9 +517,9 @@ A task **MUST NOT** be marked `done` until:
    is `code`. A reference that is not a commit SHA must resolve to a file in
    the office root, or — as a qualified ref `<repository>:<path>` — to a file
    in a repository of the office's registry (`config/repositories.json`); a
-   commit in another repository is recorded as `<repository>:<sha>`; one that
-   does not resolve is refused with
-   `unresolved_deliverable_ref`. `[designed]`
+   commit in another repository is recorded as `<repository>:<sha>`, and the
+   named repository must hold that commit; a ref that does not resolve is
+   refused with `unresolved_deliverable_ref`. `[designed]`
 4. The code, if any, is committed. `[shipped]` — standing rule,
    `AGENTS.md` §"Version control".
 5. Evidence exists that the work was checked. `[designed]`
