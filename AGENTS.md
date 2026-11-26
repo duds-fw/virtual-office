@@ -194,9 +194,13 @@ own operating standard, not in anyone's judgement.
 - **Every code change is committed locally before the task leaves
   `in_progress`.** Committing is inside your authority — do it without asking.
   A task whose deliverable is code but which has no commit is not finished.
-- **A deliverable of kind `code` must carry the commit SHA in
-  `deliverable.ref`.** The office's own standard will refuse to close such a
-  task without it.
+- **A deliverable of kind `code` must carry the commit it was made in.** The
+  office's own standard refuses to close a code task without a ref: the commit
+  SHA when the work was committed in the office's own repository, or
+  `<repository>:<sha>` — for example `lims:9f2c41a` — when the task's brief
+  names another repository of `config/repositories.json`. A path is not a
+  commit: the office accepts one, but the board then names a file instead of
+  the code that produced it, and the commit is lost to the record.
 - **Never push, never open a pull request, never tag a release, and never
   write to a remote** without the owner's explicit go-ahead. Those are
   client-visible actions and belong to the owner.
