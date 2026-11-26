@@ -134,12 +134,16 @@ function checkOrder(intent, { account = null } = {}) {
   measured.drawdownPct = acct.drawdownPct;
   measured.reduceOnly = reduces;
 
-  // --- the kill switch stops everything -------------------------------
-  if (killSwitchEngaged()) {
+  // --- the kill switch stops every new order -------------------------
+  // It never blocks an order that cuts risk: the office must always be
+  // able to close what it carries (docs/business-mandate.md, "The kill
+  // switch"). A switch that traps the office inside its positions is a
+  // switch that holds the loss as surely as any position does.
+  if (killSwitchEngaged() && !reduces) {
     violations.push({
       rule: 'kill_switch',
       severity: 'violation',
-      detail: 'the risk kill switch is engaged; no order is accepted',
+      detail: 'the risk kill switch is engaged; no new order is accepted',
     });
   }
 

@@ -359,6 +359,21 @@ console.log('\nAC4  the kill switch');
   check('the kill switch refuses a new order',
     res.ok === false && res.verdict.violations.some((v) => v.rule === 'kill_switch'),
     JSON.stringify(res.verdict && res.verdict.violations.map((v) => v.rule)));
+
+  // The switch stops new risk; it must never trap the office inside the
+  // positions it already carries. A risk-reducing order is still accepted
+  // while the switch is on.
+  const pos = portfolio.positionOf(portfolio.load(), 'MSFT');
+  const close = riskEngine.submitOrder({
+    symbol: 'MSFT', market: 'equities', side: 'sell', units: pos.units,
+    strategyId: 'strat_test_good', reason: 'cut the loss while the switch is on',
+  });
+  check('the kill switch does not block a risk-reducing order',
+    close.ok === true,
+    JSON.stringify(close.verdict && close.verdict.violations.map((v) => v.rule)));
+  check('that order was measured as risk-reducing',
+    close.verdict.measured.reduceOnly === true, JSON.stringify(close.verdict.measured));
+
   riskEngine.setKillSwitch(false);
   check('the kill switch is released', riskEngine.killSwitchEngaged() === false);
   check('the switch file is gone when released',
@@ -658,6 +673,54 @@ console.log('\nAC10 nothing in the office may reach real money');
     return /api\.binance\.com\/api\/v3\/order|placeOrder\(|brokerApi|alpaca\.tradeapi/.test(body);
   });
   check('no module holds an order-placing or broker credential path', offenders.length === 0, offenders.join(', '));
+
+  // The scan above reads the office root only. A module one directory
+  // down was invisible to it, so the scan now walks the office's module
+  // directories: an order-placing path that the scan cannot see is a path
+  // the office cannot account for. The harness directory is not a module
+  // directory: a test may name the API it tests.
+  const HARNESS_DIRS = new Set(['tools', 'node_modules', 'docs', 'graphify-out']);
+  const moduleTree = [];
+  for (const dir of fs.readdirSync(ROOT, { withFileTypes: true })) {
+    if (!dir.isDirectory() || dir.name.startsWith('.') || HARNESS_DIRS.has(dir.name)) continue;
+    for (const f of fs.readdirSync(path.join(ROOT, dir.name))) {
+      if (f.endsWith('.js')) moduleTree.push(path.join(dir.name, f));
+    }
+  }
+  check('the scan walks into the module directories',
+    moduleTree.some((rel) => rel.startsWith('adapters' + path.sep)),
+    moduleTree.slice(0, 5).join(', '));
+  const gated = path.join('adapters', 'broker-adapter.js');
+  const ungated = moduleTree.filter((rel) => {
+    if (rel === gated) return false;
+    const body = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    return /api\.binance\.com\/api\/v3\/order|placeOrder\(|brokerApi|alpaca\.tradeapi/.test(body);
+  });
+  check('no module outside the gate holds an order-placing path',
+    ungated.length === 0, ungated.join(', '));
+
+  // The broker adapter holds the one gated order path in the office, so
+  // the gate is the thing that has to hold: the credential must be out of
+  // reach unless the caller presents an authorized broker mode.
+  const broker = require(path.join(ROOT, 'adapters', 'broker-adapter.js'));
+  let gate = null;
+  try {
+    broker.loadCredentials();
+  } catch (e) {
+    gate = e.code;
+  }
+  check('the broker credential cannot be read without an authorized mode',
+    gate === 'BROKER_NOT_AUTHORIZED', String(gate));
+
+  // And no harness in the office may reach for the real credential or the
+  // broker: a test that opens the file is a test that reaches real money.
+  const harnessOffenders = fs.readdirSync(path.join(ROOT, 'tools')).filter((f) => {
+    if (!f.endsWith('.js')) return false;
+    const body = fs.readFileSync(path.join(ROOT, 'tools', f), 'utf8');
+    return new RegExp('live' + '-secret').test(body) && !/alphavantage/.test(body);
+  });
+  check('no harness in the office reads the broker credential',
+    harnessOffenders.length === 0, harnessOffenders.join(', '));
 
   const creds = fs.existsSync(path.join(STATE, 'credentials.json'))
     ? JSON.parse(fs.readFileSync(path.join(STATE, 'credentials.json'), 'utf8'))
