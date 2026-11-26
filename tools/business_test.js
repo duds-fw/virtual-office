@@ -233,6 +233,54 @@ console.log('\nAC2  only a promoted strategy may open risk');
   check('the order carries its risk approval', Boolean(res.order && res.order.riskApproval), JSON.stringify(res.order && res.order.riskApproval));
 }
 
+// --------------------------------------------------------------------- AC2
+console.log('\nAC2  a same-side add carries risk too, and needs a promoted strategy');
+
+{
+  // The book already holds AAPL long, bought under a promoted strategy. An
+  // order on the same side of it adds to that position: it is not a new
+  // position, but it carries the same notional, so the strategy behind it
+  // has to be promoted all the same.
+  const held = portfolio.positionOf(portfolio.load(), 'AAPL');
+  // The units are copied out: the position on the book is a live object, and
+  // a fill changes it in place.
+  const heldUnits = held ? held.units : 0;
+  check('the book already holds the position the add is made to',
+    Boolean(held) && held.side === 'buy' && heldUnits > 0, JSON.stringify(held));
+
+  const refused = riskEngine.submitOrder(order({ strategyId: 'strat_test_weak' }));
+  check('a same-side add under an unpromoted strategy is refused',
+    refused.ok === false && refused.verdict.violations.some((v) => v.rule === 'approved_strategy'),
+    JSON.stringify(refused.verdict && refused.verdict.violations.map((v) => v.rule)));
+  check('the refusal names the rule that refused it',
+    refused.verdict.violations.some((v) => v.rule === 'approved_strategy' && v.severity === 'violation'),
+    JSON.stringify(refused.verdict && refused.verdict.violations));
+  check('the refused add left the position alone',
+    portfolio.positionOf(portfolio.load(), 'AAPL').units === heldUnits,
+    JSON.stringify(portfolio.positionOf(portfolio.load(), 'AAPL')));
+
+  const allowed = riskEngine.submitOrder(order());
+  check('a same-side add under a promoted strategy is allowed',
+    allowed.ok === true && !allowed.verdict.violations.some((v) => v.rule === 'approved_strategy'),
+    JSON.stringify(allowed.verdict && allowed.verdict.violations.map((v) => v.rule)));
+  const grown = portfolio.positionOf(portfolio.load(), 'AAPL');
+  check('the add enlarged the position it found',
+    Math.abs(grown.units - heldUnits - 0.01) < 1e-9, JSON.stringify(grown));
+
+  // A close never needs a promoted strategy: the office must always be able
+  // to cut what it holds, and the rule that limits new risk may not stand
+  // in the way of the risk that is already there.
+  const cut = riskEngine.submitOrder({
+    symbol: 'AAPL', market: 'equities', side: 'sell', units: 0.01,
+    strategyId: 'strat_test_weak', reason: 'cut the risk',
+  });
+  check('a risk-reducing order is never blocked by approved_strategy',
+    cut.ok === true && !cut.verdict.violations.some((v) => v.rule === 'approved_strategy'),
+    JSON.stringify(cut.verdict && cut.verdict.violations.map((v) => v.rule)));
+  check('the partial close was measured as risk-reducing',
+    cut.verdict.measured.reduceOnly === true, JSON.stringify(cut.verdict.measured));
+}
+
 // --------------------------------------------------------------------- AC3
 console.log('\nAC3  the hard limits are enforced');
 

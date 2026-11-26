@@ -122,10 +122,11 @@ function checkOrder(intent, { account = null } = {}) {
 
   const state = portfolio.load();
   const existing = portfolio.positionOf(state, intent.symbol);
+  // Only a close reduces: an opposite-side order whose units do not exceed
+  // the units held. Every other order — a new position, a same-side add, a
+  // flip past the units held — puts more exposure on the book than it had.
   const reduces =
     existing && existing.side !== intent.side && Math.abs(intent.units) <= existing.units + 1e-12;
-  const opens =
-    reduces ? 0 : existing && existing.side === intent.side ? 0 : Math.abs(intent.units);
 
   const notional = Math.abs(intent.units * price.idr);
   measured.orderNotionalIdr = notional;
@@ -141,8 +142,11 @@ function checkOrder(intent, { account = null } = {}) {
     });
   }
 
-  // --- only a promoted strategy may open risk --------------------------
-  if (opens > 0) {
+  // --- only a promoted strategy may open or enlarge risk ---------------
+  // A same-side add is not a new position, but it carries the same
+  // notional, so the risk it adds needs a promoted strategy behind it
+  // exactly as an opening does.
+  if (!reduces) {
     const promoted = approvedStrategies().map((s) => s.id);
     if (!backing.id) {
       violations.push({
