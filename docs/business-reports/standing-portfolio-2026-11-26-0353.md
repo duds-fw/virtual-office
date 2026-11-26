@@ -18,7 +18,7 @@ Paper/simulated only — live trading OFF, real capital OFF, external publishing
 | Trades today | 0 | 20 | 20 free |
 | One order | none | 20% NAV | 186,625.97 IDR |
 
-Desk 03:53:45Z: 5 decisions, all skipped — GLD-momentum-lookback30-threshold0, -02 and AAPL-trend-fast10-slow20 at target; IWM-mean_reversion-entry1-5-period10 and XMRUSD-mean_reversion-entry2-period30 no signal. 0 orders, 0 risk-engine refusals, kill switch off; the desk run promoted and demoted nothing. Registry: 5 promoted, 12 in research (the tick sheet said 11; the file has 17 records and wins). Six validations refused at 03:53:45.4xxZ, including XOM-trend-fast10-slow30 (out-of-sample sharpe 0.31 < 0.5).
+Desk 03:53:45Z: 5 decisions, all skipped — GLD-momentum-lookback30-threshold0, -02 and AAPL-trend-fast10-slow20 at target; IWM-mean_reversion-entry1-5-period10 and XMRUSD-mean_reversion-entry2-period30 no signal. 0 orders, 0 risk-engine refusals, kill switch off; the desk run promoted and demoted nothing (the scheduled run 44 s earlier had demoted XOM-trend-fast10-slow30 at 03:53:01.064Z). Registry: 5 promoted, 12 in research (the tick sheet said 11; the file has 17 records and wins). Six validations refused at 03:53:45.4xxZ, including XOM-trend-fast10-slow30 (out-of-sample sharpe 0.31 < 0.5).
 
 ## 2. EXPOSURE
 
@@ -37,7 +37,7 @@ By family: US Equities 142,113.82 IDR (15.23%); US ETFs 142,395.23 IDR (15.26%);
 
 ## 5. ONE ACTION
 
-**Measure the registry's status churn next cycle: record the promoted set at sweep start and at sweep end and count the flips.** The ledger promoted XOM-trend-fast10-slow30 at 03:53:00.962 and demoted it at 03:53:01.064 — 0.16 s apart, "promotion refused: out-of-sample sharpe 0.31 is below 0.5" — while IWM, GLD-02 and AAPL were re-promoted in the same minute; an earlier IWM status flip produced the 135,833.29 IDR orphan exit ord_mwq1q9c9009. Observation and measurement only: no order is placed or recommended by this patrol.
+**Measure the registry's status churn next cycle: record the promoted set at sweep start and at sweep end and count the flips.** The ledger promoted XOM-trend-fast10-slow30 at 03:42:09.705Z ("measured ... clears all five office criteria; 13 out-of-sample trades" — the re-validation stamp it carries every ten minutes) and demoted it eleven minutes later at 03:53:01.064Z, the refusal written 3 ms earlier at 03:53:01.061Z: "promotion refused: out-of-sample sharpe 0.31 is below 0.5". One re-measurement moved the rule across the floor, and the desk demoted it rather than let it open risk. IWM, GLD-02 and AAPL were re-promoted in the same minute, and an earlier IWM status flip produced the 135,833.29 IDR orphan exit ord_mwq1q9c9009 (2026-11-21 06:47:50Z, reason "orphan exit: strategy IWM-mean_reversion-entry1-5-period10 is not promoted"). Observation and measurement only: no order is placed or recommended by this patrol.
 
 ## 6. VERDICT
 
