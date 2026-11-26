@@ -207,6 +207,13 @@ own operating standard, not in anyone's judgement.
   qualified ref is therefore a claim somebody can open; a bare SHA of the
   office's own commits is recorded, not resolved, because the board's history
   carries work committed in the working repositories.
+- **Every module runs git through `git-run.js`.** That module is the single
+  owner of the rule that git reads the tree the call names: it drops every
+  `GIT_` variable from the environment and runs git with `-C <root>`. Git
+  takes the repository, the work tree and the objects from `GIT_DIR` and its
+  siblings when the environment names them, so a direct
+  `execFileSync('git', …)` may read a different tree than the one the caller
+  asked about. Do not reintroduce one.
 - **Never push, never open a pull request, never tag a release, and never
   write to a remote** without the owner's explicit go-ahead. Those are
   client-visible actions and belong to the owner.
