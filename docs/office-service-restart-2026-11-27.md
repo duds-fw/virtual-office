@@ -1,11 +1,11 @@
 # Office service restart — 2026-11-27
 
-Result (one line): The office had been serving code from **2026-11-19** — the deliverable-ref guard committed on 2026-11-22 was never live, and it had already cost two task closures on a file that does not exist; the service was restarted, the guard is now enforced by the running office (verified live), and the owner channel was made unable to take a tick down with it.
+Result (one line): The office had been serving code from **2026-11-19** — the deliverable-ref guard committed on 2026-11-22 was never live, and it had already cost two task closures on a file that does not exist; the service was restarted, the guard is now enforced by the running office (verified live), the owner channel was made unable to take a tick down with it, and the cause of the channel's connection failure was isolated and fixed (Node's 250 ms address-attempt window against a ~269 ms handshake).
 
 ## Current state of the office (measured 2026-11-27, 00:50–01:20 CST)
 
 - **Board:** 203 tasks, **all `done`**. No `ready`, no `in_progress`, no `backlog`. No task in the review lane. No open escalation (8 raised, all resolved). Gates present: `Development → design_approval`, `Deployment → security_signoff`, neither pending. Current sprint *Router routing rule* is completed with 0 open tasks.
-- **Office git:** HEAD was `44914a9` at the start of the tick, tree clean, nothing pushed. New commits this tick: `5c14993` (the channel fix below).
+- **Office git:** HEAD was `44914a9` at the start of the tick, tree clean, nothing pushed. New commits this tick: `5c14993` (the channel verdict fix below), `67d1211` (the transport fix below), and this record's own commits.
 - **Serving process before the restart:** `virtual-office.service`, MainPID **2278641**, started **2026-11-19 04:06:08 CST** (`ExecMainStartTimestamp`, `NRestarts=1`), i.e. **7 days 20 hours** of uptime without a restart.
 - **HEAD when that process started:** `1835bd4` ("fix(router): close the three defects the independent review found").
 - **Commits since the process started:** `cd7b9d7` (docs), `9cefdfd` (docs), `9ecfd68` (**code**), `44914a9` (docs). The code drift was `agency.js` (+23), `deliverable-ref.js` (+94, new file), `tools/agency_transition_test.js` (+4/−1), `tools/deliverable_ref_check.js` (+113). The office therefore served an **8-day-old** `agency.js` with **no** `deliverable-ref.js` at all.
@@ -31,6 +31,13 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 - **Fix (committed `5c14993`):** `client.js` `api()` now answers with a verdict and **never throws**, retries a transient failure once, does not retry a permanent one, and gives every call a 15-second deadline; the long poll carries its own 40-second deadline, above the 25-second hold Telegram asks for. `tools/client_channel_test.js` proves the invariant without a network — **13 passed, 0 failed** — and the full suite is **758 passed, 0 failed** with the change in place.
 - **Verified live after the 01:03:48 restart:** the same `POST /api/client/notify` that used to answer **400 `invalid_request` / "fetch failed"** now answers **409** with a clean verdict — `{"ok": false, "error": "channel_unreachable: ETIMEDOUT"}` — and the caller keeps running. The message itself was still not delivered: the transport timed out on both attempts, so the retry did not save it this time. The office lost a message, not a tick; that is the whole difference the fix makes.
 - The announcement of the restart itself could not go out over Telegram; it was carried by the tick checkpoint and by this record instead.
+
+**3. The channel's connection failure had a mechanism, and it is fixed (`67d1211`).**
+
+- The four probes in section 2 are now explained. Node 20 turns on Happy Eyeballs by default — `net.getDefaultAutoSelectFamily()` is `true` and `net.getDefaultAutoSelectFamilyAttemptTimeout()` is **250 ms** — and this host needs longer: the TCP handshake to Telegram's IPv4 address `149.154.166.110:443` takes **~269 ms**. Node's own trace shows the abort: `connect/multiple: setting the attempt timeout to 250 ms` → `connection to 149.154.166.110:443 timed out` → `attempting to connect to 2001:67c:4e8:f004::9:443` → `ETIMEDOUT`. The IPv6 address has no route at all (`ip -6 route get` → "Network is unreachable"), so the fallback could never succeed; it only turned a 269 ms wait into a failure.
+- Isolated by measurement, not inference: default `fetch` → **ETIMEDOUT in 308 ms**; `net.setDefaultAutoSelectFamilyAttemptTimeout(3000)` → **HTTP 404 in 814 ms**; `net.setDefaultAutoSelectFamily(false)` → **404 in 822 ms**; default again → **404 in 225 ms**. The last line is why the failure looked intermittent: it is a race between the handshake and a 250 ms window, not a broken route.
+- **Fix:** `client.js` widens the attempt window to **3000 ms** at load. It is a process-wide `net` default, so it is set once and only ever widened, and the IPv6 fallback is left in place — the fix buys the working address time, it does not remove the second attempt.
+- **Proof that it delivers:** a real send through the fixed module answered **`ok: true`, `message_id 326`, in 1251 ms** — the first successful owner-channel message of this tick. The check was extended to prove the setting, not just the code path (`tools/client_channel_test.js`: the window is wider than Node's 250 ms default, and the IPv6 fallback survives the widening) — **15 passed, 0 failed**; the full suite with the fix in place is **760 passed, 0 failed**.
 
 ## Findings
 
@@ -60,20 +67,23 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 
 **Proposal (not applied here):** the guard needs to know which root a task's deliverable belongs to before it can resolve a ref against it. That is a design decision about the deliverable contract, not a patch.
 
-### Finding 3 — The Telegram transport failure is real, intermittent, and its mechanism is not established
+### Finding 3 — The Telegram transport failure was Node's 250 ms address-attempt window against a ~269 ms handshake (fixed)
 
-**Claim:** Node's TLS path to `api.telegram.org` times out from this host while `curl` on the same host answers in under a second, in the same minute. The mechanism is **not established**: `fetch` and `https.get` timed out, `curl -4` worked, `curl -6` had no route; no layer was isolated.
+**Claim:** Node 20 enables Happy Eyeballs by default, and its window is shorter than this host's handshake to Telegram. `net.getDefaultAutoSelectFamily()` is `true` and `net.getDefaultAutoSelectFamilyAttemptTimeout()` is **250 ms**; the IPv4 TCP handshake to `149.154.166.110:443` takes **~269 ms**. The first attempt is therefore aborted at 250 ms, the fallback IPv6 address `2001:67c:4e8:f004::9` has no route on this host, and the connection fails with **ETIMEDOUT**. The mechanism was **not established** when this finding was first written; it is established now, and it is fixed.
 
-**Source:** the four probes above; the two `fetch failed` entries in the journal (`2026-11-27 00:06:30`, `00:58:28`).
+**Source:** the probes in section 3 — raw TCP 269 ms; default `fetch` ETIMEDOUT in 308 ms; `attemptTimeout 3000` → 404 in 814 ms; `autoSelectFamily` off → 404 in 822 ms; default again → 404 in 225 ms; the `NODE_DEBUG=net` trace (`setting the attempt timeout to 250 ms` → `connection to 149.154.166.110:443 timed out` → `attempting to connect to 2001:67c:4e8:f004::9:443`); `ip route get 149.154.166.110` (via 10.11.0.1, src 10.11.0.4) and `ip -6 route get 2001:67c:4e8:f004::9` ("Network is unreachable").
 
-**Expected effect:** with `5c14993` the office loses a notification instead of a tick, and one transient failure is ridden out. Confirmed live at 01:0x: the notification call returned a verdict while both attempts timed out.
+**Expected effect:** with the window widened to 3000 ms (`67d1211`) the address that actually works is given time to answer, and the channel delivers. A real send through the fixed module answered `ok: true`, `message_id 326`, in 1251 ms — the first successful owner-channel message of this tick, and the reason the office can tell the owner things again.
 
-**Risk:** the underlying path is still unreliable. The fix removes the consequence, not the cause, and the cause is not yet known. The owner was not told anything over Telegram during this tick; the tick checkpoint and this record are the only channels that carried it.
+**Risk:** the window is a process-wide `net` default, so it applies to every outbound connection the office process makes, not only to Telegram. A host whose first address is blackholed now waits 3 s before the fallback instead of 250 ms. The IPv6 fallback itself is preserved, and the office's own deadlines (15 s per channel call, 40 s on the long poll) still bound every wait.
+
+**Proposal (not applied here):** none needed for the mechanism — it is closed by `67d1211`. The remaining question is environmental, not a code change: this host has no IPv6 route to Telegram, so every Happy Eyeballs fallback is a wasted attempt. Recording the host's egress profile (IPv4-only, ~270 ms handshake) in `docs/agency-decisions.md` would save the next agent from re-deriving it.
 
 ## What the office should not do
 
 - **Do not restart `virtual-office.service` while a tick is in flight.** The restart kills the tick's provider-verdict wait (the tick is never recorded as served) and the new process's startup tick prompts the running session, which cuts the turn that is doing the work — this tick lost its first turn to exactly that. Restart between ticks, or accept that the tick in flight ends.
 - **Do not let the owner channel throw again.** `client.js` answers with a verdict; a notification failure is a lost message, not a failed tick.
+- **Do not narrow the transport window below the handshake.** Node's 250 ms default is shorter than this host's ~269 ms handshake to Telegram; `67d1211` sets 3000 ms. Any change that restores the default brings the failure back, and disabling IPv6 instead would remove the fallback the office needs on a host that has IPv6.
 - **Do not re-open the historical refs of the other repositories.** 35 closed deliverables live outside the office root, by the office's own rule; the guard does not judge them again, and none of them is a task in flight.
 - **Do not treat the restart as the fix for drift.** The restart cleared today's drift. Nothing detects the next one (Finding 1).
 - **Do not re-derive the numbers in this record**: the process start time, the commit list and the probe response are the evidence, and they were measured at 00:50–01:20 CST on 2026-11-27.
