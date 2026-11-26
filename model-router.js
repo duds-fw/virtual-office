@@ -106,15 +106,14 @@ function loadPreference() {
 }
 
 function ensureState() {
-  if (state.candidates.length) {
-    // A model named by the policy but missing from the built-in ladder is
-    // still a candidate: the owner asked for it.
-    for (const key of loadPreference()) {
-      if (!state.candidates.some((c) => c.key === key)) state.candidates.push(newCandidate(key));
-    }
-    return;
+  if (!state.candidates.length) state.candidates = allCandidates().map(newCandidate);
+  // A model named by the policy but missing from the built-in ladder is
+  // still a candidate: the owner asked for it. This holds on the first call
+  // too — a policy model that is not in the ladder used to join only after a
+  // later call, so the first tick of a fresh process ignored it.
+  for (const key of loadPreference()) {
+    if (!state.candidates.some((c) => c.key === key)) state.candidates.push(newCandidate(key));
   }
-  state.candidates = allCandidates().map(newCandidate);
 }
 
 function newCandidate(key) {

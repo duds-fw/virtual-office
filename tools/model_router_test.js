@@ -29,6 +29,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { execFileSync } = require('child_process');
 
 // The office's committed policy (config/model-policy.json) prefers the paid
 // model, and a preferred model outranks the free-first ladder: the router
@@ -417,6 +418,35 @@ function prober(table) {
     check('the free model is chosen by the ladder', !!m && m.key === FREE_KEY, JSON.stringify(m));
     check('the paid model was not reached', !p.calls.includes(PAID_KEY), p.calls.join(','));
     check('the free model is the first one probed', p.calls[0] === FREE_KEY, p.calls.join(','));
+  }
+
+  console.log('--- a policy model outside the ladder is a candidate on the first call ---');
+  {
+    // The owner's policy may name a model the built-in ladder does not know.
+    // The router says it is still a candidate — but only after a later call,
+    // so the first tick of a fresh process ignored it. A child process is the
+    // only way to see that first call: the router reads the policy when it
+    // loads.
+    const policyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agency-model-policy-'));
+    fs.mkdirSync(path.join(policyRoot, 'config'), { recursive: true });
+    fs.writeFileSync(
+      path.join(policyRoot, 'config', 'model-policy.json'),
+      JSON.stringify({ prefer: ['owner-model/only'] }, null, 2),
+    );
+    const env = { ...process.env, AGENCY_ROOT: policyRoot };
+    delete env.OFFICE_MODEL_PREFERENCE;
+    const script = `const r = require(${JSON.stringify(path.join(__dirname, '..', 'model-router.js'))});
+console.log(JSON.stringify(r.status().candidates.map((c) => c.key)));`;
+    let keys = [];
+    try {
+      const out = execFileSync(process.execPath, ['-e', script], { env, encoding: 'utf8' });
+      keys = JSON.parse(out.trim().split('\n').pop());
+    } catch (e) {
+      keys = [];
+    }
+    check('a policy model outside the ladder is a candidate on the first call',
+      Array.isArray(keys) && keys.includes('owner-model/only'),
+      JSON.stringify(keys).slice(0, 240));
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);
