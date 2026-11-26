@@ -1,6 +1,6 @@
 # Standing Thesis — Virtual Stockbroker Office
 
-**Refreshed 2026-11-26 16:05 Asia/Jakarta.** Source: `state/business-candidates.json` (`date` 2026-11-26, `generatedAt` 1795665181218). 1148 configurations evaluated, 40 carried in the menu, **5 clearing every floor**.
+**Refreshed 2026-11-26 16:05 (office local clock, UTC+8).** Source: `state/business-candidates.json` (`date` 2026-11-26, `generatedAt` 1795665181218). 1148 configurations evaluated, 40 carried in the menu, **5 clearing every floor**.
 
 ## 1. Strongest candidate
 

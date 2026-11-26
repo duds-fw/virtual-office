@@ -1,4 +1,4 @@
-# Standing execution-book patrol — 2026-11-26 16:05 (Asia/Jakarta)
+# Standing execution-book patrol — 2026-11-26 16:05 (office local clock, UTC+8)
 
 Simulated book for the Virtual Stockbroker office. No live trading, no real capital, no order was placed by this report, and nothing here is a claim of broker, investment-adviser or fiduciary status. Every number below is taken from `/home/stocks/state/business-snapshot.json` (snapshot date 2026-11-26, `generatedAt` 1795680195566); no price, signal or order is invented.
 

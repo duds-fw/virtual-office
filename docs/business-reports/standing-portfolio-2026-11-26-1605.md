@@ -1,4 +1,4 @@
-# Standing Portfolio Patrol — 2026-11-26 16:05 (Asia/Jakarta)
+# Standing Portfolio Patrol — 2026-11-26 16:05 (office local clock, UTC+8)
 
 Source: `business-snapshot.json` (2026-11-26) and `business-market.json`. Simulated capital only: no live trading, no real money, no broker or adviser status.
 
