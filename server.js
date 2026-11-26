@@ -56,6 +56,10 @@ const { STATE_DIR, OFFICE_ROOT, CREDENTIALS_FILE, OWNER_SECRET_FILE } = require(
 // which request names one of them lives in one module, so it can be tested
 // without a listening socket.
 const { resolveStaticFile } = require('./static-files');
+// What the office is serving, and whether that is still what its tree holds.
+// The office once changed its own code and kept serving the old code for
+// eight days; this is how the office learns that it has drifted.
+const serviceDrift = require('./service-drift');
 
 // The evidence a task carries: evidence/<taskId>/<file>. It is served over
 // the board's own credential, never as a static file.
@@ -1091,6 +1095,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
       // know without being told.
       const uncommitted = dirtyOfficeFiles();
       const docDrift = sopConsistency();
+      const drift = serviceDrift.status();
       const tickPrompt = [
         'AUTOPILOT_TICK — you are the duDDev Virtual Office Orchestrator running autonomously.',
         '',
@@ -1202,6 +1207,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         `open_escalations = ${Number(m.escalations.open) || 0}`,
         `office_uncommitted_files = ${uncommitted.length ? uncommitted.map((f) => asData(f, { max: 120 })).join(' | ') : 'none (the office root is clean)'}`,
         `sop_consistency = ${docDrift ? `${docDrift.passed} passed, ${docDrift.failed} failed` : 'not run'}`,
+        `service_drift = ${asData(serviceDrift.verdictLine(drift))}`,
         `standup_done = ${Number(s.totals.done) || 0}`,
         `standup_in_progress = ${Number(s.totals.inProgress) || 0}`,
         `standup_blockers = ${Number(s.totals.blockers) || 0}`,
@@ -1534,6 +1540,11 @@ function startDispatcher() {
 // queue drain or the owner channel.
 if (require.main === module) {
   loadState();
+  // The office records the commit it booted with, so every tick can say
+  // whether the office is still serving the code in its tree. An office that
+  // does not know this served a guard that was not running for eight days.
+  const bootCommit = serviceDrift.record();
+  console.log(`[service] serving commit ${bootCommit.sha ? bootCommit.sha.slice(0, 7) : 'unknown'}`);
   void reapStaleGoalRuns();
   startAutonomy();
   startDispatcher();
