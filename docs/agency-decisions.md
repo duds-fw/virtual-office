@@ -738,3 +738,42 @@ The router builds its candidates from the policy at load and holds them in
 memory, so a change to `MODEL_POLICY` takes effect when the service restarts.
 A change that is not followed by a restart leaves the office serving the old
 ladder while the file says otherwise.
+
+## D13 — The host egress profile is IPv4-only, and a transport timeout here is a window, not a broken route → **Record the profile; keep the IPv6 fallback; do not tune per host.**
+
+**The facts (measured 2026-11-27, from this host).** The TCP handshake to
+Telegram's IPv4 address `149.154.166.110:443` takes **~269 ms**; Node 20 turns
+Happy Eyeballs on by default with `autoSelectFamilyAttemptTimeout = 250 ms`; the
+IPv6 address `2001:67c:4e8:f004::9` has **no route** on this host
+(`ip -6 route get` → "Network is unreachable"); the IPv4 route goes through
+`10.11.0.1` from `10.11.0.4`. The consequence is a race the office kept losing
+and kept misreading: the default window aborts the working address 19 ms before
+it answers, the fallback can never succeed, and the connection dies with
+`ETIMEDOUT` — which reads like a broken route and is not one.
+
+**Why it belongs in the decision log.** The failure was diagnosed twice from
+scratch: the first diagnosis blamed a token, the second an upstream outage.
+The mechanism was not established until the handshake was measured against
+Node's window. A fact about the host that decides whether the office can talk
+to its owner belongs with the authority, so the next agent reads it instead of
+re-deriving it. The full measurement is in
+`docs/office-service-restart-2026-11-27.md` (Finding 3).
+
+**D13.1 — The IPv6 fallback stays.** `client.js` widens the window to
+**3000 ms** and leaves the second attempt in place. The fallback is what
+serves a host that *does* have IPv6; disabling it would trade one host's
+failure for another's. The window is a process-wide `net` default, so it is
+set once, only ever widened, and bounded by the office's own deadlines (15 s
+per channel call, 40 s on the long poll).
+
+**D13.2 — A timeout is measured before it is explained.** A failed owner-channel
+call on this host is a handshake-window question until the handshake has been
+measured (`nc`/`curl` timing, `NODE_DEBUG=net`, `ip route get`). The rule the
+office already follows for every other failure — reproduce, isolate, then
+fix — applies here too: no fix is proposed from a stack trace alone.
+
+**D13.3 — The transport answers, it never throws.** A notification that cannot
+be delivered is a lost message, not a failed tick: `client.js` returns a
+verdict, retries a transient failure once, and the tick that sent it still
+completes. The channel is a means of telling the owner things, not a step the
+office's own work depends on.
