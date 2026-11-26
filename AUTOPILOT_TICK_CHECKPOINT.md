@@ -136,3 +136,121 @@ written to. The book is simulated capital only.
 FINISH: 3 subagent delegations (at max 3), three deliverable files plus this checkpoint committed,
 review lane closed, the three-day blocker cleared at its root without touching a credential, two
 defects filed as office work, one owner decision raised, all hard limits CLEAR.
+
+---
+
+ADDENDUM (2026-11-26, 04:32–04:49 UTC) — the rest of the tick, after the section above
+
+IN ONE LINE: the office's own autonomy loop ran the desk again and closed its own patrol lane, the
+approved_strategy defect this tick filed was fixed in code with eight named tests, and the whole
+check suite was re-run green against that change. THE BOOK DID NOT MOVE — not one order, not one
+fill, not one rupiah, in any of it.
+
+1. THE 04:33:33Z DESK RUN (run by the office's autonomy loop, not by me)
+- Re-promoted AAPL-trend-fast10-slow20 (04:33:33.372Z), GLD-momentum-lookback30-threshold0-02
+  (04:33:33.409Z) and IWM-mean_reversion-entry1-5-period10 (04:33:33.424Z); refused five candidates
+  (four on out-of-sample Sharpe floors, JPM-mean_reversion-entry1-5-period10 on the 1.0 Sharpe
+  floor); demoted XOM-trend-fast10-slow30 and CL-mean_reversion-entry1-period10. 0 orders placed,
+  0 risk-engine refusals.
+- The book came out of the run exactly as it went in: NAV 933,129.87, cash 933,411.28, gross
+  284,509.04 (30.4898% of NAV), leverage 0.3049x, net −281.41, drawdown 6.6870%, realised −63,738.22,
+  fees 6,919.48, 2 of 6 positions, 0 of 20 trades, kill switch off, 28 orders / 28 fills, 0 refusals.
+- I re-verified those numbers against the LIVE snapshot after the run, not against the run's own
+  report: generatedAt 1795668129912 = 2026-11-26T04:42:09.912Z — the loop's next run — carries the
+  same account block (nav 933129.8688008938, cash 933411.2827094197, gross 284509.0441257006, net
+  −281.41390852595214, leverage 0.30489758568258585, realised −63738.22499143033, fees
+  6919.480564493683, drawdownPct 0.06687013119910623, openPositions 2, tradesToday 0, killSwitch
+  false, 28 orders / 28 fills, 0 refusals) and the same five promoted strategies. Nothing moved
+  between 04:33:33Z and 04:42:09Z either.
+- Day change +0.5372% re-derived from the code's own portfolio.dailyChange() — a 24-hour look-back
+  to the curve point NAV 928,144.25 (t=1795539129693): +4,985.62 on 928,144.25 = +0.5372%. The day is
+  up and the −5% day-loss line is 5.5372 pp away.
+
+2. THE AUTONOMY LOOP'S OWN PATROL, AND THE task_okfeft CLOSURE
+- The office books its own standing patrol tasks each cycle (newest here: task_s111ke portfolio
+  patrol, task_d6sxgh execution-book patrol) and closes its own lanes — that is where the work
+  below came from, not from a delegation of mine.
+- task_okfeft "Standing portfolio patrol" (owner po): deliverable recorded —
+  docs/business-reports/standing-portfolio-2026-11-26-0435.md; acceptanceStatus=accepted;
+  completedAt 1795668114433 (04:41:54Z). The file is committed at 21129fd.
+- I re-read the 0435 patrol against the live snapshot and the ledger: every account figure, every
+  limit and its headroom, both legs, the family breakdown and the 0 market gaps match. Its
+  reconciliation holds: NAV = 1,000,000 − 63,738.22 − 6,919.48 + 3,787.57 = 933,129.87, drawdown
+  66,870.13 on the 1,000,000 capital base = 6.687%, gross ÷ NAV = leverage exactly.
+
+3. task_krpivm FIXED IN CODE — the approved_strategy HOLE IS CLOSED
+- Commit d4a7923 "fix(risk): a same-side add needs a promoted strategy behind it".
+- risk-engine.js: the misleading `opens` computation is GONE and the rule now runs on the exposure
+  test `if (!reduces)`, where `reduces` is true only for an opposite-side order whose units do not
+  exceed the units held. So a new position, a same-side add and a flip past the units held must all
+  name a promoted strategy; only a partial or full close is exempt. That is exactly the hole the
+  risk review found and the mandate's central invariant.
+- No limit, no config value and no other rule was changed; the violation shape (rule
+  approved_strategy, severity violation) is unchanged.
+- Eight named cases added to tools/business_test.js: the same-side add under an unpromoted strategy
+  must refuse, the same-side add under a promoted strategy must pass, and the risk-reducing close
+  stays unblocked. business_test went 195 → 203.
+- The write-up docs/business-reports/risk-engine-approved-strategy-2026-11-26.md (57 lines) is
+  committed with the fix. This is the office's own work, not a delegation of mine.
+
+4. CHECKS AFTER THE CODE CHANGE — 848 passed, 0 failed
+- sop-consistency-check 327 · business_test 203 · agency_rules_test 93 · agency_transition_test 52 ·
+  project_pipeline_test 99 · bridge_test 46 · test-state_test 28 — all exit 0, 0 failed.
+  848 = the 840 of the earlier run + the 8 new risk cases.
+- I re-ran the whole suite against the exact tree this addendum is committed on — after the last
+  code change (d4a7923) and after the only later commit (21129fd, a report). The harnesses run
+  against isolated scratch state directories, so the live office state survived the run.
+
+5. THE 0416 EXECUTION BOOK — the accepted final form
+- Committed at 1066c61 (72 lines) as the accepted deliverable for task_me26ki. This is the file the
+  trader patrol stands behind and the version the checkpoint above describes; the per-symbol fill
+  table, the two open legs with entry averages derived from the open fills and tied to the ledger's
+  avgPriceIdr, the 5-of-5 reconciliation table, the execution-quality finding (spread, impact and
+  slippage are UNDEFINED in this simulation — not small — and the AAPL round trip prints one
+  identical price on both sides, so a good fill cannot be told from a bad one) and the data-quality
+  finding (the equity curve's own date labels do not match their timestamps, so everything was dated
+  from order and fill timestamps instead) are all in the committed text.
+- Its delta section is the tick's recurring shape, now measured three times over: 03:53, 04:16 and
+  04:33 — the same 28 orders, the same 28 fills, the same two legs, the same marks, the same NAV.
+  Only the strategy registry churns.
+
+6. BOARD AT THE END OF THE TICK
+- done 5081, ready 10, in_progress 0, review 0, blocked 0. Today's standup totals: done 127,
+  inProgress 0, blockers 0 — the three-day blocker is out of the standup count for good.
+- The two escalations still in the agency state belong to other projects (proj_tmetsm, and
+  proj_y6mru0 / Harbor) and both of their tasks are done; neither is this office's stockbroker work.
+- Ready queue, 10: task_s111ke (po, portfolio patrol), task_d6sxgh (trader, execution-book patrol),
+  task_jk5a65 (rm, Risk Approval, 4h), task_1f1idz (aie), task_gksm51 (mm), task_vg07gc (rm),
+  task_coi0bi (da), task_khi1a3 (fin), task_wsfgtm (bdc), task_8mvvd2 (be). Eight are 0.25h standing
+  patrols; task_jk5a65 is the one piece of real work left.
+- Owner decisions: dec_s4umv pending, dec_af90q pending. dec_c07ti is STILL MARKED PENDING on the
+  board even though it is moot — the office cannot close a decision it raised (only the owner can
+  answer one), so it was left there deliberately, and the owner was told it is moot (Telegram
+  messageID 295). No credential was rotated and none needs to be.
+
+7. WHAT I DID NOT DO, AND WHY
+- I did not take the next three ready tasks. The delegation budget for this tick was already spent
+  (3 of 3) and the office's own loop is running the standing patrols at a steady clip — it booked
+  two more and closed one while this tick was finishing. Pulling more work in would have competed
+  with the loop for the same book without adding anything the loop does not already do.
+- I did not touch a limit, a boundary or a credential: liveTrading false, realCapital false,
+  externalPublishing false in business-config.js. No order was placed, no external channel written.
+
+8. NEXT TICK
+- The standing order, unchanged: task_1f1idz (aie thesis refresh), task_gksm51 (mm market-making
+  patrol), task_vg07gc (rm risk patrol), then task_coi0bi (da), task_khi1a3 (fin), task_wsfgtm (bdc),
+  task_8mvvd2 (be), and task_jk5a65 (rm) — the remaining risk-engine work: a near_daily_loss warning
+  at the same 0.8 ratio the other warnings use, measured.drawdownPct, and a named case for each of
+  the seven untested rules. No limit change there either.
+- task_krpivm is done, so the priority list loses its code fix; task_jk5a65 is now the priority, and
+  it is a measurement-and-coverage fix rather than a live hole in the mandate's central invariant.
+- The decisions with the owner: dec_s4umv (the dead 2x leverage line, the kill switch blocking
+  risk-reducing orders, `priceable` on closes) and dec_af90q (market making has no mechanism in the
+  simulation). Neither blocks the office.
+- Keep measuring the registry churn: XOM-trend-fast10-slow30 has been promoted and demoted again
+  inside the hour, and the promotion reason's "13 OOS trades" against its metrics' 17 is still
+  unverified. The standing risk patrol should keep that open.
+
+FINISH (addendum): 1 defect fixed in code with 8 new tests and the full suite green at 848/0, the
+office's own patrol lane closed and committed, the 04:33:33Z desk run verified against the live
+snapshot, the book unchanged throughout, all hard limits CLEAR, office root clean.
