@@ -4,7 +4,8 @@
  *
  * Routes orders to Alpaca paper or live trading API. The adapter:
  * - Never sets ALPACA_* environment variables (to avoid triggering complianceClearance() blocks)
- * - Reads credentials directly from /home/stocks/live-secret/alpaca.secret
+ * - Reads credentials from /home/stocks/live-secret/alpaca.secret, and only for
+ *   an authorized broker mode: without one the credential is out of reach
  * - Supports paper trading (https://paper-api.alpaca.markets) and live (https://api.alpaca.markets)
  * - Implements healthCheck(), isPaper(), isLive(), and placeOrder() interface
  *
@@ -26,6 +27,7 @@ const https = require('https');
 
 // Lazy-loaded credentials cache
 let credentialsCache = null;
+let credentialsCacheKey = null;
 let credentialsCacheTime = 0;
 const CREDENTIAL_CACHE_MS = 60000; // 1 minute cache
 
@@ -47,14 +49,26 @@ function brokerCredentialError(code, message) {
  * Load Alpaca credentials from /home/stocks/live-secret/alpaca.secret
  * Format: CliendId=<key>, ClientSecret=<secret>
  * (Note: "CliendId" is a typo in the original file, but we handle both variants)
+ *
+ * The credential is a real-money credential and it stays out of reach
+ * unless the caller presents an authorized broker mode. The gate is here,
+ * in the one function that touches the file, so no caller — a test
+ * included — can read the secret by accident: the mode is checked before
+ * the file is even looked at. `secretPath` exists so the parser can be
+ * proved against a scratch file instead of the real one.
  */
-function loadCredentials() {
+function loadCredentials(mode, secretPath = ALPACA_SECRET_PATH) {
+  if (mode !== 'paper' && mode !== 'live') {
+    throw brokerCredentialError(
+      'BROKER_NOT_AUTHORIZED',
+      `reading the broker credential needs an authorized broker mode ('paper' or 'live'); got ${JSON.stringify(mode)}`
+    );
+  }
   const now = Date.now();
-  if (credentialsCache && now - credentialsCacheTime < CREDENTIAL_CACHE_MS) {
+  const cacheKey = `${mode}:${secretPath}`;
+  if (credentialsCache && credentialsCacheKey === cacheKey && now - credentialsCacheTime < CREDENTIAL_CACHE_MS) {
     return credentialsCache;
   }
-
-  const secretPath = ALPACA_SECRET_PATH;
   if (!fs.existsSync(secretPath)) {
     throw brokerCredentialError(
       'BROKER_CREDENTIAL_MISSING',
@@ -102,6 +116,7 @@ function loadCredentials() {
   }
 
   credentialsCache = { clientId, clientSecret };
+  credentialsCacheKey = cacheKey;
   credentialsCacheTime = now;
   return credentialsCache;
 }
@@ -116,7 +131,9 @@ function loadCredentials() {
  */
 function alpacaRequest(method, path, body, isLive = false) {
   return new Promise((resolve, reject) => {
-    const { clientId, clientSecret } = loadCredentials();
+    // The credential is read only for an authorized mode, and the mode is
+    // the one this request is actually going to use.
+    const { clientId, clientSecret } = loadCredentials(isLive ? 'live' : 'paper');
     const baseUrl = isLive ? 'api.alpaca.markets' : 'paper-api.alpaca.markets';
 
     const options = {

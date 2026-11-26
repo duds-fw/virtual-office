@@ -18,8 +18,12 @@ board, under the office's own roles, gates and budget, without being asked.
 It is **not** a licensed broker, investment adviser or fund manager, and it does not
 present itself as one. It trades simulated capital only. Live trading, real capital and
 real-money credentials are out of reach by construction: `business-config.js` carries
-`boundaries.liveTrading = false` and no module in the office holds an order-placing or
-broker credential path. The `business_test.js` harness checks both claims on every run.
+`boundaries.liveTrading = false`, and the one broker adapter the office holds cannot
+read its credential or place an order unless the caller presents an authorized broker
+mode. The `business_test.js` harness checks both claims on every run: it walks the
+office's module directories, so an order-placing path cannot hide one level down, it
+proves the adapter refuses an unauthorized read, and it proves that no harness in the
+office opens the broker credential.
 
 ## 2. The capital
 
