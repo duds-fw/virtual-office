@@ -21,6 +21,9 @@
  *   6. the repository registry follows the office's own tree, not the
  *      deliverables tree of an instance, and AGENCY_REPOSITORIES_FILE names
  *      it outright
+ *   7. the guard covers the office-root variable as well, and the model router
+ *      takes the root from the owner while still reading the owner's policy
+ *      in the root it is given
  *
  * office-paths.js reads the environment once, when it loads, so every
  * environment case is evaluated in a child process. Nothing here touches the
@@ -50,6 +53,7 @@ function baseEnv(overrides) {
   delete env.AGENCY_OWNER_SECRET_FILE;
   delete env.AGENCY_ROOT;
   delete env.AGENCY_REPOSITORIES_FILE;
+  delete env.OFFICE_MODEL_PREFERENCE;
   return { ...env, ...(overrides || {}) };
 }
 
@@ -165,13 +169,16 @@ console.log('--- one owner of the office paths ---');
   // exceptions are the modules that have to read them for a reason of their
   // own: the harness guard (tools/test-state.js) and the two interoffice
   // bridge scripts, which are not part of this office and keep their own
-  // /home/opencode/state default.
+  // /home/opencode/state default. The harnesses that point a scratch instance
+  // at a scratch root may set AGENCY_ROOT; no office module may read it.
   const ALLOWED = new Set([
     'tools/test-state.js',
+    'tools/model_router_test.js',
+    'tools/deliverable_ref_check.js',
     'foundry-inbox.js',
     'foundry-outbox.js',
   ]);
-  const VARIABLES = ['AGENCY_STATE_DIR', 'AGENCY_CREDENTIALS_FILE', 'AGENCY_OWNER_SECRET_FILE', 'AGENCY_REPOSITORIES_FILE'];
+  const VARIABLES = ['AGENCY_STATE_DIR', 'AGENCY_ROOT', 'AGENCY_CREDENTIALS_FILE', 'AGENCY_OWNER_SECRET_FILE', 'AGENCY_REPOSITORIES_FILE'];
   const READ = new RegExp(
     `process\\.env(?:\\.|\\[)\\s*['"]?(${VARIABLES.join('|')})['"]?`,
     'g');
@@ -206,6 +213,14 @@ console.log('--- one owner of the office paths ---');
   check('no office module turns the office path variables into a path',
     offenders.length === 0, offenders.join(', '));
 
+  // The guard must see every variable the owner names, or it is not the guard
+  // it claims to be: a module that read AGENCY_ROOT by itself would have
+  // slipped through a list that left the office-root variable out.
+  READ.lastIndex = 0;
+  check('the guard covers the office-root variable',
+    READ.test('const root = process.env.AGENCY_ROOT;'),
+    'AGENCY_ROOT is not among the guarded variables');
+
   // The owner itself must keep reading them, or the guard above is vacuous.
   const ownerSrc = fs.readFileSync(OFFICE_PATHS, 'utf8');
   check('office-paths.js is the module that reads them',
@@ -215,6 +230,36 @@ console.log('--- one owner of the office paths ---');
     Object.keys(require(OFFICE_PATHS)).sort().join(',')
       === 'CREDENTIALS_FILE,OFFICE_ROOT,OWNER_SECRET_FILE,REPOSITORIES_FILE,ROOT,STATE_DIR',
     Object.keys(require(OFFICE_PATHS)).sort().join(','));
+}
+
+console.log('--- the model router takes the root from the owner ---');
+{
+  // The router reads the owner's model policy from config/model-policy.json
+  // under the office root. It used to resolve that root by its own rule — a
+  // second owner of a rule office-paths.js owns. The behaviour must not
+  // change: the root the office is given must still be the root the router
+  // reads the policy in.
+  const routerRoot = path.join(SCRATCH, 'router');
+  fs.mkdirSync(path.join(routerRoot, 'config'), { recursive: true });
+  fs.writeFileSync(
+    path.join(routerRoot, 'config', 'model-policy.json'),
+    JSON.stringify({ prefer: ['test-model/one'] }, null, 2),
+  );
+  const script = `const r = require(${JSON.stringify(path.join(OFFICE_ROOT, 'model-router.js'))});
+const st = r.status();
+console.log(JSON.stringify({ preferred: st.preferred }));`;
+  let out = '';
+  try {
+    out = execFileSync(process.execPath, ['-e', script], {
+      env: baseEnv({ AGENCY_ROOT: routerRoot }), encoding: 'utf8' });
+  } catch (e) {
+    out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
+  }
+  let st = null;
+  try { st = JSON.parse(out.trim().split('\n').pop()); } catch (_) { st = null; }
+  check('the model router reads the policy in the root it is given',
+    !!st && st.preferred.length === 1 && st.preferred[0] === 'test-model/one',
+    out.trim().split('\n').join(' | '));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -2,7 +2,7 @@
 /**
  * office-paths.js — the one place that turns the office's environment into paths.
  *
- * The office has four environment variables that name a file or a directory:
+ * The office has five environment variables that name a file or a directory:
  *
  *   AGENCY_STATE_DIR           the state directory the office keeps its book in
  *   AGENCY_ROOT                the tree this instance owns (its deliverables)
@@ -18,8 +18,9 @@
  * ("credential does not match") for a store that was written correctly.
  *
  * This module is the single owner of those rules. It is the only place in the
- * office allowed to turn AGENCY_STATE_DIR, AGENCY_CREDENTIALS_FILE and
- * AGENCY_OWNER_SECRET_FILE into a path; every other module asks here. The
+ * office allowed to turn AGENCY_STATE_DIR, AGENCY_ROOT,
+ * AGENCY_CREDENTIALS_FILE, AGENCY_OWNER_SECRET_FILE and
+ * AGENCY_REPOSITORIES_FILE into a path; every other module asks here. The
  * rules are:
  *
  *   STATE_DIR          = AGENCY_STATE_DIR ? resolve(AGENCY_STATE_DIR) : <root>/state

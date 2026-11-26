@@ -19,7 +19,13 @@ const path = require('path');
 
 const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
 
-const OFFICE_ROOT = process.env.AGENCY_ROOT ? path.resolve(process.env.AGENCY_ROOT) : __dirname;
+// The office root is owned by office-paths.js: it is the only module allowed
+// to turn AGENCY_ROOT into a path. The router used to derive the root a
+// second time, by its own rule — so a change to the owner's rule (the
+// registry already has one: it follows the office tree, not the instance's)
+// could leave the router reading the owner's model policy from a different
+// tree than the office.
+const { OFFICE_ROOT } = require('./office-paths');
 const MODEL_POLICY_FILE = path.join(OFFICE_ROOT, 'config', 'model-policy.json');
 
 /** Free first, paid last. */
