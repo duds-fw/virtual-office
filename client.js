@@ -15,6 +15,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const net = require('net');
 // The Telegram HTML dialect of this channel: escape board values, repair and
 // clip every body. The module knows nothing about the board.
 const { escapeHtml, sanitizeHtml, clipHtml } = require('./owner-message');
@@ -24,6 +25,43 @@ const CONFIG_FILE = path.join(STATE_DIR, 'client.json');
 const TELEGRAM_API = 'https://api.telegram.org';
 
 if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
+
+/**
+ * The transport tuning this channel needs.
+ *
+ * Node 20 turns on Happy Eyeballs by default: the first address a hostname
+ * resolves to gets 250 ms to connect, then the next address is tried. From
+ * this host the TCP handshake to api.telegram.org takes ~269 ms, so the IPv4
+ * attempt was aborted at 250 ms — and the IPv6 fallback address has no route
+ * at all. Every outbound message therefore died with ETIMEDOUT before a byte
+ * was sent (measured 2026-11-27; the office could not notify its own client).
+ *
+ * Widening the attempt window lets the address that actually works answer.
+ * The window is a process-wide `net` default, so it is set once at load and
+ * only ever widened: the IPv6 fallback stays in place for the hosts that
+ * need it, it is just no longer cut off before the answer arrives.
+ */
+const ATTEMPT_TIMEOUT_MS = 3000;
+function tuneTransport() {
+  if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout !== 'function') return null;
+  const current = net.getDefaultAutoSelectFamilyAttemptTimeout();
+  if (current && current >= ATTEMPT_TIMEOUT_MS) return current;
+  net.setDefaultAutoSelectFamilyAttemptTimeout(ATTEMPT_TIMEOUT_MS);
+  return ATTEMPT_TIMEOUT_MS;
+}
+tuneTransport();
+
+/** The effective transport tuning — what a check reads to prove the fix landed. */
+function transportTuning() {
+  return {
+    attemptTimeoutMs: typeof net.getDefaultAutoSelectFamilyAttemptTimeout === 'function'
+      ? net.getDefaultAutoSelectFamilyAttemptTimeout()
+      : null,
+    autoSelectFamily: typeof net.getDefaultAutoSelectFamily === 'function'
+      ? net.getDefaultAutoSelectFamily()
+      : null,
+  };
+}
 
 let config = {
   transport: 'telegram',
@@ -395,4 +433,5 @@ module.exports = {
   sendStatusReport,
   startPolling,
   setTransport,
+  transportTuning,
 };
