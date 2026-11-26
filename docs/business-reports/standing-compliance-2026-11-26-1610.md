@@ -55,14 +55,19 @@ of the 20% line, on the largest order in the book).
 
 ## The boundaries that hold
 
-- **No live trading, no real capital.** Every order in the ledger is a simulated fill priced in
-  IDR against the office's own price series; there is no broker credential, no live venue and no
-  real-money rail anywhere in the 28 orders on record.
+- **No live trading, no real capital.** `business-config.js` carries `boundaries.liveTrading:
+  false` (simulation mode — every fill is synthetic), `realCapital: false` and
+  `externalPublishing: false`. Every one of the 28 orders on record is a synthetic fill priced in
+  IDR against the office's own price series: the order type is `market` throughout, the source is
+  the desk, and no broker credential or live venue appears anywhere in the ledger.
 - **No order opened risk without a promoted strategy behind it.** Every order's `reason` names the
   strategy and the target weight it was following — and the four orphan exits name a strategy that
   is *no longer* promoted, which is the risk-reducing direction.
-- **Real money stays out of reach.** The office holds no customer funds and moves none; the
-  revenue registry records a confirmed XMR payment and no wallet balance.
+- **Real money stays out of reach.** The office holds no customer funds and moves none. The Monero
+  address in `business-config.js` is a receive-only address with `canSign: false` and custody with
+  the owner — a receive address is not a credential, so the standing criterion `ac_no_live` (no live
+  trading credential and no real-money order exists anywhere in the office) still holds. The
+  revenue registry records a confirmed XMR payment and is not a wallet balance.
 - **A risk-reducing order is never blocked** by the limit set, and no order today needed the
   exception because no order was placed.
 
