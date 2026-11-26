@@ -140,6 +140,14 @@ and will overwrite your edit.
   yourself: two owners of one rule is how the credential store came to be
   written in one place and read from another. `tools/office_paths_test.js`
   enforces it.
+- **The guard's exemption is per variable, not per file.** A module that is
+  entitled to one of the office's path variables is not thereby entitled to
+  the rest. The two interoffice bridge scripts (`foundry-inbox.js`,
+  `foundry-outbox.js`) keep their own `AGENCY_STATE_DIR` default — they
+  bridge to another office, not this one — but this office's own owner
+  credential is not theirs to resolve: they take it from `office-paths.js`
+  like every other module. The inbox calls this office's board API as the
+  owner, so a secret it cannot read is an inbound message it drops.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
