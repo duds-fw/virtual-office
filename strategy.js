@@ -74,14 +74,30 @@ function writeRegistry(body) {
  * the last one. The history is the retained record: every promotion and
  * every demotion, with the actor that made it, so the trail survives the
  * strategy being promoted again.
+ *
+ * A re-validation is neither. It is the measurement that confirms a standing
+ * the office already holds, so it is recorded as its own action: a reader can
+ * tell the one promotion from the measurements that keep it true, instead of
+ * counting a hundred promotions that never happened.
  */
 function history() {
   return readRegistry().history;
 }
 
-/** Append one event to the retained history. */
+/**
+ * Append one event to the retained history.
+ *
+ * A re-validation is the current state of a strategy, not an event in a
+ * stream: the latest one replaces the previous one for the same strategy.
+ * The desk re-measures every promoted strategy on every cycle, so appending
+ * each confirmation would fill the retained history with the desk's own
+ * heartbeat and push out the promotions and demotions it exists to keep.
+ */
 function recordHistory(entry) {
   const body = readRegistry();
+  if (entry.action === 'revalidated') {
+    body.history = body.history.filter((h) => !(h.action === 'revalidated' && h.id === entry.id));
+  }
   body.history.unshift(entry);
   if (body.history.length > 500) body.history.length = 500;
   writeRegistry(body);
@@ -233,13 +249,46 @@ function promote(id, { validatedBy = null, notes = '' } = {}) {
     notes,
   });
   recordHistory({
-    action: 'promoted',
+    // A strategy that already stands is being re-validated, not promoted a
+    // second time: the promotion is the event, and a later measurement that
+    // still clears the floor is the confirmation of it. The first promotion
+    // keeps its own action, so the ledger says how often a strategy was
+    // promoted and how often its standing was re-measured.
+    action: s.status === 'promoted' ? 'revalidated' : 'promoted',
     id,
     at: promotedAt,
     by: validatedBy,
     reason: notes || '',
   });
   return { ok: true, strategy: promoted };
+}
+
+/**
+ * Record a re-validation of a strategy that already stands.
+ *
+ * The desk re-measures every promoted strategy on every cycle. A measurement
+ * that still clears the floor does not promote the strategy again — it
+ * confirms the promotion it already has — so it is written down as a
+ * re-validation: the record carries the fresh measurement, and the retained
+ * history carries one re-validation row per strategy, replaced on each
+ * cycle rather than appended.
+ *
+ * It refuses a strategy that is not promoted. A re-validation confirms a
+ * standing; it may never create one, or it would be a promotion that never
+ * passed the promotion gate.
+ */
+function revalidate(id, { metrics = null, validation = null, by = 'desk-remeasurement', reason = '', at = Date.now() } = {}) {
+  const s = get(id);
+  if (!s) return { ok: false, reason: 'unknown_strategy', id };
+  if (s.status !== 'promoted') return { ok: false, reason: 'not_promoted', id };
+  const record = upsert({
+    ...s,
+    status: 'promoted',
+    metrics: metrics || s.metrics,
+    validation: validation || s.validation,
+  });
+  recordHistory({ action: 'revalidated', id, at, by, reason: reason || '' });
+  return { ok: true, strategy: record };
 }
 
 /** Retire a promoted strategy. It may not open risk afterwards. */
@@ -686,6 +735,7 @@ module.exports = {
   upsert,
   evaluateCriteria,
   promote,
+  revalidate,
   demote,
   retire,
   backtest,

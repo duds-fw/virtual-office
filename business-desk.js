@@ -421,8 +421,16 @@ function applyReconciliation(decisions) {
         applied.push({ id: d.id, action: 'refreshed', ok: false, reason: 'the strategy is no longer in the registry' });
         continue;
       }
-      strategy.upsert({ ...current, status: 'promoted', metrics: d.metrics, validation: d.validation });
-      applied.push({ id: d.id, action: 'refreshed', ok: true, reason: d.reason });
+      // The strategy still clears the floor, so this is a re-validation and
+      // not a second promotion: the registry writes it down as one, with the
+      // measurement it was decided on.
+      const revalidated = strategy.revalidate(d.id, {
+        metrics: d.metrics,
+        validation: d.validation,
+        by: 'desk-remeasurement',
+        reason: d.reason,
+      });
+      applied.push({ id: d.id, action: 'refreshed', ok: revalidated.ok, reason: d.reason });
       continue;
     }
     applied.push({ id: d.id, action: 'kept', ok: true, reason: d.reason });
@@ -1039,7 +1047,9 @@ function marketSnapshot() {
  * The cycle's own promotions carry the measured evidence; the retained
  * history carries what happened before it. The array is therefore never
  * empty just because this cycle promoted nothing, and every entry names the
- * actor that promoted.
+ * actor that promoted. A re-validation is not a promotion — it confirms one
+ * that already stands — so the history rows carrying that action are left
+ * to the strategy record rather than counted here again.
  */
 function promotionRecords(cycle = []) {
   const rows = [];
