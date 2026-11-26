@@ -122,10 +122,17 @@ the one position the IWM rule took
 - done 5112, in_progress 0, review 0, backlog 0, blocked 0, open escalations 0 (the two
   escalation records in the state are resolved, from July and November). standup: done 158,
   in progress 0, blockers 0. Backlog waiting for capacity: 0.
-- The five ready tasks are the next cycle's standing bookings, created by the trading calendar
-  during this tick (task_oo56u3 po portfolio, task_b7bn46 rm risk, task_xcb8np trader
-  execution-book, task_gr8ku1 aie thesis, task_85c3w3 da data-integrity). Each is 0.25h, owned
-  and booked; none is starved and none waits for capacity.
+- Nine ready tasks, all 0.25h standing patrols booked by the trading calendar during this tick:
+  five created at 09:12:10Z (task_oo56u3 po portfolio, task_b7bn46 rm risk, task_xcb8np trader
+  execution-book, task_gr8ku1 aie thesis, task_85c3w3 da data-integrity) and four at 09:22:10Z
+  (task_ubrl1q fin settlement, task_6d1m7o bdc compliance, task_2c3e8e mm market-making,
+  task_73wn13 be intelligence). Each is owned and booked; none is starved and none waits for
+  capacity.
+- THE OFFICE SERVER RUNS ITS OWN STANDING-WORK CYCLE IN PARALLEL with this tick, on a clock a
+  day ahead of this container's — its artifacts carry 2026-11-27 stamps where this tick's carry
+  2026-11-26, and its own snapshot date reads 2026-11-27. It completed the earlier cycle's
+  patrols and committed them itself (5903dd7). Both cycles read the same book and the same risk
+  state: NAV 933,129.87, gross 30.49%, drawdown 6.69%, 2 positions, 0 trades, kill switch off.
 
 8. OWNER DECISIONS — 3 pending, unchanged by this tick
 - dec_s4umv (the enforced control set is not what the mandate says: the 2x leverage line can never
@@ -146,8 +153,9 @@ the one position the IWM rule took
 9. NEXT TICK
 - Standing order: task_oo56u3 (po portfolio patrol), task_b7bn46 (rm risk patrol), task_xcb8np
   (trader execution-book patrol), task_gr8ku1 (aie thesis refresh), task_85c3w3 (da data-integrity
-  patrol), then the market-making, settlement, compliance and intelligence patrols the calendar
-  books next. Three delegations a tick; the rest wait their turn, booked and owned.
+  patrol), then task_ubrl1q (fin settlement), task_6d1m7o (bdc compliance), task_2c3e8e (mm
+  market-making) and task_73wn13 (be intelligence refresh). Three delegations a tick; the rest wait
+  their turn, booked and owned.
 - The heartbeat first: `node business-desk.js run`, then the checks, then the patrols on the fresh
   snapshot, and `node monero-brief.js` so the subscriber gets the day's brief.
 - Three projects remain in acceptance with unmet criteria and are the next real work:
