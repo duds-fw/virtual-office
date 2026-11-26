@@ -867,3 +867,52 @@ in the owner's name, on the channels the office can reach.
 The digest carries, daily: posts made, channels used, XMR collected, subscribers
 confirmed on chain, and payments received but not yet credited. On the days nothing was
 posted and nothing was collected, those zeros are reported like every other figure.
+
+---
+
+## D14 — The owner authorises Harbor to trade real capital through a broker (2026-11-26)
+
+**The owner decides.** Harbor may trade **real money**, not only simulated capital. The
+owner's capital is Indonesian rupiah held in an Indonesian bank; it is to be moved into a
+brokerage account, and from that account Harbor trades it under the office's existing
+risk engine.
+
+### What this authorises
+
+- **Harbor places real orders on a real brokerage account** once the account is funded
+  and the credential is in place, with `boundaries.liveTrading` set to `true`.
+- **The credential carries no withdrawal rights.** The key placed on the host is
+  trade-only; withdrawals are performed by the owner, manually, outside the office. The
+  office can spend the risk it is given and cannot take money out.
+- **The risk limits are sized to the capital**, and the kill switch
+  (`risk-engine.js` → `riskKillSwitchFile`) stays armed and is exercised before the
+  first live order.
+
+### What this does not authorise
+
+- **Custody.** The office still holds no key, no custody and no client funds. It holds a
+  *trade-only* credential for one account, with a recorded revocation path.
+- **On-chain execution.** Harbor still does not hold or use blockchain signing keys, and
+  does not trade memecoins on decentralised venues. The venue for real trading is a
+  regulated broker with an order API.
+- **Money moving to the owner's Monero wallet by the office's own hand.** The path is:
+  profit sits in the brokerage account → the owner withdraws it → it is converted to
+  Monero and delivered to the recorded receive address. The office automates the
+  conversion leg it was authorised to automate; it never moves money on its own
+  initiative.
+
+### Open items this decision does not settle
+
+- The amount of rupiah committed, and the broker chosen.
+- The FX cost of the rupiah → dollar leg and who bears it.
+- The Indonesian reporting and tax position on the transfer out and the proceeds coming
+  back — the owner's obligation, with the office recording what it can.
+- The capital the office is allowed to risk, expressed as limits rather than as a number
+  the office chooses for itself.
+
+### How this is measured
+
+The daily report carries, every business day: the live account's value, the day's
+positions, the day's realised result, whether the kill switch was exercised, and every
+refusal by the risk engine. On a day with no trades, that is reported as zero, not
+omitted.
