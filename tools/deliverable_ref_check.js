@@ -25,6 +25,9 @@
  *     commit it does not hold, an object that is not a commit, a directory
  *     that is not a git repository and a host that cannot run git are all
  *     refused with the same reason
+ *   - the check reads the repository the ref names even when the environment
+ *     points git at another one (GIT_DIR), so a commit the named repository
+ *     does not hold is never accepted
  *   - an office-root ref is unaffected by the registry: it resolves in the
  *     office root whether or not the registry can be read, and a path that
  *     merely contains a colon is still an office-root path
@@ -76,10 +79,19 @@ gitIn(GIT_REPO, ['commit', '-q', '--allow-empty', '-m', 'the commit']);
 const GIT_COMMIT = gitIn(GIT_REPO, ['rev-parse', 'HEAD']);
 const GIT_BLOB = gitIn(GIT_REPO, ['hash-object', '-w', '--stdin'], 'an object, not a commit\n');
 
+// A second scratch git repository, with a commit of its own. It is what the
+// environment may point git at instead of the repository a ref names.
+const GIT_REPO2 = path.join(os.tmpdir(), `deliverable-ref-git2-${process.pid}`);
+fs.mkdirSync(GIT_REPO2, { recursive: true });
+gitIn(GIT_REPO2, ['init', '-q']);
+gitIn(GIT_REPO2, ['commit', '-q', '--allow-empty', '-m', 'the other commit']);
+const GIT_COMMIT2 = gitIn(GIT_REPO2, ['rev-parse', 'HEAD']);
+
 const SCRATCH_REGISTRY = path.join(os.tmpdir(), `deliverable-ref-registry-${process.pid}.json`);
 fs.writeFileSync(SCRATCH_REGISTRY, JSON.stringify({
   scratch: SCRATCH_REPO,
   gitrepo: GIT_REPO,
+  gitrepo2: GIT_REPO2,
   gone: path.join(os.tmpdir(), `deliverable-ref-absent-${process.pid}`),
   relative: 'not/an/absolute/path',
 }));
@@ -387,6 +399,32 @@ console.log('--- a qualified ref names the repository it lives in ---');
   }
 }
 
+// 18c. The check reads the repository the ref names, not the repository the
+//      environment points git at. Git takes the repository, the work tree and
+//      the objects from GIT_DIR, GIT_WORK_TREE and the rest when the
+//      environment names them, so a check that inherited them would verify
+//      the wrong tree — and accept a commit the named repository does not
+//      hold.
+{
+  const saved = { GIT_DIR: process.env.GIT_DIR, GIT_WORK_TREE: process.env.GIT_WORK_TREE };
+  try {
+    process.env.GIT_DIR = path.join(GIT_REPO2, '.git');
+    const t = agency.createTask({ title: 'Qualified commit, GIT_DIR elsewhere', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+    const foreign = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT2}` } }, CALLER);
+    check('a commit only the repository the environment points at is refused',
+      foreign.ok === false && foreign.reason === 'unresolved_deliverable_ref', JSON.stringify(foreign));
+    const t2 = agency.createTask({ title: 'Qualified commit, GIT_DIR elsewhere, own commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+    const own = agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT}` } }, CALLER);
+    check('a commit the named repository holds is still accepted when GIT_DIR points elsewhere',
+      own.ok === true, JSON.stringify(own));
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
 // 19. An office-root ref is unaffected by the registry, and a path that
 //     merely contains a colon is still an office-root path.
 {
@@ -482,6 +520,7 @@ console.log('--- the office\'s own write path accepts a qualified commit ---');
   fs.rmSync(SCRATCH_ROOT, { recursive: true, force: true });
   fs.rmSync(SCRATCH_REPO, { recursive: true, force: true });
   fs.rmSync(GIT_REPO, { recursive: true, force: true });
+  fs.rmSync(GIT_REPO2, { recursive: true, force: true });
   fs.rmSync(SCRATCH_REGISTRY, { force: true });
 
   console.log(`\n${pass} passed, ${fail} failed`);

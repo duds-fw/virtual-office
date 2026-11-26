@@ -193,6 +193,14 @@ function resolveInRoot(root, relPath, where, display) {
 /**
  * Run git in a repository and say what happened.
  *
+ * The environment a git check runs in is cleaned first: git reads the
+ * repository, the work tree and the objects from `GIT_DIR`, `GIT_WORK_TREE`,
+ * `GIT_OBJECT_DIRECTORY` and the rest when the environment names them, and a
+ * check that ran with those set would read the repository the environment
+ * points at instead of the one the ref names — which would make the whole
+ * check void. So every `GIT_` variable is dropped, and `-C <root>` is the only
+ * thing that decides which repository is read.
+ *
  * `why` is null when git ran and refused: that is a different thing from git
  * not answering at all, and the two are reported differently.
  *
@@ -201,11 +209,17 @@ function resolveInRoot(root, relPath, where, display) {
  * @returns {{ok: true, out: string}|{ok: false, why: string|null}}
  */
 function git(root, args) {
+  const env = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (key.startsWith('GIT_')) continue;
+    env[key] = value;
+  }
   try {
     const out = execFileSync('git', ['-C', root, ...args], {
       encoding: 'utf8',
       timeout: GIT_TIMEOUT_MS,
       stdio: ['ignore', 'pipe', 'pipe'],
+      env,
     });
     return { ok: true, out: out.trim() };
   } catch (e) {
