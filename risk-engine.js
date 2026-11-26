@@ -131,6 +131,7 @@ function checkOrder(intent, { account = null } = {}) {
   const notional = Math.abs(intent.units * price.idr);
   measured.orderNotionalIdr = notional;
   measured.nav = acct.nav;
+  measured.drawdownPct = acct.drawdownPct;
   measured.reduceOnly = reduces;
 
   // --- the kill switch stops everything -------------------------------
@@ -159,6 +160,10 @@ function checkOrder(intent, { account = null } = {}) {
     }
   }
 
+  // The day's change is measured once, here: the loss brake, the measured
+  // figure and the early warning all read the same number.
+  const daily = portfolio.dailyChange();
+
   // --- portfolio-level risk state --------------------------------------
   if (!reduces) {
     if (acct.drawdownPct >= limits.maxDrawdownPct) {
@@ -170,7 +175,6 @@ function checkOrder(intent, { account = null } = {}) {
         limit: limits.maxDrawdownPct,
       });
     }
-    const daily = portfolio.dailyChange();
     measured.dailyChangePct = daily.percent;
     if (daily.percent <= -limits.maxDailyLossPct) {
       violations.push({
@@ -289,6 +293,16 @@ function checkOrder(intent, { account = null } = {}) {
     warnings.push({
       rule: 'near_max_gross',
       detail: `gross exposure would be ${(grossPct * 100).toFixed(1)}% of NAV, close to the ${(limits.maxGrossExposurePct * 100).toFixed(0)}% limit`,
+    });
+  }
+  // The day's loss is measured on its own: the office has to know that the
+  // day is nearly spent, whether or not this order adds risk. Only a loss
+  // counts: a day that is up is not close to the limit.
+  const dailyLoss = Math.max(0, -daily.percent);
+  if (near(dailyLoss, limits.maxDailyLossPct)) {
+    warnings.push({
+      rule: 'near_daily_loss',
+      detail: `today's loss is ${(dailyLoss * 100).toFixed(2)}%, close to the ${(limits.maxDailyLossPct * 100).toFixed(0)}% limit`,
     });
   }
 

@@ -1394,6 +1394,7 @@ console.log('\nAC16 the series carries the session that has just closed');
 })()
   .then(() => alphavantageSection())
   .then(() => evidenceSection())
+  .then(() => riskMeasurementSection())
   .then(
     () => {
       console.log(`\n${pass} passed, ${fail} failed`);
@@ -1703,4 +1704,198 @@ function evidenceSection() {
   check('the snapshot keeps the promotion on record',
     (withDemotions.promotions || []).some((p) => p.id === 'evidence_strat' && p.by === 'quality_assurance'),
     JSON.stringify(withDemotions.promotions));
+}
+
+// --------------------------------------------------------------------- AC3
+
+/**
+ * Every rule the risk engine carries is named by a case in this suite.
+ *
+ * The risk model review of 2026-11-26 found seven rule ids that appeared
+ * nowhere under `tools/`: `priceable`, `max_daily_loss`,
+ * `max_gross_exposure`, `max_leverage`, `max_daily_trades`,
+ * `near_max_position` and `near_max_gross`. A rule nobody has watched fire
+ * is a rule nobody can say works, so each one is named here — with the
+ * eighth, `near_daily_loss`, the warning that review asked for.
+ *
+ * The cases measure the engine and change nothing in the business. Two of
+ * them cannot fire under the shipped limits: `max_leverage`, because the
+ * whole-book rule is the same quantity and binds first, and
+ * `max_daily_trades`, because twenty trades a day is more than the desk
+ * ever places. Those two lower the configured ceiling inside the case and
+ * put it straight back, so the limits the owner is told about are the
+ * limits that are enforced, and no later case reads a lowered one.
+ */
+function riskMeasurementSection() {
+  console.log('\nAC3  every rule the risk engine carries is named by a case');
+
+  // Every case below starts from a clean book, so a case measures one rule
+  // and not the case before it.
+  portfolio.reset();
+  const promoted = promoteGoodStrategy('strat_risk_measurement');
+  check('the measurement cases have a promoted strategy to order under',
+    promoted.ok === true, JSON.stringify(promoted.failures || []));
+
+  const riskOrder = (over = {}) => order({
+    symbol: 'AAPL',
+    units: 0.01,
+    strategyId: 'strat_risk_measurement',
+    ...over,
+  });
+
+  // The day's anchor: the point on the equity curve the day is measured
+  // against. `dailyChange` compares the book as it stands with the last
+  // point that is more than a day old.
+  const anchor = (nav) => ({
+    t: Date.now() - 2 * 24 * 3600 * 1000,
+    date: clock.dateKey(Date.now() - 2 * 24 * 3600 * 1000),
+    nav,
+    cash: nav,
+    gross: 0,
+    net: 0,
+  });
+
+  // --- an instrument the office cannot price ----------------------------
+  // CL is in the traded universe, but its feed needs a provider key the
+  // office does not have, so the desk holds no current price for it.
+  {
+    const res = riskEngine.submitOrder(riskOrder({ symbol: 'CL', market: 'futures' }));
+    check('an order for an instrument with no current price is refused',
+      res.ok === false && res.verdict.violations.some((v) => v.rule === 'priceable'),
+      JSON.stringify(res.verdict && res.verdict.violations.map((v) => v.rule)));
+    check('the refusal names the rule that refused it',
+      res.verdict.violations.some((v) => v.rule === 'priceable' && v.severity === 'violation'),
+      JSON.stringify(res.verdict && res.verdict.violations));
+  }
+
+  // --- the day's loss at the limit --------------------------------------
+  // The book opened the day at 1,000,000 and stands at 940,000: the day has
+  // lost 6%, past the 5% limit, so no order that adds risk goes out.
+  {
+    portfolio.reset();
+    const state = portfolio.load();
+    state.cash = 940_000;
+    state.equityCurve = [anchor(1_000_000)];
+    portfolio.save(state);
+    check('the day is measured against the anchor it started from',
+      portfolio.dailyChange().percent <= -0.05, String(portfolio.dailyChange().percent));
+    const verdict = riskEngine.checkOrder(riskOrder());
+    check('an order on a day past the daily-loss limit is refused',
+      verdict.allowed === false && verdict.violations.some((v) => v.rule === 'max_daily_loss'),
+      JSON.stringify(verdict.violations.map((v) => v.rule)));
+  }
+
+  // --- the whole book ----------------------------------------------------
+  // 0.7 units is 1,120,000 IDR against a NAV of 1,000,000: the book would
+  // stand at 112% of NAV, past the whole-book limit. The one-order and the
+  // per-instrument limits fire with it, so the list is read as a list.
+  {
+    portfolio.reset();
+    const verdict = riskEngine.checkOrder(riskOrder({ units: 0.7 }));
+    check('an order that takes the book past 100% of NAV is refused',
+      verdict.allowed === false && verdict.violations.some((v) => v.rule === 'max_gross_exposure'),
+      JSON.stringify(verdict.violations.map((v) => v.rule)));
+  }
+
+  // --- leverage ----------------------------------------------------------
+  // Under the shipped limits this rule cannot fire: gross and leverage are
+  // the same number (`postGross / nav`), and the whole-book rule at 1.0
+  // binds before the 2x line does. The case lowers the ceiling inside
+  // itself to reach the rule's code path, and puts the shipped limit back
+  // before any later case reads it.
+  {
+    portfolio.reset();
+    const shipped = config.risk.maxLeverage;
+    config.risk.maxLeverage = 0.01;
+    const verdict = riskEngine.checkOrder(riskOrder());
+    config.risk.maxLeverage = shipped;
+    check('a book past the leverage ceiling is refused',
+      verdict.allowed === false && verdict.violations.some((v) => v.rule === 'max_leverage'),
+      JSON.stringify(verdict.violations.map((v) => v.rule)));
+    check('the shipped leverage limit is where it was left',
+      config.risk.maxLeverage === shipped, String(config.risk.maxLeverage));
+  }
+
+  // --- trades a day ------------------------------------------------------
+  // One trade goes out today; the day's ceiling is lowered to one inside the
+  // case, so the next order is the one that crosses it.
+  {
+    portfolio.reset();
+    const filled = riskEngine.submitOrder(riskOrder({ symbol: 'MSFT' }));
+    check('the first order of the day is filled',
+      filled.ok === true,
+      JSON.stringify(filled.verdict && filled.verdict.violations.map((v) => v.rule)));
+    const shipped = config.risk.maxDailyTrades;
+    config.risk.maxDailyTrades = 1;
+    const verdict = riskEngine.checkOrder(riskOrder({ symbol: 'NVDA' }));
+    config.risk.maxDailyTrades = shipped;
+    check('an order past the daily trade limit is refused',
+      verdict.allowed === false && verdict.violations.some((v) => v.rule === 'max_daily_trades'),
+      JSON.stringify(verdict.violations.map((v) => v.rule)));
+    check('the shipped trade limit is where it was left',
+      config.risk.maxDailyTrades === shipped, String(config.risk.maxDailyTrades));
+  }
+
+  // --- near the per-instrument limit -------------------------------------
+  // 0.105 units is 168,000 IDR: the position would stand at 16.8% of NAV,
+  // four fifths of the 20% line and still inside it.
+  {
+    portfolio.reset();
+    const verdict = riskEngine.checkOrder(riskOrder({ units: 0.105 }));
+    check('a position at 80% of the per-instrument limit is warned about',
+      verdict.allowed === true && verdict.warnings.some((w) => w.rule === 'near_max_position'),
+      JSON.stringify(verdict.warnings.map((w) => w.rule)));
+  }
+
+  // --- near the whole-book limit -----------------------------------------
+  // Four positions at 19.2% of NAV each take the book to 76.9% of NAV; the
+  // fifth order takes it to 81.7%, four fifths of the whole-book limit.
+  {
+    portfolio.reset();
+    const fills = ['MSFT', 'NVDA', 'AMZN', 'GOOGL'].map((symbol) =>
+      riskEngine.submitOrder(riskOrder({ symbol, units: 0.12 })));
+    check('the four positions are filled inside the per-instrument limit',
+      fills.every((f) => f.ok === true),
+      JSON.stringify(fills.map((f) => f.verdict && f.verdict.violations.map((v) => v.rule))));
+    const verdict = riskEngine.checkOrder(riskOrder({ symbol: 'META', units: 0.03 }));
+    check('a book at 80% of the whole-book limit is warned about',
+      verdict.allowed === true && verdict.warnings.some((w) => w.rule === 'near_max_gross'),
+      JSON.stringify(verdict.warnings.map((w) => w.rule)));
+  }
+
+  // --- near the daily-loss limit -----------------------------------------
+  // The book opened the day at 1,000,000 and stands at 958,000: the day has
+  // lost 4.2%, four fifths of the 5% limit and still inside it.
+  {
+    portfolio.reset();
+    const state = portfolio.load();
+    state.cash = 958_000;
+    state.equityCurve = [anchor(1_000_000)];
+    portfolio.save(state);
+    const verdict = riskEngine.checkOrder(riskOrder());
+    check('a day at 80% of the daily-loss limit is warned about',
+      verdict.warnings.some((w) => w.rule === 'near_daily_loss'),
+      JSON.stringify(verdict.warnings.map((w) => w.rule)));
+    check('the daily-loss warning is a warning, not a refusal',
+      verdict.allowed === true, JSON.stringify(verdict.violations.map((v) => v.rule)));
+  }
+
+  // --- the drawdown behind the decision ----------------------------------
+  // The book is 9.09% below its peak: under the drawdown limit, so the
+  // order goes out — and the drawdown behind that decision travels with it.
+  {
+    portfolio.reset();
+    const state = portfolio.load();
+    state.peakNav = state.capital * 1.1;
+    portfolio.save(state);
+    const acct = portfolio.account();
+    const res = riskEngine.submitOrder(riskOrder());
+    check('the order carries the drawdown it was measured against',
+      res.ok === true &&
+        res.order.riskApproval.measured.drawdownPct === acct.drawdownPct,
+      JSON.stringify(res.order && res.order.riskApproval && res.order.riskApproval.measured));
+    check('the measured drawdown is the account\'s drawdown',
+      res.verdict.measured.drawdownPct === acct.drawdownPct,
+      JSON.stringify(res.verdict.measured));
+  }
 }
