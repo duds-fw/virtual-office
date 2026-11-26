@@ -20,6 +20,9 @@
  *     accepted, and an unknown repository, an unavailable repository, a path
  *     escaping the repository, an absolute path and a missing file are all
  *     refused with the same reason
+ *   - a qualified commit "<repository>:<sha>" is accepted for a code
+ *     deliverable in a registered repository, and refused for one that is
+ *     unknown or unavailable
  *   - an office-root ref is unaffected by the registry: it resolves in the
  *     office root whether or not the registry can be read, and a path that
  *     merely contains a colon is still an office-root path
@@ -297,7 +300,29 @@ console.log('--- a qualified ref names the repository it lives in ---');
     empty.ok === false && empty.reason === 'unresolved_deliverable_ref', JSON.stringify(empty));
 }
 
-// 18. An office-root ref is unaffected by the registry, and a path that
+// 18. A code deliverable delivered into another repository records its commit:
+    //     "<repository>:<sha>". A commit is not resolved as a path, but the
+//     repository it lives in is named.
+{
+  const t = agency.createTask({ title: 'Qualified commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const commit = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'scratch:9f2c41a' } }, CALLER);
+  check('a qualified commit in a registered repository is accepted',
+    commit.ok === true, JSON.stringify(commit));
+  const stored = agency.load().tasks.find((x) => x.id === t.id);
+  check('the qualified commit is stored verbatim',
+    !!stored && stored.deliverable && stored.deliverable.ref === 'scratch:9f2c41a',
+    JSON.stringify(stored && stored.deliverable));
+  const t2 = agency.createTask({ title: 'Qualified commit, unknown repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const unknown = agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'nowhere:9f2c41a' } }, CALLER);
+  check('a qualified commit naming an unknown repository is refused',
+    unknown.ok === false && unknown.reason === 'unresolved_deliverable_ref', JSON.stringify(unknown));
+  const t3 = agency.createTask({ title: 'Qualified commit, unavailable repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const gone = agency.updateTask(t3.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'gone:9f2c41a' } }, CALLER);
+  check('a qualified commit naming an unavailable repository is refused',
+    gone.ok === false && gone.reason === 'unresolved_deliverable_ref', JSON.stringify(gone));
+}
+
+// 19. An office-root ref is unaffected by the registry, and a path that
 //     merely contains a colon is still an office-root path.
 {
   fs.writeFileSync(path.join(SCRATCH_ROOT, 'docs', 'odd:name.md'), '# odd\n');
@@ -307,7 +332,7 @@ console.log('--- a qualified ref names the repository it lives in ---');
     odd.ok === true, JSON.stringify(odd));
 }
 
-// 19. A registry that cannot be read refuses every qualified ref, and leaves
+// 20. A registry that cannot be read refuses every qualified ref, and leaves
 //     office-root refs alone.
 {
   const saved = fs.readFileSync(SCRATCH_REGISTRY, 'utf8');
@@ -328,10 +353,66 @@ console.log('--- a qualified ref names the repository it lives in ---');
     restored.ok === true, JSON.stringify(restored));
 }
 
-// The scratch office root belongs to this run alone: nothing is left behind.
-fs.rmSync(SCRATCH_ROOT, { recursive: true, force: true });
-fs.rmSync(SCRATCH_REPO, { recursive: true, force: true });
-fs.rmSync(SCRATCH_REGISTRY, { force: true });
+console.log('--- the office\'s own write path accepts a qualified commit ---');
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+// 21. A deliverable is written through the API the office is served on, not
+//     only through the module the check calls directly. The office is started
+//     here on a scratch port, with the scratch state and the scratch registry
+//     this run already prepared, and the write goes over HTTP.
+(async () => {
+  const office = require(path.join(__dirname, '..', 'server.js'));
+  // The office is served here, on a port this run picks, so that the write
+  // goes over the API the office is served on. A second office *process* would
+  // hold its own copy of the board; this is the same process, the same state.
+  office.initCredentialStore();
+  await new Promise((resolve) => office.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${office.server.address().port}`;
+  const secret = fs.readFileSync(path.join(STATE, 'owner.secret'), 'utf8').trim();
+
+  async function call(method, route, body) {
+    const res = await fetch(`${base}${route}`, {
+      method,
+      headers: {
+        'X-Agency-Token': `owner.${secret}`,
+        'Content-Type': 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    let json = null;
+    try { json = await res.json(); } catch (_) { json = null; }
+    return { status: res.status, json };
+  }
+
+  const t = agency.createTask({ title: 'HTTP qualified commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const accepted = await call('PATCH', `/api/agency/task/${t.id}`, {
+    deliverable: { kind: 'code', summary: 'Shipped', ref: 'scratch:9f2c41a' },
+  });
+  check('the office\'s own write path accepts a qualified commit',
+    accepted.status === 200 && accepted.json && accepted.json.ok === true,
+    JSON.stringify(accepted.json));
+  const stored = agency.load().tasks.find((x) => x.id === t.id);
+  check('the qualified commit is stored through the write path',
+    !!stored && stored.deliverable && stored.deliverable.ref === 'scratch:9f2c41a',
+    JSON.stringify(stored && stored.deliverable));
+
+  const t2 = agency.createTask({ title: 'HTTP unknown repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
+  const refused = await call('PATCH', `/api/agency/task/${t2.id}`, {
+    deliverable: { kind: 'code', summary: 'Shipped', ref: 'nowhere:9f2c41a' },
+  });
+  check('the office\'s own write path refuses a commit in an unknown repository',
+    refused.status === 409 && refused.json && refused.json.reason === 'unresolved_deliverable_ref',
+    JSON.stringify(refused.json));
+
+  await new Promise((resolve) => office.server.close(resolve));
+
+  // The scratch office root belongs to this run alone: nothing is left behind.
+  fs.rmSync(SCRATCH_ROOT, { recursive: true, force: true });
+  fs.rmSync(SCRATCH_REPO, { recursive: true, force: true });
+  fs.rmSync(SCRATCH_REGISTRY, { force: true });
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

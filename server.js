@@ -1116,6 +1116,8 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         'A deliverable committed in another repository is recorded as a qualified ref: <repository>:<path>, for',
         'example lims:docs/13-deployment/operations-runbook.md, where <repository> is a name registered in',
         OFFICE_ROOT + '/config/repositories.json.',
+        'A code deliverable records its commit: a bare SHA for the office\'s own repository, or',
+        '<repository>:<sha> for another one, for example lims:9f2c41a.',
         '2. If a task is blocked only because of a pending approval gate, request the correct approver role to approve it.',
         '3. The office staffs its own queue: every task in "ready" or "in_progress" that has an owner is that',
         '   role\'s work now. Its hours are already reserved against that owner\'s capacity, so the task fits',

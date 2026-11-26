@@ -22,10 +22,23 @@
  *
  * The part before the colon names a repository in the office's registry
  * (config/repositories.json, path owned by office-paths.js); the part after it
- * is a path relative to that repository's root. The ref therefore says which
- * tree it lives in, and the same relative path can name two different files in
- * two repositories without ambiguity. An unqualified ref keeps its meaning
- * exactly as before: a path relative to the office root.
+ * is either a path relative to that repository's root
+ *
+ *   lims:docs/13-deployment/operations-runbook.md
+ *
+ * or a commit in that repository
+ *
+ *   lims:9f2c41a
+ *
+ * The commit form exists because the office's own rule for a deliverable of
+ * kind `code` is a commit, and a task whose brief names another repository
+ * commits there: without it, that task could only record a path, and the
+ * board would carry no commit for its code. A commit is recorded without being
+ * resolved — the office does the same for its own commits — but the repository
+ * it lives in is named, which a bare SHA does not say. The ref therefore says
+ * which tree it lives in, and the same relative path can name two different
+ * files in two repositories without ambiguity. An unqualified ref keeps its
+ * meaning exactly as before: a path relative to the office root.
  *
  * The office root comes from office-paths.js, its single owner: this module
  * never reads the environment, so every route resolves a ref against the same
@@ -158,9 +171,10 @@ function resolveInRoot(root, relPath, where, display) {
 }
 
 /**
- * Resolve a qualified ref: a repository name, a colon, a path in it.
+ * Resolve a qualified ref: a repository name, a colon, and either a path in
+ * that repository or a commit in it.
  */
-function resolveQualified(key, relPath, value) {
+function resolveQualified(key, rest, value) {
   const registry = loadRepositories();
   if (!registry.ok) {
     return refuse(`the deliverable ref "${value}" could not be resolved: ${registry.error}`);
@@ -174,13 +188,19 @@ function resolveQualified(key, relPath, value) {
     const known = Object.keys(registry.repositories).sort();
     return refuse(`the deliverable ref "${value}" names an unknown repository "${key}"${known.length ? ` (known: ${known.join(', ')})` : ' (no repository is registered)'}`);
   }
-  if (!relPath) {
+  // A commit in that repository. A commit is not a path, so it is not resolved
+  // — the office records its own commits the same way — but the repository it
+  // lives in is named, which a bare SHA does not say.
+  if (SHA_RE.test(rest)) {
+    return { ok: true };
+  }
+  if (!rest) {
     return refuse(`the deliverable ref "${value}" names no file in the repository "${key}"`);
   }
-  if (path.isAbsolute(relPath)) {
+  if (path.isAbsolute(rest)) {
     return refuse(`the deliverable ref "${value}" names an absolute path, and a deliverable in the repository "${key}" is named by a path relative to that repository`);
   }
-  return resolveInRoot(root, relPath, `the repository "${key}"`, value);
+  return resolveInRoot(root, rest, `the repository "${key}"`, value);
 }
 
 /**
@@ -200,7 +220,8 @@ function resolveRef(ref) {
   if (path.isAbsolute(value)) {
     return refuse(`the deliverable ref "${value}" is an absolute path, and a deliverable is named by a path relative to the office root`);
   }
-  // A qualified ref names the tree it lives in: "<repository>:<path>".
+  // A qualified ref names the tree it lives in: "<repository>:<path>" or
+  // "<repository>:<commit>".
   const colon = value.indexOf(':');
   if (colon > 0) {
     const key = value.slice(0, colon);
