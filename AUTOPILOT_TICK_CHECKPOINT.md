@@ -254,3 +254,128 @@ fill, not one rupiah, in any of it.
 FINISH (addendum): 1 defect fixed in code with 8 new tests and the full suite green at 848/0, the
 office's own patrol lane closed and committed, the 04:33:33Z desk run verified against the live
 snapshot, the book unchanged throughout, all hard limits CLEAR, office root clean.
+
+---
+
+ADDENDUM 2 (2026-11-26, 04:31–04:53 UTC) — the orchestrator session that ran this tick's three
+delegations. It is written after the addendum above and does not replace it.
+
+IN ONE LINE: the last piece of risk-engine work the tick filed is now closed in code with 18 more
+named cases, the portfolio patrol lane was worked twice, the whole suite is green at 866/0 against
+the final tree, and the board is left with eight standing patrols ready and nothing open. THE BOOK
+DID NOT MOVE — no order, no fill, no rupiah, in any part of it.
+
+1. DELEGATED THIS TICK — 3 subagent calls, the maximum, each to the subagent named for its owner
+- documenter → task_okfeft "Standing portfolio patrol" (owner po). The delegate was CANCELLED
+  after it wrote its file: it had also rewritten the previous tick's committed execution-book
+  report, standing-execution-book-2026-11-26-0416.md, which is not its file. I restored that file
+  from git (1066c61) and kept the patrol it wrote, after correcting one figure in it: it recorded
+  the day's change as "not recorded" while portfolio.dailyChange() reads +0.5372% — the day is up.
+  The corrected file is committed at 21129fd and was accepted for task_okfeft.
+- researcher → task_krpivm "Risk engine: a same-side add must still need a promoted strategy"
+  (owner rm). Its work is the fix at d4a7923, already described in the addendum above; I ran the
+  suite myself (203 passed, 0 failed), patched the note with the count, committed, recorded the
+  deliverable as a code deliverable with the commit SHA and accepted it through the review lane.
+- researcher → task_jk5a65 "Risk engine: close the measurement and coverage gaps" (owner rm) — the
+  remaining risk-engine item, worked by a second researcher delegate.
+- task_s111ke "Standing portfolio patrol" (owner po), booked by the office at 04:42 when the 04:35
+  patrol closed, was worked by ME, not by a delegate: the three delegation slots were spent. The
+  report is docs/business-reports/standing-portfolio-2026-11-26-0450.md, committed at 08f4c3b.
+
+2. task_jk5a65 CLOSED IN CODE — commit 4d6d0cd
+- risk-engine.js gained the two changes the risk model review asked for and no more:
+  · a `near_daily_loss` warning on the same 0.8 ratio the existing near_max_position and
+    near_max_gross warnings use, so it fires at −4.0% of the 5% daily-loss limit and never on a
+    gain. On 2026-11-06 the desk opened a 15%-of-NAV IWM position with the day already down
+    4.8514% — 97.03% of the limit — and that order recorded `warnings: []`. The warning is a
+    warning: the 5% limit itself did not move.
+  · `measured.drawdownPct`, so the drawdown behind each decision can be audited afterwards.
+- One consolidation I made on top of the delegate's work: it called portfolio.dailyChange() a
+  second time inside the new warning, and that call re-reads the ledger. The day's change is now
+  read once per check and the loss brake, the measured figure and the new warning share it.
+- tools/business_test.js gained 18 named cases in a new section, "AC3 every rule the risk engine
+  carries is named by a case". Every rule id is now named: priceable, max_daily_loss,
+  max_gross_exposure, max_leverage, max_daily_trades, near_max_position, near_max_gross and
+  near_daily_loss. Two of them cannot fire under the shipped limits — max_leverage, because gross
+  and leverage are the same quantity and the 100% gross line binds first, and max_daily_trades,
+  because the desk never places twenty orders a day — so their cases lower the configured ceiling
+  inside the case and put it straight back, with a case asserting the shipped limit is where it was
+  left. business_test went 203 → 221.
+- Nothing from owner decision dec_s4umv was implemented: the dead 2x leverage line, the kill switch
+  refusing risk-reducing orders and `priceable` on closes are the owner's to decide and are left
+  exactly as they are. No limit, config value or other rule was changed.
+- The write-up docs/business-reports/risk-engine-measurement-coverage-2026-11-26.md carries the
+  rule list and the test result.
+
+3. THE 04:50 PATROL, WORKED BY ME — docs/business-reports/standing-portfolio-2026-11-26-0450.md
+- NAV 933,129.87, cash 933,411.28, gross 284,509.04 (30.4898%), leverage 0.3049x, net −281.41,
+  drawdown 6.6870%, day +0.5372%, realised −63,738.22, fees 6,919.48, 2 of 6 positions, 0 of 20
+  trades, kill switch off, 0 refusals, 29 instruments, 0 gaps. Exposure: AAPL long 142,113.82
+  (15.2298%) and GLD short 142,395.23 (15.2600%); every other family at zero.
+- It names three instruments of the 29 that are NOT tradable and that the 04:35 patrol did not
+  flag: NVDA (a 31.5% move on 2026-11-23 is beyond what a stock can do), CL (30.5% of expected
+  sessions missing) and GC (no cached series). None is held and none is named by a promoted
+  strategy, so the book is unaffected — but `gaps: []` does not mean every instrument is sound.
+- One risk (the GLD short, 44,230.74 IDR to the instrument ceiling, only the portfolio-level brakes
+  behind it), one opportunity (648,620.82 IDR of idle gross capacity, 4 free slots and 20 free
+  trades against the promoted, freshly re-validated IWM strategy, which has no signal), one action
+  (place no order). Delta vs 04:35: nothing in the book moved, only the registry churned.
+
+4. CHECKS ON THE FINAL TREE — 866 passed, 0 failed
+- sop-consistency-check 327 · business_test 221 · agency_rules_test 93 · agency_transition_test 52 ·
+  project_pipeline_test 99 · bridge_test 46 · test-state_test 28 — all exit 0.
+- 866 = 848 of the addendum above + the 18 new risk cases. The harness runs against isolated
+  scratch state directories; the live office state survived every run.
+- ONE PRE-EXISTING FAILURE, REPORTED NOT HIDDEN: tools/business_smoke.js aborts with a TypeError
+  at line 97 (`pos` is undefined). It needs a live market price — with no price the engine refuses
+  the opening order on `priceable`, so the position it then tries to close was never opened. I
+  checked the same script against the pre-change engine (d4a7923) and it fails identically, so it
+  is environmental and pre-existing, not a regression from this tick. It is not one of the
+  office's mandated checks and was not run by any earlier tick either.
+
+5. THE DESK, TWICE, AND THE BOOK
+- `node business-desk.js run` at 2026-11-26T04:33:33Z and again at 04:50:23Z. Both runs: refresh,
+  strategy sweep, promote, trade, snapshot. 0 orders placed, 0 fills, 0 risk refusals, 5 desk
+  decisions all skipped (GLD-momentum-lookback30-threshold0, GLD-momentum-lookback30-threshold0-02
+  and AAPL-trend-fast10-slow20 "already at target"; IWM-mean_reversion-entry1-5-period10 and
+  XMRUSD-mean_reversion-entry2-period30 "no entry signal"). Both runs re-promoted AAPL, GLD-02 and
+  IWM by quality_assurance and refused five candidates (four on out-of-sample Sharpe floors,
+  JPM-mean_reversion-entry1-5-period10 on the 1.0 Sharpe floor). The 04:50 run exercised the
+  repaired risk engine on the production path: it placed nothing and refused nothing, as it should.
+- The book did not move at any point in the tick: 28 orders and 28 fills on record, none dated
+  today, 2 open legs, the same marks, the same NAV, the same day change.
+
+6. BOARD AT THE END OF THIS TICK
+- done 5083, ready 8, in_progress 0, review 0, backlog 0, blocked 0, open escalations 0. Today's
+  standup: 129 done, 0 in progress, 0 blockers.
+- The eight that remain are all 0.25h standing patrols, each booked and owned: task_d6sxgh
+  (trader), task_1f1idz (aie), task_gksm51 (mm), task_vg07gc (rm), task_coi0bi (da), task_khi1a3
+  (fin), task_wsfgtm (bdc), task_8mvvd2 (be). None is starved and none waits for capacity.
+- Owner decisions with the owner, all unchanged by this tick: dec_s4umv (the enforced control set
+  against the mandate), dec_af90q (market making has no mechanism in the simulation), dec_c07ti
+  (moot — the risk_approval gate was signed by the risk_manager role on its own live credential
+  and nothing was rotated). No new decision was raised: nothing in this tick was a strategic
+  choice for the owner.
+
+7. NEXT TICK
+- The standing order: task_d6sxgh (trader execution-book patrol), task_1f1idz (aie thesis refresh),
+  task_gksm51 (mm market-making patrol), task_vg07gc (rm risk patrol), then task_coi0bi (da),
+  task_khi1a3 (fin), task_wsfgtm (bdc), task_8mvvd2 (be). Three delegations a tick; the rest wait
+  their turn, booked and owned, not starved.
+- The risk engine's remaining known weaknesses are all with the owner in dec_s4umv; the office
+  should not implement them before the answer. When it comes, the leverage line needs a formula
+  that is not the same quantity as gross.
+- The standing risk patrol should keep two threads open: the registry churn (XOM-trend-fast10-slow30
+  promoted and demoted inside the hour) and the promotion reason's stale figures — the reason
+  string for IWM still says 297 bars / 20 out-of-sample trades / sharpe 1.6272 while the measured
+  metrics on 303 bars read 22 trades / 0.8070 / 1.5225. The evidence on the record does not match
+  the measurement it claims.
+- Also worth a patrol eye: `gaps: []` in business-market.json does not mean every instrument is
+  sound — NVDA, CL and GC carry integrity reasons.
+
+FINISH (addendum 2): 3 subagent delegations (at the max-3 limit) plus one patrol worked by the
+orchestrator, two risk-engine defects closed in code (d4a7923, 4d6d0cd) with 26 new named cases,
+the full suite green at 866/0, one pre-existing smoke-script failure reported and attributed, four
+deliverable files plus this checkpoint committed, the review lane empty, the board left with eight
+booked standing patrols and nothing open, the book unchanged, all hard limits CLEAR, live trading
+OFF, real capital OFF, external publishing OFF.
