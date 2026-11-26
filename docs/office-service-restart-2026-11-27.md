@@ -21,6 +21,7 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 - `systemctl restart virtual-office.service` at **00:58:12 CST**. The old process stopped cleanly (`Deactivated successfully`), the new one came up as MainPID **3003082** with `ExecMainStartTimestamp = 2026-11-27 00:58:12 CST`, and the startup log shows every subsystem back: autonomy, dispatcher, the token watch, and the owner channel.
 - **The board survived the restart:** 203 tasks, all `done`, the same task ids as the backup, both gates present, 0 open escalations, sprint completed.
 - **The guard is now enforced by the running office.** A live probe against the restarted service — `PATCH /api/agency/task/task_5lw29k` with `ref: docs/__no_such_file__.md` — was **refused**: HTTP **409**, `reason: unresolved_deliverable_ref`, *"the deliverable ref \"docs/__no_such_file__.md\" names no file in the office root"*. The probe was refused before any mutation, so the task still carries its original deliverable (`ref: docs/token-watch-2026-11-26.md`, `at: 1795710581605`). Before the restart the same code path would have accepted it.
+- **A second restart at 01:03:48 CST** (MainPID **3007902**) loaded the channel fix below into the serving process. After it: the board was still whole (203 tasks, all `done`, the same task ids as the pre-restart backup, 0 open escalations) and the guard still refused the probe with the same 409.
 
 **2. The owner channel could take the office down with it (found while announcing the restart).**
 
@@ -28,6 +29,7 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 - The journal shows what that costs: **2026-11-27 00:06:30** — `[autonomy] tick failed: fetch failed`. The tick did its work; the notification at the end of it threw, and the office recorded the tick as failed. The same shape after the restart at **00:58:28** (`[autonomy] startup tick failed: fetch failed`).
 - The transport fails intermittently from this host: Node's `fetch` to `api.telegram.org` timed out (ETIMEDOUT) twice, then answered `404` twice in the same minute; `https.get` timed out in the same minute; `curl -4` answered `404` in 0.82 s; `curl -6` has no route at all.
 - **Fix (committed `5c14993`):** `client.js` `api()` now answers with a verdict and **never throws**, retries a transient failure once, does not retry a permanent one, and gives every call a 15-second deadline; the long poll carries its own 40-second deadline, above the 25-second hold Telegram asks for. `tools/client_channel_test.js` proves the invariant without a network — **13 passed, 0 failed** — and the full suite is **758 passed, 0 failed** with the change in place.
+- **Verified live after the 01:03:48 restart:** the same `POST /api/client/notify` that used to answer **400 `invalid_request` / "fetch failed"** now answers **409** with a clean verdict — `{"ok": false, "error": "channel_unreachable: ETIMEDOUT"}` — and the caller keeps running. The message itself was still not delivered: the transport timed out on both attempts, so the retry did not save it this time. The office lost a message, not a tick; that is the whole difference the fix makes.
 - The announcement of the restart itself could not go out over Telegram; it was carried by the tick checkpoint and by this record instead.
 
 ## Findings
@@ -64,9 +66,9 @@ Result (one line): The office had been serving code from **2026-11-19** — the 
 
 **Source:** the four probes above; the two `fetch failed` entries in the journal (`2026-11-27 00:06:30`, `00:58:28`).
 
-**Expected effect:** with `5c14993` the office loses a notification instead of a tick, and one transient failure is ridden out.
+**Expected effect:** with `5c14993` the office loses a notification instead of a tick, and one transient failure is ridden out. Confirmed live at 01:0x: the notification call returned a verdict while both attempts timed out.
 
-**Risk:** the underlying path is still unreliable. The fix removes the consequence, not the cause, and the cause is not yet known.
+**Risk:** the underlying path is still unreliable. The fix removes the consequence, not the cause, and the cause is not yet known. The owner was not told anything over Telegram during this tick; the tick checkpoint and this record are the only channels that carried it.
 
 ## What the office should not do
 
