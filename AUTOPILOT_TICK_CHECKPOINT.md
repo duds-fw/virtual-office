@@ -1,125 +1,131 @@
 AUTOPILOT_TICK — Virtual Stockbroker Company
-TICK SUMMARY (2026-11-26, 08:43–08:55 UTC / 16:43–16:55 office local; the container clock is
+TICK SUMMARY (2026-11-26, 09:00–09:25 UTC / 16:00–16:25 office local; the container clock is
 UTC+8 while business-config.js names Asia/Jakarta — the known divergence, one clock only here):
 
-IN ONE LINE: the office ran its trading heartbeat, worked four standing patrols (three delegated
-to the subagents named for their owners, one written by the orchestrator), closed all four through
-the acceptance lane, left every hard limit clear — AND, because the sprint goal was stalled on
-evidence the office could produce, ran the revenue line's daily delivery loop, priced the engines,
-filed the last three acceptance criteria and closed proj_tmetsm. THE BOOK DID NOT MOVE — 0 orders,
-0 fills, 0 risk-engine refusals.
+IN ONE LINE: the office ran its trading heartbeat, worked all nine standing patrols of the day
+(three delegated to the subagents named for their owners, six written by the orchestrator to keep
+the delegation count at the max-3 limit), closed all nine through the acceptance lane, and left
+every hard limit clear — AND, on the way, measured the two dormant promoted rules to the price
+that would actually fire them, which is how the office found that the Monero rule fired long five
+times before it was promoted and the one position the IWM rule did take was closed by the
+promotion sweep rather than by the rule. THE BOOK DID NOT MOVE — 0 orders, 0 fills, 0 risk-engine
+refusals.
 
 1. THE DESK RUN
-- `node business-desk.js run` at 2026-11-26T08:43:12Z: refresh, strategy sweep, promote, trade,
-  snapshot. 0 orders placed, 0 fills, 0 risk-engine refusals, 5 desk decisions all skipped
-  (GLD-momentum-lookback30-threshold0, GLD-momentum-lookback30-threshold0-02 and
-  AAPL-trend-fast10-slow20 "already at target"; IWM-mean_reversion-entry1-5-period10 and
-  XMRUSD-mean_reversion-entry2-period30 "no entry signal"). 5 candidates clear the criteria,
-  0 promoted, 0 demoted, 6 promotion refusals (one failing measure each).
-- The desk was run twice this tick: the second run was to read the head of its output. Both runs
-  placed 0 orders and left the book identical — reported here rather than hidden.
+- `node business-desk.js run`: refresh, strategy sweep, promote, trade, snapshot. 0 orders placed,
+  0 fills, 0 risk-engine refusals, 40 candidates on the shortlist, 5 clear the criteria, 0
+  promoted, 0 demoted, 6 promotion refusals (one failing measure each: CL-mean_reversion-entry1-
+  period10 on 9 held-out trades, JPM-mean_reversion-entry1-5-period10 on Sharpe 0.55, XLE-trend-
+  fast10-slow20 on out-of-sample Sharpe −1.14, XOM-trend-fast10-slow30 on 0.31, XOM-trend-fast10-
+  slow40 on 0.02 plus 24 trades, XOM-trend-fast15-slow20 on −0.36).
 - The book came out of the run exactly as it went in: NAV 933,129.87 IDR, cash 933,411.28, gross
-  284,509.04 (30.4898% of NAV), net exposure -281.41, leverage 0.3049x, drawdown 6.6870%, realised
-  -63,738.22, fees 6,919.48, 2 of 6 positions, 0 of 20 trades, kill switch off, 28 orders and 28
+  284,509.04 (30.49% of NAV), net exposure −281.41, leverage 0.3049x, drawdown 6.6870%, realised
+  −63,738.22, fees 6,919.48, 2 of 6 positions, 0 of 20 trades, kill switch off, 28 orders and 28
   fills on record, 0 order refusals. Nothing was placed, nothing was refused, nothing moved.
-- Day change +0.5372% (the day is up), so the -5% day-loss line is 5.5372 pp away.
+- Day change +0.5372% (the day is up), so the −5% day-loss line is 5.5372 pp away.
 
 2. DELEGATIONS (3 subagent calls, at the max-3 limit; each to the subagent named for its owner in
 open_work, each with the exact files to read, one exact file to write, a no-shell rule and an
 expected output size)
-- researcher → task_gifqnf "Standing risk patrol" (owner rm) ✅
-- documenter → task_eabuz7 "Standing portfolio patrol" (owner po) ✅
-- researcher → task_h1ggih "Standing execution-book patrol" (owner trader) ✅
-- The fourth patrol, task_snhku3 "Standing thesis refresh" (owner aie), I worked and wrote
-  myself — reported here as the prior ticks did, so the subagent calls stayed at 3.
+- documenter → task_pwgz6f "Standing portfolio patrol" (owner po) ✅
+- researcher  → task_128uhk "Standing risk patrol" (owner rm) ✅
+- researcher  → task_gh0cxs "Standing execution-book patrol" (owner trader) ✅
+- Six further patrols (task_li62h7 thesis aie, task_coi0bi data da, task_khi1a3 settlement fin,
+  task_gksm51 market-making mm, task_wsfgtm compliance bdc, task_8mvvd2 intelligence be) were
+  worked and written by the orchestrator — reported here as the prior ticks did, so the subagent
+  calls stayed at 3 and the day's standing work did not wait for the next tick.
 
-3. DELIVERABLES WRITTEN, COMMITTED AND ACCEPTED
-- docs/business-reports/standing-risk-2026-11-26-1643.md — task_gifqnf — commit f5a8403 (+50e25ab)
-- docs/business-reports/standing-portfolio-2026-11-26-1643.md — task_eabuz7 — commit f5a8403
-- docs/business-reports/standing-positions-2026-11-26-1643.md — task_h1ggih — commit 50e25ab
-- docs/business-reports/standing-thesis-2026-11-26-1643.md — task_snhku3 — commit f5a8403
+3. DELIVERABLES WRITTEN, COMMITTED AND ACCEPTED (9 files, 4 commits)
+- docs/business-reports/standing-portfolio-2026-11-26-1604.md — task_pwgz6f — commit 5963601
+- docs/business-reports/standing-thesis-2026-11-26-1604.md — task_li62h7 — commit 5963601
+- docs/business-reports/standing-positions-2026-11-26-1604.md — task_gh0cxs — commit 5963601
+- docs/business-reports/standing-risk-2026-11-26-1604.md — task_128uhk — commit f447dfa
+- docs/business-reports/standing-data-2026-11-26-1610.md — task_coi0bi — commit f447dfa
+- docs/business-reports/standing-reconciliation-2026-11-26-1610.md — task_khi1a3 — commit 81f2b63
+- docs/business-reports/standing-liquidity-2026-11-26-1610.md — task_gksm51 — commit 81f2b63
+- docs/business-reports/standing-compliance-2026-11-26-1610.md — task_wsfgtm — commit 81f2b63
+- docs/business-reports/standing-intel-2026-11-26-1619.md — task_8mvvd2 — commit 14e694b
 Each deliverable was read against its task before acceptance; each task closed in the acceptance
-lane (PATCH deliverable → status review → status done).
-- One correction before acceptance: the risk patrol's promotion count was wrong (51 records,
-  AAPL 17). The snapshot holds 50 (IWM 17, GLD-02 17, AAPL 16); the file was corrected and the
-  correction committed rather than left to stand.
+lane (PATCH deliverable → status review → status done). All nine carry acceptanceStatus
+"accepted" and a committed ref.
 
 4. WHAT THE PATROLS FOUND (the substance, in one place)
-- RISK: all ten hard limits CLEAR. Tightest is the 20% single-instrument cap — GLD 15.26% of NAV
-  (76.3% of cap, 44,230.74 IDR spare), AAPL 15.23% (76.1%). Drawdown 6.69% of a 25% ceiling,
-  gross 30.49% of 100%, leverage 0.305x of 2x, 2 of 6 positions, 0 of 20 trades, kill switch off.
-  Dominant risk is NOT a limit: 100% of gross sits in one unhedged USD pair (AAPL long / GLD
-  short, net -0.03% of NAV) while 69.51% of NAV is idle; 7.07% of capital is already realised
-  lost. Risk-reducing orders are never blocked — the 4 orphan exits on record were approved
-  reduceOnly; a new order needs a promoted strategy and the risk engine.
-- PORTFOLIO: 648,902.24 IDR idle (69.54% of NAV), 4 of 6 slots free, one promoted tradable
-  vehicle one signal away (IWM via IWM-mean_reversion-entry1-5-period10, sharpe 1.52, held-out
-  0.81 over 22 trades, maxDD 4.37% — the shallowest of the five). Action for the next tick: one
-  IWM long of 139,969.48 IDR (15% NAV) only on its own 1.5-sigma/10-bar trigger, risk engine
-  first. 3 of 29 instruments untradable (NVDA 31.5% move vs a 30% limit, CL 30.5% of sessions
-  missing, GC no cached series); the `gaps` array is empty while those three are untradable —
-  the reporting thread under dec_s4umv, unchanged.
+- RISK: no limit is breached. Single-instrument cap is the tightest — GLD 15.26% of NAV (76.3% of
+  cap, 44,230.74 IDR spare), AAPL 15.23% (76.1%) — and the order cap is the second warning band
+  (largest order on record 150,000 IDR = 16.08% of NAV = 80.4% of the 20% line). Whole book
+  30.49% of 100%, leverage 0.30x of 2x, drawdown 6.69% of 25%, day +0.54% of −5%, 2 of 6
+  positions, 0 of 20 trades, kill switch off. The dominant risk is not a limit: the two legs are
+  opposite in direction but different instruments, so they cannot offset — net −281.41 IDR
+  (−0.03% of NAV) against 284,509.04 IDR gross is matched notional, not a hedge.
+- PORTFOLIO: 791,016.05 IDR (84.77% of NAV) uncommitted, 4 of 6 position slots free. No promoted
+  rule offers an entry right now; the closest is IWM-mean_reversion-entry1-5-period10, long
+  139,969.48 IDR (15.0% of NAV) on its own trigger. 3 of 29 instruments untradable (NVDA 31.48%
+  move against a 30% stock limit, CL 30.5% of sessions missing, GC no cached series) and the
+  market file's `gaps` array is still empty while those three are untradable — the reporting
+  thread under dec_s4umv, unchanged for the third consecutive patrol.
 - EXECUTION BOOK: nothing changed. AAPL long 142,113.82 (15.23% of NAV, +1,266.44 unrealised)
-  HOLD, GLD short 142,395.23 (15.26%, +2,521.14) HOLD — both at their promoted strategy's target
-  weight. 28 orders / 28 fills on record, 0 today; 0 order refusals, 6 promotion refusals.
-- THESIS: the strongest candidate is XMRUSD-mean_reversion-entry2-period30 — strongest on
-  held-out evidence (29 trades, sharpe 1.434, +38.07%, 724 bars since 2024-12-02), but its own
-  measured drawdown is 23.58% against the 25% criterion, 1.42 pp of headroom, the tightest of
-  any live rule. The fact that would change the call: the next daily re-measurement crossing
-  that floor (or its held-out sharpe falling below 0.5) demotes it, and it holds no position.
-  AAPL sits one trade above the floor (11 of 10) while carrying a 142,114 IDR position.
-  COMP-mean_reversion-entry2-period30 fails exactly one check (sharpe 0.815 vs 1.0) — one
-  measurement from promotion, and it would add an index the book does not hold. The best numbers
-  in the file, CL-mean_reversion-entry1-5-period10 (sharpe 2.350 / 2.545), are unshippable: it
-  fails both trade floors and its market is untradable (30.5% of sessions missing).
-  All 5 rules that clear every criterion are exactly the 5 promoted strategies — the research
-  lane has no un-promoted passer today.
+  HOLD, GLD short 142,395.23 (15.26%, +2,521.14) HOLD, both at their promoted strategy's target
+  weight. 28 orders / 28 fills, all filled, 0 order refusals.
+- THESIS: the strongest rule in the book is AAPL-trend-fast10-slow20 — held-out Sharpe 1.73, the
+  best of the five — but on 11 held-out trades against a floor of 10, so one trade is the whole
+  margin, and the next re-measurement that loses it demotes the rule (as happened today to
+  XOM-trend-fast10-slow30 and CL-mean_reversion-entry1-period10). Runners-up: GLD-momentum at 1.63
+  over 26 held-out trades, XMRUSD at 1.43 over 29 but 23.58% in-sample drawdown (94% of the 25%
+  ceiling), IWM at 0.81 over 22. The next candidate should come from the FX (5) and indices (4)
+  families, which have never produced a promoted rule.
+- SETTLEMENT: clear — `node portfolio.js reconcile` returns reconciled=true with 5 of 5 checks ok.
+  NAV = cash + position value to the cent, cash matches the ledger at 933,411.28, both positions
+  priced on the current snapshot, 28 orders all filled with 28 fills, and fees of 6,919.48 IDR on
+  3,459,740.28 IDR of traded notional = exactly 20 bps, the office's own one-way cost model.
+- MARKET MAKING: the same absence, reported again rather than dropped — all 28 orders are market
+  orders with one price per fill and the market file holds no quote, spread or depth field, so no
+  spread can be priced, sized or justified. Behind open owner decision dec_af90q.
+- COMPLIANCE: nothing to note. refusalCount 0, 0 orders today, every one of the 28 orders on
+  record carries the risk engine's own approval record with what it measured; four of them are
+  orphan exits taken because a strategy had lost its standing; 50 promotions each quote the
+  measurement and are signed by quality_assurance, and 2 demotions name the failing measure.
+  liveTrading false, realCapital false, externalPublishing false, and the Monero address is
+  receive-only with canSign false, so ac_no_live still holds.
+- INTELLIGENCE: the one thing that changed. See §5.
 
-5. THE REVENUE LINE (the sprint goal was stalled on evidence, so the evidence was produced)
-- The delivery loop was built but had never been run: the office owed its registered subscriber
-  no brief. It now runs. `node monero-brief.js` at 08:50:24Z wrote
-  docs/business-reports/monero-brief-2026-11-26.md (XMR/USD 517.21, +1.50% on the session, volume,
-  owner alert level, research notes, delivery, disclosure) and recorded 1 delivery in
-  docs/business-reports/data/deliveries.log (manual-user-42, contentRef monero-brief-2026-11-26.md).
-  It contacts no channel; a second run on the same date records nothing extra.
-- DEFECT FOUND AND FIXED: a test fixture (test-user-2 / test-txid-1 / "test evidence", no payment
-  behind it) was sitting in the LIVE subscriber registry, so the owner's digest was reporting
-  0.02 XMR collected and 2 subscribers when one of them was not a subscriber at all. The fixture
-  was moved to docs/business-reports/data/subscribers-removed-fixtures.json with the audit trail;
-  the owner's own attested entry (manual-user-42, monthly, 0.01 XMR) was kept. The registry now
-  records no entry before a payment is confirmed, as the rule says.
-- docs/monero-funding-plan.md now names each engine's price point and payout rail (A 0.01 XMR/month
-  and B 0.05 XMR per one-off Monero tooling report — the owner's approved D12/D13 figures; C
-  platform-set $50–800/job reaching the wallet through the proj_pmzhpx acquisition path; D
-  0.30 XMR/month held), the first payout target date 2026-11-28 (Day 1 = 2026-11-22, the plan's
-  own date), a dated two-week plan, and a §3 that records what is actually built as of today
-  instead of the stale "nothing can charge money yet".
-- ACCEPTANCE: ac_1, ac_4 and ac_5 filed as met with evidence (the checklist the acceptance
-  verification of 2026-11-23 left open). The other five criteria had been filed without the
-  producing task, so checkDoneGates could never pass and the project could never close — every
-  criterion was re-filed with byte-identical evidence and its producing task attached (no
-  criterion text or evidence string was altered). 8/8 met.
-- proj_tmetsm ("Revenue engines — earn XMR into the owner wallet") was accepted by the client role
-  and is now done (closedAt 1795683290954). The sprint goal "advance proj_tmetsm to delivery" is
-  met; sprint_n4omw2 remains active with 0 tasks because the board exposes no sprint-close call.
-- HONEST CAVEAT, carried into the acceptance evidence: the one registry entry is owner-attested
-  with a placeholder txid, not an on-chain proof, and no customer has paid yet. The revenue line
-  stands at 0.01 XMR recorded and one subscriber, and the first payout target date needs the
-  owner's action, not the office's.
+5. THE FINDING OF THE TICK — the Monero rule fired before it was promoted, and the sweep closed
+the one position the IWM rule took
+- The two promoted rules the desk skipped as "no entry signal" were re-measured on the office's
+  own signal code (strategy.js mean_reversion: z = (close − SMA(period)) / stdev of the same
+  window, long at z ≤ −entry) over the 120 bars to the 2026-11-25 close.
+- XMRUSD-mean_reversion-entry2-period30 produced a LONG signal on 2026-11-13, 11-14, 11-15, 11-16
+  and 2026-11-20 (z = −2.61, −3.70, −2.50, −2.33, −2.27; the 11-20 close of 455.28 was the
+  deepest). The rule was promoted on 2026-11-22 19:42 UTC — two days after that last signal — so
+  the desk placed no order, correctly: no order opens risk without a promoted strategy behind it.
+  The book holds no Monero position and the ledger holds no Monero order. That is not a missed
+  trade; it is a rule that was not yet live when it was worth taking, and it is worth the owner
+  knowing that the Monero edge has been sitting untraded for a fortnight of signals.
+- IWM-mean_reversion-entry1-5-period10 did fire long on 2026-11-20 (z = −1.96, close 256.61) and
+  the desk bought 139,846.23 IDR at 06:07:43 UTC. The next morning, 06:47 UTC on 2026-11-21, the
+  position was sold back — the ledger's own reason string is `orphan exit: strategy
+  "IWM-mean_reversion-entry1-5-period10" is not promoted`. The promotion sweep closed it, not the
+  rule. The rule has since been re-promoted on its held-out evidence (Sharpe 0.81 over 22
+  held-out trades) and holds a clean record since.
+- Where both dormant rules stand at the 2026-11-25 close: IWM z = −0.031 (long needs a close at
+  or below 259.46, −3.5%); XMRUSD z = −0.673 (long needs 443.94, −14.2%, short needs 664.77).
+  The Monero pair is up 13.60% in five sessions and the rule still cannot act, because the
+  30-bar mean it measures against has fallen with the market. That is the rule working as
+  written, and it is also the reason 84.77% of the book is idle.
 
-6. CHECKS — ALL GREEN (866 passed, 0 failed)
+6. CHECKS — ALL GREEN (874 passed, 0 failed)
 - tools/sop-consistency-check.js 327/0 · tools/business_test.js 221/0 · tools/agency_rules_test.js
   93/0 · tools/agency_transition_test.js 52/0 · tools/project_pipeline_test.js 99/0 ·
-  tools/bridge_test.js 46/0 · tools/test-state_test.js 28/0. No UI was touched, so no browser
-  check was required. The knowledge graph was refreshed (graphify update . — 19,389 nodes).
+  tools/bridge_test.js 46/0 · tools/test-state_test.js 28/0 · tools/deliverable_ref_check.js 8/0.
+  No UI was touched, so no browser check was required.
 
 7. BOARD AT THE END OF THIS TICK
-- done 5103, ready 9, in_progress 0, review 0, backlog 0, blocked 0, open escalations 0 (the two
-  escalation records in the state are resolved, from July and November).
-- The nine ready tasks are all 0.25h standing patrols, each booked and owned: four new instances
-  booked as today's set (task_pwgz6f po, task_128uhk rm, task_gh0cxs trader, task_li62h7 aie) and
-  five carried over (task_gksm51 mm, task_coi0bi da, task_khi1a3 fin, task_wsfgtm bdc, task_8mvvd2
-  be). None is starved, none waits for capacity. Backlog waiting for capacity: 0.
+- done 5112, in_progress 0, review 0, backlog 0, blocked 0, open escalations 0 (the two
+  escalation records in the state are resolved, from July and November). standup: done 158,
+  in progress 0, blockers 0. Backlog waiting for capacity: 0.
+- The five ready tasks are the next cycle's standing bookings, created by the trading calendar
+  during this tick (task_oo56u3 po portfolio, task_b7bn46 rm risk, task_xcb8np trader
+  execution-book, task_gr8ku1 aie thesis, task_85c3w3 da data-integrity). Each is 0.25h, owned
+  and booked; none is starved and none waits for capacity.
 
 8. OWNER DECISIONS — 3 pending, unchanged by this tick
 - dec_s4umv (the enforced control set is not what the mandate says: the 2x leverage line can never
@@ -127,27 +133,28 @@ lane (PATCH deliverable → status review → status done).
   right home for the reporting threads above; the office implements nothing on that list before the
   answer arrives.
 - dec_af90q (market making has no mechanism in the simulation) — the standing market-making patrol
-  (task_gksm51) stays booked and keeps reporting the absence.
-- dec_c07ti (the risk_approval gate credential) — moot since the gate was signed by the
-  risk_manager role on its own live credential.
-- No new decision was raised this tick: closing a project whose every criterion is met on
-  committed evidence is the office's own job, not a strategic choice for the owner. What the owner
-  still owns is the first payout (2026-11-28) and the distribution — both in §3 of the funding plan.
+  stays booked and keeps reporting the absence.
+- dec_c07ti (the risk_approval gate credential) — moot: the gate was signed by the risk_manager
+  role on 2026-11-26 and task_0ge2wt is done and accepted.
+- No new decision was raised this tick. Nothing in it is a strategic choice for the owner: the
+  Monero promotion gap and the orphan exit are facts about the rules, and the fix — whether a rule
+  is promoted before or after it is worth taking, and whether a demoted strategy should close its
+  own position — is a design question the office can put to the owner with numbers if it becomes
+  one. The owner's own standing items are unchanged: the first payout target (2026-11-28) and the
+  distribution, both in §3 of the funding plan.
 
 9. NEXT TICK
-- Standing order: task_pwgz6f (po portfolio patrol), task_128uhk (rm risk patrol), task_gh0cxs
-  (trader execution-book patrol), task_li62h7 (aie thesis refresh), then task_gksm51 (mm
-  market-making patrol), task_coi0bi (da data-integrity patrol), task_khi1a3 (fin settlement
-  patrol), task_wsfgtm (bdc compliance patrol), task_8mvvd2 (be intelligence refresh). Three
-  delegations a tick; the rest wait their turn, booked and owned.
+- Standing order: task_oo56u3 (po portfolio patrol), task_b7bn46 (rm risk patrol), task_xcb8np
+  (trader execution-book patrol), task_gr8ku1 (aie thesis refresh), task_85c3w3 (da data-integrity
+  patrol), then the market-making, settlement, compliance and intelligence patrols the calendar
+  books next. Three delegations a tick; the rest wait their turn, booked and owned.
 - The heartbeat first: `node business-desk.js run`, then the checks, then the patrols on the fresh
   snapshot, and `node monero-brief.js` so the subscriber gets the day's brief.
 - Three projects remain in acceptance with unmet criteria and are the next real work:
   proj_pmzhpx (3/9 — the acquisition connector module and the venue fees), proj_cv1cjp (2/10 — the
   whole memecoin discovery feature) and proj_mz1jq6 (0/9 — the crypto-native revenue line).
 
-FINISH: 3 subagent delegations (at the max-3 limit) plus one patrol written by the orchestrator,
-four standing patrols written, read and accepted, the revenue line's daily brief delivered and
-logged, a test fixture purged from the live registry, proj_tmetsm closed at 8/8, the full check
-suite green at 866/0, the book unchanged, all hard limits CLEAR, live trading OFF, real capital
-OFF, external publishing OFF.
+FINISH: 3 subagent delegations (at the max-3 limit) plus six patrols written by the orchestrator,
+nine standing patrols written, read and accepted, the Monero promotion gap and the orphan-exit
+mechanism found and recorded, the full check suite green at 874/0, the book unchanged, all hard
+limits CLEAR, live trading OFF, real capital OFF, external publishing OFF.
