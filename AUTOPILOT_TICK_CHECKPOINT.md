@@ -52,12 +52,13 @@ BOARD TASK OUTCOMES:
   review, accepted: status=done ✅
 - task_j4j9ft (po → documenter, standing portfolio patrol) → deliverable recorded, submitted for
   review, accepted: status=done ✅
-- REVIEW LANE CLOSED: no task left in review (done 5070, ready 6, backlog 1, blocked 1,
+- REVIEW LANE CLOSED: no task left in review (done 5070, ready 7, backlog 0, blocked 1,
   in_progress 0)
 - NEW TASK BOOKED: task_4ojmvj "Label re-validations apart from promotions in the strategy
-  ledger" (Monitoring, role trader_execution, 1 h, left in backlog for the dispatcher to staff;
-  backlog waiting for capacity: 1). It carries the measured diagnosis and the proof the fix must
-  show — see the learning below.
+  ledger" (Monitoring, role trader_execution, 1 h). It was left in backlog for the dispatcher and
+  the dispatcher staffed it inside this tick: it is now ready with owner trader (backlog waiting
+  for capacity: 0). It carries the measured diagnosis and the proof the fix must show — see the
+  learning below. It is the newest of the seven ready tasks, so it comes last in the queue.
 
 HARD LIMITS STATUS (risk-engine.js report against the 2026-11-26 11:12 snapshot): ALL CLEAR —
 NAV 933,396.19 IDR, cash 933,411.28, gross 281,307.46 = 30.14% of NAV (limit 100%), leverage
@@ -114,10 +115,11 @@ NEXT TICK:
 - Staff the next three ready tasks in the office's standing order: task_8mvvd2 (standing
   intelligence refresh, be → researcher), task_wsfgtm (standing compliance patrol, bdc → tester),
   task_khi1a3 (standing settlement patrol, fin → performance). Then task_coi0bi (da → debugger),
-  task_vg07gc (rm → researcher), task_gksm51 (mm → researcher).
-- task_4ojmvj (the ledger-labelling defect) sits in backlog for the dispatcher. When it is
-  staffed, the proof required is: business_test.js green, and the promoted set and the risk
-  engine's approvedStrategies() identical before and after (6 strategies).
+  task_vg07gc (rm → researcher), task_gksm51 (mm → researcher), and last task_4ojmvj.
+- task_4ojmvj (the ledger-labelling defect) is ready with owner trader and is the newest of the
+  seven ready tasks. When it is staffed, the proof required is: business_test.js green, and the
+  promoted set and the risk engine's approvedStrategies() identical before and after (6
+  strategies).
 - task_0ge2wt (risk model and limit review) stays blocked: it waits on decision dec_c07ti, and
   the owner must authorise the rm credential rotation before the gate can be signed. Do not
   duplicate dec_c07ti and do not rotate a live role credential unattended. The standing risk
