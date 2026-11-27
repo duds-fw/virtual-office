@@ -10,8 +10,10 @@
 
 const fs = require('fs');
 const path = require('path');
+// The office has one owner of its paths: office-paths.js. The queue belongs
+// to the state directory the office is given, not to the office's own tree.
+const { STATE_DIR } = require('./office-paths');
 
-const STATE_DIR = path.join(__dirname, 'state');
 const QUEUE_FILE = process.env.WORK_QUEUE_FILE || path.join(STATE_DIR, 'work-queue.json');
 if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
 

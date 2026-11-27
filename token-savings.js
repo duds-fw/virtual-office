@@ -26,7 +26,7 @@
 const { execFile, spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const { OFFICE_ROOT } = require('./office-paths.js');
+const { OFFICE_ROOT, STATE_DIR } = require('./office-paths.js');
 
 const CAVEMAN_DIR = process.env.CAVEMAN_DIR || '/root/.caveman';
 const CCR_DB = path.join(CAVEMAN_DIR, 'ccr.db');
@@ -400,7 +400,7 @@ async function collect({ spentTokens = 0 } = {}) {
 }
 
 const MCP_DB_PATH = process.env.OPCODE_DB_PATH || process.env.OPENCODE_DB_PATH || process.env.MCP_DB_PATH || '/root/.local/share/opencode/opencode.db';
-const MCP_STATE_PATH = process.env.AUTOPILOT_SESSION_FILE || path.join(__dirname, 'state', 'autopilot_session.json');
+const MCP_STATE_PATH = path.join(STATE_DIR, 'autopilot_session.json');
 
 const MCP_PYTHON = `
 import sqlite3, json, os, sys

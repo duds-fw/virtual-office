@@ -24,6 +24,9 @@
  *   7. the guard covers the office-root variable as well, and the model router
  *      takes the root from the owner while still reading the owner's policy
  *      in the root it is given
+ *   8. the state directory has one owner: no module composes it by hand
+ *   9. an instance given its own state directory reads its own channel
+ *      credential, its own queue and its own autopilot session file
  *
  * office-paths.js reads the environment once, when it loads, so every
  * environment case is evaluated in a child process. Nothing here touches the
@@ -62,6 +65,15 @@ function resolveInChild(env, name) {
   const script = `const p = require(${JSON.stringify(OFFICE_PATHS)}); console.log(p.${name});`;
   const out = execFileSync(process.execPath, ['-e', script], { env, encoding: 'utf8' });
   return out.trim();
+}
+
+/** Comments do not read the environment; the code does. */
+function stripComments(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .split('\n')
+    .map((line) => (/^\s*(\/\/|\*)/.test(line) ? '' : line))
+    .join('\n');
 }
 
 console.log('--- the resolution rule ---');
@@ -184,15 +196,6 @@ console.log('--- one owner of the office paths ---');
   /** A module reads a variable when it names it after process.env. */
   const reads = (src, v) => new RegExp(
     `process\\.env(?:\\.|\\[)\\s*['"]?${v}['"]?`).test(src);
-
-  /** Comments do not read the environment; the code does. */
-  function stripComments(src) {
-    return src
-      .replace(/\/\*[\s\S]*?\*\//g, ' ')
-      .split('\n')
-      .map((line) => (/^\s*(\/\/|\*)/.test(line) ? '' : line))
-      .join('\n');
-  }
 
   const files = [];
   for (const name of fs.readdirSync(OFFICE_ROOT)) {
@@ -372,6 +375,159 @@ console.log(JSON.stringify({ ok: r.ok, id: r.caller && r.caller.id, code: r.code
   const refused = verdict(`${secret}-not-the-secret`);
   check('the office refuses a secret the CLI never wrote',
     !!refused && refused.ok === false, JSON.stringify(refused));
+}
+
+console.log('--- the state directory has one owner ---');
+{
+  // office-paths.js owns the state directory. Three modules kept a rule of
+  // their own — `path.join(__dirname, 'state')` — so an instance that had
+  // been given a state directory of its own still read the live office's
+  // files: the owner's channel credential, the parked work and the autopilot
+  // session file. The guard looks for a state path composed by hand.
+  //
+  // Its limit, stated: it sees the spelling, not every indirection. A module
+  // that reached the state directory through a variable the owner did not
+  // name is outside it — but a module that reads AGENCY_STATE_DIR at all is
+  // already refused by the guard above.
+  const EXEMPT = new Set([
+    'office-paths.js',                            // the owner
+    path.join('tools', 'test-state.js'),          // the harness that points an instance at a scratch state
+    path.join('tools', 'office_paths_test.js'),    // this file
+  ]);
+  const COMPOSES_STATE = [
+    /path\.(?:join|resolve)\(\s*(?:__dirname|OFFICE_ROOT|ROOT)(?:\s*,\s*['"`][^'"`]*['"`])*\s*,\s*['"`]state['"`]/,
+    /(?:__dirname|OFFICE_ROOT|ROOT)\s*\+\s*['"`]\/state/,
+  ];
+  const composesState = (src) => COMPOSES_STATE.some((re) => re.test(src));
+
+  // The guard must see the defect it claims to guard, or it is decoration.
+  check('the guard sees the defect spelling',
+    composesState("const STATE_DIR = path.join(__dirname, 'state');")
+      && composesState("const MCP = path.join(__dirname, 'state', 'autopilot_session.json');")
+      && composesState("const S = __dirname + '/state';"),
+    'the pattern does not match the defect spelling');
+
+  const files = [];
+  for (const name of fs.readdirSync(OFFICE_ROOT)) {
+    if (name.endsWith('.js')) files.push(name);
+  }
+  for (const name of fs.readdirSync(__dirname)) {
+    if (name.endsWith('.js')) files.push(path.join('tools', name));
+  }
+
+  const offenders = [];
+  for (const rel of files) {
+    if (EXEMPT.has(rel)) continue;
+    const src = stripComments(fs.readFileSync(path.join(OFFICE_ROOT, rel), 'utf8'));
+    if (composesState(src)) offenders.push(rel);
+  }
+  check('no office module composes the state directory by hand',
+    offenders.length === 0, offenders.join(', '));
+
+  // The owner still composes it — otherwise the guard would be satisfied by
+  // an office that never had a state directory to own.
+  const ownerSrc = stripComments(fs.readFileSync(OFFICE_PATHS, 'utf8'));
+  check('office-paths.js is the module that composes the state directory',
+    composesState(ownerSrc), 'the owner no longer composes the state directory');
+}
+
+console.log('--- an instance reads its own state, not the live office\'s ---');
+{
+  // An office instance given its own state directory must read its own files:
+  // its channel credential, its parked work, its autopilot session file. It
+  // must not read the live office's — the live owner's channel credential
+  // above all.
+  const stateDir = path.join(SCRATCH, 'instance-state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.writeFileSync(path.join(stateDir, 'client.json'),
+    JSON.stringify({ botToken: 'scratch-token' }));
+  fs.writeFileSync(path.join(stateDir, 'work-queue.json'), JSON.stringify([
+    { id: 'scratch-item', kind: 'probe', status: 'waiting', queuedAt: 1 },
+  ]));
+  fs.writeFileSync(path.join(stateDir, 'autopilot_session.json'),
+    JSON.stringify({ sessionID: 'scratch-session' }));
+
+  // The child records every path it touches and refuses to write outside the
+  // scratch directory, so a regression cannot disturb the live office.
+  const child = `
+const fs = require('fs');
+const touched = [];
+const origExists = fs.existsSync.bind(fs);
+fs.existsSync = (p) => { touched.push('exists ' + p); return origExists(p); };
+const origRead = fs.readFileSync.bind(fs);
+fs.readFileSync = (p, ...a) => { touched.push('read ' + p); return origRead(p, ...a); };
+const origWrite = fs.writeFileSync.bind(fs);
+fs.writeFileSync = (p, ...a) => {
+  touched.push('write ' + p);
+  if (!String(p).startsWith(${JSON.stringify(stateDir)})) return;
+  return origWrite(p, ...a);
+};
+const ROOT = ${JSON.stringify(OFFICE_ROOT)};
+const client = require(ROOT + '/client.js');
+const cfg = client.loadConfig();
+const queue = require(ROOT + '/work-queue.js');
+const items = queue.all();
+const savings = require(ROOT + '/token-savings.js');
+savings.readMcpUsage().then((r) => {
+  console.log(JSON.stringify({
+    touched,
+    token: cfg.botToken || null,
+    queueIds: (items || []).map((i) => i.id),
+    mcpSessions: r.sessions || [],
+    mcpError: r.error || null,
+  }));
+}).catch((e) => { console.log(JSON.stringify({ touched, fatal: String(e && e.message) })); });
+`;
+
+  let report = null;
+  try {
+    const out = execFileSync(process.execPath, ['-e', child], {
+      env: baseEnv({ AGENCY_STATE_DIR: stateDir }), encoding: 'utf8' });
+    report = JSON.parse(out.trim().split('\n').pop());
+  } catch (e) {
+    report = { fatal: String((e && e.stdout) || '') + String((e && e.stderr) || '') };
+  }
+
+  // The detail never prints the credential it found: a failing guard must
+  // not put the owner's token on the terminal.
+  check('the instance reads its own channel credential',
+    !!report && report.token === 'scratch-token',
+    report && report.token ? 'read a credential that is not its own' : 'read no credential');
+  check('the instance reads its own parked work',
+    !!report && report.queueIds.indexOf('scratch-item') !== -1,
+    `${(report && report.queueIds || []).length} item(s), none of them its own`);
+  check('the instance reads its own autopilot session file',
+    !!report && report.mcpSessions.length === 1 && report.mcpSessions[0] === 'scratch-session',
+    JSON.stringify(report && report.mcpSessions));
+
+  const liveState = path.join(OFFICE_ROOT, 'state');
+  const liveReads = (report && report.touched || [])
+    .map((t) => t.replace(/^(read|exists|write) /, ''))
+    .filter((p) => p === liveState || p.startsWith(liveState + path.sep));
+  check('the instance does not read the live office\'s state',
+    liveReads.length === 0, liveReads.join(', '));
+
+  // The session file that is not there must be named, so the owner can see
+  // which file was looked for — and it must be the instance's own file.
+  const bareDir = path.join(SCRATCH, 'bare-state');
+  fs.mkdirSync(bareDir, { recursive: true });
+  const bareChild = `
+const savings = require(${JSON.stringify(path.join(OFFICE_ROOT, 'token-savings.js'))});
+savings.readMcpUsage().then((r) => {
+  console.log(JSON.stringify({ error: r.error || null }));
+});`;
+  let bare = null;
+  try {
+    const out = execFileSync(process.execPath, ['-e', bareChild], {
+      env: baseEnv({ AGENCY_STATE_DIR: bareDir }), encoding: 'utf8' });
+    bare = JSON.parse(out.trim().split('\n').pop());
+  } catch (e) {
+    bare = { error: String((e && e.stderr) || '') };
+  }
+  check('a missing session file is named, and it is the instance\'s own',
+    !!bare && typeof bare.error === 'string'
+      && bare.error.indexOf(path.join(bareDir, 'autopilot_session.json')) !== -1,
+    JSON.stringify(bare && bare.error));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

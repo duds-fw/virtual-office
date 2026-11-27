@@ -10,7 +10,10 @@
  * `deliver()` is the seam. Swapping in email or Slack means adding a
  * transport, not changing the office.
  *
- * Credentials live in state/client.json (0600) or in the environment.
+ * Credentials live in <state dir>/client.json (0600) or in the environment.
+ * The state directory belongs to office-paths.js: an instance that is given
+ * its own state directory keeps its own channel credential, and never reads
+ * the live office's.
  */
 
 const fs = require('fs');
@@ -19,8 +22,9 @@ const net = require('net');
 // The Telegram HTML dialect of this channel: escape board values, repair and
 // clip every body. The module knows nothing about the board.
 const { escapeHtml, sanitizeHtml, clipHtml } = require('./owner-message');
+// The office has one owner of its paths: office-paths.js.
+const { STATE_DIR } = require('./office-paths');
 
-const STATE_DIR = path.join(__dirname, 'state');
 const CONFIG_FILE = path.join(STATE_DIR, 'client.json');
 const TELEGRAM_API = 'https://api.telegram.org';
 
