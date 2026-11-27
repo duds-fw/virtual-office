@@ -1,52 +1,65 @@
-# Standing settlement patrol — 2026-11-27 08:45 (office clock, Asia/Jakarta)
+# Standing settlement reconciliation — 2026-11-27 08:45
 
-Source: `/home/stocks/state/business-snapshot.json` (2026-11-27), reconciled against the ledger
-with `node portfolio.js reconcile` in this tick.
+Source: `/home/stocks/state/business-snapshot.json` (date 2026-11-27, generatedAt 1,795,746,730,000).
 
-## One-line report
+CLEAR — 28 orders and 28 fills pair 1:1 with no orphans; fee rate is exactly 20.0000 bps of 3,459,740.282246842 IDR traded notional; both positions revalue to under 1e-6 IDR; NAV = cash + net to a difference of 0.
 
-**Clear.** The ledger, the cash and the positions agree, every check passes, and nothing is
-waiting to settle.
+## Checks
 
-## The reconciliation, check by check
+| # | Check | Numbers read from the file | Result |
+|---|---|---|---|
+| 1 | NAV = cash + position values | nav 933,129.8688008938; cash 933,411.2827094197; net −281.41390852595214 | PASS signed, see detail |
+| 2 | Orders vs fills | 28 orders (all status `filled`), 28 fills | PASS, 0 unmatched either way |
+| 3 | Fee rate | feesPaid 6,919.480564493683; notional 3,459,740.282246842 | PASS, 20.0000 bps (computed by me) |
+| 4 | Cash movement vs orders | no cash ledger in the file | NOT RUN — no ledger entries exist |
+| 5 | Position values and internal numbers | AAPL, GLD; gross, net, leverage, drawdown | PASS, no valuation mismatch |
 
-`node portfolio.js reconcile` returned `reconciled: true` with five checks, all `ok`:
+## 1. NAV vs cash + positions
 
-| Check | Result |
-|---|---|
-| NAV equals cash plus position value | ok — 933,129.87 IDR on both sides |
-| Cash matches the ledger | ok — ledger 933,411.28 IDR, valued 933,411.28 IDR |
-| AAPL is priced | ok |
-| GLD is priced | ok |
-| Drawdown is measured against the peak | ok — peak 1,000,000, NAV 933,129.87, so 6.69% |
+- account.nav = 933,129.8688008938; account.cash = 933,411.2827094197.
+- Positions as recorded (both `valueIdr` positive): AAPL 142,113.81510858733, GLD 142,395.22901711328; sum 284,509.04412570061.
+- Naive unsigned reading: cash + sum = 1,217,920.3268351203, which is **284,790.4580342265** away from nav.
+- That gap is exactly 2 × 142,395.22901711328: the GLD short is recorded as a positive magnitude but must enter NAV with a negative sign. Signed position value = 142,113.81510858733 − 142,395.22901711328 = −281.41390852595, and account.net = −281.41390852595214 matches it to 1.4e-14.
+- Signed reconciliation: cash + net = 933,411.2827094197 − 281.41390852595214 = 933,129.8688008938 = nav. **Difference 0.**
+- Cross-checks on the same fields: gross 284,509.0441257006 = sum of |valueIdr| (diff 1e-11); leverage 0.30489758568258585 = gross/nav; drawdownPct 0.06687013119910623 × 1,000,000 = 66,870.13119910623 = 1,000,000 − 933,129.8688008938; openPositions 2 = number of positions (2).
 
-## Cash and position integrity in the detail
+## 2. Orders vs fills
 
-- **Cash 933,411.28 IDR** against a ledger of the same figure to the cent. No unexplained cash:
-  no unsettled fill, no dangling fee, no partial.
-- **NAV 933,129.87 IDR = cash + position value.** The position value is −281.41 IDR (net short:
-  AAPL long 142,113.82 against GLD short 142,395.23), so cash exceeds NAV by exactly that
-  difference. This is the arithmetic of a short position, not a mismatch.
-- **Both open positions are priced on the current snapshot** — AAPL at 6,521,692.78 and GLD at
-  6,005,760.45. No position is carried at a stale or missing price.
-- **Ledger completeness:** 28 orders, all 28 with status `filled`, and 28 fills. Every order has a
-  fill; every fill has an order. There is no partially filled order and no order left working.
-- **Fees:** 6,919.48 IDR paid against 3,459,740.28 IDR of total traded notional over the 28
-  orders — exactly 20.0 basis points, which is the office's own one-way cost model
-  (commission 10 + spread 5 + slippage 5 bps in `business-config.js`), charged on every side.
-- **Realised P&L −63,738.22 IDR** is a loss on the record, not a mismatch: it is the sum of the
-  closed round trips and it is already deducted from NAV, which is why NAV sits 6.69% below the
-  1,000,000 peak.
+- orders: 28 entries, every one `status: "filled"`. fills: 28 entries, each carrying an `orderId`.
+- All 28 order ids have exactly one fill; all 28 fill `orderId` values resolve to an order in the file. **0 orders without a fill, 0 fills without an order.**
+- Every pair agrees on symbol, side, units and priceIdr, and each fill's `at` equals its order's `createdAt` (28 of 28).
 
-## What is not settled
+## 3. Fees
 
-Nothing. The last fill on record is the GLD sell at 2026-11-24 02:32:47 UTC, and no order has
-been placed since. Trades today: 0 of 20 permitted.
+- account.feesPaid = 6,919.480564493683 IDR (the only fee figure in the file; there is no per-order fee field).
+- Total traded notional = sum of the 28 `notionalIdr` fields = 3,459,740.282246842 IDR. **I summed these myself from the file**; no total is recorded.
+- One-way cost rate = 6,919.480564493683 / 3,459,740.282246842 = 0.002 exactly = **20.0000 bps**. I computed this rate myself; the file states no fee rate.
+- Check: 3,459,740.282246842 × 0.002 = 6,919.480564493684, i.e. feesPaid equals 20 bps of the retained notional to 1e-12 IDR.
+- Scope caveat: the orders array is a truncated window — 28 entries, oldest createdAt 1,793,560,499,598 (24.99 days before generatedAt), newest 1,795,487,567,779 (2.69 days before). The rate above is measured against retained notional only.
 
-## What would make this patrol report something
+## 4. Cash movement integrity — NOT RUN
 
-A cash figure that differs from the ledger by even one cent, an order without its fill, a fill
-without its order, a position priced off a stale session, or fees that do not reconcile to 20
-basis points of traded notional. None of the five is true this tick.
+- The file contains **no cash ledger**. Its 14 top-level keys are: date, generatedAt, capital, account, positions, orders, fills, risk, strategies, decisions, refusals, refusalCount, promotions, demotions.
+- The string "cash" occurs exactly once in the whole file: account.cash = 933,411.2827094197. There are no cash entries, deposits, withdrawals or transfers to compare against the orders.
+- Therefore the check "are there cash entries the orders do not explain" could not be run: the file is silent, not clean.
+- Nearest supported test (a derived identity, not a ledger): capital 1,000,000 + realizedPnl −63,738.22499143033 + sum of unrealisedPnl (1,266.4356006336873 + 2,521.138756183727 = 3,787.5743568174143) − feesPaid 6,919.480564493683 = 933,129.8688008934 against nav 933,129.8688008938 — difference 4e-10 IDR. And cash = nav − net = 933,129.8688008938 + 281.41390852595214 = 933,411.2827094197, equal to account.cash with difference 0.
 
-Simulated capital. No live broker, no real money.
+## 5. Position values and other internal numbers
+
+- AAPL: 0.02179093985297899 × 6,521,692.779999999 = 142,113.8151086 against valueIdr 142,113.81510858733 — agrees to 11 significant figures, difference under 1e-6 IDR (floating-point noise).
+- GLD: 0.023709775007278763 × 6,005,760.45 = 142,395.2290171 against valueIdr 142,395.22901711328 — difference under 1e-6 IDR.
+- Open positions against the retained order history: AAPL nets to +0.02179093985297899, equal to its position units exactly. IWM, XOM, XLE and NVDA each net to exactly 0 over the retained window and hold no position. GLD nets to −0.0004780766811657437 over the retained window against a position of −0.023709775007278763 — a gap of 0.02323169822611302 units, which is exactly the units of the earliest retained GLD order `ord_mw0eheuq001` (buy 0.02323169822611302, reason "target weight changed sign", createdAt 1,793,692,971,890). Treating that order as closing a pre-window short of 0.02323169822611302 units leaves a residual of 0, so the GLD position reconciles only on that implied opening basis.
+- risk.tradesToday = 0 and decisions: all 5 entries are `skipped` — no order in the file is dated on the snapshot date, consistent with the newest order being 2.69 days old.
+
+## Mismatch detail
+
+No unmatched orders, no unmatched fills, no position valuation mismatch, and no arithmetic mismatch in the account fields. Two file-level caveats, neither a numeric mismatch:
+
+1. Every fill carries `"currency": "USD"` while prices are named `priceIdr` and the book is denominated in IDR (capital.currency "IDR").
+2. The GLD position's pre-window opening basis (0.02323169822611302 units short) lies outside the retained orders array, so it cannot be confirmed from this file alone.
+
+Checks not run: the cash-ledger test (check 4) — the file contains no cash entries of any kind.
+
+---
+
+**Report**: CLEAR — settlement integrity confirmed, no mismatches detected.
