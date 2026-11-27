@@ -94,6 +94,16 @@ def main():
     print(f"  office lifetime  {compact(u.get('total',0))} tokens   "
           f"${u.get('cost',0):.2f}   cache reads {compact(u.get('cacheRead',0))}")
     print(f"  sessions         {u.get('sessionCount',0)}")
+    # How often the office's own measurement failed. The office counts the
+    # collections it attempts and the ones that fail, named to the day they
+    # belong to. A payload that does not carry the count says so: a missing
+    # figure is not a measured zero.
+    c = d.get('collections')
+    if isinstance(c, dict):
+        print(f"  collections      {c.get('attempts',0)} attempted   {c.get('failures',0)} failed"
+              f"   (day {c.get('day') or 'unknown'})")
+    else:
+        print("  collections      NOT REPORTED by the office")
 
     print('\n  OFFICE SPEND TODAY BY ROLE (autopilot only)')
     roles = [r for r in u.get('byRole', []) if r.get('todayAutopilotTokens', 0) > 0]

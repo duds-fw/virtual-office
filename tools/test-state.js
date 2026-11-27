@@ -78,14 +78,30 @@ const SERVICE_STATE_DIR = process.env.AGENCY_STATE_DIR
   : null;
 
 /**
- * The directories a harness has claimed for itself, through `useStateDir()`.
+ * The directories this process owns, so that they are not the office's live
+ * state: the ones a harness claimed through `useStateDir()`, and the ones
+ * `prepareState()` handed out.
  *
- * A claim is the harness saying "this is the directory I mean". It withdraws
- * the directory from the inherited environment's authority: the environment
- * named the office's live book, the harness named its own scratch space, and
- * the harness is the one that knows which is which.
+ * A directory this process owns is the harness's own scratch space, and the
+ * office's book is elsewhere — that is what withdraws it from the inherited
+ * environment's authority.
  */
 const claimedDirs = new Set();
+
+/**
+ * The directories a harness claimed explicitly, through `useStateDir()`.
+ *
+ * A claim is the harness saying "this is the directory I mean", and it is the
+ * only thing that may override the harness's own default.
+ *
+ * A directory `prepareState()` handed out is not a claim of that kind. It is
+ * that one call's directory: the harness asked for a state directory to be
+ * prepared, and it may ask for a second one. Treating the first prepared
+ * directory as a claim made the second preparation empty the first one, so two
+ * harnesses that each prepared a state shared one book — and the second
+ * office read the first office's counters.
+ */
+const explicitClaims = new Set();
 
 /**
  * The state directories of the office services running on this host.
@@ -304,10 +320,12 @@ function prepareState(defaultDir, liveDirs, options = {}) {
   // The harness's own directory is the only candidate: what it claimed
   // through `useStateDir()`, or what it passed in. The environment's
   // directory is never a candidate — that one is the office's live book, and
-  // a harness that inherits it must not empty it.
+  // a harness that inherits it must not empty it. A directory an earlier
+  // `prepareState()` handed out is not a candidate either: it was that one
+  // call's directory, and this call named its own.
   const candidates = [];
-  const claimed = [...claimedDirs];
-  if (claimed.length) candidates.push(claimed[claimed.length - 1]);
+  const claims = [...explicitClaims];
+  if (claims.length) candidates.push(claims[claims.length - 1]);
   if (defaultDir) candidates.push(defaultDir);
 
   let dir = null;
@@ -411,6 +429,7 @@ function useStateDir(dir) {
     );
   }
   claimedDirs.add(resolved);
+  explicitClaims.add(resolved);
   process.env.AGENCY_STATE_DIR = resolved;
   return process.env.AGENCY_STATE_DIR;
 }

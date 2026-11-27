@@ -506,6 +506,7 @@ let autonomyUsage = {
   refusals: {},
   refusalLog: [],
   lastRefusal: null,
+  collections: { day: localDate(), attempts: 0, failures: 0, lastError: null, lastFailureAt: 0 },
 };
 let autonomyTimer = null;
 
@@ -556,6 +557,9 @@ function resetUsageIfNewDay() {
       refusals: {},
       refusalLog: [],
       lastRefusal: null,
+      // The collection counters are day-scoped like the counters they sit
+      // beside: a count from another day is not this day's count.
+      collections: { day: today, attempts: 0, failures: 0, lastError: null, lastFailureAt: 0 },
     };
     saveUsage();
   }
@@ -597,6 +601,43 @@ function saveRuns() { try { fs.writeFileSync(RUNS_FILE, JSON.stringify(goalRuns,
 function saveProjects() { try { fs.writeFileSync(PROJECTS_FILE, JSON.stringify(projects, null, 2)); } catch(e){} }
 function saveUsage() { try { fs.writeFileSync(USAGE_FILE, JSON.stringify(autonomyUsage, null, 2)); } catch(e){} }
 
+/**
+ * The day's collection counters.
+ *
+ * The office measures the day's token spend by reading the OpenCode session
+ * list, so a collection is a measurement of the office's own budget. The
+ * counters name the day they belong to: a count recorded on another day is
+ * not this day's count, and the day roll starts the count again.
+ */
+function collectionCounters() {
+  const today = localDate();
+  const c = autonomyUsage.collections;
+  if (!c || typeof c !== 'object' || c.day !== today) {
+    autonomyUsage.collections = { day: today, attempts: 0, failures: 0, lastError: null, lastFailureAt: 0 };
+  }
+  return autonomyUsage.collections;
+}
+
+/**
+ * Record one collection of the session list.
+ *
+ * `ok` is false when the collection produced no usable list. That is a
+ * failure of the office's own measurement, and it used to leave no trace at
+ * all: the office could not say how often its measurement failed. The count
+ * lives in the office's own usage record, so it survives a restart.
+ */
+function recordCollection(ok, error) {
+  const c = collectionCounters();
+  c.attempts = (Number(c.attempts) || 0) + 1;
+  if (!ok) {
+    c.failures = (Number(c.failures) || 0) + 1;
+    c.lastError = error || 'session list unavailable';
+    c.lastFailureAt = Date.now();
+  }
+  saveUsage();
+  return c;
+}
+
 function isAutonomyStopped() {
   return fs.existsSync(AUTONOMY_KILL_FILE);
 }
@@ -624,6 +665,12 @@ function migrateAutonomyUsage(usage) {
   if (!usage.refusals || typeof usage.refusals !== 'object') usage.refusals = {};
   if (!Array.isArray(usage.refusalLog)) usage.refusalLog = [];
   if (!usage.lastRefusal) usage.lastRefusal = null;
+  // The collection counters travel with the usage record: how often the
+  // office's own measurement failed is part of what the office knows about
+  // its day.
+  if (!usage.collections || typeof usage.collections !== 'object') {
+    usage.collections = { day: null, attempts: 0, failures: 0, lastError: null, lastFailureAt: 0 };
+  }
   return usage;
 }
 
@@ -796,6 +843,22 @@ function tokenSpendFigure(tb) {
   return `UNKNOWN (session list unavailable; enforcing the last measured floor of ${spent.toLocaleString()} tokens)`;
 }
 
+/**
+ * The tick prompt's line for the day's collection counters.
+ *
+ * The office measures the day's spend by reading the session list, so a
+ * collection that fails is a failure of the office's own measurement. The
+ * line names the day the count belongs to, so a reader knows which period
+ * the number covers.
+ */
+function tokenCollectionFigure(collections) {
+  const c = collections || {};
+  const attempts = Number(c.attempts) || 0;
+  const failures = Number(c.failures) || 0;
+  const day = c.day || localDate();
+  return `token_collections = ${attempts} attempted, ${failures} failed (day ${day})`;
+}
+
 async function checkTokenBudget(opts) {
   const usage = await fetchTokenUsage(opts);
   const today = localDate();
@@ -852,6 +915,8 @@ async function checkTokenBudget(opts) {
     stale: !readOk,
     exhaustedRoles: decision.exhaustedRoles,
     pendingDecisions: agency.pendingDecisions(),
+    // How often the office's own measurement failed today, named to its day.
+    collections: { ...collectionCounters() },
     usage,
   };
 }
@@ -1208,6 +1273,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
           ]
           : ['review_lane = none (no task is waiting for acceptance)']),
         `token_budget_spent_today = ${tokenSpendFigure(tb)}`,
+        `${tokenCollectionFigure(tb.collections)}`,
         `token_budget_total = ${tb.budget.toLocaleString()}`,
         `token_budget_percent = ${Math.round(tb.percent * 100)}`,
         `per_role_token_budget = ${tb.roleBudget.toLocaleString()}`,
@@ -1783,9 +1849,12 @@ async function fetchSessions(opts) {
   const maxAgeMs = (opts && Number(opts.maxAgeMs)) || 0;
   const now = Date.now();
   if (maxAgeMs > 0 && sessionsCache.list && now - sessionsCache.ts < maxAgeMs) {
+    // A cache hit is not a collection: nothing was read, so nothing is
+    // counted. The count is a count of collections, not of reads.
     return sessionsCache.list;
   }
   let list = [];
+  let lastError = null;
   for (const limit of [60, 30, 15]) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -1795,13 +1864,23 @@ async function fetchSessions(opts) {
         if (found.length) { list = found; break; }
       } catch (e) {
         // truncated or malformed — retry with a smaller window
+        lastError = e && e.message ? String(e.message) : String(e);
       }
     }
     if (list.length) break;
   }
   // A collection that came back empty is a failure, not an answer. Caching it
   // would serve "no sessions" to every reader for a minute.
-  if (list.length) sessionsCache = { ts: now, list };
+  if (list.length) {
+    sessionsCache = { ts: now, list };
+    recordCollection(true);
+  } else {
+    // The collection failed, and the office's own measurement failed with it.
+    // The failure is counted, so the office can say how often it happens, and
+    // the reason is kept — a count with no cause is a number nobody can act
+    // on.
+    recordCollection(false, lastError ? lastError.slice(0, 200) : 'session list unavailable');
+  }
   return list;
 }
 
@@ -2896,6 +2975,8 @@ async function handleRequest(req, res) {
       readOk: tb.readOk === true,
       stale: tb.stale === true,
       spentTodayIsFloor: tb.stale === true,
+      // How often the office's own measurement failed, named to its day.
+      collections: tb.collections,
       usage: tb.usage,
     }));
   }
@@ -3750,6 +3831,7 @@ module.exports = {
   migrateAutonomyUsage,
   tokenBudgetDecision,
   tokenSpendFigure,
+  tokenCollectionFigure,
   roleKeyForSession,
   noteDelegation,
   noteBudgetExhausted,
