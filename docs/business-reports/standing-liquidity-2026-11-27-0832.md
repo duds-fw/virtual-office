@@ -1,62 +1,26 @@
-# Standing market-making / liquidity patrol — 2026-11-27 08:32 (office clock, Asia/Jakarta)
+# Standing market-making patrol — 2026-11-27 08:32 (office clock, Asia/Jakarta)
 
-Lane: Market-making · Task: `task_xwphcl` · Owner: mm
-Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
-and the cross-market scan).
+VERDICT: No spread or liquidity change merits notice — breadth and exclusions are unchanged.
 
-**Sources, read only:** `/home/stocks/state/business-market.json` (`generatedAt`
-1795743130218 = 2026-11-27T01:32:10.218Z) and `/home/stocks/state/business-snapshot.json`
-(`generatedAt` 1795743130237 = 01:32:10.237Z). Nothing was traded, configured or written to
-state.
-**Baseline:** `standing-liquidity-2026-11-27-0822.md`.
+## Scope
+- Data-only patrol: `/home/stocks/state/business-market.json` (date 2026-11-27) and `/home/stocks/state/business-snapshot.json`. No code changes, no trading actions.
+- Boundaries held: live trading OFF, real capital OFF, external publishing OFF.
 
-**One-line clear report: no spread or liquidity change to report — and no spread to report
-one from, because the office's market file carries no liquidity field at all.**
+## Liquidity / spreads
+- Quote, bid, ask, spread, depth and liquidity fields are ABSENT from both files. Available statistics are bar-derived only (bars, last, ret1d/5d/20d, maxMovePct, missingSessions, longestHole, longestFlatRun) — e.g. market.json lines 6–26.
+- No spread or depth change can be observed, and none can be ruled out, from these files. No spread mechanism is claimed for the simulation.
+- No explicit integrity verdict field exists beyond `tradable` and `reasons` (market.json lines 25–26, 71–74, 648–651, 658–662). Nothing new to report there.
 
-## What the file does and does not carry
+## Breadth and exclusions
+- Market holds EXACTLY 29 instruments: 26 tradable, 3 excluded — unchanged.
+- Exclusions unchanged: NVDA (31.5% move on 2026-11-23), CL (30.5% of expected sessions missing), GC (no cached series, 0 bars). No instrument newly untradable this tick.
 
-`business-market.json` has no volume, turnover, bid, ask, spread, depth, open-interest or
-intraday-bar field for any of its 29 rows. A spread therefore cannot be computed and a
-liquidity change cannot be measured. What it does carry is density and staleness, and those
-are the proxies this patrol reports.
+## Snapshot cross-check
+- 28 orders, all `type: "market"`; no limit or other order types. NAV 933,129.87, cash 933,411.28, gross 284,509.04, leverage 0.3049, drawdown 6.69%, 2 open positions (AAPL buy, GLD sell).
+- Refusals 0, risk `tradesToday: 0`, killSwitch false. No liquidity-driven refusal or decision reason; all five decisions are "skipped".
+- Code-enforced limits unchanged: 20% NAV per instrument, 100% NAV whole book, 2x leverage, 25% drawdown, 5% max day loss, 6 positions, 20 trades/day, 20% NAV per order (plus 5,000 IDR min notional). No looser limit implied.
 
-## Density and staleness (29 instruments, 26 tradable, `gaps` empty)
-
-| Provider | Rows | Bars | Missing | Series ends | Age |
-|---|---:|---:|---:|---|---:|
-| nasdaq | 16 | 4,848 | 160 (3.3%) | 2026-11-25 | 2 days |
-| frankfurter (FX) | 5 | 1,540 | 30 (1.9%) | 2026-11-26 | 1 day |
-| binance (spot) | 3 | 3,048 | 0 | 2026-11-25 | 2 days |
-| kraken | 1 | 724 | 0 | 2026-11-25 | 2 days |
-| binance_perp | 2 | 2,032 | 0 | 2026-11-25 | 2 days |
-| alphavantage | 2 | 116 | 51 (30.5%) | 2026-11-25 | 2 days |
-
-The only stress signal in the file is the beta-ordered market-wide repricing dated
-2026-11-23 (SPY 4.71%, QQQ 7.00%, XLK 8.97%, COMP 6.51%, NDX 6.86%, NVDA 31.48%), two
-sessions old and unchanged. The crypto series end 2026-11-25 — two days short in a market
-that trades around the clock — while FX is a session fresher; the FX feed is a daily
-reference rate, not a venue tape.
-
-## The perp basis, computed from the daily closes
-
-BTC: spot 60,458.01, perp 60,429.90 — the perp trades **4.65 bp below** spot. ETH: spot
-1,692.65, perp 1,691.78 — **5.14 bp below** spot. Both are unchanged from the 08:22 patrol,
-and both are computed from daily closes, so they are end-of-day marks rather than a live
-basis.
-
-## Where the book sits against this
-
-The office holds no crypto, no FX and no commodity: only AAPL and GLD, both marked on nasdaq
-daily closes. Nothing on the book is exposed to a gap the office cannot see. Cash is
-933,411.28 IDR — 100.03% of NAV, because the short's proceeds sit in cash (the 69.51% figure
-that appeared in the 07:35 and 07:36 patrols was 1 − gross exposure, the uninstrumented
-share, and was corrected at 08:01).
-
-## Action
-
-Keep reporting the absence rather than inventing a spread: when the feeds grow a volume or
-quote field, measure the spread and the depth of the two instruments the book actually
-holds and compare them with the 20% per-instrument cap before treating liquidity as a
-constraint. Until then, the honest liquidity statement is that the office cannot see it.
-
-No order placed, no limit changed.
+## Evidence and method
+- Files read: /home/stocks/state/business-market.json; /home/stocks/state/business-snapshot.json (targeted reads/grep at orders, positions, NAV, risk, decisions).
+- Commands: none — file read/grep tools only, as instructed for this unattended tick; no shell, tests or git.
+- Failure to report: a true spread/depth patrol is impossible with this dataset; recorded as a data limitation, not a clearance.
