@@ -3,28 +3,58 @@
  * token-savings.js — measures what the token optimisation layer actually saves.
  *
  * Two independent sources, both read from their own authoritative stores:
- *   RTK     — its own global counter (`rtk gain`), per proxied command
+ *   RTK     — its own counter (`rtk gain -p`), per proxied command
  *   Caveman — its recovery database (tokens_before / tokens_after per record)
  *
- * The office reports the combined figure so the owner can see the optimisation
- * layer is earning its keep, and so a regression is visible before it costs.
+ * The report is period-scoped. "Saved" is measured over one local day — the
+ * same period as the office's own spend. The global, all-time RTK counter
+ * (millions of tokens over five weeks, every project on the host) was being
+ * divided by today's office spend and reported to the owner as "73% of
+ * spend": two numbers that never shared a period.
+ *
+ * The payload keeps the two views apart:
+ *   rtk / caveman          the period figures — the ones the percentage is
+ *                          computed from
+ *   rtk.allTime            the all-time, project-scoped context
+ *   caveman.allTime        the all-time recovery context
+ *   scope                  names the period, the date and the tree RTK read
+ *
+ * A read that fails says so. A silent zero is a claim the office never
+ * measured.
  */
 
 const { execFile, spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const { OFFICE_ROOT } = require('./office-paths.js');
 
 const CAVEMAN_DIR = process.env.CAVEMAN_DIR || '/root/.caveman';
 const CCR_DB = path.join(CAVEMAN_DIR, 'ccr.db');
 const RTK_BIN = '/usr/local/bin/rtk';
+const SQLITE_BIN = '/usr/bin/sqlite3';
+const CAVEMAN_QUERY = 'SELECT content_type, compressor, tokens_before, tokens_after, created_at FROM recoveries';
 
-function run(cmd, args, timeoutMs = 20000) {
+function run(cmd, args, timeoutMs = 20000, opts = {}) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, cwd: opts.cwd }, (err, stdout, stderr) => {
       if (err) return resolve({ ok: false, error: (stderr || err.message || '').slice(0, 160), stdout: stdout || '' });
       resolve({ ok: true, stdout: stdout || '' });
     });
   });
+}
+
+/**
+ * The local day a timestamp belongs to. The host runs on Asia/Shanghai and
+ * caveman stores UTC, so the bucket has to be the host's local date — the
+ * same one the office's spend is counted in.
+ */
+function localDay(value) {
+  const d = value === undefined ? new Date() : (value instanceof Date ? value : new Date(value));
+  if (!d || Number.isNaN(d.getTime())) return null;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 function runPythonStdin(code, timeoutMs = 30000) {
@@ -69,8 +99,13 @@ function parseRtkGain(text) {
     tokensSaved: 0,
     percent: 0,
     byCommand: [],
+    scopePath: null,
   };
   if (!text) return out;
+
+  // "Scope: /home/opencode/virtual-office" — the tree the counter measured.
+  const scope = text.match(/^Scope:\s*(.+)$/m);
+  if (scope) out.scopePath = scope[1].trim();
 
   const cmds = text.match(/Total commands:\s*(\d+)/);
   if (cmds) out.commands = Number(cmds[1]);
@@ -101,42 +136,156 @@ function parseRtkGain(text) {
   return out;
 }
 
-/** Read caveman's recovery records: each one is one compressed payload. */
-function readCavemanSavings() {
-  const out = { records: 0, tokensBefore: 0, tokensAfter: 0, tokensSaved: 0, percent: 0, byType: [] };
-  if (!fs.existsSync(CCR_DB)) return out;
-  let sqlite;
+/**
+ * `rtk gain -p -d -f json` — the per-day rows of the project-scoped counter.
+ * This is the only place the day's own figure exists: the text summary is
+ * all-time.
+ */
+function parseRtkDaily(text) {
+  const out = { summary: null, daily: [], error: null };
+  if (!text) { out.error = 'empty output'; return out; }
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) { out.error = 'no json object in output'; return out; }
+  let parsed;
   try {
-    // sqlite3 is a node builtin only from v22; fall back to the CLI.
+    parsed = JSON.parse(text.slice(start, end + 1));
+  } catch (e) {
+    out.error = 'json: ' + e.message;
+    return out;
+  }
+  out.summary = parsed.summary || null;
+  out.daily = Array.isArray(parsed.daily) ? parsed.daily : [];
+  return out;
+}
+
+/** The row of one local day, or null when that day has no row. */
+function pickDailyRow(daily, date) {
+  if (!Array.isArray(daily)) return null;
+  return daily.find((r) => r && r.date === date) || null;
+}
+
+/**
+ * RTK, measured over the office's own tree. `-p` scopes the counter to the
+ * working directory's tree, so the cwd is part of the measurement — not an
+ * accident of where the server happens to run.
+ */
+async function readRtkSavings({ cwd = OFFICE_ROOT } = {}) {
+  const scopeRes = await run(RTK_BIN, ['gain', '-p'], 20000, { cwd });
+  const dailyRes = await run(RTK_BIN, ['gain', '-p', '-d', '-f', 'json'], 20000, { cwd });
+  const text = scopeRes.ok
+    ? parseRtkGain(scopeRes.stdout)
+    : { commands: 0, tokensSaved: 0, percent: 0, byCommand: [], error: scopeRes.error };
+  const daily = parseRtkDaily(dailyRes.ok ? dailyRes.stdout : '');
+  if (!dailyRes.ok && !daily.error) daily.error = dailyRes.error;
+  const summary = daily.summary || {};
+  return {
+    error: text.error || daily.error || null,
+    scopePath: text.scopePath || cwd,
+    byCommand: text.byCommand || [],
+    daily: daily.daily,
+    allTime: {
+      commands: Number(summary.total_commands) || text.commands || 0,
+      tokensSaved: Number(summary.total_saved) || text.tokensSaved || 0,
+      percent: Number(summary.avg_savings_pct) || text.percent || 0,
+      scope: 'project',
+      scopePath: text.scopePath || cwd,
+    },
+  };
+}
+
+function emptyCavemanAgg() {
+  return { records: 0, tokensBefore: 0, tokensAfter: 0, tokensSaved: 0, percent: 0, byType: [] };
+}
+
+function addRecovery(agg, types, key, before, after) {
+  const saved = Math.max(0, before - after);
+  agg.records++;
+  agg.tokensBefore += before;
+  agg.tokensAfter += after;
+  agg.tokensSaved += saved;
+  const e = types.get(key) || { type: key, records: 0, saved: 0 };
+  e.records++;
+  e.saved += saved;
+  types.set(key, e);
+}
+
+/**
+ * Fold the recovery rows into two views: the rows of one local day, and all
+ * of them. The office's report is period-scoped; the all-time view is the
+ * context it carries alongside.
+ */
+function aggregateCaveman(rows, date) {
+  const period = emptyCavemanAgg();
+  const allTime = emptyCavemanAgg();
+  const periodTypes = new Map();
+  const allTypes = new Map();
+  for (const r of rows || []) {
+    const before = Number(r.tokens_before) || 0;
+    const after = Number(r.tokens_after) || 0;
+    const key = r.content_type || r.compressor || 'unknown';
+    addRecovery(allTime, allTypes, key, before, after);
+    if (date && localDay(r.created_at) === date) addRecovery(period, periodTypes, key, before, after);
+  }
+  for (const agg of [period, allTime]) {
+    agg.percent = agg.tokensBefore ? agg.tokensSaved / agg.tokensBefore : 0;
+    agg.byType = [...(agg === period ? periodTypes : allTypes).values()].sort((a, b) => b.saved - a.saved);
+  }
+  return { period, allTime };
+}
+
+/**
+ * Caveman's recovery records: each one is one compressed payload.
+ *
+ * `node:sqlite` is a builtin only from Node 22 and the office runs Node 20,
+ * so the reader falls back to the sqlite3 CLI. Without that fallback the read
+ * failed and the office reported "0 tokens saved, no error" while the
+ * database held fifteen recoveries.
+ */
+async function readCavemanSavings({ db = CCR_DB, date = localDay() } = {}) {
+  const out = { period: emptyCavemanAgg(), allTime: emptyCavemanAgg(), error: null, source: null };
+  if (!fs.existsSync(db)) {
+    out.error = 'caveman database not found: ' + db;
+    return out;
+  }
+  let rows = null;
+  let sqlite = null;
+  try {
     sqlite = require('node:sqlite');
   } catch (e) {
     sqlite = null;
   }
   if (sqlite) {
     try {
-      const db = new sqlite.DatabaseSync(CCR_DB, { readOnly: true });
-      const rows = db.prepare('SELECT content_type, compressor, tokens_before, tokens_after FROM recoveries').all();
-      const byType = new Map();
-      for (const r of rows) {
-        const b = Number(r.tokens_before) || 0;
-        const a = Number(r.tokens_after) || 0;
-        out.records++;
-        out.tokensBefore += b;
-        out.tokensAfter += a;
-        const key = r.content_type || r.compressor || 'unknown';
-        const e = byType.get(key) || { type: key, records: 0, saved: 0 };
-        e.records++;
-        e.saved += Math.max(0, b - a);
-        byType.set(key, e);
-      }
-      db.close();
-      out.byType = [...byType.values()].sort((a, b) => b.saved - a.saved);
+      const handle = new sqlite.DatabaseSync(db, { readOnly: true });
+      rows = handle.prepare(CAVEMAN_QUERY).all();
+      handle.close();
+      out.source = 'node:sqlite';
     } catch (e) {
       out.error = e.message;
+      return out;
     }
-    return out;
+  } else {
+    const res = await run(SQLITE_BIN, ['-readonly', '-json', db, CAVEMAN_QUERY], 20000);
+    if (!res.ok) {
+      out.error = res.error || 'sqlite3 failed';
+      return out;
+    }
+    try {
+      rows = JSON.parse(res.stdout || '[]');
+    } catch (e) {
+      out.error = 'json: ' + e.message;
+      return out;
+    }
+    if (!Array.isArray(rows)) {
+      out.error = 'unexpected row shape';
+      return out;
+    }
+    out.source = 'sqlite3-cli';
   }
-  // Fallback: shell out to sqlite3 if present.
+  const agg = aggregateCaveman(rows, date);
+  out.period = agg.period;
+  out.allTime = agg.allTime;
   return out;
 }
 
@@ -150,23 +299,30 @@ function compact(n) {
 }
 
 /**
- * Combined savings from both optimisation tools.
- * `spent` is what the office would have cost without them.
+ * Assemble the report from what the two readers measured.
+ *
+ * Every figure the percentage is computed from belongs to one period — the
+ * local day named in `scope`. The all-time views travel beside it, labelled,
+ * and are never mixed into the period maths.
  */
-async function collect({ spentTokens = 0 } = {}) {
-  const rtkRes = await run(RTK_BIN, ['gain']);
-  const rtk = rtkRes.ok ? parseRtkGain(rtkRes.stdout) : { commands: 0, tokensSaved: 0, percent: 0, byCommand: [], error: rtkRes.error };
-  const caveman = readCavemanSavings();
-  const mcpRaw = await readMcpUsage();
+function buildReport({ spentTokens = 0, rtk = {}, caveman = {}, date = localDay() } = {}) {
+  const row = pickDailyRow(rtk.daily, date);
+  const rtkPeriod = {
+    commands: Number(row && row.commands) || 0,
+    tokensSaved: Number(row && row.saved_tokens) || 0,
+    percent: Math.round((Number(row && row.savings_pct) || 0) * 10) / 10,
+    inputTokens: Number(row && row.input_tokens) || 0,
+    outputTokens: Number(row && row.output_tokens) || 0,
+  };
+  const rtkAll = rtk.allTime || { commands: 0, tokensSaved: 0, percent: 0 };
+  const cav = caveman.period || emptyCavemanAgg();
+  const cavAll = caveman.allTime || emptyCavemanAgg();
 
-  const cavemanSaved = Math.max(0, caveman.tokensBefore - caveman.tokensAfter);
-  const totalSaved = (rtk.tokensSaved || 0) + cavemanSaved;
+  const totalSaved = rtkPeriod.tokensSaved + cav.tokensSaved;
 
   // Savings relative to what the work would have cost unoptimised.
   const baseline = spentTokens + totalSaved;
   const percentOfSpend = baseline ? totalSaved / baseline : 0;
-
-  const mcp = normalizeMcpUsage(mcpRaw);
 
   return {
     ok: true,
@@ -175,30 +331,71 @@ async function collect({ spentTokens = 0 } = {}) {
     percentOfSpend,
     spentTokens,
     baselineTokens: baseline,
+    scope: {
+      period: 'day',
+      date,
+      label: date === localDay() ? 'today' : date,
+      rtkScope: 'project',
+      rtkPath: rtk.scopePath || OFFICE_ROOT,
+    },
     rtk: {
-      commands: rtk.commands || 0,
-      tokensSaved: rtk.tokensSaved || 0,
-      tokensSavedLabel: compact(rtk.tokensSaved || 0),
-      percent: rtk.percent || 0,
+      commands: rtkPeriod.commands,
+      tokensSaved: rtkPeriod.tokensSaved,
+      tokensSavedLabel: compact(rtkPeriod.tokensSaved),
+      percent: rtkPeriod.percent,
       byCommand: (rtk.byCommand || []).slice(0, 5),
+      allTime: {
+        commands: rtkAll.commands || 0,
+        tokensSaved: rtkAll.tokensSaved || 0,
+        tokensSavedLabel: compact(rtkAll.tokensSaved || 0),
+        percent: Math.round((rtkAll.percent || 0) * 10) / 10,
+        scope: rtkAll.scope || 'project',
+        scopePath: rtkAll.scopePath || rtk.scopePath || OFFICE_ROOT,
+      },
       error: rtk.error || null,
     },
     caveman: {
-      records: caveman.records || 0,
-      tokensBefore: caveman.tokensBefore || 0,
-      tokensAfter: caveman.tokensAfter || 0,
-      tokensSaved: cavemanSaved,
-      tokensSavedLabel: compact(cavemanSaved),
-      percent: caveman.tokensBefore ? cavemanSaved / caveman.tokensBefore : 0,
-      byType: caveman.byType || [],
+      records: cav.records || 0,
+      tokensBefore: cav.tokensBefore || 0,
+      tokensAfter: cav.tokensAfter || 0,
+      tokensSaved: cav.tokensSaved || 0,
+      tokensSavedLabel: compact(cav.tokensSaved || 0),
+      percent: cav.percent || 0,
+      byType: cav.byType || [],
+      allTime: {
+        records: cavAll.records || 0,
+        tokensBefore: cavAll.tokensBefore || 0,
+        tokensAfter: cavAll.tokensAfter || 0,
+        tokensSaved: cavAll.tokensSaved || 0,
+        tokensSavedLabel: compact(cavAll.tokensSaved || 0),
+        percent: cavAll.percent || 0,
+        byType: cavAll.byType || [],
+      },
       error: caveman.error || null,
     },
+    collectedAt: Date.now(),
+  };
+}
+
+/**
+ * Combined savings from both optimisation tools, for one period.
+ * `spentTokens` is what the office spent in that period.
+ */
+async function collect({ spentTokens = 0 } = {}) {
+  const rtk = await readRtkSavings();
+  const caveman = await readCavemanSavings();
+  const mcpRaw = await readMcpUsage();
+
+  const mcp = normalizeMcpUsage(mcpRaw);
+  const report = buildReport({ spentTokens, rtk, caveman });
+
+  return {
+    ...report,
     mcp,
     mcpServers: mcp.servers,
     mcpUsage: mcp,
     mcpTable: mcp.servers,
     tools: ['rtk', 'caveman-native', 'mcp'],
-    collectedAt: Date.now(),
   };
 }
 
@@ -413,4 +610,18 @@ function normalizeMcpUsage(raw) {
   };
 }
 
-module.exports = { collect, parseRtkGain, parseCompact, compact, readMcpUsage, normalizeMcpUsage };
+module.exports = {
+  collect,
+  buildReport,
+  readRtkSavings,
+  readCavemanSavings,
+  aggregateCaveman,
+  parseRtkGain,
+  parseRtkDaily,
+  pickDailyRow,
+  parseCompact,
+  compact,
+  localDay,
+  readMcpUsage,
+  normalizeMcpUsage,
+};

@@ -110,6 +110,18 @@ check('shows what optimisation saved', /Token optimisation saved 191/.test(ds));
 check('breaks down rtk and caveman', /rtk 191/.test(ds) && /caveman 101/.test(ds));
 check('shows rtk efficiency', /36\.7%/.test(ds));
 
+// The savings figure covers one period, and the digest says which.
+const scopedSavings = {
+  ...savings,
+  scope: { period: 'day', date: '2026-11-27', label: 'today', rtkScope: 'project', rtkPath: '/home/opencode/virtual-office' },
+  rtk: { ...savings.rtk, allTime: { commands: 13136, tokensSaved: 1931269, tokensSavedLabel: '1.93M', percent: 39.8, scope: 'project' } },
+};
+const dsc = briefing.digest(state, metrics, tokens, [], [], scopedSavings, []);
+check('names the period the figure covers', /Token optimisation saved 191<\/b> \(today\)/.test(dsc));
+check('keeps the rtk and caveman figures', /rtk 191/.test(dsc) && /caveman 101/.test(dsc));
+check('labels the best command as all-time', /all time, project scope/.test(dsc));
+check('says no period when there is no scope', !/all time, project scope/.test(ds));
+
 console.log('\n--- lessons reported ---');
 const lessons = [
   { id: 'les_1', appliesTo: 'Development', change: 'Delegate file scopes explicitly, never whole directories', observation: 'One dispatch read 50 files', appliedCount: 3 },

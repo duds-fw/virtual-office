@@ -215,9 +215,14 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
 
   // 8. What the optimisation layer saved
   if (savings && savings.ok) {
-    lines.push(`<b>Token optimisation saved ${savings.totalSavedLabel}</b> — rtk ${savings.rtk.tokensSavedLabel} (${savings.rtk.percent}% of ${savings.rtk.commands} commands) · caveman ${savings.caveman.tokensSavedLabel}`);
+    // The figure is period-scoped; the digest says which period.
+    const scopeNote = savings.scope && savings.scope.label ? ` (${savings.scope.label})` : '';
+    lines.push(`<b>Token optimisation saved ${savings.totalSavedLabel}</b>${scopeNote} — rtk ${savings.rtk.tokensSavedLabel} (${savings.rtk.percent}% of ${savings.rtk.commands} commands) · caveman ${savings.caveman.tokensSavedLabel}`);
     const top = (savings.rtk.byCommand || [])[0];
-    if (top) lines.push(`Best: <code>${escapeHtml(top.command)}</code> saved ${top.saved} tokens`);
+    if (top) {
+      const bestScope = savings.rtk.allTime ? ' (all time, project scope)' : '';
+      lines.push(`Best: <code>${escapeHtml(top.command)}</code> saved ${top.saved} tokens${bestScope}`);
+    }
   }
 
   // 9. What the office learned and is now doing differently
