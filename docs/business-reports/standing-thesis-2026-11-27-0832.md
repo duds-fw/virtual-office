@@ -1,11 +1,10 @@
 # Standing thesis refresh — 2026-11-27 08:32 (office clock, Asia/Jakarta)
 
-Lane: Thesis · Task: `task_p42vzp` · Owner: ai_engineer
-Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
-and the cross-market scan).
+Lane: Thesis · Task: `task_me26ki` · Owner: ai_engineer
+Written by the orchestrator (the tick's three delegations went to market-making, risk, execution-book).
 
 **Source, read only:** `/home/stocks/state/business-candidates.json` (`generatedAt`
-1795731774702 = 2026-11-26T22:22:54.702Z): 40 candidates from a menu of 41, **1,148
+1795743130011 = 2026-11-27T16:32:10.011Z): 40 candidates from a menu of 41, **1,148
 parameterisations evaluated**, 5 passing. Criteria in force: in-sample sharpe ≥ 1.0, max
 drawdown ≤ 0.25, trades ≥ 30, out-of-sample trades ≥ 10, out-of-sample sharpe ≥ 0.5. The
 registry's own re-measurement was read alongside it, from
