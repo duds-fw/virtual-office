@@ -178,8 +178,9 @@ function ensureDailyTokenWatch({ agency, now = Date.now(), autonomyStopped = fal
     if (typeof agency.updateTask === 'function') agency.updateTask(task.id, { description: BRIEF }, 'it_infrastructure');
 
     // Assignment goes through the office's own rule: a role at its token
-    // budget is left with the task on the board rather than assigned.
-    const assigned = typeof agency.assignTask === 'function' ? agency.assignTask(task.id, WATCH_OWNER) : { ok: false };
+    // budget is left with the task on the board rather than assigned. The day
+    // is named, so only today's spend can hold the role back.
+    const assigned = typeof agency.assignTask === 'function' ? agency.assignTask(task.id, WATCH_OWNER, null, { today: date }) : { ok: false };
     writeState({ lastDate: date, taskId: task.id, at: now });
     const reason = rebooked ? 'rebooked_lost_task' : 'booked';
     console.log(`[watch] booked ${task.id} for ${date} (assigned: ${assigned && assigned.ok ? 'yes' : 'no'})`);

@@ -178,26 +178,50 @@ function setRoleTokenBudget(n) {
   return roleTokenBudget;
 }
 
-/** Token spend today per matrix role, injected by the server from session usage. */
-let roleTokenUsage = {};
+/**
+ * Token spend per matrix role, with the day the measurement was made on.
+ *
+ * The figures alone cannot say which day they belong to, so after local
+ * midnight yesterday's spend still reads as today's: the cap reads exhausted
+ * and the role's work is blocked until the first collection of the new day
+ * succeeds. A measurement names its period, so the day travels with it.
+ */
+let roleTokenUsage = { day: null, byRole: {} };
 
-function setRoleTokenUsage(map) {
-  roleTokenUsage = (map && typeof map === 'object') ? map : {};
+function setRoleTokenUsage(map, day) {
+  roleTokenUsage = {
+    day: day || null,
+    byRole: (map && typeof map === 'object') ? map : {},
+  };
 }
 
 /** Roles exempt from the per-role daily token cap (the orchestrator lead). */
 const UNLIMITED_TOKEN_ROLES = new Set(['orchestrator_lead']);
 
-/** Per-role daily token budget. */
-function roleTokenState(matrixRole) {
-  const used = Number(roleTokenUsage[matrixRole] || 0);
+/**
+ * Per-role daily token budget, read against a named day.
+ *
+ * The figure counts only when it belongs to the day asked about. A figure
+ * from another day is stale: it is still reported with the day it was
+ * measured on, but it is not that day's spend and it does not exhaust the
+ * cap. A caller that names no day cannot prove a figure belongs to any day,
+ * so nothing is counted and the cap is never read as exhausted.
+ */
+function roleTokenState(matrixRole, today) {
+  const byRole = roleTokenUsage.byRole;
+  const hasFigure = Object.prototype.hasOwnProperty.call(byRole, matrixRole);
+  const measuredDay = roleTokenUsage.day;
   const unlimited = UNLIMITED_TOKEN_ROLES.has(matrixRole);
+  const sameDay = hasFigure && !!today && measuredDay === today;
+  const used = sameDay ? Number(byRole[matrixRole] || 0) : 0;
   return {
     used,
     capacity: unlimited ? null : roleTokenBudget,
     utilization: unlimited ? 0 : (roleTokenBudget ? used / roleTokenBudget : 0),
-    exhausted: unlimited ? false : used >= roleTokenBudget,
+    exhausted: unlimited ? false : (sameDay && used >= roleTokenBudget),
     unlimited,
+    measuredDay: hasFigure ? measuredDay : null,
+    stale: hasFigure && !sameDay,
   };
 }
 
@@ -1280,13 +1304,20 @@ function clearAgentSession(agentId, status) {
   return setAgentSession(agentId, { status: status || 'available', currentTaskId: null, currentTaskTitle: null });
 }
 
-function workload() {
+/**
+ * The roster as it stands on a named day.
+ *
+ * The day decides which measurement counts: a figure from another day is
+ * stale, and the roster says so (tokenDay, tokenStale) instead of reporting
+ * yesterday's spend as today's.
+ */
+function workload(today) {
   const d = load();
   const sessions = (d.agentSessions && typeof d.agentSessions === 'object') ? d.agentSessions : {};
   return ROSTER.map((a) => {
     const owned = d.tasks.filter((t) => t.ownerId === a.id && OPEN_STATUSES.includes(t.status));
     const load = owned.reduce((sum, t) => sum + (t.estimateHours || 0), 0);
-    const tokens = roleTokenState(a.matrixRole);
+    const tokens = roleTokenState(a.matrixRole, today);
     const currentTask = owned.find((t) => t.status === 'in_progress') || owned[0] || null;
     const session = sessions[a.id] || null;
     return {
@@ -1298,6 +1329,8 @@ function workload() {
       tokenCapacity: tokens.capacity,
       tokenUtilization: tokens.utilization,
       tokenExhausted: tokens.exhausted,
+      tokenDay: tokens.measuredDay,
+      tokenStale: tokens.stale,
       status: a.manager ? 'manager' : (load > 0 || tokens.used > 0) ? 'working' : 'idle',
       activeTaskId: currentTask ? currentTask.id : null,
       activeTaskTitle: currentTask ? (currentTask.title || null) : null,
@@ -1833,13 +1866,15 @@ function createTask({ title, projectId, sprintId, phase, role, estimateHours, ow
  * Resource management: assign a task to an agent without over-committing them.
  * If no agentId is given, pick the eligible agent with the most free capacity.
  */
-function assignTask(taskId, agentId, caller = null) {
+function assignTask(taskId, agentId, caller = null, opts = null) {
   const d = load();
   const t = taskById(taskId);
   if (!t) return { ok: false, reason: 'task_not_found' };
 
-  // A role that has spent its daily token budget takes no more work.
-  const tokenState = roleTokenState(t.role);
+  // A role that has spent its daily token budget takes no more work. Only a
+  // measurement of the day being worked counts: yesterday's spend is stale,
+  // and a caller that names no day cannot prove a figure belongs to today.
+  const tokenState = roleTokenState(t.role, opts && opts.today);
   if (tokenState.exhausted) {
     t.status = 'blocked';
     t.blockedReason = `role token budget exhausted: ${t.role} used ${tokenState.used.toLocaleString()} of ${tokenState.capacity.toLocaleString()}`;
@@ -1907,7 +1942,7 @@ function assignTask(taskId, agentId, caller = null) {
  * real constraint, and it shows in the workload panel.
  */
 let lastDispatchNote = '';
-function dispatchBacklog(caller = 'orchestrator_lead') {
+function dispatchBacklog(caller = 'orchestrator_lead', opts = null) {
   const d = load();
   const queue = d.tasks
     .filter((t) => t.status === 'backlog' && !t.ownerId)
@@ -1917,7 +1952,7 @@ function dispatchBacklog(caller = 'orchestrator_lead') {
   for (const t of queue) {
     const staff = eligibleStaff(t).find((a) => freeHours(a.id) >= (t.estimateHours || 0));
     if (!staff) { waiting.push(t); continue; }
-    const result = assignTask(t.id, staff.id, caller);
+    const result = assignTask(t.id, staff.id, caller, opts);
     if (result.ok) staffed.push({ taskId: t.id, agentId: staff.id, title: t.title, phase: t.phase });
     else waiting.push(t);
   }
@@ -2544,8 +2579,10 @@ function standup() {
  * that project only; with no projectId they describe the office's active
  * project. Metrics that are inherently office-wide (token spend, model
  * routing) are labelled as such rather than being attributed to a project.
+ * The day is named by the caller: the token figures are the spend of that
+ * day, not of whatever the last collection happened to measure.
  */
-function metrics(projectId) {
+function metrics(projectId, today) {
   const d = load();
   // Derive in memory only: metrics are read by the board, the digest and the
   // dashboard, and none of them may write (F-17).
@@ -2604,7 +2641,7 @@ function metrics(projectId) {
     ? Math.round(leadTimes.reduce((a, b) => a + b, 0) / leadTimes.length / 3600000)
     : 0;
 
-  const wl = workload();
+  const wl = workload(today);
   const totalCapacity = wl.reduce((n, a) => n + a.capacityHours, 0);
   const totalLoad = wl.reduce((n, a) => n + a.loadHours, 0);
 
@@ -2714,13 +2751,24 @@ function metrics(projectId) {
 function revision() {
   const stat = stateStat();
   const board = stat ? `${stat.size}.${stat.mtimeMs}` : 'none';
-  const tokens = Object.keys(roleTokenUsage).sort()
-    .map((k) => `${k}:${roleTokenUsage[k]}`).join(',');
+  // The measurement's day belongs to the fingerprint: at local midnight the
+  // figures are yesterday's, and a board that has not changed must not keep
+  // serving them as today's.
+  const day = roleTokenUsage.day || 'none';
+  const tokens = Object.keys(roleTokenUsage.byRole).sort()
+    .map((k) => `${k}:${roleTokenUsage.byRole[k]}`).join(',');
   const hour = Math.floor(Date.now() / 3600000);
-  return `${board}|${tokens}|${hour}`;
+  return `${board}|${day}|${tokens}|${hour}`;
 }
 
-function state() {
+/**
+ * The board.
+ *
+ * The day is named by the caller: the roster and the metrics carry the token
+ * figures of that day, so a board served without a day carries no day-scoped
+ * spend at all (the server owns the day, so the day arrives as an argument).
+ */
+function state(today = null) {
   const d = load();
   // Derive escalation levels in memory only. A read never writes (F-17).
   deriveEscalationLevels(d);
@@ -2731,14 +2779,14 @@ function state() {
     projects: d.projects,
     sprints: d.sprints,
     tasks: d.tasks,
-    roster: workload(),
+    roster: workload(today),
     // The payload carries open AND resolved escalations: the office UI renders
     // resolved rows in its collapsed "Resolved (N)" section (design spec
     // §6.6, §6.8). The open count stays in metrics().escalations.open, which
     // filters on !resolvedAt.
     escalations: d.escalations,
     activity: d.activity.slice(0, 50),
-    metrics: metrics(),
+    metrics: metrics(undefined, today),
     standup: computeStandup(d),
   };
 }

@@ -118,6 +118,10 @@ console.log('--- escalation ladder ---');
   }).then(() => {
     console.log('--- per-role token budget ---');
     const budget = agency.getRoleTokenBudget();
+    // A measurement names its period: the figures are the spend of the day
+    // they were measured on, so the section names that day and reads every
+    // figure against it. One fixed day keeps the section deterministic.
+    const TODAY = '2026-03-05';
     // The per-role budget is one number with two homes: the ratified figure in
     // agency.js (the code that enforces it) and the value the office runs
     // with. A site may set AGENCY_ROLE_TOKEN_BUDGET, and when it does the two
@@ -131,15 +135,15 @@ console.log('--- escalation ladder ---');
       Number.isFinite(ratified) && budget === ratified, `enforced=${budget} ratified=${ratified}`);
 
     // A role with headroom takes work.
-    agency.setRoleTokenUsage({ software_engineer: 1000 });
+    agency.setRoleTokenUsage({ software_engineer: 1000 }, TODAY);
     const okTask = agency.createTask({ title: 'Budget ok', phase: 'Development', role: 'software_engineer', estimateHours: 4 });
-    const okAssign = agency.assignTask(okTask.id);
+    const okAssign = agency.assignTask(okTask.id, undefined, null, { today: TODAY });
     check('role under budget receives work', okAssign.ok === true, JSON.stringify(okAssign));
 
     // A role that has spent its budget does not.
-    agency.setRoleTokenUsage({ software_engineer: budget });
+    agency.setRoleTokenUsage({ software_engineer: budget }, TODAY);
     const blockedTask = agency.createTask({ title: 'Budget spent', phase: 'Development', role: 'software_engineer', estimateHours: 4 });
-    const blockedAssign = agency.assignTask(blockedTask.id);
+    const blockedAssign = agency.assignTask(blockedTask.id, undefined, null, { today: TODAY });
     check('role at budget is refused', blockedAssign.ok === false && blockedAssign.reason === 'role_token_budget_exhausted',
       JSON.stringify(blockedAssign));
 
@@ -150,18 +154,18 @@ console.log('--- escalation ladder ---');
 
     // Another role is unaffected.
     const otherTask = agency.createTask({ title: 'Other role', phase: 'Development', role: 'ai_engineer', estimateHours: 4 });
-    const otherAssign = agency.assignTask(otherTask.id);
+    const otherAssign = agency.assignTask(otherTask.id, undefined, null, { today: TODAY });
     check('other roles are unaffected', otherAssign.ok === true, JSON.stringify(otherAssign));
 
-    const wl = agency.workload().find((a) => a.matrixRole === 'software_engineer');
+    const wl = agency.workload(TODAY).find((a) => a.matrixRole === 'software_engineer');
     check('workload exposes token state', wl && wl.tokenExhausted === true && wl.tokenCapacity === budget,
       wl && `${wl.tokenToday}/${wl.tokenCapacity} exhausted=${wl.tokenExhausted}`);
 
-    const tm = agency.metrics();
+    const tm = agency.metrics(undefined, TODAY);
     check('metrics report per-role token budgets', tm.tokens && tm.tokens.roleBudget === budget && Array.isArray(tm.tokens.byRole),
       JSON.stringify(tm.tokens && { budget: tm.tokens.roleBudget, roles: tm.tokens.byRole.length }));
 
-    agency.setRoleTokenUsage({});
+    agency.setRoleTokenUsage({}, TODAY);
   }).then(() => {
     console.log('--- owner decisions ---');
     check('policy separates strategic from execution',

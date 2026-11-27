@@ -1033,7 +1033,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
       // A delegation that is waiting for an approval is a lost tick: release
       // it before asking for more work, so the lead can do it itself.
       await recoverStalledDelegations();
-      const board = agency.state();
+      const board = agency.state(localDate());
       const m = board.metrics;
       const s = board.standup;
       // The office staffed its own queue: a task with an owner is that role's
@@ -1499,7 +1499,7 @@ const DISPATCH_INTERVAL_MS = 60 * 1000;
 function startDispatcher() {
   const run = () => {
     try {
-      const r = agency.dispatchBacklog('orchestrator_lead');
+      const r = agency.dispatchBacklog('orchestrator_lead', { today: localDate() });
       if (r.staffed.length) {
         console.log(`[dispatch] staffed ${r.staffed.length} task(s); ${r.waiting.length} waiting for capacity`);
       }
@@ -1989,7 +1989,7 @@ async function fetchTokenUsage(opts) {
   for (const r of roles) {
     if (r.todayAutopilotTokens > 0) todayByRole[r.matrixRole] = r.todayAutopilotTokens;
   }
-  agency.setRoleTokenUsage(todayByRole);
+  agency.setRoleTokenUsage(todayByRole, localDate());
 
   // The last good measurement of this local day. A later failed collection
   // enforces this figure rather than dropping to zero.
@@ -2015,12 +2015,12 @@ async function fetchTokenUsage(opts) {
  * Same data the office shows on screen — the owner gets the same truth.
  */
 async function buildStatusReport() {
-  const board = agency.state();
+  const today = localDate();
+  const board = agency.state(today);
   const m = board.metrics;
   // The owner's report reads the figures the office has collected; it does
   // not collect them again.
   const tokens = await fetchTokenUsage({ maxAgeMs: SESSION_LIST_TTL_MS });
-  const today = localDate();
   const spentToday = tokens.today ? tokens.today.autopilot : 0;
   const savings = await tokenSavings.collect({ spentTokens: tokens.total });
   return {
@@ -2122,7 +2122,7 @@ async function handleClientCommand(cmd) {
       const pending = agency.pendingDecisions();
       if (!pending.length) { await reply('Nothing is waiting for you. The office is running unattended.'); return; }
       for (const d of pending) {
-        await client.sendDecisionRequest(d, { taskTitle: d.taskId ? (agency.state().tasks.find((t) => t.id === d.taskId) || {}).title : null });
+        await client.sendDecisionRequest(d, { taskTitle: d.taskId ? (agency.state(localDate()).tasks.find((t) => t.id === d.taskId) || {}).title : null });
       }
       return;
     }
@@ -2550,7 +2550,7 @@ async function fetchLiveData(requestedRev) {
       boardRev: rev,
       ts: now
     };
-    if (wantsBoard(requestedRev, rev)) data.agency = agency.state();
+    if (wantsBoard(requestedRev, rev)) data.agency = agency.state(localDate());
     return data;
   } catch (e) {
     liveCache = { ts: now, data: null, error: e.message };
@@ -2877,7 +2877,7 @@ async function handleRequest(req, res) {
         lastRefusal: autonomyUsage.lastRefusal || null,
         activeRuns: goalRuns.filter((r) => r.status === 'started' || r.status === 'running').length +
           (Array.isArray(liveCache.data && liveCache.data.sessions) ? liveCache.data.sessions.filter((s) => !s.outcome && /autopilot/i.test(s.title || '')).length : 0),
-         tasksInProgress: (agency.state().tasks || []).filter((t) => t.status === 'in_progress').length,
+         tasksInProgress: (agency.state(localDate()).tasks || []).filter((t) => t.status === 'in_progress').length,
       },
       advice,
     }));
@@ -2966,7 +2966,7 @@ async function handleRequest(req, res) {
 
   if (pathname === '/api/agency/state' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
-    return res.end(JSON.stringify(agency.state()));
+    return res.end(JSON.stringify(agency.state(localDate())));
   }
 
   if (pathname === '/api/agency/metrics' && req.method === 'GET') {
@@ -2983,10 +2983,10 @@ async function handleRequest(req, res) {
         return sendError(res, 404, 'project_not_found', `unknown project ${projectId}`);
       }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify(agency.metrics(projectId)));
+      return res.end(JSON.stringify(agency.metrics(projectId, localDate())));
     }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    return res.end(JSON.stringify(agency.metrics()));
+    return res.end(JSON.stringify(agency.metrics(undefined, localDate())));
   }
 
   if (pathname === '/api/agency/standup' && req.method === 'GET') {
@@ -3003,7 +3003,7 @@ async function handleRequest(req, res) {
 
   if (pathname === '/api/agency/workload' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    return res.end(JSON.stringify({ roster: agency.workload() }));
+    return res.end(JSON.stringify({ roster: agency.workload(localDate()) }));
   }
 
   if (pathname === '/api/agency/task' && req.method === 'POST') {
@@ -3011,9 +3011,9 @@ async function handleRequest(req, res) {
       const body = await readJsonBody(req);
       await fetchTokenUsage();
       const task = agency.createTask(body, req.agencyCaller);
-      const assigned = body.assign === false ? { ok: true } : agency.assignTask(task.id, body.ownerId, req.agencyCaller);
+      const assigned = body.assign === false ? { ok: true } : agency.assignTask(task.id, body.ownerId, req.agencyCaller, { today: localDate() });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ok: true, task: agency.state().tasks.find(t => t.id === task.id), assignment: assigned }));
+      return res.end(JSON.stringify({ ok: true, task: agency.state(localDate()).tasks.find(t => t.id === task.id), assignment: assigned }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: false, error: { code: 'invalid_request', message: e.message } }));
@@ -3026,7 +3026,7 @@ async function handleRequest(req, res) {
       // Refresh role token usage first — the budget check must not act on
       // stale spend figures.
       await fetchTokenUsage();
-      const result = agency.assignTask(body.taskId, body.ownerId, req.agencyCaller);
+      const result = agency.assignTask(body.taskId, body.ownerId, req.agencyCaller, { today: localDate() });
       res.writeHead(result.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(result));
     } catch (e) {
