@@ -1,0 +1,9 @@
+# Standing compliance patrol — 2026-11-27 15:22
+
+**Events.** Kill switch `false`; `refusals: []`, `refusalCount: 0`; all 28 orders `filled` with 28 matching fills, no rejections. Six validation refusals at `2026-11-27T07:22:09Z`, reasons verbatim: XLE-10/20 "out-of-sample sharpe -1.14 is below 0.5"; XOM-10/30 "out-of-sample sharpe 0.31 is below 0.5"; XOM-15/20 "out-of-sample sharpe -0.36 is below 0.5"; XOM-10/40 "out-of-sample sharpe 0.02 is below 0.5", "24 trades is below 30"; JPM-1.5-10 "sharpe 0.55 is below 1"; CL-1-10 "9 out-of-sample trades is below 10". Four orphan-exit fills quote "orphan exit: strategy \"IWM-mean_reversion-entry1-5-period10\" is not promoted", "orphan exit: strategy \"XOM-trend-fast30-slow40\" is not promoted", "orphan exit: strategy \"GLD-momentum-lookback30-threshold0\" is not promoted", "orphan exit: strategy \"NVDA-mean_reversion-entry1-period20\" is not promoted". Five older `fail` validations also recorded (NVDA-entry1-period20, JPM-entry1-period30, XOM-fast30-slow40, CL-entry1-5-period10, AUDUSD-momentum).
+
+**Risk vs hard limits.** One instrument ≤20% NAV: AAPL 142,524.48 IDR, GLD 142,806.71 IDR vs NAV 933,129.06 IDR. Whole book ≤100% NAV: gross 285,331.19 IDR. Leverage ≤2x: 0.3057789149199403. Drawdown ≤25%: 0.0668709444010664. Daily loss ≤5%: no same-day loss figure exists; the last recorded approval `dailyChangePct` -0.000003869702596246478 is historical, so this limit cannot be verified from the snapshot. Open positions ≤6: 2. One order ≤20% NAV: last `orderPctOfNav` 0.005452048373114957. None breached.
+
+**Trades today.** `risk.tradesToday` 0 of 20 cap.
+
+**Live trading / real capital.** File shows capital 1,000,000 IDR, NAV 933,129.06 IDR, cash 933,411.28 IDR, positions and fills, plus a `paper_only` strategy note. No live-mode flag, broker identity or funding evidence: real-capital trading is not established by this file.
