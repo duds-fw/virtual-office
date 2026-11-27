@@ -179,6 +179,17 @@ and will overwrite your edit.
   directory of its own reads its own credential, queue and session file and
   touches no file of the live office's. The state directory holds credential
   material; a second instance reaching it is not a small thing.
+- **A growing record is not served on a fixed timer.** The activity feed was
+  polled every seven seconds and answered with the whole permanent journal —
+  2.34 MB and 10,277 entries at the 2026-11-27 measurement — with the server
+  re-reading and re-parsing the file for every request, so the cost of a poll
+  was a function of the office's total history rather than of what had
+  changed. A reader that polls gets a cursor: `?since=<count>`, the answer
+  carries only what the reader has not seen, and a reader that has fallen
+  behind is told to reset. `activity-journal.js` owns the read (the file stays
+  the record; a parsed tail is kept in memory and re-read when another writer
+  grows it); the console owns its cursor and appends the delta to the array
+  it already holds. Never re-send a record to a reader that already has it.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
