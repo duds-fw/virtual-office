@@ -783,11 +783,30 @@ function tokenBudgetDecision({ spentToday, budget, roleSpend, roleBudget }) {
   };
 }
 
+/**
+ * The tick prompt's figure for the day's token spend.
+ *
+ * A collection that failed is not a measurement of zero: the figure says the
+ * read failed and names the floor the office is enforcing, so no reader of
+ * the prompt takes a failed read for a measured zero.
+ */
+function tokenSpendFigure(tb) {
+  const spent = Number(tb && tb.spentToday) || 0;
+  if (!tb || !tb.stale) return spent.toLocaleString();
+  return `UNKNOWN (session list unavailable; enforcing the last measured floor of ${spent.toLocaleString()} tokens)`;
+}
+
 async function checkTokenBudget(opts) {
   const usage = await fetchTokenUsage(opts);
   const today = localDate();
-  // A failed usage fetch has no `today` field at all. The tick must survive it.
-  const todaySpend = Math.max(0, (usage.today && usage.today.autopilot) || 0);
+  const readOk = usage.ok === true;
+  // A failed usage fetch has no `today` field at all, and it is not a
+  // measurement of zero: the enforced figure is the last good measurement of
+  // this local day. The tick must survive a failed collection — it survives
+  // it on the floor, not on a zero.
+  const floor = (!readOk && usage.floor && usage.floor.day === today) ? usage.floor : null;
+  const measured = Math.max(0, (usage.today && usage.today.autopilot) || 0);
+  const todaySpend = Math.max(measured, floor ? (Number(floor.spentToday) || 0) : 0);
   if (today !== tokenDay) {
     tokenDay = today;
     tokensAtDayStart = todaySpend;
@@ -804,8 +823,16 @@ async function checkTokenBudget(opts) {
     if (agency.UNLIMITED_TOKEN_ROLES.has(r.matrixRole)) continue;
     fullRoleSpend[r.matrixRole] = 0;
   }
-  const filteredSpend = { ...(usage.todayByRole || {}) };
-  for (const role of agency.UNLIMITED_TOKEN_ROLES) delete filteredSpend[role];
+  // A role's enforced spend is the greater of what this collection measured
+  // and what the last good measurement recorded: a failed read must never
+  // lower a role's spend below the cap it has already reached.
+  const measuredByRole = { ...(usage.todayByRole || {}) };
+  const floorByRole = { ...((floor && floor.todayByRole) || {}) };
+  const filteredSpend = {};
+  for (const role of Object.keys({ ...measuredByRole, ...floorByRole })) {
+    if (agency.UNLIMITED_TOKEN_ROLES.has(role)) continue;
+    filteredSpend[role] = Math.max(Number(measuredByRole[role]) || 0, Number(floorByRole[role]) || 0);
+  }
   Object.assign(fullRoleSpend, filteredSpend);
   const decision = tokenBudgetDecision({
     spentToday,
@@ -820,7 +847,9 @@ async function checkTokenBudget(opts) {
     budget,
     percent: budget ? spentToday / budget : 0,
     roleBudget,
-    roleSpend: usage.todayByRole || {},
+    roleSpend: readOk ? (usage.todayByRole || {}) : (floor ? floor.todayByRole : {}),
+    readOk,
+    stale: !readOk,
     exhaustedRoles: decision.exhaustedRoles,
     pendingDecisions: agency.pendingDecisions(),
     usage,
@@ -1178,7 +1207,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
             ...reviewLane.map((t) => `  ${asData(t.id)} | ${asData(t.phase)} | ${asData(t.ownerId || 'unassigned')} | ${asData(ownerLoadOf.get(t.ownerId) || 'n/a')} | ${asData((t.deliverable && t.deliverable.ref) || 'NO DELIVERABLE')} | ${asData(t.estimateHours)} | ${asData(t.title, { max: 140 })}`),
           ]
           : ['review_lane = none (no task is waiting for acceptance)']),
-        `token_budget_spent_today = ${tb.spentToday.toLocaleString()}`,
+        `token_budget_spent_today = ${tokenSpendFigure(tb)}`,
         `token_budget_total = ${tb.budget.toLocaleString()}`,
         `token_budget_percent = ${Math.round(tb.percent * 100)}`,
         `per_role_token_budget = ${tb.roleBudget.toLocaleString()}`,
@@ -1784,6 +1813,16 @@ let tokensAtDayStart = 0;
 let tokenDay = localDate();
 
 /**
+ * The last good measurement of the day's spend, per local day.
+ *
+ * A collection that failed is not a measurement of zero. When the session
+ * list cannot be read, the office enforces the last figure it measured — a
+ * floor — and reports the figure as stale, so a failed read can neither
+ * lower the spend the guard enforces nor be shown as a measured zero.
+ */
+let lastGoodUsage = { day: null, spentToday: 0, todayByRole: {} };
+
+/**
  * Which matrix role a session's spend is billed to.
  *
  * The office's own lead session is the office, not a specialist: the engine
@@ -1803,7 +1842,25 @@ async function fetchTokenUsage(opts) {
   const sessionID = process.env.ACTIVE_SESSION_ID || 'ses_e974f9b88ffeodUJEaNJHwlwsM';
   const sessions = await fetchSessions(opts);
   if (!sessions.length) {
-    return { ok: false, error: 'session list unavailable', total: 0, byRole: [], bySession: [], cacheRead: 0, cost: 0, sessionCount: 0 };
+    // A collection that failed is not a measurement of zero. The floor is the
+    // last good measurement of this local day; the caller enforces it and
+    // reports the figure as stale.
+    return {
+      ok: false,
+      error: 'session list unavailable',
+      stale: true,
+      total: 0,
+      byRole: [],
+      bySession: [],
+      cacheRead: 0,
+      cost: 0,
+      sessionCount: 0,
+      floor: {
+        day: lastGoodUsage.day,
+        spentToday: lastGoodUsage.spentToday,
+        todayByRole: { ...lastGoodUsage.todayByRole },
+      },
+    };
   }
 
   const roots = new Set([sessionID]);
@@ -1933,6 +1990,10 @@ async function fetchTokenUsage(opts) {
     if (r.todayAutopilotTokens > 0) todayByRole[r.matrixRole] = r.todayAutopilotTokens;
   }
   agency.setRoleTokenUsage(todayByRole);
+
+  // The last good measurement of this local day. A later failed collection
+  // enforces this figure rather than dropping to zero.
+  lastGoodUsage = { day: localDate(), spentToday: autopilotTokens, todayByRole: { ...todayByRole } };
 
   return {
     ok: true,
@@ -2801,6 +2862,7 @@ async function handleRequest(req, res) {
       resources,
       quota,
       plan,
+      tokenFiguresStale: tokens.stale === true,
       hierarchy,
       autonomy: {
         enabled: AUTONOMY.enabled,
@@ -2826,11 +2888,14 @@ async function handleRequest(req, res) {
     const tb = await checkTokenBudget({ maxAgeMs: SESSION_LIST_TTL_MS });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(JSON.stringify({
-      ok: tb.allowed !== undefined ? tb.usage.ok : false,
+      ok: tb.usage.ok === true,
       spentToday: tb.spentToday,
       budget: tb.budget,
       percent: tb.percent,
       allowed: tb.allowed,
+      readOk: tb.readOk === true,
+      stale: tb.stale === true,
+      spentTodayIsFloor: tb.stale === true,
       usage: tb.usage,
     }));
   }
@@ -3684,6 +3749,7 @@ module.exports = {
   recordAutonomyRefusal,
   migrateAutonomyUsage,
   tokenBudgetDecision,
+  tokenSpendFigure,
   roleKeyForSession,
   noteDelegation,
   noteBudgetExhausted,
