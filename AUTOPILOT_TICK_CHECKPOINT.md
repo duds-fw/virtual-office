@@ -1,22 +1,23 @@
 AUTOPILOT_TICK — Virtual Stockbroker Company
-TICK SUMMARY — the tick of 2026-11-26 23:00Z–2026-11-27 01:30Z (office clock Asia/Jakarta
-2026-11-27 06:00–08:30; patrol artifacts stamped 2026-11-27 07:06–08:22). This file records
-the tick that worked every board task that was open on it, across three scheduler cycles; the
+TICK SUMMARY — the tick of 2026-11-26 23:00Z–2026-11-27 01:42Z (office clock Asia/Jakarta
+2026-11-27 06:00–08:42; patrol artifacts stamped 2026-11-27 07:06–08:32). This file records
+the tick that worked every board task that was open on it, across four scheduler cycles; the
 tick after it replaces this file.
 
 IN ONE LINE: the office worked every open board task — three delegations to the subagents
-named for their owners and thirty-three deliverables written by the orchestrator to stay
-inside the max-3 limit — closed all thirty-six through the acceptance lane, had the
+named for their owners and forty-two deliverables written by the orchestrator to stay
+inside the max-3 limit — closed all forty-five through the acceptance lane, had the
 Promotion phase gate
 approved by the office's own compliance approver rather than by its owner token, found that
-only **1 of the 17 risk-opening orders** carries typed promotion evidence, deleted three
-concurrent drafts that carried false claims (a demoted rule called promoted, a snapshot
-stamp called an order timestamp, a 25% drawdown ceiling reported as a 5% daily-loss
-breach), and left the book exactly as it found it with **880/0 checks green**.
+only **1 of the 17 risk-opening orders** carries typed promotion evidence, deleted nine
+concurrent drafts that carried false claims or a minute no clock in the office showed (a
+demoted rule called promoted, a snapshot stamp called an order timestamp, a 25% drawdown
+ceiling reported as a 5% daily-loss breach, 28 instruments reported where the file holds
+29), and left the book exactly as it found it with **880/0 checks green**.
 
 1. THE DESK — the office's desk cycles on its own ten-minute clock, so `business-desk.js run`
-   was not invoked this tick; the scheduler ran it **fifteen times** across the tick (23:02Z
-   → 01:22Z, one cycle every ten minutes) and every cycle was the same: **0 orders, 0 fills,
+   was not invoked this tick; the scheduler ran it **sixteen times** across the tick (23:02Z
+   → 01:32Z, one cycle every ten minutes) and every cycle was the same: **0 orders, 0 fills,
    0 risk-engine refusals, 5 decisions all skipped** (3 "already at target" — both GLD momentum rules and the AAPL
    trend rule; 2 "no entry signal" — IWM and XMRUSD). The book did not move in any of them:
    NAV 933,129.87 IDR, cash 933,411.28, gross 284,509.04 (30.4898% of NAV), net −281.41,
@@ -39,12 +40,12 @@ breach), and left the book exactly as it found it with **880/0 checks green**.
    - researcher → `task_3jtjew` "Cross-market opportunity scan" (owner be) — the file was
      written and committed by the office's concurrent controller; the orchestrator verified
      all 29 appendix rows against `business-market.json` before accepting it.
-   Thirty-three further deliverables were written by the orchestrator to keep the delegation
+   Forty-two further deliverables were written by the orchestrator to keep the delegation
    count at the max-3 limit (2 reviews + 7 standing patrols before the 00:52Z cycle, the 6
-   that closed the first cycle, the 9 that closed the second, then the 9 that closed the
-   third).
+   that closed the first cycle, the 9 that closed the second, the 9 that closed the third
+   and the 9 that closed the fourth).
 
-3. DELIVERABLES — 36 tasks closed in the acceptance lane (PATCH deliverable → status
+3. DELIVERABLES — 45 tasks closed in the acceptance lane (PATCH deliverable → status
    `in_progress` → status `review` → status `done`), every ref recorded relative to the
    office root.
    - delegated: `reconciliation-2026-11-27.md`, `token-watch-2026-11-27.md`,
@@ -60,6 +61,8 @@ breach), and left the book exactly as it found it with **880/0 checks green**.
      positions,thesis,data,intel}-2026-11-27-0812.md`.
    - third cycle's nine: `standing-{portfolio,reconciliation,compliance,liquidity,risk,
      positions,thesis,data,intel}-2026-11-27-0822.md`.
+   - fourth cycle's nine: `standing-{portfolio,reconciliation,compliance,liquidity,risk,
+     positions,thesis,data,intel}-2026-11-27-0832.md`.
    - corrections this tick: `standing-compliance-2026-11-27-0803.md` and
      `standing-compliance-2026-11-27-0812.md` (both replace a controller draft),
      `standing-portfolio-2026-11-27-0803.md` (renamed from `…-0331.md`),
@@ -68,7 +71,12 @@ breach), and left the book exactly as it found it with **880/0 checks green**.
    - deleted this tick, with the board refs re-pointed at the verified patrols that replace
      them: `standing-compliance-2026-11-27-1400.md` and `standing-compliance-2026-11-27-1200.md`
      (false claims), `standing-portfolio-2026-11-27-1200.md` (false limit breach),
-     `standing-reconciliation-2026-11-27-0000.md` (a second file for the 08:12 cycle).
+     `standing-reconciliation-2026-11-27-0000.md` (a second file for the 08:12 cycle),
+     and in the fourth cycle `standing-portfolio-2026-11-27-1430.md` and
+     `standing-compliance-2026-11-27-1700.md` (false claims and a minute no clock showed)
+     plus four off-convention duplicates of that cycle —
+     `standing-{market-making,execution-book,data-integrity,intelligence-refresh}-
+     2026-11-27-0832.md`.
 
 4. THE FINDING OF THE TICK — the promotion evidence gap, and a draft that was wrong in the
    direction that hurts
@@ -76,7 +84,7 @@ breach), and left the book exactly as it found it with **880/0 checks green**.
      name their rule in free text only, because the typed fields (`strategyId`,
      `strategyPromotedAt`, `riskApproval.backingStrategy`) arrived on 2026-11-19, and the
      registry rewrites `promotedAt` on every re-promotion, so the retained 500-entry history
-     covers only 2026-11-26T00:12:09.583Z → 2026-11-27T01:22:09.839Z. **This is an
+     covers only 2026-11-26T00:22:09.574Z → 2026-11-27T01:32:09.886Z. **This is an
      auditability gap, not a proven breach** — no order has been shown to have opened risk
      without a rule behind it.
    - **The four "orphan exit" orders are verified risk-reducing closes, not violations.**
@@ -120,15 +128,48 @@ breach), and left the book exactly as it found it with **880/0 checks green**.
      measured 6.687%) and `maxDailyLossPct` 0.05 (loss in one day, measured 0.0000%
      today) are two different limits**: that draft would have had the office shrink a book
      that is inside every limit, on a false premise.
+   - **The fourth cycle's patrols carried the previous cycle's timestamps under the new
+     cycle's label.** All eight 08:32 patrol files quoted the epoch values `1795742530237`
+     and `1795742530218` — which are 01:22:10.237Z and 01:22:10.218Z, the **08:22** cycle's
+     snapshot and market stamps — while labelling them `2026-11-27T01:32:10.237Z` and
+     `08:32:10 WIB`. A reader checking the epoch against the label would have found a
+     ten-minute lie in every patrol of the cycle; the stamps and the task ids were corrected
+     against the source files before the reports were committed.
+   - **Six more concurrent drafts, and the same discipline.** The 08:32 cycle brought six
+     drafts from the concurrent office process. `standing-portfolio-2026-11-27-1430.md` was
+     headed a minute no clock showed, wrote cash as "100.0% of NAV" where the figure is
+     100.03%, ran "daily loss 0/20 trades (limit 5%)" together when the loss booked today is
+     0.0000% against the 5% cap and 0 of 20 is the separate daily-trade cap, and told the
+     office to "keep leverage under 0.30x" while leverage is 0.3049x now. Its GLD figures
+     (sharpe 1.43, held-out 1.63, drawdown 13.9%) were correct and were kept.
+     `standing-compliance-2026-11-27-1700.md` listed `XOM-trend-fast10-slow30` as promoted
+     again — the registry has it as `research`, demoted 2026-11-26T03:53:01.064Z for an
+     out-of-sample sharpe of 0.31 — quoted refusal values of −0.75 and −0.10 against this
+     cycle's −1.14 and −0.36, and dated GLD-momentum's promotion to a stale stamp. The other
+     four were off-convention duplicates of the cycle's own lanes —
+     `standing-{market-making,execution-book,data-integrity,intelligence-refresh}-
+     2026-11-27-0832.md` — each counting **28** instruments where the market file holds
+     **29**, reporting CL at 112 bars and 49 missing sessions against the file's 116 and 51,
+     rendering the snapshot's `generatedAt` as `2026-11-27T16:32:10.237Z` (the host's local
+     clock with a `Z` on it), carrying task ids from the 2026-11-26T04:12Z cycle, and — in
+     the data-integrity draft — claiming "the snapshot already records the correct control:
+     decision for `CL` is refused with reason `data integrity: 30.5% of expected sessions
+     missing`" when the snapshot's `refusals` array is empty and `refusalCount` is 0.
+     **All six were deleted and the nine board refs re-pointed** at the single verified
+     patrol per lane. The office's own task descriptions name the artefacts
+     (`standing-liquidity-…`, `standing-positions-…`, `standing-data-…`, `standing-intel-…`),
+     so a file named after a lane rather than after its artefact is a duplicate by
+     construction.
    - **The false drafts also carried names no clock in the office showed.** `…-1400.md`,
-     `…-1200.md`, `…-0842.md` and `…-0000.md` are host-local or invented minutes. The
+     `…-1200.md`, `…-0842.md`, `…-0000.md`, `…-1430.md` and `…-1700.md` are host-local or
+     invented minutes. The
      office's convention is the office-clock minute of the cycle the patrol covers. One
      file was renamed for that reason (`…-0842.md` → `standing-reconciliation-2026-11-27-0542.md`,
      the 22:42:10Z snapshot = 05:42 WIB), one was deleted as a duplicate of the 08:12
      reconciliation, and the rest were replaced by correctly stamped patrols.
    - **A naming trap in the registry, worth naming because it caught the controller out.**
      Six of the seventeen strategy records carry `validation.result: "pass"` *alongside* a
-     nested `validation.refused` naming the failing measure (all stamped 01:22:09Z):
+     nested `validation.refused` naming the failing measure (all stamped 01:32:09Z):
      `XLE-trend-fast10-slow20` (out-of-sample sharpe −1.14), `XOM-trend-fast10-slow30`
      (0.31), `XOM-trend-fast15-slow20` (−0.36), `XOM-trend-fast10-slow40` (0.02 and 24
      trades), `JPM-mean_reversion-entry1-5-period10` (sharpe 0.55) and
@@ -174,12 +215,13 @@ breach), and left the book exactly as it found it with **880/0 checks green**.
      below** spot for ETH (1,691.78 against 1,692.65), both computed from daily closes and
      unchanged across the tick.
    - **The registry re-signs four of its five promoted rules every cycle and not the fifth.**
-     At 00:42:09Z, 00:52:09Z, 01:02:09Z, 01:12:09Z and again at 01:22:09Z it re-promoted
+     At 00:42:09Z, 00:52:09Z, 01:02:09Z, 01:12:09Z, 01:22:09Z and again at 01:32:09Z it
+     re-promoted
      AAPL, both GLD rules and IWM, rewriting `promotedAt` each time;
      `XMRUSD-mean_reversion-entry2-period30` — the strongest
-     candidate in the office — was not among them for the fifth cycle running and its
+     candidate in the office — was not among them for the sixth cycle running and its
      `promotedAt` still reads 2026-11-22T19:42:51.514Z, with only a `revalidated` entry at
-     2026-11-26T19:43:15.659Z. Its validation *was* re-run each cycle (01:22:09.937Z,
+     2026-11-26T19:43:15.659Z. Its validation *was* re-run each cycle (01:32:10.011Z,
      `result: "pass"`, same notes), so what is stale is the promotion stamp, not the
      measurement. Its metrics still pass every criterion, so this is a freshness
      observation about the record, not a doubt about the rule.
@@ -201,6 +243,14 @@ breach), and left the book exactly as it found it with **880/0 checks green**.
      path-style refs from 2026-11-25 and earlier still dangle — they predate this tick and
      were left alone). The concurrent process's own cycle-3 compliance patrol was accurate
      and was kept, with the corrections added to it.
+   - **The clock difference that makes these stamps wrong is one hour, and it is
+     systematic.** The host runs CST (UTC+8); the office runs Asia/Jakarta (UTC+7), so a
+     patrol's own cycle stamp is one hour behind the host's local time and the files run an
+     hour ahead on disk. The concurrent drafts therefore print the host's local time with a
+     `Z` on it (`2026-11-27T16:32:10.237Z` for a snapshot generated at 01:32:10.237Z) or
+     invent a minute outright (09:00, 10:00, 14:30, 16:10, 17:00). **Every patrol in this
+     tick is stamped with the office-clock minute of the cycle it covers**, and every epoch
+     quoted in it is the epoch that file actually carries.
    - **The refusal path has never fired in production:** `refusals` is empty and
      `refusalCount` 0 across the office's life. The six refusals on record are promotion
      refusals, not order refusals.
@@ -214,13 +264,21 @@ breach), and left the book exactly as it found it with **880/0 checks green**.
    project_pipeline_test 99/0, bridge_test 46/0, test-state_test 28/0,
    deliverable_ref_check 8/0. No UI was touched, so no browser check was required.
 
-8. BOARD AT THE END — done 5326, in_progress 0, review 0, ready 0, backlog 0, blocked 0,
-   open escalations 0 (both escalation records on file carry a `resolvedAt`). 145 tasks
-   completed since 2026-11-26T23:00Z, 36 of them this tick's set; 134 were created in that
-   window by the office's own scheduler, which regenerates the standing patrols every ten
-   minutes — it produced a third set of nine at 01:22:10Z, which this tick closed, and it
-   will produce another after this tick's window closes; that is the next tick's work, not
-   a task left open here. standup: done 127, in progress 0, blockers 0. Office root clean.
+8. BOARD AT THE END — done 5335, in_progress 1, review 0, ready 8, backlog 0, blocked 0,
+   open escalations 0 (both escalation records on file carry a `resolvedAt`). **65 tasks
+   completed since 2026-11-26T23:00Z**, 56 of them created in that window by the office's
+   own scheduler and 9 older ones finished in it; 45 of them are this tick's set. (The
+   previous checkpoint of this tick reported 145 completed and 134 created — recounting from
+   the board's own `completedAt` and `createdAt` fields gives 65 and 56, and the corrected
+   figures are the ones above.) The scheduler regenerates the standing patrols every ten
+   minutes: it produced a fourth set of nine at 01:32:10Z, which this tick closed, and it
+   produces another at 01:42:10Z as this tick's window closes; **that set — nine tasks,
+   `task_ksor6a` … `task_guhxpt`, of which the concurrent process had already taken the
+   portfolio lane — is the next tick's work, not a task left open here**, and the office
+   runs those patrols every ten minutes without end, so a tick has to end somewhere. The
+   eight open tasks carry no gate and no phase approval, and every one of them reads the
+   same unchanged book this tick closed at 08:32. standup: done 136, in progress 1,
+   blockers 0. Office root clean.
 
 9. OWNER DECISIONS — 4 pending, unchanged; **no new decision was raised**, because nothing
    in this tick was a strategic choice: the evidence gap is a defect to be reported, the
@@ -242,9 +300,9 @@ breach), and left the book exactly as it found it with **880/0 checks green**.
     allows. This office is not a licensed broker: simulated capital, no client money,
     nothing routed to a venue.
 
-FINISH: 3 subagent delegations (at the max-3 limit) plus thirty-three orchestrator-written
-deliverables and five corrections, thirty-six tasks closed in the acceptance lane across
-three scheduler cycles, the Promotion gate approved by the office's own `bdc` approver
-rather than by its owner token, five false concurrent drafts deleted and their refs
+FINISH: 3 subagent delegations (at the max-3 limit) plus forty-two orchestrator-written
+deliverables and six corrections, forty-five tasks closed in the acceptance lane across
+four scheduler cycles, the Promotion gate approved by the office's own `bdc` approver
+rather than by its owner token, nine false concurrent drafts deleted and their refs
 re-pointed, the full check suite green at 880/0, the book unchanged, every hard limit
 CLEAR, live trading OFF, real capital OFF, external publishing OFF.
