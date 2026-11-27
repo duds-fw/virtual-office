@@ -1,4 +1,9 @@
-# Standing Portfolio Report — 2026-11-27 HHMM
+# Standing Portfolio Report — 2026-11-27 07:52 (office clock, Asia/Jakarta)
+
+> Renamed from `standing-portfolio-2026-11-27-HHMM.md`: the filename carried a literal
+> placeholder instead of the office-clock minute. The minute is 07:52 WIB — the file's own
+> mtime, 2026-11-27T00:52:47Z, which is also the minute of the snapshot the report reads
+> (generatedAt 2026-11-27T00:52:10.038Z). The numbers in the report are unchanged.
 
 ## Capital
 - Capital base: 1,000,000 IDR
