@@ -1,0 +1,5 @@
+# Standing thesis refresh — 2026-11-27 12:52
+
+The strongest candidate right now is **GLD-momentum-lookback30-threshold0** (etfs, nasdaq): it clears every gate with in-sample Sharpe 1.4277693895006311, out-of-sample Sharpe 1.6295783863197273, 97 trades and 26 out-of-sample trades against the 30/10 minimums, and max drawdown 0.13867715265174424 against the 0.25 cap, plus total return 0.5297042408162629, hit rate 0.8247422680412371 and profit factor 4.969352500274291. AAPL-trend-fast10-slow20 shows a higher out-of-sample Sharpe (1.7293808223507885) but only 11 out-of-sample trades, while IWM-mean_reversion-entry1-5-period10's in-sample Sharpe of 1.5225035739670068 falls to 0.8070268392877232 out of sample.
+
+The single fact that would change the call is independent validation on a fresh window failing to reproduce GLD's out-of-sample Sharpe of 1.6295783863197273 across 26 out-of-sample trades. No candidate is promoted by this refresh: promotion requires independent validation and happens only into simulated trading; no live capital or real broker is involved.
