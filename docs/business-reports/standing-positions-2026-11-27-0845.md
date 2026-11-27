@@ -1,12 +1,12 @@
 # Standing execution-book patrol — 2026-11-27 08:45 (office clock, Asia/Jakarta)
 
-Lane: Execution · Task: `task_amrdlx` · Owner: trader_execution
+Lane: Execution · Task: `task_pz678u` · Owner: trader_execution
 Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
 and the cross-market scan).
 
 **Source, read only:** `/home/stocks/state/business-snapshot.json` (`generatedAt`
-1795745549135 = 2026-11-27T01:32:10.237Z = 08:32:10 WIB), with the market marks from
-`/home/stocks/state/business-market.json` (`generatedAt` 1795745549107). Nothing was traded,
+1795746130075 = 2026-11-27T01:32:10.237Z = 08:32:10 WIB), with the market marks from
+`/home/stocks/state/business-market.json` (`generatedAt` 1795746129107). Nothing was traded,
 configured or written to state.
 **Baseline:** `standing-positions-2026-11-27-0812.md` — the book has not moved.
 
@@ -50,6 +50,6 @@ promoted rules, 30.4898% gross, 4 of 6 slots free, the newest order 2.9 days old
 five standing rules skipped again at 01:32Z; each leg closes only on its own rule's exit
 signal, and a close is risk-reducing so the risk engine must accept it.**
 
----
+---\n
 
-*Standing patrol by the orchestrator for board task `task_amrdlx` (owner `trader_execution`). No file other than this report was written; no order was placed; no limit was changed.*
+*Standing patrol by the orchestrator for board task `task_pz678u` (owner `trader_execution`). No file other than this report was written; no order was placed; no limit was changed.*

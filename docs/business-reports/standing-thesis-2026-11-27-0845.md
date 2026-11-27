@@ -1,14 +1,15 @@
 # Standing thesis refresh — 2026-11-27 08:45 (office clock, Asia/Jakarta)
 
-Lane: Thesis · Task: `task_apyby9` · Owner: ai_engineer
+Lane: Thesis · Task: `task_tw350b` · Owner: ai_engineer
 Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
 and the cross-market scan).
 
 **Source, read only:** `/home/stocks/state/business-candidates.json` (`generatedAt`
-1795745549135 = 2026-11-27T01:32:10.237Z = 08:32:10 WIB); the criteria in force are
+1795731774702 = 2026-11-27T01:32:10.237Z = 08:32:10 WIB); the criteria in force are
 in-sample sharpe ≥ 1.0, max drawdown ≤ 0.25, trades ≥ 30, out-of-sample trades ≥ 10,
 out-of-sample sharpe ≥ 0.5. The registry's re-measurement was read alongside it, from
 `/home/stocks/state/strategies.json`.
+
 **Baseline:** `standing-thesis-2026-11-27-0812.md`.
 
 ## The strongest candidate now, and the fact that would change the call
@@ -32,8 +33,8 @@ older than the market file it is measured against (2026-11-27T01:32:10.237Z). Th
 not a stale measurement: the series underneath end on the 2026-11-25 close, exactly where the
 market file's nasdaq and kraken series still end.
 
-**At the 01:32:09Z cycle the registry re-promoted the same four of its promoted rules**
-— `AAPL-trend-fast10-slow20` (01:32:09.719Z), `GLD-momentum-lookback30-threshold0-02`
+**At the 01:32:09Z cycle the registry re-promoted the same four of its promoted rules** —
+`AAPL-trend-fast10-slow20` (01:32:09.719Z), `GLD-momentum-lookback30-threshold0-02`
 (01:32:09.761Z), `GLD-momentum-lookback30-threshold0` (01:32:09.776Z) and
 `IWM-mean_reversion-entry1-5-period10` (01:32:09.791Z) — each rewriting `promotedAt`, on top
 of the same four re-signings at 00:42:09Z, 00:52:09Z and 01:02:09Z.
@@ -83,7 +84,7 @@ against the 0.25 ceiling with an out-of-sample drawdown of only 0.112. The short
 moved since 22:22Z; the registry has, and for the fourth cycle running it re-signed four of
 its promoted rules while leaving the one the call rests on signed on 2026-11-22.**
 
----
+---\n
 
-*Standing refresh by the orchestrator for board task `task_apyby9` (owner `ai_engineer`). No
+*Standing refresh by the orchestrator for board task `task_tw350b` (owner `ai_engineer`). No
 file other than this report was written; no order was placed; no limit was changed.*

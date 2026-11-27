@@ -1,12 +1,12 @@
 # Standing intelligence refresh — 2026-11-27 08:45 (office clock, Asia/Jakarta)
 
-Lane: Research · Task: `task_66i526` · Owner: business_enablement
+Lane: Research · Task: `task_ktc3ex` · Owner: business_enablement
 Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
 and the cross-market scan).
 
 **Sources, read only:** `/home/stocks/state/business-market.json` (`generatedAt`
-1795745549135 = 2026-11-27T01:32:10.237Z = 08:32:10 WIB) and
-`/home/stocks/state/business-snapshot.json` (`generatedAt` 1795745549135 = 01:32:10.237Z).
+1795746130075 = 2026-11-27T01:32:10.237Z = 08:32:10 WIB) and
+`/home/stocks/state/business-snapshot.json` (`generatedAt` 1795746130075 = 01:32:10.237Z).
 Nothing was traded, configured or written to state.
 **Baseline:** `standing-intel-2026-11-27-0812.md` — the market file's content is identical to
 the 00:52:10Z version that patrol read.
@@ -73,8 +73,8 @@ is the office's own paperwork — a fourth round of re-signings for four of five
 rules, the fifth left alone since 2026-11-22, and a registry naming trap that mis-read one
 cycle's compliance draft.**
 
----
+---\n
 
-*Standing refresh by the orchestrator for board task `task_66i526` (owner
+*Standing refresh by the orchestrator for board task `task_ktc3ex` (owner
 `business_enablement`). No file other than this report was written; no order was placed; no
 limit was changed.*
