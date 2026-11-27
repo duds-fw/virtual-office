@@ -148,6 +148,14 @@ and will overwrite your edit.
   credential is not theirs to resolve: they take it from `office-paths.js`
   like every other module. The inbox calls this office's board API as the
   owner, so a secret it cannot read is an inbound message it drops.
+- **The credential rule has one owner too.** `credential-store.js` owns the
+  digest, the shape of a stored digest, the constant-time comparison, the
+  store reader and writer, the permission rule (0700 directory, 0600 file)
+  and the owner's local plaintext copy. `tools/agency_credentials.js` and
+  `server.js` both ask it; neither spells it for itself. A credential the
+  CLI writes is the credential the office accepts — `tools/office_paths_test.js`
+  proves that end to end, and its ownership cases fail if either surface
+  grows a copy of the rule again.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
