@@ -1,21 +1,22 @@
 AUTOPILOT_TICK — Virtual Stockbroker Company
-TICK SUMMARY — the tick of 2026-11-26 23:00Z–2026-11-27 01:12Z (office clock Asia/Jakarta
-2026-11-27 06:00–08:12; patrol artifacts stamped 2026-11-27 07:06–08:03). This file records
-the tick that worked every board task that was open on it; the tick after it replaces this
-file.
+TICK SUMMARY — the tick of 2026-11-26 23:00Z–2026-11-27 01:20Z (office clock Asia/Jakarta
+2026-11-27 06:00–08:20; patrol artifacts stamped 2026-11-27 07:06–08:12). This file records
+the tick that worked every board task that was open on it, across two scheduler cycles; the
+tick after it replaces this file.
 
 IN ONE LINE: the office worked every open board task — three delegations to the subagents
-named for their owners and fifteen deliverables written by the orchestrator to stay inside
-the max-3 limit — closed all eighteen through the acceptance lane, had the Promotion phase gate
+named for their owners and twenty-four deliverables written by the orchestrator to stay
+inside the max-3 limit — closed all twenty-seven through the acceptance lane, had the
+Promotion phase gate
 approved by the office's own compliance approver rather than by its owner token, found that
 only **1 of the 17 risk-opening orders** carries typed promotion evidence, corrected a
 concurrent draft that had called a demoted rule promoted, and left the book exactly as it
 found it with **880/0 checks green**.
 
 1. THE DESK — the office's desk cycles on its own ten-minute clock, so `business-desk.js run`
-   was not invoked this tick; the scheduler ran it eleven times across the tick (23:02Z →
-   00:52Z) and every cycle was the same: **0 orders, 0 fills, 0 risk-engine refusals, 5
-   decisions all skipped** (3 "already at target" — both GLD momentum rules and the AAPL
+   was not invoked this tick; the scheduler ran it **fourteen times** across the tick (23:02Z
+   → 01:12Z, one cycle every ten minutes) and every cycle was the same: **0 orders, 0 fills,
+   0 risk-engine refusals, 5 decisions all skipped** (3 "already at target" — both GLD momentum rules and the AAPL
    trend rule; 2 "no entry signal" — IWM and XMRUSD). The book did not move in any of them:
    NAV 933,129.87 IDR, cash 933,411.28, gross 284,509.04 (30.4898% of NAV), net −281.41,
    leverage 0.3049x, drawdown 6.687%, realised −63,738.22, fees 6,919.48, unrealised +3,787.57,
@@ -37,11 +38,11 @@ found it with **880/0 checks green**.
    - researcher → `task_3jtjew` "Cross-market opportunity scan" (owner be) — the file was
      written and committed by the office's concurrent controller; the orchestrator verified
      all 29 appendix rows against `business-market.json` before accepting it.
-   Fifteen further deliverables were written by the orchestrator to keep the delegation count
-   at the max-3 limit (2 reviews + 7 standing patrols before the 00:52Z cycle, then the 6
-   that closed the tick).
+   Twenty-four further deliverables were written by the orchestrator to keep the delegation
+   count at the max-3 limit (2 reviews + 7 standing patrols before the 00:52Z cycle, the 6
+   that closed the first cycle, then the 9 that closed the second).
 
-3. DELIVERABLES — 18 tasks closed in the acceptance lane (PATCH deliverable → status
+3. DELIVERABLES — 27 tasks closed in the acceptance lane (PATCH deliverable → status
    `in_progress` → status `review` → status `done`), every ref recorded relative to the
    office root.
    - delegated: `reconciliation-2026-11-27.md`, `token-watch-2026-11-27.md`,
@@ -51,11 +52,14 @@ found it with **880/0 checks green**.
      `standing-reconciliation-2026-11-27-0732.md`, `standing-liquidity-2026-11-27-0735.md`,
      `standing-positions-2026-11-27-0735.md`, `standing-thesis-2026-11-27-0736.md`,
      `standing-intel-2026-11-27-0736.md`.
-   - this tick's closing six: `standing-{liquidity,risk,positions,thesis,data,intel}-
+   - first cycle's six: `standing-{liquidity,risk,positions,thesis,data,intel}-
      2026-11-27-0801.md`.
-   - corrections this tick: `standing-compliance-2026-11-27-0803.md` (replaces the
-     controller's draft), `standing-portfolio-2026-11-27-0803.md` (renamed from
-     `…-0331.md`), `standing-portfolio-2026-11-27-0752.md` (renamed from `…-HHMM.md`).
+   - second cycle's nine: `standing-{portfolio,reconciliation,compliance,liquidity,risk,
+     positions,thesis,data,intel}-2026-11-27-0812.md`.
+   - corrections this tick: `standing-compliance-2026-11-27-0803.md` and
+     `standing-compliance-2026-11-27-0812.md` (both replace a controller draft),
+     `standing-portfolio-2026-11-27-0803.md` (renamed from `…-0331.md`),
+     `standing-portfolio-2026-11-27-0752.md` (renamed from `…-HHMM.md`).
 
 4. THE FINDING OF THE TICK — the promotion evidence gap, and a draft that was wrong in the
    direction that hurts
@@ -63,7 +67,7 @@ found it with **880/0 checks green**.
      name their rule in free text only, because the typed fields (`strategyId`,
      `strategyPromotedAt`, `riskApproval.backingStrategy`) arrived on 2026-11-19, and the
      registry rewrites `promotedAt` on every re-promotion, so the retained 500-entry history
-     covers only 2026-11-25T23:42:09.557Z → 2026-11-27T00:52:09.756Z. **This is an
+     covers only 2026-11-25T23:42:09.557Z → 2026-11-27T01:12:09.791Z. **This is an
      auditability gap, not a proven breach** — no order has been shown to have opened risk
      without a rule behind it.
    - **The four "orphan exit" orders are verified risk-reducing closes, not violations.**
@@ -82,6 +86,27 @@ found it with **880/0 checks green**.
      `XLE-trend-fast10-slow30` −1.34 against −1.7983; `XOM-trend-fast15-slow20` −0.10 against
      −0.3578). **The rule was not promoted, no recommendation was acted on, and the draft was
      replaced by `standing-compliance-2026-11-27-0803.md`, which states the corrections.**
+   - **A second concurrent draft was corrected the same way.** The controller's compliance
+     draft of 01:13:21Z stated "latest order `createdAt` is 1795741929876 — no new order in
+     the current re-stamp cycle". The conclusion was right and the timestamp was wrong:
+     **1795741929876 is `strategies[n].validation.at`** — the stamp the desk wrote when it
+     re-validated the rules — and it appears on five of the seventeen strategy records. The
+     newest order is still `ord_mwu2xtwj001`, 2.9 days old. The draft was replaced by
+     `standing-compliance-2026-11-27-0812.md`, which states the correction.
+   - **A naming trap in the registry, worth naming because it caught the controller out.**
+     Six of the seventeen strategy records carry `validation.result: "pass"` *alongside* a
+     nested `validation.refused` naming the failing measure (all stamped 01:12:09Z):
+     `XLE-trend-fast10-slow20` (out-of-sample sharpe −1.14), `XOM-trend-fast10-slow30`
+     (0.31), `XOM-trend-fast15-slow20` (−0.36), `XOM-trend-fast10-slow40` (0.02 and 24
+     trades), `JPM-mean_reversion-entry1-5-period10` (sharpe 0.55) and
+     `CL-mean_reversion-entry1-period10` (9 held-out trades). **The two fields are not in
+     conflict:** `strategy.js:222` treats `result === 'pass'` as the *independent
+     validation* sign-off on a measurement, while the promotion criteria are checked
+     separately by `evaluateCriteria(s.metrics)`. All six rules are `research`, none was
+     promoted, and nothing unsafe followed — but a reader who takes `result: "pass"` as
+     "the strategy passed" would believe six rules are promotable when they are not.
+     **Nothing was changed:** renaming the fields is a change to the registry's public
+     surface, not a patrol's business, so it is recorded here and left alone.
    - **`maxLeverage` 2.0 is dead configuration** (`risk-engine.js`): the engine measures
      leverage and gross exposure from the same number and checks the 1.0 gross cap first,
      so the leverage rule can never fire — on all 28 approvals `postLeverage` equals
@@ -112,8 +137,9 @@ found it with **880/0 checks green**.
      repricing is two sessions old, and the crypto series is two days short in a 24/7
      market while one promoted rule is crypto.
    - **The registry re-signs four of its five promoted rules every cycle and not the fifth.**
-     At 00:42:09Z and 00:52:09Z it re-promoted AAPL, both GLD rules and IWM, rewriting
-     `promotedAt` each time; `XMRUSD-mean_reversion-entry2-period30` — the strongest
+     At 00:42:09Z, 00:52:09Z, 01:02:09Z and again at 01:12:09Z it re-promoted AAPL, both
+     GLD rules and IWM, rewriting `promotedAt` each time;
+     `XMRUSD-mean_reversion-entry2-period30` — the strongest
      candidate in the office — was not among them and its `promotedAt` still reads
      2026-11-22T19:42:51.514Z, with only a `revalidated` entry at 2026-11-26T19:43:15.659Z.
      Its metrics still pass every criterion, so this is a freshness observation about the
