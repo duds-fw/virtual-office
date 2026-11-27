@@ -1,0 +1,5 @@
+# Standing Thesis Refresh — 2026-11-27 15:12
+
+**Strongest candidate: GLD-momentum-lookback30-threshold0.** It is one of 5 passing candidates from a menu of 41 (1,148 evaluated), and it pairs the best risk-adjusted profile with genuine out-of-sample confirmation: in-sample Sharpe 1.4278, Sortino 1.8026, total return 0.5297, max drawdown 0.1387, 97 trades, hit rate 0.8247, profit factor 4.9694; out-of-sample Sharpe 1.6296 on 26 trades (return 0.1233, drawdown 0.0974). Each rival gives up an axis: IWM-mean_reversion-entry1-5-period10 has Sharpe 1.5225 but out-of-sample Sharpe 0.8070; XMRUSD-mean_reversion-entry2-period30 returns 1.0099 but carries drawdown 0.2358 and Sortino 0.7118; AAPL-trend-fast10-slow20 has only 11 out-of-sample trades.
+
+**The one fact that would change the call:** independent validation that fails to reproduce the 1.6296 out-of-sample Sharpe across 26 trades on a fresh window — a fall toward the 0.5 requirement. No candidate is promoted here. Promotion requires independent validation and happens only into simulated trading; no live capital and no real broker are involved.
