@@ -1,9 +1,31 @@
-# Standing Portfolio Patrol Report – 2026-11-27 1200
+# Standing Portfolio Report — 2026-11-27 12:00
 
-Capital: 1,000,000 IDR initial; NAV 933,129.87 IDR (6.69% drawdown from fees and PnL). Gross exposure 284,509.04 IDR (~30.5% NAV) across 2 open positions: AAPL long 142,113.82 IDR (~15.2% NAV) and GLD short 142,395.23 IDR (~15.3% NAV).
+## Capital
+- Capital base: 1,000,000 IDR
+- NAV: 933,129.87 IDR
+- Cash: 933,411.28 IDR (100.0% of NAV)
+- Realized PnL: -63,738.22 IDR
+- Fees paid: 6,919.48 IDR
+- Drawdown: 6.69% (limit 25%, max daily loss 5%)
 
-Risk: Concentrated exposure with both AAPL and GLD near the 15% individual position cap; adverse market moves could quickly escalate the 6.69% drawdown toward the 25% ceiling, particularly if the GLD momentum thesis falters or AAPL trend reverses.
+## Exposure
+- Gross exposure: 284,509.04 IDR (30.5% of NAV)
+- Net exposure: -281.41 IDR (~0.0% of NAV)
+- Leverage: 0.30x (limit 2.0x)
+- Open positions: 2 / 6 max
+- AAPL (equities, buy): 0.02179 units, value 142,113.82 IDR (15.2%), unrealised +1,266.44 IDR
+- GLD (etfs, sell): 0.02371 units, value 142,395.23 IDR (15.2%), unrealised +2,521.14 IDR
+- Position concentration: 15.2% max vs 20% limit
 
-Opportunity: Both positions are in positive unrealised PnL (AAPL +1,266.44 IDR, GLD +2,521.14 IDR), the GLD momentum strategy is validated and promoted, and ~933K in cash provides dry powder for rebalancing or new entries without breaching the 2x leverage or 100% NAV gross caps.
+## Risk
+- Drawdown 6.69% exceeds max daily loss limit of 5%
+- No instrument exceeds 20% per-position limit
+- Gross exposure 30.5% well under 100% whole-book limit
+- Leverage 0.30x well under 2x limit
+- 2 open positions within 6-max limit
 
-Action: Monitor drawdown trajectory and individual position exposure daily; if either AAPL or GLD drifts toward the 20% NAV per-instrument cap, evaluate partial reduction to preserve capital headroom and maintain flexibility within the 5% daily loss and 20% per-order limits.
+## Opportunity
+- Promoted strategy: GLD-momentum-lookback30-threshold0 (status: promoted, validated by quality_assurance, Sharpe 1.43 in-sample, 1.63 out-of-sample, max drawdown 13.9% ceiling 25%)
+
+## Action
+- Monitor daily P&L closely; if drawdown exceeds 5% intraday, reduce position sizes to restore limit. Keep AAPL and GLD at current target weights until daily loss limit is stabilized.
