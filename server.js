@@ -1738,6 +1738,16 @@ function noteSubagents(sessions) {
  * the budget check, which decides whether the office may spend another token
  * — asks for it fresh.
  */
+
+/**
+ * The office's cadence for collecting the session list.
+ *
+ * One collection a minute, and every reader reads what was collected. The
+ * dashboard polls the office every twenty seconds and the day's figures do
+ * not change that fast; a decision asks for the list fresh when it makes one.
+ */
+const SESSION_LIST_TTL_MS = 60000;
+
 let sessionsCache = { ts: 0, list: null };
 
 async function fetchSessions(opts) {
@@ -1760,7 +1770,9 @@ async function fetchSessions(opts) {
     }
     if (list.length) break;
   }
-  sessionsCache = { ts: now, list };
+  // A collection that came back empty is a failure, not an answer. Caching it
+  // would serve "no sessions" to every reader for a minute.
+  if (list.length) sessionsCache = { ts: now, list };
   return list;
 }
 
@@ -1944,7 +1956,9 @@ async function fetchTokenUsage(opts) {
 async function buildStatusReport() {
   const board = agency.state();
   const m = board.metrics;
-  const tokens = await fetchTokenUsage();
+  // The owner's report reads the figures the office has collected; it does
+  // not collect them again.
+  const tokens = await fetchTokenUsage({ maxAgeMs: SESSION_LIST_TTL_MS });
   const today = localDate();
   const spentToday = tokens.today ? tokens.today.autopilot : 0;
   const savings = await tokenSavings.collect({ spentTokens: tokens.total });
@@ -2417,7 +2431,7 @@ function mapSessions(sessList) {
 async function liveSlowParts() {
   // The office reads its own journal for what it did; it never reconstructs
   // activity from a chat transcript (D9.3).
-  const sessions = await fetchSessions({ maxAgeMs: LIVE_SLOW_TTL_MS });
+  const sessions = await fetchSessions({ maxAgeMs: SESSION_LIST_TTL_MS });
   const liveSessions = mapSessions(sessions);
 
   const activeSessions = liveSessions.filter((s) => {
@@ -2429,10 +2443,10 @@ async function liveSlowParts() {
     return false;
   }).length;
 
-  const usage = await fetchTokenUsage({ maxAgeMs: LIVE_SLOW_TTL_MS });
+  const usage = await fetchTokenUsage({ maxAgeMs: SESSION_LIST_TTL_MS });
   return {
     sessions: liveSessions,
-    tokens: await checkTokenBudget({ maxAgeMs: LIVE_SLOW_TTL_MS }),
+    tokens: await checkTokenBudget({ maxAgeMs: SESSION_LIST_TTL_MS }),
     savings: await tokenSavings.collect({ spentTokens: usage.total }),
     activeRuns: activeSessions,
   };
@@ -2723,9 +2737,12 @@ async function handleRequest(req, res) {
     // the host's resources, the provider's 5-hour and weekly quota windows,
     // the token plan with its projection, and the model hierarchy with the
     // tier that is serving. This is the read model the dashboard renders.
+    // A read model, not a decision: the day's figures are read from what the
+    // office has collected. The dashboard polls this every twenty seconds,
+    // and a poll must not spawn a collection of its own.
     const [quota, tokens] = await Promise.all([
       capacity.readQuota(),
-      checkTokenBudget(),
+      checkTokenBudget({ maxAgeMs: SESSION_LIST_TTL_MS }),
     ]);
     const rs = router.status();
     const hierarchy = capacity.modelHierarchy(rs.candidates, {
@@ -2805,7 +2822,8 @@ async function handleRequest(req, res) {
   }
 
   if (pathname === '/api/agency/tokens' && req.method === 'GET') {
-    const tb = await checkTokenBudget();
+    // A read model: what the office has spent, read from what it collected.
+    const tb = await checkTokenBudget({ maxAgeMs: SESSION_LIST_TTL_MS });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(JSON.stringify({
       ok: tb.allowed !== undefined ? tb.usage.ok : false,
@@ -3408,7 +3426,7 @@ async function handleRequest(req, res) {
   }
 
   if (pathname === '/api/agency/savings' && req.method === 'GET') {
-    const tokens = await fetchTokenUsage();
+    const tokens = await fetchTokenUsage({ maxAgeMs: SESSION_LIST_TTL_MS });
     const savings = await tokenSavings.collect({ spentTokens: tokens.total });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(JSON.stringify(savings));
