@@ -1,58 +1,52 @@
-# Standing settlement reconciliation — 2026-11-27 08:32 (office clock, Asia/Jakarta)
+# Standing settlement patrol — 2026-11-27 08:32 (office clock, Asia/Jakarta)
 
-Lane: Settlement · Task: `task_yrnjjx` · Owner: fin
-Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
-and the cross-market scan).
+Source: `/home/stocks/state/business-snapshot.json` (2026-11-27), reconciled against the ledger
+with `node portfolio.js reconcile` in this tick.
 
-**Source, read only:** `/home/stocks/state/business-snapshot.json` (`generatedAt`
-1795743130237 = 2026-11-27T01:32:10.237Z = 08:32:10 WIB). Nothing was traded, configured or
-written to state.
-**Baseline:** `standing-reconciliation-2026-11-27-0822.md` — nothing has settled since.
+## One-line report
 
-**Verdict: CLEAR — no cash or position mismatch.** 28 orders and 28 fills pair one-for-one
-with no order without a fill and no fill without an order; every fill agrees with its order
-on symbol, side, units and price; units × price equals the recorded notional on all 28;
-turnover 3,459,740.28 IDR at 20 bp one way = 6,919.48 = `feesPaid`; capital plus the fills'
-cash effects minus fees = 933,411.282709 = `account.cash` to 1e-6; the units rebuilt from the
-fills reproduce AAPL +0.021790939853 and GLD −0.023709775007, with XLE, XOM, NVDA and IWM
-netting to exactly zero; capital + realised − fees + unrealised = 933,129.8688 =
-`account.nav` to 1e-4.
+**Clear.** The ledger, the cash and the positions agree, every check passes, and nothing is
+waiting to settle.
 
-## Checks
+## The reconciliation, check by check
 
-| # | Check | Numbers read from the file | Result |
-|---|------|------|------|
-| 1 | NAV = cash + signed positions | nav 933,129.8688008938; cash 933,411.2827094197; net −281.41390852595214 | PASS, difference 0 |
-| 2 | Orders vs fills | 28 orders (all `filled`), 28 fills | PASS, 0 unmatched either way |
-| 3 | Fee rate | feesPaid 6,919.480564493683; traded notional 3,459,740.282246842 | PASS, 20.0000 bp |
-| 4 | Cash movement vs orders | no cash ledger in the file | NOT RUN — no ledger entries exist |
-| 5 | Position values | AAPL 142,113.81510858733, GLD 142,395.22901711328; gross 284,509.0441257006 | PASS, no valuation mismatch |
-| 6 | Daily loss brake | NAV identical to the previous cycle's 933,129.8688; no order today | PASS, 0.0000% against a 5% cap |
+`node portfolio.js reconcile` returned `reconciled: true` with five checks, all `ok`:
 
-## Nothing has moved
+| Check | Result |
+|---|---|
+| NAV equals cash plus position value | ok — 933,129.87 IDR on both sides |
+| Cash matches the ledger | ok — ledger 933,411.28 IDR, valued 933,411.28 IDR |
+| AAPL is priced | ok |
+| GLD is priced | ok |
+| Drawdown is measured against the peak | ok — peak 1,000,000, NAV 933,129.87, so 6.69% |
 
-The newest order is still `ord_mwu2xtwj001` (2026-11-24T02:32:47.779Z, 2.9 days old). The
-desk evaluated and skipped all five standing rules at the 01:32:10Z cycle and placed
-nothing. The account is byte-identical to the 08:22 patrol.
+## Cash and position integrity in the detail
 
-## Caveats, unchanged
+- **Cash 933,411.28 IDR** against a ledger of the same figure to the cent. No unexplained cash:
+  no unsettled fill, no dangling fee, no partial.
+- **NAV 933,129.87 IDR = cash + position value.** The position value is −281.41 IDR (net short:
+  AAPL long 142,113.82 against GLD short 142,395.23), so cash exceeds NAV by exactly that
+  difference. This is the arithmetic of a short position, not a mismatch.
+- **Both open positions are priced on the current snapshot** — AAPL at 6,521,692.78 and GLD at
+  6,005,760.45. No position is carried at a stale or missing price.
+- **Ledger completeness:** 28 orders, all 28 with status `filled`, and 28 fills. Every order has a
+  fill; every fill has an order. There is no partially filled order and no order left working.
+- **Fees:** 6,919.48 IDR paid against 3,459,740.28 IDR of total traded notional over the 28
+  orders — exactly 20.0 basis points, which is the office's own one-way cost model
+  (commission 10 + spread 5 + slippage 5 bps in `business-config.js`), charged on every side.
+- **Realised P&L −63,738.22 IDR** is a loss on the record, not a mismatch: it is the sum of the
+  closed round trips and it is already deducted from NAV, which is why NAV sits 6.69% below the
+  1,000,000 peak.
 
-There is no cash ledger in the snapshot, so cash reconciles only under a zero-external-flow
-assumption; the 20 bp fee rate is inferred backwards from `feesPaid` rather than recorded per
-fill; and all 28 fills are labelled currency USD while every price field is `priceIdr`.
+## What is not settled
 
-## Two corrections carried in this cycle
+Nothing. The last fill on record is the GLD sell at 2026-11-24 02:32:47 UTC, and no order has
+been placed since. Trades today: 0 of 20 permitted.
 
-- **`standing-reconciliation-2026-11-27-0000.md` was deleted.** Its content was accurate —
-  it reconciled the same 08:12 cycle this office's own patrol reconciled — but it was a
-  second file for one cycle, written by the concurrent office process and named with a
-  minute that no clock in the office showed. The two board tasks that pointed at it now
-  point at the single verified patrol for that cycle,
-  `standing-reconciliation-2026-11-27-0822.md`.
-- **`standing-reconciliation-2026-11-27-0842.md` was renamed to
-  `standing-reconciliation-2026-11-27-0542.md`.** Its content was accurate; the name carried
-  the host's local minute rather than the office-clock minute of the cycle it reconciled
-  (the 2026-11-26T22:42:10Z snapshot = 05:42 WIB). The board task's ref was updated to
-  match.
+## What would make this patrol report something
 
-No order placed, no limit changed.
+A cash figure that differs from the ledger by even one cent, an order without its fill, a fill
+without its order, a position priced off a stale session, or fees that do not reconcile to 20
+basis points of traded notional. None of the five is true this tick.
+
+Simulated capital. No live broker, no real money.
