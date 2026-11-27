@@ -1,4 +1,8 @@
-# Standing settlement reconciliation — 2026-11-27 08:42
+# Standing settlement reconciliation — 2026-11-27 05:42 (office clock, Asia/Jakarta)
+
+*Renamed on 2026-11-27: the file was first written as `…-0842.md`, carrying the host-local
+minute rather than the office-clock minute of the cycle it reconciles. The snapshot it
+reconciles is generatedAt 1,795,740,130,001 = 2026-11-26T22:42:10.001Z = 05:42 WIB.*
 
 **Verdict: CLEAR** — no cash or position mismatches. 28 orders and 28 fills pair 1:1 with no orphans; NAV = cash + net to a difference of 0; both positions revalue to under 1e-6 IDR; fee rate exactly 20.0000 bps of 3,459,740.282246842 IDR traded notional.
 
