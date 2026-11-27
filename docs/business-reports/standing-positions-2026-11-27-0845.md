@@ -1,55 +1,75 @@
-# Standing execution-book patrol — 2026-11-27 08:45 (office clock, Asia/Jakarta)
+# Standing execution-book patrol — 2026-11-27 08:45
 
-Lane: Execution · Task: `task_pz678u` · Owner: trader_execution
-Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
-and the cross-market scan).
+Lane: Monitoring · Task: task_x4ob0z · Owner: trader
+Source: `/home/stocks/state/business-snapshot.json` (date 2026-11-27, `generatedAt`
+1795746730000 = 2026-11-27T07:12:10Z), after this tick's desk run.
+Mark prices are the office's own last closes: AAPL 355.58, GLD 6,005,760.45 IDR.
 
-**Source, read only:** `/home/stocks/state/business-snapshot.json` (`generatedAt`
-1795746130075 = 2026-11-27T01:32:10.237Z = 08:32:10 WIB), with the market marks from
-`/home/stocks/state/business-market.json` (`generatedAt` 1795746129107). Nothing was traded,
-configured or written to state.
-**Baseline:** `standing-positions-2026-11-27-0812.md` — the book has not moved.
+**Two open positions. Nothing has changed, and the desk would close neither tonight.**
 
-## The book — every open position
+## Every open position
 
-| Position | Side | Units | Mark IDR | Value IDR | % of NAV | Unrealised IDR | 1d | 5d | 20d | Standing rule |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
-| AAPL | buy | 0.02179093985297899 | 6,521,692.78 | 142,113.82 | 15.2298% | **+1,266.44** | +0.43% | +0.89% | +3.42% | `AAPL-trend-fast10-slow20` (promoted) |
-| GLD | sell | 0.023709775007278763 | 6,005,760.45 | 142,395.23 | 15.2600% | **+2,521.14** | +0.61% | −4.03% | −12.33% | `GLD-momentum-lookback30-threshold0` (promoted) |
+### 1. AAPL — long 0.02179093985297899 units
 
-Two positions, gross 284,509.04 IDR (30.4898% of NAV), net −281.41 IDR, unrealised +3,787.57
-IDR, cash 933,411.28 IDR (100.03%). **4 of 6 position slots and 20 of 20 daily trades
-unused.**
+| | |
+|---|---|
+| Side / units | buy / 0.02179093985297899 |
+| Last price | 6,521,692.78 IDR (close 355.58 on 2026-11-25) |
+| Position value | **142,113.82 IDR = 15.23% of NAV** |
+| Unrealised P&L | **+1,266.44 IDR** (a return on the position cannot be stated: the cost basis is not recorded) |
+| Backing rule | `AAPL-trend-fast10-slow20` (promoted, sharpe 1.17 in-sample / 1.73 out-of-sample) |
+| Desk decision this run | **skipped — "already at target"** |
+| Cost basis | not recorded in the snapshot; the pre-window basis lies outside the retained orders array |
+| 20d / 5d / 1d | **+3.42%** / +0.89% / +0.43% |
 
-**Nothing has changed.** The newest order is still `ord_mwu2xtwj001` (GLD sell 5,070.14 IDR,
-2026-11-24T02:32:47.779Z, **2.9 days old**); the desk evaluated and skipped all five
-standing rules at the 01:32:10Z cycle — three "already at target" (both GLD momentum rules
-and the AAPL trend rule), two "no entry signal" (IWM, XMRUSD). No fill, no partial, no
-working order, no rejection, no refusal.
+**Would I close it? No.** The rule that owns it is promoted and the desk's own decision this
+cycle was "already at target" — the position is at the weight the rule wants, and the rule
+wants it because the trend is up (AAPL is the only name in the office's book that is up over
+twenty days). The unrealised gain is small, but the position is not the problem: the entry
+was sized at 15% of NAV, inside the 20% cap, and the trend that opened it has not closed.
+Closing it would be a discretionary override of a promoted rule on a rule's own green
+signal, and the office has no mandate for that.
 
-## What I would close
+### 2. GLD — short 0.023709775007278763 units
 
-**Nothing, today.** Both positions are inside their limits, both are carried by a promoted rule,
-both are in profit, and the marks are two sessions old (series end 2026-11-25) — a
-close now would be a decision made on a stale price.
+| | |
+|---|---|
+| Side / units | sell / 0.023709775007278763 |
+| Last price | 6,005,760.45 IDR |
+| Position value | **142,395.23 IDR = 15.26% of NAV** |
+| Unrealised P&L | **+2,521.14 IDR** (cost basis not recorded, so no return percentage is stated) |
+| Backing rule | `GLD-momentum-lookback30-threshold0` (and `-02`), both promoted; both skipped as "already at target" |
+| Desk decision this run | **skipped — "already at target"** |
+| Cost basis | not recorded in the snapshot |
+| 20d / 5d / 1d | **−12.33%** / −4.03% / +0.61% |
 
-| Position | What I would close | On what condition | How it must execute |
-|---|---|---|---|
-| AAPL long | the whole 142,113.82 IDR | `AAPL-trend-fast10-slow20` signals the 10-bar fast moving average back below the 20-bar slow one — the rule's own exit, to zero target weight | a close is risk-reducing: the risk engine must accept it, and since 2026-11-26 it does even with the kill switch engaged |
-| GLD short | the whole 142,395.23 IDR | `GLD-momentum-lookback30-threshold0` signals a 30-bar momentum reading above the threshold of 0 — the rule's own exit, to zero target weight | same: a close is risk-reducing and must be accepted by the risk engine |
+**Would I close it? No.** Both GLD rules are promoted and both say the position is at target;
+the short is +2,521.14 IDR because gold has fallen 12.33% in twenty days, which is the move
+the momentum rule is built to hold. The one thing that would change the answer is a close
+below the 30-bar mean that the momentum rule measures, and the office's own last close
+(+0.61% on the day) is not that.
 
-**The office's own overrides**, not the market's: the drawdown ceiling at 25% (today 6.687%,
-18.31 points of room) and the per-instrument cap at 20% of NAV (today 15.26% on GLD — an
-*entry* limit, not a closing trigger). Neither is near.
+## The rest of the book
+
+- **28 orders, 28 fills, 0 refusals** on record. Every order is a `market` order; 15 buys,
+  13 sells. The newest order is **2026-11-24T02:32:47Z — 2.71 days old**. The desk placed
+  nothing in that window and nothing tonight.
+- **4 of the 28 are orphan exits** whose own reason names a rule that had lost its standing
+  (`orphan exit: strategy "…" is not promoted`). They are why the book got to two positions
+  rather than six; each was approved as risk-reducing, which is correct.
+- **5 strategies were skipped this run**: GLD-momentum-lookback30-threshold0 ("already at
+  target"), IWM-mean_reversion-entry1-5-period10 ("no entry signal"),
+  AAPL-trend-fast10-slow20 ("already at target"),
+  XMRUSD-mean_reversion-entry2-period30 ("no entry signal"),
+  GLD-momentum-lookback30-threshold0-02 ("already at target"). **0 orders, 0 fills, 0
+  refusals.** There is no candidate entry in the office's own rules today, and the two
+  positions that are open are both being held by the rule that opened them.
+- The book is **matched, not hedged**: gross 284,509.04 IDR, net −281.41 IDR. AAPL long and
+  GLD short do not offset each other.
 
 ## One-line report
 
-**Nothing to close and nothing has changed: two positions — AAPL long 142,113.82 IDR
-(+1,266.44) and GLD short 142,395.23 IDR (+2,521.14) — both inside their caps, both on
-promoted rules, 30.4898% gross, 4 of 6 slots free, the newest order 2.9 days old and all
-five standing rules skipped again at 01:32Z; each leg closes only on its own rule's exit
-signal, and a close is risk-reducing so the risk engine must accept it.**
-
----\n
-
-*Standing patrol by the orchestrator for board task `task_pz678u` (owner `trader_execution`). No file other than this report was written; no order was placed; no limit was changed.*
+Nothing has changed: **AAPL long 142,113.82 IDR (15.23% of NAV, +1,266.44 unrealised) and
+GLD short 142,395.23 IDR (15.26%, +2,521.14)** — both at their promoted rules' target weight,
+both skipped as "already at target" by the desk, and I would close neither; the last order in
+the office's history is 2.71 days old and tonight placed 0 orders, 0 fills and 0 refusals.
