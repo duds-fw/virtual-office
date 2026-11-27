@@ -1,12 +1,12 @@
 # Standing market-making / liquidity patrol — 2026-11-27 08:32 (office clock, Asia/Jakarta)
 
-Lane: Market-making · Task: `task_dv6ylm` · Owner: mm
+Lane: Market-making · Task: `task_xwphcl` · Owner: mm
 Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
 and the cross-market scan).
 
 **Sources, read only:** `/home/stocks/state/business-market.json` (`generatedAt`
-1795742530218 = 2026-11-27T01:32:10.218Z) and `/home/stocks/state/business-snapshot.json`
-(`generatedAt` 1795742530237 = 01:32:10.237Z). Nothing was traded, configured or written to
+1795743130218 = 2026-11-27T01:32:10.218Z) and `/home/stocks/state/business-snapshot.json`
+(`generatedAt` 1795743130237 = 01:32:10.237Z). Nothing was traded, configured or written to
 state.
 **Baseline:** `standing-liquidity-2026-11-27-0822.md`.
 

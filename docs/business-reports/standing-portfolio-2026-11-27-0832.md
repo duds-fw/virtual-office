@@ -1,11 +1,11 @@
 # Standing portfolio patrol — 2026-11-27 08:32 (office clock, Asia/Jakarta)
 
-Lane: Portfolio · Task: `task_gqv309` · Owner: po
+Lane: Portfolio · Task: `task_md5ltv` · Owner: po
 Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
 and the cross-market scan).
 
 **Source, read only:** `/home/stocks/state/business-snapshot.json` (`generatedAt`
-1795742530237 = 2026-11-27T01:32:10.237Z = 08:22:10 WIB). Nothing was traded, configured or
+1795743130237 = 2026-11-27T01:32:10.237Z = 08:32:10 WIB). Nothing was traded, configured or
 written to state.
 **Baseline:** `standing-portfolio-2026-11-27-0822.md` — the book has not moved.
 

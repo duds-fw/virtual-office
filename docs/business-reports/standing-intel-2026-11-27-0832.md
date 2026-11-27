@@ -1,12 +1,12 @@
 # Standing intelligence refresh — 2026-11-27 08:32 (office clock, Asia/Jakarta)
 
-Lane: Research · Task: `task_6n2923` · Owner: business_enablement
+Lane: Research · Task: `task_jvltym` · Owner: business_enablement
 Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
 and the cross-market scan).
 
 **Sources, read only:** `/home/stocks/state/business-market.json` (`generatedAt`
-1795742530218 = 2026-11-27T01:32:10.218Z) and `/home/stocks/state/business-snapshot.json`
-(`generatedAt` 1795742530237 = 01:32:10.237Z). Nothing was traded, configured or written to
+1795743130218 = 2026-11-27T01:32:10.218Z) and `/home/stocks/state/business-snapshot.json`
+(`generatedAt` 1795743130237 = 01:32:10.237Z). Nothing was traded, configured or written to
 state.
 **Baseline:** `standing-intel-2026-11-27-0822.md` — the market file's content is identical to
 the 01:22:10Z version that patrol read.
@@ -40,7 +40,7 @@ short's proceeds sit in cash.
 
 The market file refreshed at 01:32:10.218Z with identical content and `gaps` still empty;
 the registry re-signed four of its five promoted rules at 01:32:09Z (AAPL 01:32:09.786Z,
-GLD-momentum-02 .811Z, GLD-momentum .827Z, IWM .839Z) — the sixth cycle running in which
+GLD-momentum-02 .845Z, GLD-momentum .865Z, IWM .886Z) — the sixth cycle running in which
 `XMRUSD-mean_reversion-entry2-period30` was left out, its `promotedAt` still reading
 2026-11-22T19:42:51.514Z while its validation was re-run at 01:32:10.011Z and still passed;
 six strategy records again carry both `validation.result: "pass"` and a nested

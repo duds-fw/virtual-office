@@ -1,10 +1,11 @@
 # Standing thesis refresh — 2026-11-27 08:32 (office clock, Asia/Jakarta)
 
-Lane: Thesis · Task: `task_me26ki` · Owner: ai_engineer
-Written by the orchestrator (the tick's three delegations went to market-making, risk, execution-book).
+Lane: Thesis · Task: `task_tbr9o8` · Owner: ai_engineer
+Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
+and the cross-market scan).
 
 **Source, read only:** `/home/stocks/state/business-candidates.json` (`generatedAt`
-1795743130011 = 2026-11-27T16:32:10.011Z): 40 candidates from a menu of 41, **1,148
+1795731774702 = 2026-11-26T22:22:54.702Z): 40 candidates from a menu of 41, **1,148
 parameterisations evaluated**, 5 passing. Criteria in force: in-sample sharpe ≥ 1.0, max
 drawdown ≤ 0.25, trades ≥ 30, out-of-sample trades ≥ 10, out-of-sample sharpe ≥ 0.5. The
 registry's own re-measurement was read alongside it, from
@@ -28,9 +29,9 @@ ceiling and the rule is demoted on the drawdown check alone, with its sharpe int
 ## What has moved since the last refresh is the registry, and it moved the same way again
 
 At 01:32:09Z the desk re-promoted the same four of five promoted rules it re-promoted at
-00:42Z, 00:52Z, 01:02Z and 01:12Z — `AAPL-trend-fast10-slow20` (01:32:09.786Z),
-`GLD-momentum-lookback30-threshold0-02` (.811Z), `GLD-momentum-lookback30-threshold0`
-(.827Z) and `IWM-mean_reversion-entry1-5-period10` (.839Z) — each rewriting `promotedAt`.
+00:42Z, 00:52Z, 01:02Z, 01:12Z and 01:32Z — `AAPL-trend-fast10-slow20` (01:32:09.786Z),
+`GLD-momentum-lookback30-threshold0-02` (.845Z), `GLD-momentum-lookback30-threshold0`
+(.865Z) and `IWM-mean_reversion-entry1-5-period10` (.886Z) — each rewriting `promotedAt`.
 `XMRUSD-mean_reversion-entry2-period30` was not among them for the sixth cycle running: its
 `promotedAt` still reads 2026-11-22T19:42:51.514Z, although its validation was re-run at
 01:32:10.011Z and still reads `result: "pass"` with the same notes (sharpe 1.07, held-out
@@ -38,7 +39,7 @@ sharpe 1.43, 81 trades, 29 held-out trades, drawdown 23.6% against a 25% ceiling
 strongest candidate in the office therefore carries the only promoted rule whose registry
 evidence is not refreshed every ten minutes.**
 
-The candidate file itself has not moved since 2026-11-26T22:22:54.702Z and is now 2h59m
+The candidate file itself has not moved since 2026-11-26T22:22:54.702Z and is now 3h09m
 older than the market file it is measured against — not a stale measurement, since the
 series underneath end on the 2026-11-25 close where the market file's series still end.
 

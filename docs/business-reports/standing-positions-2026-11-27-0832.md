@@ -1,12 +1,12 @@
 # Standing execution-book patrol — 2026-11-27 08:32 (office clock, Asia/Jakarta)
 
-Lane: Execution · Task: `task_rji4g9` · Owner: trader_execution
+Lane: Execution · Task: `task_zdz826` · Owner: trader_execution
 Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
 and the cross-market scan).
 
 **Source, read only:** `/home/stocks/state/business-snapshot.json` (`generatedAt`
-1795742530237 = 2026-11-27T01:32:10.237Z = 08:22:10 WIB), marks from
-`/home/stocks/state/business-market.json` (`generatedAt` 1795742530218). Nothing was traded,
+1795743130237 = 2026-11-27T01:32:10.237Z = 08:32:10 WIB), marks from
+`/home/stocks/state/business-market.json` (`generatedAt` 1795743130218). Nothing was traded,
 configured or written to state.
 **Baseline:** `standing-positions-2026-11-27-0822.md` — nothing has changed.
 

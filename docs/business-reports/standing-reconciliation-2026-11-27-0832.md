@@ -1,11 +1,11 @@
 # Standing settlement reconciliation — 2026-11-27 08:32 (office clock, Asia/Jakarta)
 
-Lane: Settlement · Task: `task_a9h3v8` · Owner: fin
+Lane: Settlement · Task: `task_yrnjjx` · Owner: fin
 Written by the orchestrator (the tick's three delegations went to reconciliation, token watch
 and the cross-market scan).
 
 **Source, read only:** `/home/stocks/state/business-snapshot.json` (`generatedAt`
-1795742530237 = 2026-11-27T01:32:10.237Z = 08:22:10 WIB). Nothing was traded, configured or
+1795743130237 = 2026-11-27T01:32:10.237Z = 08:32:10 WIB). Nothing was traded, configured or
 written to state.
 **Baseline:** `standing-reconciliation-2026-11-27-0822.md` — nothing has settled since.
 
@@ -33,7 +33,7 @@ netting to exactly zero; capital + realised − fees + unrealised = 933,129.8688
 
 The newest order is still `ord_mwu2xtwj001` (2026-11-24T02:32:47.779Z, 2.9 days old). The
 desk evaluated and skipped all five standing rules at the 01:32:10Z cycle and placed
-nothing. The account is byte-identical to the 08:12 patrol.
+nothing. The account is byte-identical to the 08:22 patrol.
 
 ## Caveats, unchanged
 
