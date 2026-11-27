@@ -169,6 +169,16 @@ and will overwrite your edit.
   fifteen recoveries. A zero means zero was measured; a read that cannot
   happen reports an error. Where a runtime builtin is not available, the
   fallback has to exist — a comment naming it is not a fallback.
+- **The state directory has one owner too.** `office-paths.js` owns `STATE_DIR`.
+  `client.js`, `work-queue.js` and `token-savings.js` used to compose
+  `<module dir>/state` for themselves, so an instance given its own
+  `AGENCY_STATE_DIR` read the live office's channel credential, its parked
+  work and its session file — silently, because the reads succeeded. Ask the
+  owner for `STATE_DIR`. `tools/office_paths_test.js` guards both halves: no
+  module composes a state path by hand, and an instance with a state
+  directory of its own reads its own credential, queue and session file and
+  touches no file of the live office's. The state directory holds credential
+  material; a second instance reaching it is not a small thing.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
