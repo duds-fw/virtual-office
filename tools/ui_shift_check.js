@@ -1,467 +1,379 @@
 'use strict';
 /**
- * ui_shift_check.js — prove the shift layer against the live office.
+ * ui_shift_check.js — the office's proof of the console's shift layer, run
+ * against an isolated office.
  *
- *   A  objectives are measured from the board the engine published
- *   B  a command the engine refuses is refused in the UI, with its reason
- *   C  a command the engine accepts is applied and pays out
- *   D  xp also arrives from the engine's journal, on the office's own cadence
- *   E  the round closes and the next one is drawn
- *   F  the shift has a clock, and the clock closes the shift
+ * What it proves:
  *
- * The console is FOUNDRY, on http://127.0.0.1:9012 by default. The layer
- * ships off: this check installs it the way a person does, through the
- * console's own Settings toggle, and only then asks anything of it.
+ *   1  the console's shift layer really works — the browser proof of
+ *      tools/ui_shift_proof.js passes
+ *   2  the proof writes into an office of its own making and into no other:
+ *      the live board is exactly as it was, and the live journal carries no
+ *      entry of the proof's own
  *
- * The journal pays out on the office's own cadence, and the layer baselines
- * the journal the first time it looks at it: an event that happened before
- * that baseline is swallowed and pays nothing. So the proof waits before it
- * causes one. The event it causes is a task of the proof's own, moved to
- * review through the office's own API, and it is taken off the board again
- * when the proof is done with it — review, back to the queue, cancelled.
+ * The proof creates a task, moves it to review, waits for the journal to pay
+ * for it and takes the task off the board again. Run against the live office,
+ * every run of it left its task and its journal entries in the permanent
+ * record (state/activity.jsonl), forever: the journal is append-only and the
+ * record is the office's own memory of what it did.
  *
- * The payout of C is proven by the shift's own log — the line
- * "Dispatched · +N XP" (or "Sent back for changes · +N XP", or
- * "Accepted · +N XP") is written only by the reward path of an accepted
- * command. The xp and focus counters are not used for that proof: while the
- * command runs, the office may complete an objective or a delivery and pay
- * out at the same moment, so a delta of those counters is not the command's
- * own result.
+ * So this check never points the proof at the live office. It starts an
+ * office of its own — its own empty state directory, its own port, its own
+ * owner credential, and provider binaries that do nothing at all — and runs
+ * the proof there. The isolated office carries no owner channel credential and no
+ * autopilot identity: it cannot message the owner, and it is not the live
+ * autopilot.
+ *
+ * The live office is only read. The board's task count is taken before the
+ * run and again after it, and the two must match; the journal is asked
+ * whether it gained an entry about the proof's own task. A check that was
+ * not run is a failed check: a missing prerequisite is reported as a
+ * failure, never as a pass.
  *
  *   node tools/ui_shift_check.js
- *   SHIFT_WAIT_MS=180000 node tools/ui_shift_check.js
  */
-const http = require('http');
-const ui = require('./ui_browser.js');
 
-const BASE = process.env.AGENCY_UI_URL || 'http://127.0.0.1:9012';
-/** How long the proof waits for the office's journal to reach the layer. */
-const JOURNAL_WAIT_MS = Number(process.env.SHIFT_WAIT_MS || 180000);
-/**
- * The layer baselines the journal the first time it looks at it, so an event
- * caused before that baseline is swallowed. The console syncs every seven
- * seconds, so the proof leaves that much room before it causes one.
- */
-const JOURNAL_BASELINE_MS = 12000;
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const net = require('net');
+const { spawn } = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+const ui = require('./ui_browser.js');
+const { isolatedStateEnv } = require('./test-state.js');
+
+/** The live office: the one this checkout is running. */
+const LIVE_BASE = 'http://127.0.0.1:' + (process.env.PORT || 9012);
+/** How long the proof may take before it is killed and reported as failed. */
+const PROOF_TIMEOUT_MS = 10 * 60 * 1000;
+/** The title the proof gives its own task; the journal entry carries it. */
+const PROOF_TITLE = 'Harbor shift journal';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Call the office with the owner's authority. */
-function call(method, path, token, body) {
-  return new Promise((resolve, reject) => {
-    const u = new URL(BASE + path);
-    const payload = body === undefined ? null : JSON.stringify(body);
-    const req = http.request({
-      hostname: u.hostname, port: u.port, path: u.pathname + (u.search || ''), method,
-      headers: {
-        'X-Agency-Token': token,
-        'Content-Type': 'application/json',
-        'Content-Length': payload ? Buffer.byteLength(payload) : 0,
-      },
-    }, (res) => {
-      let out = '';
-      res.on('data', (d) => { out += d; });
+const results = [];
+/**
+ * One assertion, one line.
+ *
+ *   PASS  <label>  - <detail>
+ *   FAIL  <label>  - <detail>
+ */
+function check(label, ok, detail) {
+  const passed = !!ok;
+  results.push({ label, ok: passed });
+  const text = detail ? '  - ' + detail : '';
+  process.stdout.write(`  ${passed ? 'PASS' : 'FAIL'}  ${label}${text}\n`);
+}
+
+/** A GET, as it came off the wire: the status and the parsed body. */
+function request(url, timeoutMs = 5000, headers = null) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (r) => { if (!settled) { settled = true; resolve(r); } };
+    const req = http.get(url, { timeout: timeoutMs, headers: headers || undefined }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; });
       res.on('end', () => {
-        let data = {};
-        try { data = out ? JSON.parse(out) : {}; } catch (e) { data = {}; }
-        resolve({ status: res.statusCode, ok: res.statusCode < 400 && data.ok !== false, data });
+        let json = null;
+        try { json = JSON.parse(body); } catch (e) { json = null; }
+        done({ status: res.statusCode, json, bytes: Buffer.byteLength(body), error: '' });
       });
     });
-    req.on('error', reject);
-    if (payload) req.write(payload);
-    req.end();
+    req.on('error', (e) => done({ status: 0, json: null, bytes: 0, error: String(e.message) }));
+    req.on('timeout', () => { req.destroy(); done({ status: 0, json: null, bytes: 0, error: 'timeout' }); });
   });
 }
 
-/** The office's own board. */
-async function getState(token) {
-  const res = await call('GET', '/api/agency/state', token);
-  return res.data || {};
+/** A port nothing is listening on. */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.unref();
+    probe.on('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
 }
 
-/** The office's journal, oldest first. */
-async function getActivity(token) {
-  const res = await call('GET', '/api/agency/activity', token);
-  return (res.data && res.data.entries) || [];
+/** The header the office's API wants the credential in. */
+function ownerHeaders(token) {
+  return token ? { 'X-Agency-Token': token } : null;
 }
 
-/**
- * Install the shift layer the way a person does.
- *
- * The layer is off by default, so the check waits for the console to be live,
- * opens the console's own Settings screen and flips the console's own
- * toggle. Nothing is injected: the layer that answers is the layer that
- * ships.
- *
- * The profile the layer keeps in this browser is cleared with the console's
- * own reset button, so the proof never inherits an xp total, a shift log or
- * a journal baseline from an earlier run. The moment of that reset is the
- * moment the journal baseline is still open, and the proof of D waits from
- * it.
- */
-async function installShiftLayer(page) {
-  await page.waitForFunction(() => window.officeStatus && window.officeStatus().live, null, { timeout: 20000 });
-  // A stale profile from an earlier run would carry a journal baseline from a
-  // previous session, and the proof of the journal payout would then be about
-  // somebody else's events.
-  await page.evaluate(() => { try { localStorage.removeItem('harbor.shift.v1'); } catch (e) { /* storage refused */ } });
-  await page.evaluate(() => { location.hash = '#/settings'; });
-  await page.waitForSelector('#fdContent [data-toggle="shift"]', { timeout: 20000 });
-  // The layer is only there once it is installed: if a previous run left it
-  // on, the toggle must not be touched, and if the toggle is off the layer is
-  // not there yet and the toggle must be flipped.
-  const installed = () => page.evaluate(() => typeof window.shiftSnapshot === 'function');
-  for (let i = 0; i < 3 && !(await installed()); i++) {
-    await page.click('#fdContent [data-toggle="shift"]');
-    await page.waitForTimeout(1500);
-  }
-  await page.waitForFunction(() => typeof window.shiftSnapshot === 'function', null, { timeout: 30000 });
-  await page.waitForFunction(
-    () => typeof window.shiftSnapshot === 'function' && window.shiftSnapshot().objectives.length >= 3,
-    null, { timeout: 30000 }
-  );
-  // A clean profile, through the console's own button: no xp, no log, and no
-  // journal baseline carried over from a previous run.
-  await page.evaluate(() => { const b = document.getElementById('deckReset'); if (b) b.click(); });
-  await page.waitForFunction(
-    () => typeof window.shiftSnapshot === 'function' && window.shiftSnapshot().objectives.length >= 3,
-    null, { timeout: 30000 }
-  );
-  return Date.now();
-}
-
-/** The payout line each accepted command writes into the shift log. */
-const PAYOUT = {
-  dispatch: /^Dispatched · \+\d+ XP$/,
-  changes: /^Sent back for changes · \+\d+ XP$/,
-  accept: /^Accepted · \+\d+ XP$/,
-  commission: /^Commissioned · \+\d+ XP$/,
-};
-
-/** How many lines of the log match a pattern. */
-function countMatches(lines, re) {
-  return (lines || []).filter((t) => re.test(t)).length;
-}
-
-/** A regex that matches a literal piece of journal text. */
-function literal(text) {
-  return new RegExp('^' + String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' · \\+\\d+ XP$');
+/** The journal entries that mention the proof's own task. */
+function proofEntries(entries) {
+  if (!Array.isArray(entries)) return null;
+  return entries.filter((e) => e && typeof e.text === 'string' && e.text.indexOf(PROOF_TITLE) >= 0);
 }
 
 /**
- * Take the proof's own work off the office's board.
+ * The live office, read: the board's task count and the journal's entries.
  *
- * A proof task is not the office's work: it is cancelled through the
- * engine's own route, so the board is left as the check found it. Work that
- * reached the review lane has to walk back out of it first — the engine
- * refuses to cancel work that is in progress or in review.
+ * A read that fails is a null count, not a zero: a zero would look like an
+ * unchanged board.
  */
-async function cleanupProofTasks(token) {
-  const state = await getState(token).catch(() => ({}));
-  const proof = (t) => /^Harbor shift (check|journal) \d+$/.test(t.title || '');
-  const junk = (state.tasks || []).filter(proof);
-  const cancelled = [];
-  for (const t of junk) {
-    const id = encodeURIComponent(t.id);
-    if (!['backlog', 'ready', 'blocked'].includes(t.status)) {
-      await call('POST', '/api/agency/task/' + id + '/status', token, { status: 'in_progress' }).catch(() => {});
-      await call('POST', '/api/agency/task/' + id + '/status', token, { status: 'backlog' }).catch(() => {});
-    }
-    const res = await call('DELETE', '/api/agency/task/' + id, token).catch(() => null);
-    if (res && res.ok) cancelled.push(t.title);
+async function measureLive(token) {
+  const headers = ownerHeaders(token);
+  const state = await request(LIVE_BASE + '/api/agency/state', 30000, headers);
+  const board = state.json || {};
+  const journal = await request(LIVE_BASE + '/api/agency/activity', 30000, headers);
+  const entries = journal.json && Array.isArray(journal.json.entries) ? journal.json.entries : null;
+  return {
+    tasks: Array.isArray(board.tasks) ? board.tasks.length : null,
+    entries,
+    stateStatus: state.status,
+    journalStatus: journal.status,
+    error: state.error || journal.error || '',
+  };
+}
+
+/** The isolated office's journal, read with the isolated credential. */
+async function measureIsolated(baseUrl, token) {
+  const res = await request(baseUrl + '/api/agency/activity', 30000, ownerHeaders(token));
+  const entries = res.json && Array.isArray(res.json.entries) ? res.json.entries : null;
+  return { entries, status: res.status, error: res.error || '' };
+}
+
+/**
+ * The stub provider binaries.
+ *
+ * The isolated office reaches no provider: the OpenCode CLI and the MMX CLI
+ * are scripts that do nothing and say so. This proof is about the console's
+ * shift layer, not about the office's model routing.
+ */
+function writeStubs(dir) {
+  const body = '#!/bin/sh\n# a stub provider: the isolated office must reach no provider\nexit 0\n';
+  const opencode = path.join(dir, 'opencode-stub');
+  const mmx = path.join(dir, 'mmx-stub');
+  fs.writeFileSync(opencode, body, { mode: 0o755 });
+  fs.writeFileSync(mmx, body, { mode: 0o755 });
+  return { opencode, mmx };
+}
+
+/**
+ * The isolated office's own owner credential.
+ *
+ * The office writes its own owner secret on first start; the API wants the
+ * full token form `<principalId>.<secret>`. The secret is never printed.
+ * The path to it comes from the isolated environment, never from a path
+ * composed here.
+ */
+function isolatedOwnerToken(secretFile) {
+  let secret = '';
+  try {
+    secret = fs.readFileSync(secretFile, 'utf8').trim();
+  } catch (e) {
+    return '';
   }
-  const after = await getState(token).catch(() => ({}));
-  const remaining = (after.tasks || []).filter(proof).map((t) => t.title + ' (' + t.status + ')');
-  return { found: junk.length, cancelled, remaining };
+  if (!secret) return '';
+  return secret.indexOf('.') > 0 ? secret : 'owner.' + secret;
+}
+
+/**
+ * The proof, run against the isolated office.
+ *
+ * Its own output and its exit code are collected whole: the check reads the
+ * verdict out of the proof's own mouth rather than deciding for it.
+ *
+ * The proof runs in the isolated environment, so it is pointed at the
+ * isolated office's own credential and state directory — this file composes
+ * no office path for it.
+ */
+function runProof(baseUrl, isolatedEnv) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [path.join(ROOT, 'tools', 'ui_shift_proof.js')], {
+      cwd: ROOT,
+      env: {
+        ...isolatedEnv,
+        AGENCY_UI_URL: baseUrl,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    child.stdout.on('data', (c) => { stdout += c; });
+    child.stderr.on('data', (c) => { stderr += c; });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { child.kill('SIGKILL'); } catch (e) { /* already gone */ }
+    }, PROOF_TIMEOUT_MS);
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      resolve({ code: null, stdout, stderr: stderr + String(e.message), timedOut });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr, timedOut });
+    });
+  });
+}
+
+/** Stop the isolated office: a request to stop, then a kill. */
+function stopOffice(child) {
+  return new Promise((resolve) => {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return resolve();
+    let done = false;
+    let timer = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      resolve();
+    };
+    child.once('exit', finish);
+    try { child.kill('SIGTERM'); } catch (e) { return finish(); }
+    timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch (e) { /* already gone */ }
+      finish();
+    }, 3000);
+  });
+}
+
+/** The count, or a question mark when the number could not be read. */
+function countText(n) {
+  return n === null || n === undefined ? '?' : String(n);
 }
 
 (async () => {
-  const token = ui.ownerToken();
-  const browser = await ui.launchBrowser();
-  const { page, consoleErrors } = await ui.openConsole(browser, {
-    baseUrl: BASE,
-    viewport: ui.DEFAULT_VIEWPORT,
-    token,
-  });
-  const out = { steps: [] };
-  const expect = (label, ok, detail) => out.steps.push([label, !!ok, detail || '']);
-  // A phase that throws is a failed check, never a crash without a verdict.
-  const phase = (label, fn) => Promise.resolve()
-    .then(fn)
-    .catch((e) => { expect(label, false, String((e && e.message) || e)); });
-  let installedAt = Date.now();
+  let scratch = null;
+  let child = null;
   try {
-    await phase('the shift layer installs through the console\'s own toggle', async () => {
-      installedAt = await installShiftLayer(page);
-      expect('the shift layer installs through the console\'s own toggle', true, BASE);
+    // ---------------------------------------------------------- the live office
+    const liveToken = ui.ownerToken();
+    const liveBefore = await measureLive(liveToken);
+
+    // ------------------------------------------------------ the isolated office
+    const wanted = path.join(os.tmpdir(), 'agency-shift-isolated-' + process.pid);
+    const prepared = isolatedStateEnv(wanted, process.env, { copyLiveState: false });
+    scratch = prepared.dir;
+    // The isolated office holds no bridge secret: the interoffice bridge is
+    // the live office's, and this office must not be able to speak for it.
+    delete prepared.env.INTEROFFICE_BRIDGE_SECRET;
+    // The isolated office carries no owner channel credential and no autopilot
+    // identity: it cannot message the owner, and it is not the live autopilot.
+    for (const name of ['client.json', 'autopilot_session.json']) {
+      fs.rmSync(path.join(scratch, name), { force: true });
+    }
+    const stubs = writeStubs(scratch);
+    const port = await freePort();
+    const baseUrl = 'http://127.0.0.1:' + port;
+    child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
+      cwd: ROOT,
+      env: {
+        ...prepared.env,
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        OPENCODE_BIN: stubs.opencode,
+        MMX_BIN: stubs.mmx,
+        // No owner channel: the isolated office has no way to message anyone.
+        TELEGRAM_BOT_TOKEN: '',
+        TELEGRAM_CHAT_ID: '',
+      },
+      stdio: 'ignore',
     });
 
-    // A: the objectives are measured from the board the engine published.
-    await phase('objectives are measured from the board', async () => {
-      const snap = await page.evaluate(() => window.shiftSnapshot());
-      expect('objectives are measured from the board', snap.objectives.length >= 3,
-        snap.objectives.map((o) => o.id + '=' + o.value).join(' '));
-      // The objectives are the ones the console's own pool offers for the
-      // board it is holding, and their values are the board's own numbers.
-      const pool = await page.evaluate(() => window.shiftProbe(undefined, 0).templates);
-      expect('every objective comes from the reachable pool',
-        (snap.objectives || []).every((o) => pool.includes(o.id)),
-        pool.join(', '));
-      const state = await getState(token).catch(() => ({}));
-      const tasks = state.tasks || [];
-      const done = tasks.filter((t) => t.status === 'done').length;
-      const delivery = (snap.objectives || []).find((o) => o.id === 'delivery');
-      if (delivery) {
-        expect('an objective is measured on the office\'s own numbers',
-          Number(delivery.value) === done,
-          'delivery ' + delivery.value + ' vs ' + done + ' done');
-      }
-    });
+    let cameUp = false;
+    for (let i = 0; i < 40 && !cameUp; i++) {
+      await sleep(250);
+      const up = await request(baseUrl + '/', 1500);
+      if (up.status === 200) cameUp = true;
+    }
+    check('the isolated office came up', cameUp,
+      cameUp ? baseUrl : 'no answer on / after 40 tries');
 
-    // B: the engine refuses, and the console says so with the engine's reason.
-    await phase('a refused command is refused in the UI', async () => {
-      const toast = await page.evaluate(async () => {
-        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-        window.shiftToggleDeck(true);
-        await sleep(400);
-        // Clear the toast box so the refusal that follows is the only one in
-        // it. Both commands are refused by the office: they touch no work of
-        // the office's own.
-        const box = document.getElementById('shiftToasts');
-        if (box) box.innerHTML = '';
-        await window.shiftCommand('dispatch', { taskId: 'task_does_not_exist', ownerId: 'no_such_desk' });
-        await window.shiftCommand('accept', 'task_does_not_exist');
-        await sleep(300);
-        const el = document.querySelector('#shiftToasts .shift-toast.bad');
-        return el ? el.textContent : '';
-      });
-      expect('a refused command is refused in the UI', !!toast && /Refused/.test(toast), toast || 'no refusal shown');
-      const reason = toast ? String(toast).replace(/^Refused:\s*/, '') : '';
-      expect('the refusal carries the engine\'s reason', reason.length > 0, toast || 'no refusal shown');
-    });
+    // The credential the isolated office wrote for itself.
+    let isoToken = '';
+    for (let i = 0; i < 20 && !isoToken; i++) {
+      isoToken = isolatedOwnerToken(prepared.env.AGENCY_OWNER_SECRET_FILE);
+      if (!isoToken) await sleep(250);
+    }
+    check('the isolated office has an owner credential', !!isoToken,
+      isoToken ? 'the isolated office wrote its own owner secret' :
+        'no owner secret in the isolated state directory');
 
-    // C: a command the board offers, applied by the engine and paid out.
-    await phase('an accepted command is applied by the engine', async () => {
-      // The deck's own command list says what the owner can do right now.
-      const candidates = await page.evaluate(async () => {
-        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-        window.shiftToggleDeck(true);
-        await sleep(400);
-        const out = [];
-        const dispatchBtn = document.querySelector('#deck-commands [data-shift-cmd="dispatch"]');
-        if (dispatchBtn) {
-          const id = dispatchBtn.getAttribute('data-id');
-          const sel = document.querySelector('#deck-commands [data-shift-dispatch="' + id + '"]');
-          if (sel) out.push({ kind: 'dispatch', id, ownerId: sel.value });
-        }
-        const changesBtn = document.querySelector('#deck-commands [data-shift-cmd="changes"]:not([disabled])');
-        if (changesBtn) out.push({ kind: 'changes', id: changesBtn.getAttribute('data-id') });
-        const acceptBtn = document.querySelector('#deck-commands [data-shift-cmd="accept"]:not([disabled])');
-        if (acceptBtn) out.push({ kind: 'accept', id: acceptBtn.getAttribute('data-id') });
-        return out;
-      });
-      const before = await page.evaluate(() => window.shiftSnapshot());
-      const seen = before.log || [];
-      let used = null;
-      let payout = null;
-      for (const c of candidates) {
-        const re = PAYOUT[c.kind];
-        const was = countMatches(seen, re);
-        await page.evaluate(async (cmd) => {
-          await window.shiftCommand(cmd.kind, cmd.kind === 'dispatch' ? { taskId: cmd.id, ownerId: cmd.ownerId } : cmd.id);
-        }, c);
-        // The engine's answer is waited for, not guessed: the office
-        // refreshes its own token usage before it writes.
-        const deadline = Date.now() + 20000;
-        while (Date.now() < deadline && !payout) {
-          const log = await page.evaluate(() => window.shiftSnapshot().log || []);
-          if (countMatches(log, re) > was) {
-            payout = log.find((t) => re.test(t)) || null;
-          } else {
-            await sleep(1000);
-          }
-        }
-        if (payout) { used = c; break; }
-      }
-      if (!used) {
-        // Nothing the board offered was accepted: commission new work, which
-        // the owner may always do. It is the proof's own task and is taken
-        // off the board again below.
-        const title = 'Harbor shift check ' + Date.now();
-        const was = countMatches(seen, PAYOUT.commission);
-        await page.evaluate(async (t) => {
-          const input = document.getElementById('shiftTitle');
-          if (input) input.value = t;
-          const phaseSel = document.getElementById('shiftPhase');
-          if (phaseSel && Array.prototype.some.call(phaseSel.options, (o) => o.value === 'Review')) phaseSel.value = 'Review';
-          const roleSel = document.getElementById('shiftRole');
-          if (roleSel && Array.prototype.some.call(roleSel.options, (o) => o.value === 'quality_assurance')) roleSel.value = 'quality_assurance';
-          const btn = document.getElementById('shiftCommission');
-          if (btn) btn.click();
-        }, title);
-        const deadline = Date.now() + 30000;
-        while (Date.now() < deadline && !payout) {
-          const log = await page.evaluate(() => window.shiftSnapshot().log || []);
-          if (countMatches(log, PAYOUT.commission) > was) {
-            payout = log.find((t) => PAYOUT.commission.test(t)) || null;
-          } else {
-            await sleep(1000);
-          }
-        }
-        if (payout) used = { kind: 'commission', id: title };
-      }
-      const stateAfter = await getState(token).catch(() => ({}));
-      const tasks = stateAfter.tasks || [];
-      const taskAfter = !used ? null : (used.kind === 'commission'
-        ? tasks.find((t) => t.title === used.id)
-        : tasks.find((t) => t.id === used.id));
-      const applied = !used ? false : (used.kind === 'commission' ? !!taskAfter
-        : used.kind === 'dispatch' ? !!(taskAfter && taskAfter.ownerId === used.ownerId)
-        : used.kind === 'changes' ? !!(taskAfter && taskAfter.status === 'in_progress')
-        : !!(taskAfter && taskAfter.status === 'done'));
-      expect('an accepted command is applied by the engine', applied,
-        used ? (used.kind + ' ' + used.id + ' -> ' + (taskAfter ? taskAfter.status + '/' + taskAfter.ownerId : 'missing'))
-          : 'the board offered no command');
-      expect('an accepted command pays out', !!payout,
-        payout || 'no payout line in the shift log: ' + JSON.stringify((before.log || []).slice(0, 4)));
-      // The command costs one focus. A concurrent objective or level payout may
-      // hand one back in the same window, so the bound is what is asserted.
-      const after = await page.evaluate(() => window.shiftSnapshot());
-      expect('a command costs one focus', !!after && after.focus <= before.focus + 1,
-        'focus ' + before.focus + '->' + (after ? after.focus : '?'));
-      // A commissioned task is the proof's own: it goes off the board now,
-      // before the office can pick it up.
-      await cleanupProofTasks(token);
-    });
+    // The isolated journal before the proof: what the proof added is measured
+    // against this, not against a copied record of the live one.
+    const isoBefore = cameUp ? await measureIsolated(baseUrl, isoToken) : { entries: null };
+    const isoProofBefore = proofEntries(isoBefore.entries);
 
-    // E: the round closes and the next one is drawn from the board.
-    await phase('a shift can be ended and graded', async () => {
-      const round = await page.evaluate(async () => {
-        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-        window.shiftToggleDeck(true);
-        await sleep(400);
-        const btn = document.querySelector('#deck-shift-btn');
-        if (!btn) return { skipped: true };
-        btn.click();
-        await sleep(600);
-        const graded = window.shiftSnapshot();
-        const nextBtn = document.querySelector('#deck-shift-btn');
-        if (nextBtn) nextBtn.click();
-        await sleep(600);
-        const next = window.shiftSnapshot();
-        return { skipped: false, graded, next };
-      });
-      const graded = (round.graded && round.graded.log || []).find((t) => /^Shift graded — /.test(t));
-      expect('a shift can be ended and graded', !round.skipped && !!graded, graded || 'no grade in the shift log');
-      expect('the next shift is drawn from the board', !round.skipped &&
-        (round.next.objectives || []).length >= 3 &&
-        (round.next.log || []).some((t) => /^Shift \d+ started — /.test(t)),
-        (round.next.log || []).filter((t) => /^Shift \d+ started — /.test(t))[0] || 'no new shift');
-    });
+    // ------------------------------------------------------------- the proof
+    let run = null;
+    if (cameUp) {
+      run = await runProof(baseUrl, prepared.env);
+      check('the proof process exited 0', run.code === 0,
+        run.timedOut ? 'killed after ' + Math.round(PROOF_TIMEOUT_MS / 60000) + ' minutes' :
+          'exit code ' + countText(run.code));
+      check("the proof's own output contains 'shift layer verified'",
+        /shift layer verified/.test(run.stdout),
+        run.stdout.indexOf('shift layer verified') >= 0 ? 'the proof printed its verdict' :
+          'the proof printed no verdict line');
+      check("the proof's own output contains a PASS line for 'xp arrives from the engine journal'",
+        /^\s*PASS\s+xp arrives from the engine journal\b/m.test(run.stdout),
+        /^\s*PASS\s+xp arrives from the engine journal\b/m.test(run.stdout) ?
+          'the proof proved the journal payout' :
+          'the proof printed no PASS line for the journal payout');
+      // The proof's own payout line is printed here, so the run's output is the
+      // evidence for it and nobody has to take the verdict on trust.
+      const payoutLine = (run.stdout.match(/^\s*PASS\s+xp arrives from the engine journal.*$/m) || [''])[0].trim();
+      if (payoutLine) process.stdout.write('  proof: ' + payoutLine + '\n');
+    } else {
+      // The office the proof needs is not there. A check that was not run is
+      // a failed check.
+      check('the proof process exited 0', false, 'the isolated office never came up');
+      check("the proof's own output contains 'shift layer verified'", false,
+        'the isolated office never came up');
+      check("the proof's own output contains a PASS line for 'xp arrives from the engine journal'",
+        false, 'the isolated office never came up');
+    }
 
-    // F: the clock runs, and it closes the shift that is left open.
-    await phase('the clock closes the shift', async () => {
-      const clock = await page.evaluate(() => window.shiftSnapshot());
-      expect('the shift in play has a clock', /^\d+:\d\d$/.test(clock.clock || '') && clock.clockLeftMs > 0,
-        'clock ' + clock.clock + ' (' + clock.clockLeftMs + 'ms left)');
-      await page.evaluate(() => window.shiftProbe(undefined, 0, true));
-      await page.waitForTimeout(2500);
-      const timed = await page.evaluate(() => window.shiftSnapshot());
-      const timedLine = (timed.log || []).find((t) => /the clock ran out/.test(t));
-      expect('the clock closes the shift', !!timedLine,
-        timedLine || 'no timeout line in the log: ' + JSON.stringify((timed.log || []).slice(0, 4)));
-    });
+    // -------------------------------------------------- the offices, measured again
+    const liveAfter = await measureLive(liveToken);
+    const isoAfter = cameUp ? await measureIsolated(baseUrl, isoToken) : { entries: null };
+    const isoProofAfter = proofEntries(isoAfter.entries);
+    const liveProofBefore = proofEntries(liveBefore.entries);
+    const liveProofAfter = proofEntries(liveAfter.entries);
 
-    // D: xp from the engine's journal, on the office's own cadence.
-    await phase('xp arrives from the engine journal', async () => {
-      // The layer baselines the journal the first time it looks at it, so an
-      // event caused before that baseline is swallowed and pays nothing.
-      const sinceInstall = Date.now() - installedAt;
-      if (sinceInstall < JOURNAL_BASELINE_MS) await sleep(JOURNAL_BASELINE_MS - sinceInstall);
+    check('the live board task count is unchanged',
+      liveBefore.tasks !== null && liveAfter.tasks !== null && liveBefore.tasks === liveAfter.tasks,
+      countText(liveBefore.tasks) + ' -> ' + countText(liveAfter.tasks));
 
-      const title = 'Harbor shift journal ' + Date.now();
-      const before = await page.evaluate(() => window.shiftSnapshot());
-      const xpBefore = before.xp;
-      let taskId = null;
-      try {
-        const created = await call('POST', '/api/agency/task', token, {
-          title, phase: 'Review', role: 'quality_assurance', estimateHours: 1,
-        });
-        taskId = (created.data && created.data.task && created.data.task.id) ||
-          (created.data && created.data.id) || null;
-        expect('the proof task is on the board', !!taskId,
-          taskId || ('the office refused it: HTTP ' + created.status + ' ' + JSON.stringify(created.data).slice(0, 160)));
-        if (!taskId) return;
-        await call('POST', '/api/agency/task/' + encodeURIComponent(taskId) + '/status', token, { status: 'in_progress' });
-        const rev = await call('POST', '/api/agency/task/' + encodeURIComponent(taskId) + '/status', token, { status: 'review' });
-        expect('the proof task reaches review', rev.ok, 'HTTP ' + rev.status);
+    // The live journal grows on its own — the office's own tick traffic adds
+    // entries to it — so its total entry count is not a stable measure. What
+    // must hold is that the proof left nothing of itself in it.
+    const liveGained = liveProofBefore === null || liveProofAfter === null ? null :
+      liveProofAfter.length - liveProofBefore.length;
+    check("the live journal gained no entry mentioning '" + PROOF_TITLE + "'",
+      liveGained !== null && liveGained <= 0,
+      liveGained === null ? 'the live journal could not be read' :
+        liveGained + ' new entries mentioning it');
 
-        // The office's own record of it.
-        let entry = null;
-        const jd = Date.now() + 30000;
-        while (Date.now() < jd && !entry) {
-          const entries = await getActivity(token).catch(() => []);
-          entry = entries.find((e) => e.taskId === taskId && e.status === 'review') ||
-            entries.find((e) => e.text && e.text.indexOf(title) >= 0 && e.status === 'review') || null;
-          if (!entry) await sleep(2000);
-        }
-        expect('the office journal records the review', !!entry,
-          entry ? entry.text : 'no journal entry for the proof task');
-        if (!entry) return;
+    const isoGained = isoProofBefore === null || isoProofAfter === null ? null :
+      isoProofAfter.length - isoProofBefore.length;
+    check("the isolated journal gained an entry mentioning '" + PROOF_TITLE + "'",
+      isoGained !== null && isoGained > 0,
+      isoGained === null ? 'the isolated journal could not be read' :
+        isoGained + ' new entr' + (isoGained === 1 ? 'y' : 'ies') + ' mentioning it');
 
-        // The layer pays for what the journal says happened, and only that.
-        const label = entry.text || ('task.status:' + entry.status);
-        const re = literal(label);
-        const was = countMatches(before.log || [], re);
-        const deadline = Date.now() + JOURNAL_WAIT_MS;
-        let paid = null;
-        let xp = xpBefore;
-        while (Date.now() < deadline && !paid) {
-          await sleep(2000);
-          const snap = await page.evaluate(() => window.shiftSnapshot());
-          xp = snap.xp;
-          const log = snap.log || [];
-          if (countMatches(log, re) > was) paid = log.find((t) => re.test(t)) || null;
-        }
-        expect('xp arrives from the engine journal', !!paid && xp > xpBefore,
-          paid ? (label + ' — xp ' + xpBefore + '->' + xp) :
-            'no payout line for the journal entry after ' + Math.round(JOURNAL_WAIT_MS / 1000) + 's');
-      } finally {
-        // The proof's own work goes off the board: review, back to the queue,
-        // cancelled — the route the engine allows.
-        if (taskId) {
-          const id = encodeURIComponent(taskId);
-          await call('POST', '/api/agency/task/' + id + '/status', token, { status: 'in_progress' }).catch(() => {});
-          await call('POST', '/api/agency/task/' + id + '/status', token, { status: 'backlog' }).catch(() => {});
-          await call('DELETE', '/api/agency/task/' + id, token).catch(() => {});
-        }
-      }
-    });
-
-    // The board is the office's own: the proof leaves it as it found it.
-    await phase('the office is left clean', async () => {
-      const leftover = await cleanupProofTasks(token);
-      expect('the office is left with no proof task', leftover.remaining.length === 0,
-        leftover.remaining.length ? leftover.remaining.join(', ') :
-          (leftover.found + ' proof task(s) found, ' + leftover.cancelled.length + ' cancelled'));
-    });
-
-    // The refusals the check itself caused are not console errors.
-    out.consoleErrors = consoleErrors.filter((e) => !/Failed to load resource.*status of 4\d\d/.test(e));
-    out.ok = out.steps.every((s) => s[1]) && out.consoleErrors.length === 0;
+    process.stdout.write('  live journal entries: ' +
+      countText(liveAfter.entries ? liveAfter.entries.length : null) +
+      '; isolated journal entries: ' +
+      countText(isoAfter.entries ? isoAfter.entries.length : null) + '\n');
   } finally {
-    await page.context().close().catch(() => {});
-    await browser.close().catch(() => {});
+    // The office under test goes away, and its book with it.
+    await stopOffice(child);
+    if (scratch) {
+      try { fs.rmSync(scratch, { recursive: true, force: true }); } catch (e) { /* scratch stays */ }
+    }
   }
-  for (const [label, ok, detail] of out.steps) {
-    process.stdout.write(`  ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? '  — ' + detail : ''}\n`);
-  }
-  if (out.consoleErrors && out.consoleErrors.length) {
-    process.stdout.write('  console errors:\n' + out.consoleErrors.map((e) => '    ' + e).join('\n') + '\n');
-  }
-  process.stdout.write(out.ok ? '\nshift layer verified\n' : '\nshift layer NOT verified\n');
-  process.exit(out.ok ? 0 : 1);
+  const failed = results.filter((r) => !r.ok);
+  process.stdout.write(failed.length ? '\nshift layer NOT verified\n' : '\nshift layer verified\n');
+  process.exit(failed.length ? 1 : 0);
 })().catch((e) => {
-  process.stderr.write('shift_check failed: ' + (e && e.message ? e.message : e) + '\n');
+  process.stderr.write('ui_shift_check failed: ' + (e && e.message ? e.message : e) + '\n');
   process.exit(2);
 });

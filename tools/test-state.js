@@ -381,14 +381,20 @@ function prepareState(defaultDir, liveDirs, options = {}) {
  * board the live office shows, and the copy is what that office reads and
  * writes from then on. The credential store is not copied: the office makes
  * its own, and its own owner secret is the credential the caller then uses.
+ *
+ * The copy is optional. With `copyLiveState: false` the scratch directory is
+ * created empty — mode 0700, nothing copied out of the live state directory —
+ * and the office that starts there proves what it does alone: no inherited
+ * board and no inherited journal to hide behind. Without the option, or with
+ * it true, the copy happens as described above.
  */
-function isolatedStateEnv(defaultDir, env = process.env) {
+function isolatedStateEnv(defaultDir, env = process.env, options = {}) {
   const live = liveStateDirs(env);
   const dir = resolveStateDir(defaultDir, live);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const source = effectiveStateDir(env);
-  if (source && fs.existsSync(source)) {
+  if (options.copyLiveState !== false && source && fs.existsSync(source)) {
     for (const name of fs.readdirSync(source)) {
       // The credential store and the owner secret are deliberately left out:
       // the office that starts here makes its own, so it can never write the
