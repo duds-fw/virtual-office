@@ -5,8 +5,10 @@
 > shared 3D office console — the same `public/index.html` the Harbor office
 > serves — so both offices show the same office view. The checks below are
 > kept as the record of that project; the live console is verified by
-> `tools/ui_verify.js`, `tools/ui_shift_check.js` and
-> `tools/ui_shift_gate_check.js`.
+> `tools/ui_verify.js`, `tools/ui_shift_gate_check.js` and
+> `tools/ui_shift_check.js` — the last of which runs its browser proof
+> (`tools/ui_shift_proof.js`) against an isolated office of its own making, so
+> it writes no task and no journal entry into this office's record.
 
 Verifier: the client acceptance run for Foundry project `proj_37zoat`
 ("Kantor: replace the 3D office view with the 2D isometric room"), task

@@ -39,7 +39,9 @@ paths read that definition:
   phone, with the browser console watched for errors;
 - the feature harnesses: `tools/ui_degraded_check.js` (the console with the
   GPU gone), `tools/ui_shift_gate_check.js` and `tools/ui_shift_check.js`
-  (the Harbor Shift layer this console ships);
+  (the Harbor Shift layer this console ships); the shift check runs its proof
+  (`tools/ui_shift_proof.js`) against an isolated office of its own making, so
+  it leaves no task and no journal entry in this office's record;
 - the MCP path: `tools/ui_verify.js` writes `.playwright-mcp/owner-console.js`,
   which the Playwright MCP server runs; the script carries a console session
   cookie, never the owner credential.

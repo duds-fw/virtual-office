@@ -85,13 +85,20 @@ of them take `AGENCY_UI_URL` (default `http://127.0.0.1:9012`).
   that supports every objective, a board that cannot support them, the gated
   lane, and consecutive shifts drawing different objectives. The check
   installs the layer through the console's own Settings toggle first.
-- `node tools/ui_shift_check.js` — the game against the running office:
-  objectives measured from the board, a refused command refused with the
-  engine's reason, an accepted command applied and paid out, a command
-  costing its focus, a shift ended and graded, the next shift drawn, the
-  clock running, the clock closing the shift, and xp arriving from the
-  journal. It creates one proof task on the office and takes it off the board
-  again.
+- `node tools/ui_shift_check.js` — the game, against an office of the check's
+  own making: objectives measured from the board, a refused command refused
+  with the engine's reason, an accepted command applied and paid out, a
+  command costing its focus, a shift ended and graded, the next shift drawn,
+  the clock running, the clock closing the shift, and xp arriving from the
+  journal. It starts an isolated office — its own empty state directory, its
+  own port, its own owner credential — and runs `tools/ui_shift_proof.js`
+  there, then proves that the live board and the live journal are untouched.
+  The proof creates one task, on the isolated office, and takes it off that
+  board again.
+- `node tools/ui_shift_proof.js` — the proof itself, against the office
+  `AGENCY_UI_URL` names. It has no default: an unset variable is an error, so
+  a proof can never fall through to the office listening on 9012 and leave its
+  task in the record.
 
 The layer is the same file in the other office, so the same checks run there
 by pointing `AGENCY_UI_URL` at it.

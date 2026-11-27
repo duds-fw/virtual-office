@@ -5,6 +5,7 @@
 - Files reviewed:
   - `docs/shift-layer-on-this-office.md`
   - `tools/ui_shift_check.js`
+  - `tools/ui_shift_proof.js`
   - `tools/ui_shift_gate_check.js`
   - `public/shift-layer.js`
 
