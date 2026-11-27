@@ -55,6 +55,19 @@ function getJson(url, timeoutMs = 5000, headers = null) {
   });
 }
 
+/** The body of a GET, as it came off the wire — the size of the answer. */
+function rawGet(url, timeoutMs = 5000, headers = null) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: timeoutMs, headers: headers || undefined }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => resolve(body));
+    });
+    req.on('error', () => resolve(''));
+    req.on('timeout', () => { req.destroy(); resolve(''); });
+  });
+}
+
 const entriesOf = (type) => journal.read().filter((e) => e.type === type);
 
 /**
@@ -256,6 +269,70 @@ function isolatedOwnerToken() {
       entries.every((e) => typeof e.type === 'string' && typeof e.at === 'number'));
     check('the endpoint says how many entries there are', res.json && res.json.count === entries.length);
   }
+  // ------------------------------------------------------------------- AC6
+  console.log('\nAC6  the console is not handed the whole record every time');
+
+  // The journal is append-only and permanent, and the console polls it every
+  // seven seconds. It used to be handed the whole record each time: 10,255
+  // entries and 2.34 MB at the measurement, growing by one line per event.
+  // The office now serves the entries a client has not seen.
+  check('the journal counts the entries it holds', journal.count() > 0, String(journal.count()));
+  check('a cursor at the end of the journal is answered with nothing',
+    journal.since(journal.count()).entries.length === 0);
+  check('a cursor beyond the journal is answered with a reset',
+    journal.since(journal.count() + 5).reset === true);
+
+  if (childUp) {
+    const token = isolatedOwnerToken();
+    const headers = token ? { 'X-Agency-Token': token } : null;
+    const full = await getJson(`http://127.0.0.1:${PORT}/api/agency/activity`, 5000, headers);
+    const count = full.json && full.json.count;
+    check('the endpoint says how many entries the journal holds',
+      Number.isInteger(count) && count > 0, String(count));
+
+    // The harness writes into the same journal the isolated office serves.
+    journal.append(journal.EVENT.BOARD, { who: 'test', text: 'cursor probe' });
+
+    const delta = await getJson(`http://127.0.0.1:${PORT}/api/agency/activity?since=${count}`, 5000, headers);
+    const deltaEntries = (delta.json && delta.json.entries) || [];
+    check('a client that asks for what it has not seen is answered with only that',
+      delta.status === 200 && deltaEntries.length === 1
+      && String(deltaEntries[0].text || '').includes('cursor probe'),
+      JSON.stringify(deltaEntries.map((e) => e.text)));
+    check('the cursor ask still says how many entries there are',
+      delta.json && delta.json.count === count + 1,
+      `${delta.json && delta.json.count} vs ${count + 1}`);
+
+    const whole = await getJson(`http://127.0.0.1:${PORT}/api/agency/activity?since=0`, 5000, headers);
+    check('a client that asks for the whole record still gets it',
+      whole.status === 200 && (whole.json.entries || []).length === count + 1,
+      String((whole.json.entries || []).length));
+
+    const rotated = await getJson(`http://127.0.0.1:${PORT}/api/agency/activity?since=${count + 99}`, 5000, headers);
+    check('a cursor beyond the journal is answered with a reset',
+      rotated.status === 200 && rotated.json && rotated.json.reset === true
+      && (rotated.json.entries || []).length === count + 1,
+      JSON.stringify({ reset: rotated.json && rotated.json.reset, n: (rotated.json.entries || []).length }));
+
+    // The cost, as the client pays it: the cursor ask against the whole record.
+    const fullBytes = (await rawGet(`http://127.0.0.1:${PORT}/api/agency/activity`, 5000, headers)).length;
+    const deltaBytes = (await rawGet(`http://127.0.0.1:${PORT}/api/agency/activity?since=${count + 1}`, 5000, headers)).length;
+    check('the cursor ask costs less than the whole record',
+      deltaBytes < fullBytes, `${deltaBytes} vs ${fullBytes} bytes`);
+  }
+
+  // The console side, read as text: it asks with a cursor and keeps what it
+  // had. The array the shift layer walks by index has to stay the same array.
+  const consoleCode = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
+  check('the console asks the office for what it has not seen',
+    /\/api\/agency\/activity\?since=/.test(consoleCode), 'public/app.js');
+  check('the console keeps the entries it already had',
+    /state\.activity\s*=\s*\(data\.reset\s*\|\|\s*whole\)\s*\?\s*entries\s*:\s*state\.activity\.concat\(entries\)/.test(consoleCode),
+    'public/app.js');
+  check('the console does not double the feed when the office answers with the whole record',
+    /const whole = Number\.isInteger\(data\.count\) && entries\.length === data\.count;/.test(consoleCode),
+    'public/app.js');
+
   // The isolated office stays up: the browser proof below drives its console
   // page, so the proof exercises the code under test instead of whichever
   // office happens to be running on this host.
@@ -361,11 +438,21 @@ async function browserProof(payload, baseUrl, token) {
             },
           }),
         }));
-        p.route('**/api/agency/activity', (route) => route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ entries: [{ at: Date.now(), type: 'board.change', who: 'caller', text: payload }], count: 1 }),
-        }));
+        p.route('**/api/agency/activity*', (route) => {
+          // The office serves a client the entries it has not seen, so the
+          // mock answers the cursor protocol the console uses: the whole
+          // record for the first ask, nothing for the ones after it.
+          const url = new URL(route.request().url());
+          const since = url.searchParams.get('since');
+          const all = [{ at: Date.now(), type: 'board.change', who: 'caller', text: payload }];
+          const cursor = since === null ? 0 : Number(since);
+          const entries = cursor >= all.length ? [] : all.slice(cursor);
+          route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ entries, count: all.length, cursor: all.length, reset: false }),
+          });
+        });
       },
     });
     const errors = [];

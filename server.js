@@ -2735,9 +2735,24 @@ async function handleRequest(req, res) {
   if (pathname === '/api/agency/activity' && req.method === 'GET') {
     // The engine's own record of what it did, in the order it did it.
     // It is a snapshot of the journal, not a projection of a transcript.
-    const entries = journal.read();
+    //
+    // The journal is append-only and permanent, and the console polls it
+    // every seven seconds. `?since=<count>` asks for the entries the client
+    // has not seen — the console keeps what it already had — so the poll
+    // costs what the office did since the last one instead of the whole
+    // record, which was 10,255 entries and 2.34 MB at the measurement and
+    // grows by one line per event, forever.
+    const raw = parsed.searchParams.get('since');
+    const page = raw === null
+      ? { entries: journal.read(), count: journal.count(), reset: false }
+      : journal.since(raw);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
-    return res.end(JSON.stringify({ entries, count: entries.length }));
+    return res.end(JSON.stringify({
+      entries: page.entries,
+      count: page.count,
+      cursor: page.count,
+      reset: page.reset,
+    }));
   }
 
   if (pathname === '/api/agency/activity/stream' && req.method === 'GET') {

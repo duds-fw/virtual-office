@@ -120,6 +120,7 @@ const state = {
   filters: { projects: 'all', agents: 'all' },
   board: null,
   activity: [],
+  activityCursor: null,
   vocab: null,
   capacity: null,
   live: null,
@@ -299,15 +300,32 @@ async function syncActivity() {
   let entries = null;
   let reachable = false;
   try {
-    const res = await apiFetch('/api/agency/activity', { cache: 'no-store' });
+    // The journal only grows, so the console asks for what it has not seen
+    // and keeps what it already had. Handed the whole record every seven
+    // seconds, the browser downloaded and parsed 2.34 MB of JSON each time
+    // (2026-11-27, 10,255 entries) and the number grew with every event the
+    // office ever recorded.
+    const url = state.activityCursor === null
+      ? '/api/agency/activity'
+      : '/api/agency/activity?since=' + encodeURIComponent(state.activityCursor);
+    const res = await apiFetch(url, { cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       entries = Array.isArray(data.entries) ? data.entries : [];
       reachable = true;
+      // The array the shift layer indexes into has to stay the same array:
+      // it walks it by index, so replacing it would move the ground under
+      // it. A journal that was rotated is the one case where the console
+      // takes what it gets as the whole journal — and so is an office that
+      // answers with the whole record (an older server that does not know
+      // the cursor), because appending that to what the console already has
+      // would double the feed every seven seconds.
+      const whole = Number.isInteger(data.count) && entries.length === data.count;
+      state.activity = (data.reset || whole) ? entries : state.activity.concat(entries);
+      if (typeof data.count === 'number') state.activityCursor = data.count;
     }
   } catch (_) { /* the journal is not reachable right now */ }
   state.journalReachable = reachable;
-  if (entries !== null) state.activity = entries;
 }
 
 async function syncLive() {
