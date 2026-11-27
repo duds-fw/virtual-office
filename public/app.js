@@ -134,6 +134,9 @@ const state = {
   lastSync: 0,
   shift: null,
   shiftBoard: null,
+  // The revision of the board the console holds. The office sends the board
+  // only when it has moved; the console names what it has.
+  boardRev: null,
 };
 
 const PILL_TABS = [
@@ -330,13 +333,22 @@ async function syncActivity() {
 
 async function syncLive() {
   try {
-    const res = await apiFetch('/api/opencode/live', { cache: 'no-store' });
+    // The board is the whole office — every task, the roster, the sprints —
+    // and it changes rarely. The console names the revision it holds and the
+    // office sends the board only when it has moved: handed the whole board
+    // every seven seconds, the browser downloaded and parsed 900 KB each time
+    // (2026-11-27) for a board that changes a few times a day.
+    const url = state.boardRev
+      ? '/api/opencode/live?board=' + encodeURIComponent(state.boardRev)
+      : '/api/opencode/live';
+    const res = await apiFetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     state.live = data;
     state.connected = !!data.connected;
     if (data.agency) {
       state.board = data.agency;
+      state.boardRev = data.boardRev || null;
       // A board the layer is measuring is measured against the office as it
       // is now; an override from an earlier probe would keep it on a board
       // the office has already left behind.

@@ -470,6 +470,9 @@ const VERDICT_WAIT_MS = 90 * 1000;
 const VERDICT_POLL_MS = 2500;
 
 let liveCache = { ts: 0, data: null, error: null };
+// The slow half of the live payload: the parts that cost a subprocess each
+// and change far slower than the console's seven-second poll.
+let liveSlowCache = { ts: 0, data: null };
 let goalRuns = [];
 let projects = [];
 let sprints = [];
@@ -780,8 +783,8 @@ function tokenBudgetDecision({ spentToday, budget, roleSpend, roleBudget }) {
   };
 }
 
-async function checkTokenBudget() {
-  const usage = await fetchTokenUsage();
+async function checkTokenBudget(opts) {
+  const usage = await fetchTokenUsage(opts);
   const today = localDate();
   // A failed usage fetch has no `today` field at all. The tick must survive it.
   const todaySpend = Math.max(0, (usage.today && usage.today.autopilot) || 0);
@@ -854,10 +857,13 @@ function recordDailyStandup() {
 let autonomyTickInFlight = null;
 
 async function reapStaleGoalRuns() {
-  let live = null;
-  try { live = await fetchLiveData(); } catch (e) { live = { sessions: [] }; }
-  const sessions = Array.isArray(live?.sessions) ? live.sessions : [];
-  const byId = new Map(sessions.map((s) => [s.id, s]));
+  // The reaper wants the session list and nothing else. It used to ask for
+  // the whole live payload, which cost it the day's optimisation figures on
+  // every call.
+  let sessions = [];
+  try { sessions = await fetchSessions(); } catch (e) { sessions = []; }
+  const sessList = mapSessions(sessions);
+  const byId = new Map(sessList.map((s) => [s.id, s]));
   const now = Date.now();
   const idleMs = (AUTONOMY.staleSessionMinutes || 10) * 60 * 1000;
   let reaped = 0;
@@ -1726,21 +1732,36 @@ function noteSubagents(sessions) {
  * usage data. The API form carries tokens, cost and parent links, which is
  * what the office bills against. The CLI truncates large responses, so the
  * window shrinks on retry until the JSON parses.
+ *
+ * Every call is a subprocess, and the console polls the office every seven
+ * seconds, so the list is cached for a minute. A caller that needs it now —
+ * the budget check, which decides whether the office may spend another token
+ * — asks for it fresh.
  */
-async function fetchSessions() {
+let sessionsCache = { ts: 0, list: null };
+
+async function fetchSessions(opts) {
+  const maxAgeMs = (opts && Number(opts.maxAgeMs)) || 0;
+  const now = Date.now();
+  if (maxAgeMs > 0 && sessionsCache.list && now - sessionsCache.ts < maxAgeMs) {
+    return sessionsCache.list;
+  }
+  let list = [];
   for (const limit of [60, 30, 15]) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const raw = await runOpenCode(['api', 'session.list', '--param', `limit=${limit}`]);
         const parsed = JSON.parse(raw);
-        const list = Array.isArray(parsed) ? parsed : (parsed.data || parsed.sessions || []);
-        if (list.length) return list;
+        const found = Array.isArray(parsed) ? parsed : (parsed.data || parsed.sessions || []);
+        if (found.length) { list = found; break; }
       } catch (e) {
         // truncated or malformed — retry with a smaller window
       }
     }
+    if (list.length) break;
   }
-  return [];
+  sessionsCache = { ts: now, list };
+  return list;
 }
 
 /**
@@ -1766,9 +1787,9 @@ function roleKeyForSession({ sessionId, agentName, mapping, autopilotRoot }) {
   return agentName || 'orchestrator';
 }
 
-async function fetchTokenUsage() {
+async function fetchTokenUsage(opts) {
   const sessionID = process.env.ACTIVE_SESSION_ID || 'ses_e974f9b88ffeodUJEaNJHwlwsM';
-  const sessions = await fetchSessions();
+  const sessions = await fetchSessions(opts);
   if (!sessions.length) {
     return { ok: false, error: 'session list unavailable', total: 0, byRole: [], bySession: [], cacheRead: 0, cost: 0, sessionCount: 0 };
   }
@@ -2351,52 +2372,114 @@ function startClientReports() {
   }, 5 * 60 * 1000);
 }
 
-async function fetchLiveData() {
+/**
+ * The console's live poll.
+ *
+ * The console asks for the live payload every seven seconds. Three of the
+ * payload's parts cost a subprocess each — the session list (an OpenCode
+ * call), the token figures (the same call again) and the day's optimisation
+ * numbers (an RTK call and a database read) — and none of them changes in
+ * seven seconds, so they are collected once a minute and served from there.
+ * The board is not cached at all: it is served by revision, so a reader that
+ * already holds the current board is never handed it again.
+ *
+ * `requestedRev` is the revision the caller holds. It is answered with the
+ * board when the caller holds none, when its revision is stale, or when the
+ * office cannot vouch for its own board.
+ */
+const LIVE_FAST_TTL_MS = 4000;
+const LIVE_SLOW_TTL_MS = 60000;
+
+function wantsBoard(requestedRev, currentRev) {
+  if (!currentRev) return true;   // the office cannot vouch for its board
+  if (!requestedRev) return true;  // the caller holds no board
+  return requestedRev !== currentRev;
+}
+
+/**
+ * The session list, in the shape the office publishes it.
+ *
+ * The raw OpenCode session carries its update time under `time`; the office
+ * publishes it flat. Everything that reads the list — the live payload and
+ * the reaper — reads this shape.
+ */
+function mapSessions(sessList) {
+  if (!Array.isArray(sessList)) return [];
+  return sessList.slice(0, 30).map((s) => ({
+    id: s.id,
+    title: (s.title || '').slice(0, 60),
+    agent: s.agent || null,
+    outcome: s.outcome || null,
+    updated: (s.time && s.time.updated) || s.updated || null,
+  }));
+}
+
+async function liveSlowParts() {
+  // The office reads its own journal for what it did; it never reconstructs
+  // activity from a chat transcript (D9.3).
+  const sessions = await fetchSessions({ maxAgeMs: LIVE_SLOW_TTL_MS });
+  const liveSessions = mapSessions(sessions);
+
+  const activeSessions = liveSessions.filter((s) => {
+    const outcome = String(s.outcome || '').toLowerCase().trim();
+    if (!outcome) return true;
+    if (/autopilot/i.test(s.title || '')) {
+      return !['succeeded', 'failed', 'error'].includes(outcome);
+    }
+    return false;
+  }).length;
+
+  const usage = await fetchTokenUsage({ maxAgeMs: LIVE_SLOW_TTL_MS });
+  return {
+    sessions: liveSessions,
+    tokens: await checkTokenBudget({ maxAgeMs: LIVE_SLOW_TTL_MS }),
+    savings: await tokenSavings.collect({ spentTokens: usage.total }),
+    activeRuns: activeSessions,
+  };
+}
+
+function liveFastParts(sessions) {
+  const liveSessions = Array.isArray(sessions) ? sessions : [];
+  return {
+    connected: true,
+    activeRun: (goalRuns.find((r) => r.status === 'started' || r.status === 'running') || (() => {
+      const auto = liveSessions.find((s) => (!s.outcome) && /autopilot/i.test(s.title || ''));
+      if (!auto) return null;
+      return { runID: auto.id, status: 'running', goal: 'Autopilot tick (live session)', phase: 'Running', sessionID: auto.id, model: auto.agent || null, createdAt: auto.updated || Date.now() };
+    })()),
+    client: { ...client.status(), pendingDecisions: agency.pendingDecisions() },
+    autonomy: { enabled: AUTONOMY.enabled, stopped: isAutonomyStopped(), stepsToday: autonomyUsage.stepsToday, queuedStepsToday: autonomyUsage.queuedStepsToday, maxStepsPerDay: AUTONOMY.maxStepsPerDay, lastTickAt: autonomyUsage.lastTickAt },
+  };
+}
+
+async function fetchLiveData(requestedRev) {
   const now = Date.now();
-  if (liveCache.data && now - liveCache.ts < 4000) return liveCache.data;
   try {
-    // The office reads its own journal for what it did; it never reconstructs
-    // activity from a chat transcript (D9.3).
-    const sessions = await fetchSessions();
-    const sessList = Array.isArray(sessions) ? sessions : [];
-
-    const liveSessions = Array.isArray(sessList) ? sessList.slice(0, 30).map((s) => ({
-      id: s.id,
-      title: (s.title || '').slice(0, 60),
-      agent: s.agent || null,
-      outcome: s.outcome || null,
-      updated: (s.time && s.time.updated) || s.updated || null,
-    })) : [];
-
-    const activeSessions = liveSessions.filter((s) => {
-      const outcome = String(s.outcome || '').toLowerCase().trim();
-      if (!outcome) return true;
-      if (/autopilot/i.test(s.title || '')) {
-        return !['succeeded', 'failed', 'error'].includes(outcome);
-      }
-      return false;
-    }).length;
-
+    if (!liveSlowCache.data || now - liveSlowCache.ts >= LIVE_SLOW_TTL_MS) {
+      liveSlowCache = { ts: now, data: await liveSlowParts() };
+    }
+    if (!liveCache.data || now - liveCache.ts >= LIVE_FAST_TTL_MS) {
+      liveCache = { ts: now, data: liveFastParts(liveSlowCache.data.sessions), error: null };
+    }
+    const slow = liveSlowCache.data;
+    const fast = liveCache.data;
+    const rev = agency.revision();
     const data = {
-      connected: true,
-      sessions: liveSessions,
-      activeRun: (goalRuns.find((r) => r.status === 'started' || r.status === 'running') || (() => {
-        const auto = (liveSessions || []).find((s) => (!s.outcome) && /autopilot/i.test(s.title || ''));
-        if (!auto) return null;
-        return { runID: auto.id, status: 'running', goal: 'Autopilot tick (live session)', phase: 'Running', sessionID: auto.id, model: auto.agent || null, createdAt: auto.updated || Date.now() };
-      })()),
-      agency: agency.state(),
-      tokens: await checkTokenBudget(),
-      savings: await tokenSavings.collect({ spentTokens: (await fetchTokenUsage()).total }),
-      client: { ...client.status(), pendingDecisions: agency.pendingDecisions() },
-      autonomy: { enabled: AUTONOMY.enabled, stopped: isAutonomyStopped(), stepsToday: autonomyUsage.stepsToday, queuedStepsToday: autonomyUsage.queuedStepsToday, maxStepsPerDay: AUTONOMY.maxStepsPerDay, lastTickAt: autonomyUsage.lastTickAt, activeRuns: activeSessions },
+      connected: fast.connected,
+      sessions: slow.sessions,
+      activeRun: fast.activeRun,
+      tokens: slow.tokens,
+      savings: slow.savings,
+      client: fast.client,
+      autonomy: { ...fast.autonomy, activeRuns: slow.activeRuns },
+      boardRev: rev,
       ts: now
     };
-    liveCache = { ts: now, data, error: null };
+    if (wantsBoard(requestedRev, rev)) data.agency = agency.state();
     return data;
   } catch (e) {
     liveCache = { ts: now, data: null, error: e.message };
-    return { connected: false, error: e.message, activeRun: goalRuns[0] || null, agency: agency.state(), ts: now };
+    return { connected: false, error: e.message, activeRun: goalRuns[0] || null, boardRev: agency.revision(), ts: now };
   }
 }
 
@@ -2455,7 +2538,9 @@ async function handleRequest(req, res) {
   if (MUTATING_METHODS.has(req.method)) logMutation(req, res, pathname);
 
   if (pathname === '/api/opencode/live' && req.method === 'GET') {
-    const data = await fetchLiveData();
+    // The board is served by revision: a reader that names the revision it
+    // already holds is answered with everything but the board.
+    const data = await fetchLiveData(parsed.searchParams.get('board'));
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(JSON.stringify(data));
   }
@@ -3592,6 +3677,7 @@ module.exports = {
   authenticateToken,
   resolvePrincipal,
   hasScope,
+  wantsBoard,
   CORS_ALLOW_LIST,
   SCOPE_BY_MATRIX_ROLE,
 };

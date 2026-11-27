@@ -2688,6 +2688,38 @@ function metrics(projectId) {
 
 // --------------------------------------------------------------- public state
 
+/**
+ * The board's revision.
+ *
+ * The console asks the office for its live state every seven seconds, and the
+ * board is nearly all of that answer: every task, the roster, the sprints,
+ * the projects, the metrics. The board changes rarely, so a reader that
+ * already holds it should not be handed it again.
+ *
+ * The revision is the fingerprint of everything the board payload is derived
+ * from:
+ *
+ *   - the file the board is kept in — the same size and mtime `load()` already
+ *     trusts to decide whether the board on disk is the board this process
+ *     holds. Every write of the board changes that fingerprint.
+ *   - the per-role token accounting, which the roster and the metrics carry
+ *     and which lives in memory rather than in the board file.
+ *   - the hour, so a figure the clock derives — the days a sprint has left —
+ *     cannot go stale for longer than an hour.
+ *
+ * Two readers that hold the same revision hold the same board. The revision
+ * is empty when there is no board file: a revision nobody can vouch for is
+ * never a match, so a reader is given the board.
+ */
+function revision() {
+  const stat = stateStat();
+  const board = stat ? `${stat.size}.${stat.mtimeMs}` : 'none';
+  const tokens = Object.keys(roleTokenUsage).sort()
+    .map((k) => `${k}:${roleTokenUsage[k]}`).join(',');
+  const hour = Math.floor(Date.now() / 3600000);
+  return `${board}|${tokens}|${hour}`;
+}
+
 function state() {
   const d = load();
   // Derive escalation levels in memory only. A read never writes (F-17).
@@ -3200,6 +3232,7 @@ module.exports = {
   roleTokenState,
   UNLIMITED_TOKEN_ROLES,
   state,
+  revision,
   metrics,
   standup,
   currentStandup,

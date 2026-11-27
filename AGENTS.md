@@ -190,6 +190,19 @@ and will overwrite your edit.
   the record; a parsed tail is kept in memory and re-read when another writer
   grows it); the console owns its cursor and appends the delta to the array
   it already holds. Never re-send a record to a reader that already has it.
+- **A poll's cost is what changed, not what the office is.** The console's
+  live poll asked for the whole office every seven seconds: 900 KB — 98.9% of
+  it the board, which changes a few times a day — and a server-side rebuild
+  that spawned three OpenCode calls and an RTK call, because the session list
+  and the day's optimisation figures were collected afresh on every poll.
+  Two rules follow. A reader names what it already holds: the board is served
+  by revision, and `agency.revision()` owns that revision — the fingerprint
+  of the file the board lives in, the per-role token accounting and the hour,
+  which is everything the board payload is derived from. A part that costs a
+  subprocess is collected on its own cadence, not the reader's: the session
+  list and the day's figures are collected once a minute, and the budget
+  check, which decides whether the office may spend another token, asks for
+  fresh sessions when it decides.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
