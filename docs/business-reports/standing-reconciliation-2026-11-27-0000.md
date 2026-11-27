@@ -1,5 +1,0 @@
-Standing settlement reconciliation — 2026-11-27
-
-Source: /home/stocks/state/business-snapshot.json (date 2026-11-27, generatedAt 1795741930128). Verdict: CLEAR — no cash or position mismatches detected.
-
-NAV identity holds: cash 933,411.2827094197 + signed positions (AAPL long +142,113.81510858733, GLD short −142,395.22901711328 = net −281.41390852595214) = 933,129.8688008938 IDR = reported NAV; residual 0.00 IDR. Position values sum to gross: AAPL 142,113.81510858733 + GLD 142,395.22901711328 = 284,509.0441257006 IDR = account.gross. Orders vs fills: 28 orders all `filled`; 28 fills 1:1 mapping; all pair agreements on symbol, side, units, priceIdr; 0 unmatched. Open positions: 2 = account.openPositions: 2. Drawdown 6.687% below 25% ceiling. Fees paid 6,919.480564493683 IDR. No unmatched orders, no unmatched fills, no position valuation mismatch, and no arithmetic mismatch in any account fields. Checks not run: cash-ledger test — the file contains no cash ledger entries.
