@@ -156,6 +156,19 @@ and will overwrite your edit.
   CLI writes is the credential the office accepts — `tools/office_paths_test.js`
   proves that end to end, and its ownership cases fail if either surface
   grows a copy of the rule again.
+- **A measurement names its period.** The savings report added RTK's global,
+  all-time counter — every project on the host, forever — to the office's
+  spend for the day and reported the ratio to the owner as "73% of spend".
+  Count one period, name it in the payload (`scope`) and in the owner's
+  digest, and keep the all-time view beside it as labelled context. Never
+  divide an all-time counter by a day's spend, and never let a context figure
+  into a percentage without saying which period it belongs to.
+- **A read that fails says so.** The caveman read needed `node:sqlite`, a
+  builtin only from Node 22, and the office runs Node 20: the read failed and
+  the report answered "0 tokens saved, no error" while the database held
+  fifteen recoveries. A zero means zero was measured; a read that cannot
+  happen reports an error. Where a runtime builtin is not available, the
+  fallback has to exist — a comment naming it is not a fallback.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →

@@ -6,6 +6,8 @@ Result (one line): Nothing new to adopt today — no OpenCode, rtk or caveman re
 
 *Corrected by the lead at 08:11 CST, after the delegate's read: the serving-process line named the process that was serving before the office's 08:05:33 CST restart onto `4d11be0`. No other line changed; the delegate's own findings and sources stand.*
 
+*Superseded by the lead at 08:33 CST: the per-day saving counters are established. `rtk gain -p -d` gives them (the office's own tree, 2026-11-27: 51 commands, 12,359 tokens saved, 66.2%), and the office's own report now counts one period and names it. The Result line above was true of what had been measured when this record was written; see `docs/office-service-restart-2026-11-27.md`, Finding 10.*
+
 ## Current state of the office (measured 2026-11-27, 08:09 CST)
 
 - **Office spend today: 2,316,583 tokens** of the **48,000,000** daily cap (5%), all of it role `orchestrator_lead` — 58% of that role's **4,000,000** per-role cap. Source: the office spend ledger, read 2026-11-27 at 08:09 CST. The ledger reports the current day only, so per-day figures for earlier days are **not established**.
