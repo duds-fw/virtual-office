@@ -27,12 +27,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { CREDENTIALS_FILE, OWNER_SECRET_FILE } = require('../office-paths');
+// The credential rule — the digest, the comparison, the store and its
+// permissions — lives in one module, so the credential this CLI writes is
+// the credential the office accepts.
+const credentialStore = require('../credential-store');
 
 const ROOT = path.join(__dirname, '..');
-
-function sha256Hex(value) {
-  return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
-}
 
 /** The roster ids, read from the one roster in the office (agency.js). */
 function rosterIds() {
@@ -53,54 +53,16 @@ function fmtTime(ms) {
   }
 }
 
-function checkPermissions() {
-  const dir = path.dirname(CREDENTIALS_FILE);
-  const dirStat = fs.statSync(dir);
-  if ((dirStat.mode & 0o777) !== 0o700) {
-    throw new Error(
-      `credential directory ${dir} must be mode 0700 (found 0${(dirStat.mode & 0o777).toString(8)}) — ` +
-      `run: chmod 700 ${dir}`
-    );
-  }
-  if (fs.existsSync(CREDENTIALS_FILE)) {
-    const st = fs.statSync(CREDENTIALS_FILE);
-    if ((st.mode & 0o077) !== 0) {
-      throw new Error(
-        `credential file ${CREDENTIALS_FILE} must be mode 0600 (found 0${(st.mode & 0o777).toString(8)}) — ` +
-        `run: chmod 600 ${CREDENTIALS_FILE}`
-      );
-    }
-  }
-}
-
+/**
+ * The store, or an empty one: the CLI is the one surface allowed to start a
+ * store that is not there yet. The shape of a store that is there belongs
+ * to credential-store.js.
+ */
 function loadStore() {
   if (!fs.existsSync(CREDENTIALS_FILE)) {
     return { version: 1, createdAt: Date.now(), principals: {} };
   }
-  const parsed = JSON.parse(fs.readFileSync(CREDENTIALS_FILE, 'utf8'));
-  if (!parsed || typeof parsed !== 'object' || !parsed.principals || typeof parsed.principals !== 'object') {
-    throw new Error(`${CREDENTIALS_FILE} has no principals object`);
-  }
-  return parsed;
-}
-
-function saveStore(store) {
-  const dir = path.dirname(CREDENTIALS_FILE);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const tmp = `${CREDENTIALS_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2), { mode: 0o600 });
-  fs.chmodSync(tmp, 0o600);
-  fs.renameSync(tmp, CREDENTIALS_FILE);
-}
-
-function writeOwnerSecretFile(secret) {
-  const dir = path.dirname(OWNER_SECRET_FILE);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  try { fs.chmodSync(dir, 0o700); } catch (e) { /* best effort */ }
-  const tmp = `${OWNER_SECRET_FILE}.tmp`;
-  fs.writeFileSync(tmp, secret, { mode: 0o600 });
-  fs.chmodSync(tmp, 0o600);
-  fs.renameSync(tmp, OWNER_SECRET_FILE);
+  return credentialStore.readStore(CREDENTIALS_FILE);
 }
 
 function printSecret(id, secret, what) {
@@ -108,7 +70,7 @@ function printSecret(id, secret, what) {
   console.log(`  secret: ${secret}`);
   console.log(`  token:  ${id}.${secret}`);
   if (id === 'owner') {
-    writeOwnerSecretFile(secret);
+    credentialStore.writeOwnerSecretFile(OWNER_SECRET_FILE, secret);
     console.log(`  a local copy for automation was written to ${OWNER_SECRET_FILE} (0600)`);
   }
 }
@@ -154,12 +116,12 @@ function cmdProvision(id) {
   store.principals[id] = {
     kind: id === 'owner' ? 'owner' : 'agent',
     label: id === 'owner' ? 'Owner console + client channel' : 'Roster agent',
-    digest: sha256Hex(secret),
+    digest: credentialStore.sha256Hex(secret),
     createdAt: now,
     rotatedAt: null,
     revoked: false,
   };
-  saveStore(store);
+  credentialStore.writeStore(CREDENTIALS_FILE, store);
   printSecret(id, secret, 'provisioned');
   return 0;
 }
@@ -173,9 +135,9 @@ function cmdRotate(id) {
   }
   const secret = crypto.randomBytes(32).toString('hex');
   // One digest per principal: the old secret dies the moment this is written.
-  record.digest = sha256Hex(secret);
+  record.digest = credentialStore.sha256Hex(secret);
   record.rotatedAt = Date.now();
-  saveStore(store);
+  credentialStore.writeStore(CREDENTIALS_FILE, store);
   printSecret(id, secret, 'rotated');
   if (record.revoked) console.log(`note: ${id} is revoked — run "unrevoke ${id}" before the new token works`);
   return 0;
@@ -190,7 +152,7 @@ function cmdRevoke(id) {
   }
   record.revoked = true;
   record.revokedAt = Date.now();
-  saveStore(store);
+  credentialStore.writeStore(CREDENTIALS_FILE, store);
   console.log(`${id} revoked — every token for this principal is refused from the next request`);
   return 0;
 }
@@ -204,7 +166,7 @@ function cmdUnrevoke(id) {
   }
   record.revoked = false;
   // revokedAt stays in the record: the audit trail keeps the death date.
-  saveStore(store);
+  credentialStore.writeStore(CREDENTIALS_FILE, store);
   console.log(`${id} unrevoked`);
   return 0;
 }
@@ -221,7 +183,7 @@ function main() {
   if (!['provision', 'rotate', 'revoke', 'unrevoke'].includes(command)) return usage();
   if (!validateId(id)) return 1;
   try {
-    checkPermissions();
+    credentialStore.assertPermissions(CREDENTIALS_FILE);
   } catch (e) {
     console.error(e.message);
     return 1;

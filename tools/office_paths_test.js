@@ -300,5 +300,79 @@ console.log(JSON.stringify({ preferred: st.preferred }));`;
     out.trim().split('\n').join(' | '));
 }
 
+console.log('--- one owner of the credential rule ---');
+{
+  // Two surfaces write the credential store — the provisioning CLI and the
+  // office itself — and the office authenticates against it. Each used to
+  // keep its own copy of the rule: the digest spelling, the comparison, the
+  // store reader and writer, the permission rule and the owner's local
+  // plaintext copy. The copies agreed because they were identical, not
+  // because anything tied them together.
+  const owners = ['tools/agency_credentials.js', 'server.js'];
+  const markers = [
+    ["createHash('sha256')", 'the digest rule'],
+    ['must be mode 0700', 'the permission rule'],
+    ['has no principals object', 'the shape of a store'],
+  ];
+  for (const rel of owners) {
+    const src = fs.readFileSync(path.join(OFFICE_ROOT, rel), 'utf8');
+    for (const [marker, what] of markers) {
+      check(`${rel} does not spell ${what} itself`,
+        !src.includes(marker), marker);
+    }
+  }
+  const ownerSrc = fs.readFileSync(path.join(OFFICE_ROOT, 'credential-store.js'), 'utf8');
+  check('credential-store.js is the module that owns the credential rule',
+    markers.every(([marker]) => ownerSrc.includes(marker)),
+    markers.map(([m]) => m).join(' | '));
+}
+
+console.log('--- the credential the CLI writes is the credential the office accepts ---');
+{
+  // The CLI provisions a credential and the office authenticates against the
+  // store it wrote. The office's own authentication code is the judge, in a
+  // child process that reads the scratch store and nothing else.
+  const credScratch = path.join(SCRATCH, 'credential');
+  fs.mkdirSync(credScratch, { recursive: true, mode: 0o700 });
+  const env = baseEnv({
+    AGENCY_STATE_DIR: credScratch,
+    AGENCY_OWNER_SECRET_FILE: path.join(credScratch, 'owner.secret'),
+  });
+
+  let out = '';
+  try {
+    out = execFileSync(process.execPath, [CLI, 'provision', 'owner'], { env, encoding: 'utf8' });
+  } catch (e) {
+    out = String((e && e.stdout) || '') + String((e && e.stderr) || '');
+  }
+  const secretLine = out.split('\n').find((l) => l.trim().startsWith('secret:')) || '';
+  const secret = secretLine.replace(/^\s*secret:\s*/, '').trim();
+  check('the CLI provisions a credential and prints its secret once',
+    secret.length > 0, out.trim().split('\n').slice(0, 4).join(' | '));
+
+  const probe = `const s = require(${JSON.stringify(path.join(OFFICE_ROOT, 'server.js'))});
+const r = s.authenticateToken('owner.' + process.env.PROBE_SECRET);
+console.log(JSON.stringify({ ok: r.ok, id: r.caller && r.caller.id, code: r.code || null }));`;
+
+  const verdict = (probeSecret) => {
+    try {
+      const raw = execFileSync(process.execPath, ['-e', probe], {
+        env: { ...env, PROBE_SECRET: probeSecret }, encoding: 'utf8' });
+      return JSON.parse(raw.trim().split('\n').pop());
+    } catch (e) {
+      return null;
+    }
+  };
+
+  const accepted = verdict(secret);
+  check('the office accepts the credential the CLI wrote',
+    !!accepted && accepted.ok === true && accepted.id === 'owner',
+    JSON.stringify(accepted));
+
+  const refused = verdict(`${secret}-not-the-secret`);
+  check('the office refuses a secret the CLI never wrote',
+    !!refused && refused.ok === false, JSON.stringify(refused));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

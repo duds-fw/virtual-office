@@ -61,6 +61,10 @@ const { resolveStaticFile } = require('./static-files');
 // eight days; this is how the office learns that it has drifted.
 const serviceDrift = require('./service-drift');
 const { runGit } = require('./git-run');
+// The credential rule — the digest, the comparison, the store and its
+// permissions — lives in one module, so the office and the provisioning
+// CLI cannot disagree about what a credential is.
+const credentialStore = require('./credential-store');
 
 // The evidence a task carries: evidence/<taskId>/<file>. It is served over
 // the board's own credential, never as a static file.
@@ -73,7 +77,7 @@ const AUTOPILOT_SESSION_FILE = path.join(STATE_DIR, 'autopilot_session.json');
 
 // 0700: the state directory holds credential material. It is created private
 // on purpose, and a pre-existing world-readable directory is refused at
-// startup (see assertCredentialPermissions).
+// startup (see credential-store.assertPermissions).
 if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
 
 // ===========================================================================
@@ -130,10 +134,6 @@ const repairConfirmations = new Map(); // code -> { createdAt, expiresAt, princi
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-function sha256Hex(value) {
-  return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
-}
-
 function isLoopbackBind(host) {
   const h = String(host || '').trim().toLowerCase();
   if (!h) return false;
@@ -141,51 +141,9 @@ function isLoopbackBind(host) {
   return /^127\./.test(h);
 }
 
-/**
- * The credential file is a full compromise if anybody but the owner can read
- * it, so the office refuses to start on a loose directory or file.
- */
-function assertCredentialPermissions(file) {
-  const dir = path.dirname(file);
-  let dirStat;
-  try {
-    dirStat = fs.statSync(dir);
-  } catch (e) {
-    throw new Error(`credential directory ${dir} is not there (${e.code || e.message})`);
-  }
-  if ((dirStat.mode & 0o777) !== 0o700) {
-    throw new Error(
-      `credential directory ${dir} must be mode 0700 (found 0${(dirStat.mode & 0o777).toString(8)}) — ` +
-      `run: chmod 700 ${dir}`
-    );
-  }
-  let fileStat = null;
-  try {
-    fileStat = fs.statSync(file);
-  } catch (e) {
-    if (e.code !== 'ENOENT') throw e;
-  }
-  if (fileStat && (fileStat.mode & 0o077) !== 0) {
-    throw new Error(
-      `credential file ${file} must be mode 0600 (found 0${(fileStat.mode & 0o777).toString(8)}) — ` +
-      `run: chmod 600 ${file}`
-    );
-  }
-}
-
-function readCredentialStore(file = CREDENTIALS_FILE) {
-  const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (
-    !parsed ||
-    typeof parsed !== 'object' ||
-    !parsed.principals ||
-    typeof parsed.principals !== 'object' ||
-    Array.isArray(parsed.principals)
-  ) {
-    throw new Error(`credential file ${file} has no principals object`);
-  }
-  return parsed;
-}
+// The credential file is a full compromise if anybody but the owner can read
+// it, so the office refuses to start on a loose directory or file. The rule
+// itself belongs to credential-store.js, which the provisioning CLI reads too.
 
 // Last known good copy of the store. A failed read never opens the gate.
 let credentialStoreCache = null;
@@ -193,22 +151,12 @@ let credentialStoreCache = null;
 /** Reads the store per request so a rotation or revocation takes effect at once. */
 function loadCredentialStore() {
   try {
-    const store = readCredentialStore();
+    const store = credentialStore.readStore(CREDENTIALS_FILE);
     credentialStoreCache = store;
     return store;
   } catch (e) {
     return null;
   }
-}
-
-function writeOwnerSecretFile(secret) {
-  const dir = path.dirname(OWNER_SECRET_FILE);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  try { fs.chmodSync(dir, 0o700); } catch (e) { /* best effort */ }
-  const tmp = `${OWNER_SECRET_FILE}.tmp`;
-  fs.writeFileSync(tmp, secret, { mode: 0o600 });
-  fs.chmodSync(tmp, 0o600);
-  fs.renameSync(tmp, OWNER_SECRET_FILE);
 }
 
 /** First start: the owner principal and nothing else. Roster principals are provisioned by the CLI. */
@@ -222,17 +170,14 @@ function bootstrapCredentialStore(file = CREDENTIALS_FILE) {
       owner: {
         kind: 'owner',
         label: 'Owner console + client channel',
-        digest: sha256Hex(secret),
+        digest: credentialStore.sha256Hex(secret),
         createdAt: now,
         rotatedAt: null,
         revoked: false,
       },
     },
   };
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2), { mode: 0o600 });
-  fs.chmodSync(tmp, 0o600);
-  fs.renameSync(tmp, file);
+  credentialStore.writeStore(file, store);
   return secret;
 }
 
@@ -242,15 +187,15 @@ function bootstrapCredentialStore(file = CREDENTIALS_FILE) {
  * never starts on "no credentials means open".
  */
 function initCredentialStore() {
-  assertCredentialPermissions(CREDENTIALS_FILE);
+  credentialStore.assertPermissions(CREDENTIALS_FILE);
   let secret = null;
   if (!fs.existsSync(CREDENTIALS_FILE)) {
     secret = bootstrapCredentialStore();
   }
-  const store = readCredentialStore();
+  const store = credentialStore.readStore(CREDENTIALS_FILE);
   credentialStoreCache = store;
   if (secret) {
-    writeOwnerSecretFile(secret);
+    credentialStore.writeOwnerSecretFile(OWNER_SECRET_FILE, secret);
     console.log('');
     console.log('[auth] owner credential created — printed once, move it to your password manager:');
     console.log(`[auth]   ${secret}`);
@@ -298,14 +243,10 @@ function authenticateToken(presented) {
     return { ok: false, status: 401, code: 'revoked', message: 'credential revoked' };
   }
   const digest = typeof record.digest === 'string' ? record.digest : '';
-  if (!/^[0-9a-f]{64}$/i.test(digest)) {
+  if (!credentialStore.isDigestShape(digest)) {
     return { ok: false, status: 401, code: 'invalid_token', message: 'credential record is malformed' };
   }
-  const given = crypto.createHash('sha256').update(secret, 'utf8').digest();
-  const stored = Buffer.from(digest, 'hex');
-  // Length first: timingSafeEqual throws on a length mismatch and must never
-  // throw into the request path.
-  if (given.length !== stored.length || !crypto.timingSafeEqual(given, stored)) {
+  if (!credentialStore.digestMatches(digest, secret)) {
     return { ok: false, status: 401, code: 'invalid_token', message: 'credential does not match' };
   }
   const caller = resolvePrincipal(id, 'token');
