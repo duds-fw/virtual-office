@@ -223,9 +223,14 @@ and will overwrite your edit.
   office's work — do not journal it, do not report it, do not count it. And a
   read path computes and returns: if the engine did not act, the journal must
   not say it did. A journal entry is a claim about what the engine did, and a
-  read that interrupted nothing claims nothing. The console's live list is the
-  one surface this rule does not yet cover —
-  `docs/console-live-scope-2026-12-02.md` says what is left and why.
+  read that interrupted nothing claims nothing. The console's live list is
+  covered by the same rule since 2026-12-02 (`docs/console-live-scope-2026-12-02.md`):
+  the live list is filtered to this office's own tree *before* it is sliced to
+  30, and the bill and the console are grown from the **same** closure
+  (`officeSessionIds()` with `accountingRoots()`), so the owner can never see a
+  list that does not add up to the bill. One rule, one closure, one answer — a
+  second closure of the same tree is a second answer, and one of them will be
+  wrong.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
