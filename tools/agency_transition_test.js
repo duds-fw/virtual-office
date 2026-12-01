@@ -9,7 +9,8 @@
  *   P2  a project leaves triaged only with a falsifiable acceptance checklist
  *   P3  a task reaches done only with a deliverable naming what it produced
  *   P4  a project reaches done only when every criterion is met, every met
- *       criterion cites a metBy task, and every referenced task is done
+ *       criterion cites a metBy task, and every referenced task is done; a
+ *       project that reaches done or cancelled leaves no active sprint
  *   P5  a task's projectId matches its sprint's projectId
  *   P6  metrics() is project-scoped
  *   P7  the role that produced the delivery may not accept that delivery
@@ -476,6 +477,66 @@ console.log('--- P4: a project reaches done only with every criterion met ---');
   check('P4 the closed project reports every criterion met',
     progress.criteriaMet === progress.criteriaTotal && progress.criteriaOutstanding === 0,
     JSON.stringify({ met: progress.criteriaMet, total: progress.criteriaTotal }));
+}
+
+console.log('--- P4: a project that closes leaves no active sprint behind it ---');
+{
+  // A sprint outlives its project unless the project takes it with it. The
+  // close happens in the project's own transition, so the board never shows an
+  // active sprint under a project that is done or cancelled.
+  const p = toDelivering('P4 sprint closure project');
+  const sprint = rec(agency.createSprint({ projectId: p.id, name: 'P4 sprint closure' }));
+  must(sprint && sprint.id, 'the sprint must be created');
+  check('P4 the sprint is the active sprint of the open project',
+    !!agency.activeSprint(p.id) && agency.activeSprint(p.id).id === sprint.id,
+    JSON.stringify(agency.activeSprint(p.id)));
+
+  const t = doneTask(p.id, 'P4 sprint closure work');
+  check('P4 the work of a live project joins the active sprint',
+    agency.state().tasks.find((x) => x.id === t.id).sprintId === sprint.id,
+    agency.state().tasks.find((x) => x.id === t.id).sprintId);
+
+  const v = agency.verifyCriterion(p.id, 'c1', true, EVIDENCE, { metBy: [t.id] });
+  must(v.ok === true, `the criterion must be verifiable: ${JSON.stringify(v.errors)}`);
+  const accept = agency.transitionProject(p.id, 'acceptance', { actingRole: PO });
+  must(accept.ok === true, `the PO must be able to accept: ${JSON.stringify(accept.errors)}`);
+  const done = agency.transitionProject(p.id, 'done', { actingRole: PO });
+  must(done.ok === true, `the PO must be able to close: ${JSON.stringify(done.errors)}`);
+
+  check('P4 a project that reaches done leaves no active sprint',
+    !agency.state().sprints.some((s) => s.projectId === p.id && s.status === 'active'),
+    JSON.stringify(agency.state().sprints.filter((s) => s.projectId === p.id)));
+  const closed = agency.state().sprints.find((s) => s.id === sprint.id);
+  check('P4 the sprint is closed with the project and says why',
+    !!closed && closed.status === 'completed' && !!closed.completedAt
+      && /reached done/.test(closed.closedReason || '')
+      && (closed.closedReason || '').includes(p.name),
+    JSON.stringify(closed));
+  check('P4 the closed project hands out no sprint',
+    agency.activeSprint(p.id) === null, JSON.stringify(agency.activeSprint(p.id)));
+
+  const after = rec(agency.createTask({
+    title: 'P4 work after the close',
+    projectId: p.id,
+    phase: 'Planning',
+    role: PO,
+    estimateHours: 4,
+  }));
+  must(after && after.id, 'the task must be created');
+  check('P4 a task created for the closed project carries no sprint',
+    after.sprintId === null, JSON.stringify(after.sprintId));
+
+  // Cancelling a project closes its sprint the same way.
+  const pc = toDelivering('P4 cancelled sprint closure');
+  const sprintC = rec(agency.createSprint({ projectId: pc.id, name: 'P4 cancelled sprint' }));
+  must(sprintC && sprintC.id, 'the sprint of the cancelled project must be created');
+  const cancelled = agency.transitionProject(pc.id, 'cancelled', { actingRole: ORCH });
+  must(cancelled.ok === true, `the project must be cancellable: ${JSON.stringify(cancelled.errors)}`);
+  check('P4 a cancelled project leaves no active sprint',
+    !agency.state().sprints.some((s) => s.projectId === pc.id && s.status === 'active'),
+    JSON.stringify(agency.state().sprints.filter((s) => s.projectId === pc.id)));
+  check('P4 the cancelled project hands out no sprint',
+    agency.activeSprint(pc.id) === null, JSON.stringify(agency.activeSprint(pc.id)));
 }
 
 console.log('--- P5: a task lives in a sprint of its own project ---');

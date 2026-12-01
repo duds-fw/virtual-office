@@ -1251,13 +1251,17 @@ function eligibleStaff(task) {
     .sort((a, b) => freeHours(b.id) - freeHours(a.id));
 }
 
+/**
+ * The project's active sprint, or null.
+ *
+ * Only a sprint that is still active counts. The old fallback to "any sprint
+ * of the project" handed out a sprint that had already been completed, so a
+ * project that had been closed kept taking new work into a sprint that had
+ * outlived it.
+ */
 function activeSprint(projectId) {
   const d = load();
-  return (
-    d.sprints.find((s) => s.projectId === projectId && s.status === 'active') ||
-    d.sprints.find((s) => s.projectId === projectId) ||
-    null
-  );
+  return d.sprints.find((s) => s.projectId === projectId && s.status === 'active') || null;
 }
 
 function taskById(id) {
@@ -1554,6 +1558,12 @@ function transitionProject(projectId, toStatus, opts = {}) {
   if (toStatus === 'cancelled') {
     project.closedAt = now;
   }
+  // A project that leaves the board takes its sprint with it. The sprint is
+  // closed inside this transition and in this write, so a project that reaches
+  // done or cancelled never leaves an active sprint behind it.
+  if (toStatus === 'done' || toStatus === 'cancelled') {
+    closeProjectSprints(d, project, toStatus, now);
+  }
   // Moving back to planning is the "request changes" path: the acceptance
   // verdict is cleared so the work can be redone and re-verified.
   if (from === 'acceptance' && toStatus === 'planning') {
@@ -1763,6 +1773,11 @@ function createSprint({ projectId, name, goal, days }) {
   if (project && (project.status === 'registered' || project.status === 'triaged')) {
     return { ok: false, reason: 'illegal_project_transition', errors: [`P1: a project in ${project.status} may not have an active sprint — plan the project first`] };
   }
+  // A closed project may not take a new sprint either: an active sprint under
+  // a closed project is the defect the project's own close exists to prevent.
+  if (project && (project.status === 'done' || project.status === 'cancelled')) {
+    return { ok: false, reason: 'illegal_project_transition', errors: [`a project in ${project.status} may not have an active sprint — the project is closed`] };
+  }
   const now = Date.now();
   // Opening a sprint closes the previous one — a project has one active sprint.
   for (const s of d.sprints) {
@@ -1808,6 +1823,30 @@ function closeSprint(sprintId, opts = {}) {
   logActivity('Orchestrator', `closed sprint "${s.name}"${reason ? ` — ${reason}` : ''}`);
   save();
   return { ok: true, sprint: s };
+}
+
+/**
+ * Close the active sprints of a project that is leaving the board.
+ *
+ * A sprint outlives its project otherwise: the project reaches done or
+ * cancelled, its sprint stays active, and the board shows an active sprint
+ * under a closed project. The close happens in the project's own transition
+ * and in that transition's write, so the two can never disagree.
+ *
+ * The fields are the ones `closeSprint()` writes — `completed` status, a
+ * `completedAt` stamp and a `closedReason` naming the project that closed.
+ */
+function closeProjectSprints(d, project, toStatus, now) {
+  const closed = [];
+  for (const s of d.sprints) {
+    if (s.projectId !== project.id || s.status !== 'active') continue;
+    s.status = 'completed';
+    s.completedAt = now;
+    s.closedReason = `project "${project.name || project.id}" reached ${toStatus}`;
+    logActivity('Orchestrator', `closed sprint "${s.name}" — ${s.closedReason}`);
+    closed.push(s);
+  }
+  return closed;
 }
 
 // ---------------------------------------------------------------------- tasks
@@ -3289,6 +3328,7 @@ module.exports = {
   createProject,
   createSprint,
   closeSprint,
+  activeSprint,
   createTask,
   assignTask,
   dispatchBacklog,

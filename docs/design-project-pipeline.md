@@ -209,6 +209,12 @@ Additive only — no existing field changes meaning.
 - **P1** — A project in `registered`/`triaged` has no active sprint. Enforced
   where a sprint is opened — `createSprint()` refuses — and by the transition
   guard; `closeSprint()` is the way to end a sprint.
+- **P1b** — A sprint never outlives its project. A project that reaches `done`
+  or `cancelled` closes its active sprint in the same transition, and
+  `activeSprint()` hands out only a sprint whose status is `active`, so a
+  closed project takes no new work into a dead sprint. Enforced in
+  `agency.js` (`transitionProject()`, `closeProjectSprints()`,
+  `activeSprint()`), not by a hand-fix of the rows that predate it.
 - **P2** — A project leaves `triaged` only if `acceptanceCriteria.length > 0` and
   every criterion has non-empty falsifiable `text`.
 - **P3** — A task reaches `done` only if `deliverable.summary` is set.
