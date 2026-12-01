@@ -195,7 +195,7 @@ const ACCEPTANCE = [
 const RISK = {
   maxPositionPct: 0.2,          // one instrument may not exceed 20% of NAV
   maxGrossExposurePct: 1.0,     // total notional may not exceed 100% of NAV
-  maxLeverage: 2.0,             // notional / NAV ceiling
+  maxLeverage: 2.0,             // capital committed at risk / NAV ceiling
   maxDrawdownPct: 0.25,         // peak-to-trough NAV loss that stops new risk
   maxDailyLossPct: 0.05,        // a day may not lose more than 5% of NAV
   maxOpenPositions: 6,

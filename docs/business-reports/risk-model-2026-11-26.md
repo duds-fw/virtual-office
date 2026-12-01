@@ -119,3 +119,25 @@ A single recorded order on a day whose measured `dailyChangePct` is at or past �
 No limit was changed — this review is proposals only, and the limits in
 `business-config.js` remain as enforced by `risk-engine.js`. The book is
 simulated: simulated capital, no live broker, no real money.
+
+## Outcome (recorded 2026-12-02)
+
+The owner answered `dec_s4umv` — *"Make the code match the mandate"* — and the
+office has implemented and tested every gap this review raised. The limits
+themselves were not moved; the code now enforces what the mandate already said.
+
+| # | Gap | Closed by |
+| --- | --- | --- |
+| 1 | no early warning on the daily loss | `near_daily_loss` warning added at the same 0.8 ratio the other warnings use (`4d6d0cd`) |
+| 2 | `max_leverage` (2x) cannot fire | leverage now measures the capital committed at risk (what the office paid for the units it holds) over NAV, so it fires when the market has fallen under the book — independently of the whole-book rule, and never looser than it |
+| 3 | the kill switch stops risk-reducing orders | the switch stops new risk only; a close passes under it (`9a0c629`) |
+| 4 | `priceable` also blocks exits | a close the market cannot price is filled at the price the book carries for the position, recorded as `measured.priceSource = "book_value"` and warned about; an order that opens risk still needs a real price |
+| 5 | `approved_strategy` is skipped on a same-side add | a same-side add needs a promoted strategy behind it, exactly as an opening does (`d4a7923`) |
+| 6 | seven rules have no named test | every rule the engine carries is named by a case in `tools/business_test.js` (253 checks, 0 failed) |
+| 7 | drawdown is never recorded on the order | `measured.drawdownPct` travels with every approval (`4d6d0cd`) |
+| 8 | no standing-position sweep | the standing risk patrol reports every open position against the limits it is measured against |
+
+One rule was widened while the gaps were closed, because the mandate asks for it: a
+risk-reducing order is not blocked by the per-instrument, whole-book or leverage limits.
+A position that has grown past a cap has to be cut, and the only way to cut it is to let
+the order out.

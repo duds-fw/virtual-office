@@ -111,6 +111,75 @@ function seededCloses(symbol, quote) {
   return closes;
 }
 
+/** The cache file the office reads an instrument's series from. */
+function cacheFileFor(spec) {
+  return path.join(
+    market.CACHE_DIR,
+    `${spec.provider}-${spec.symbol.replace(/[^A-Za-z0-9._-]/g, '_')}.json`
+  );
+}
+
+/** The series the harness writes for one instrument, ending at a quote. */
+function seededBars(symbol, quoteUsd) {
+  const closes = seededCloses(symbol, quoteUsd);
+  const bars = [];
+  const now = Date.now();
+  for (let i = closes.length - 1; i >= 0; i -= 1) {
+    const c = closes[i];
+    bars.push({ t: now - i * 24 * 3600 * 1000, o: c, h: c * 1.01, l: c * 0.99, c, v: 1000 });
+  }
+  return bars;
+}
+
+/**
+ * Re-seed one instrument at a different quote.
+ *
+ * The harness needs a market that has moved under a position, to measure
+ * what the book does when the value it paid for is no longer the value the
+ * market says. The path is the same deterministic one the harness seeds
+ * everywhere else, so the series stays one the integrity check accepts.
+ */
+function seedQuote(symbol, quoteUsd) {
+  const spec = market.universe().find((s) => s.symbol === symbol);
+  if (!spec) return false;
+  fs.writeFileSync(
+    cacheFileFor(spec),
+    JSON.stringify({
+      symbol: spec.symbol,
+      market: spec.market,
+      provider: spec.provider,
+      currency: spec.currency,
+      fetchedAt: Date.now(),
+      bars: seededBars(symbol, quoteUsd),
+    }),
+    'utf8'
+  );
+  return true;
+}
+
+/**
+ * Take an instrument's price away, the way a dead feed takes it away: the
+ * cache still holds the instrument, but no bar, so the office has no current
+ * price for it and cannot fill.
+ */
+function clearQuote(symbol) {
+  const spec = market.universe().find((s) => s.symbol === symbol);
+  if (!spec) return false;
+  fs.writeFileSync(
+    cacheFileFor(spec),
+    JSON.stringify({
+      symbol: spec.symbol,
+      market: spec.market,
+      provider: spec.provider,
+      currency: spec.currency,
+      fetchedAt: Date.now(),
+      bars: [],
+    }),
+    'utf8'
+  );
+  return true;
+}
+
 function seedPrices() {
   const dir = market.CACHE_DIR;
   fs.mkdirSync(dir, { recursive: true });
@@ -118,21 +187,9 @@ function seedPrices() {
   for (const spec of market.universe()) {
     if (!spec.enabled) continue;
     const quote = QUOTE_USD;
-    const closes = seededCloses(spec.symbol, quote);
-    const bars = [];
-    for (let i = closes.length - 1; i >= 0; i -= 1) {
-      const c = closes[i];
-      bars.push({
-        t: now - i * 24 * 3600 * 1000,
-        o: c,
-        h: c * 1.01,
-        l: c * 0.99,
-        c,
-        v: 1000,
-      });
-    }
+    const bars = seededBars(spec.symbol, quote);
     fs.writeFileSync(
-      path.join(dir, `${spec.provider}-${spec.symbol.replace(/[^A-Za-z0-9._-]/g, '_')}.json`),
+      cacheFileFor(spec),
       JSON.stringify({
         symbol: spec.symbol,
         market: spec.market,
@@ -1500,6 +1557,7 @@ console.log('\nAC16 the series carries the session that has just closed');
   .then(() => alphavantageSection())
   .then(() => evidenceSection())
   .then(() => riskMeasurementSection())
+  .then(() => riskExitPathSection())
   .then(
     () => {
       console.log(`\n${pass} passed, ${fail} failed`);
@@ -1903,11 +1961,12 @@ function riskMeasurementSection() {
   }
 
   // --- leverage ----------------------------------------------------------
-  // Under the shipped limits this rule cannot fire: gross and leverage are
-  // the same number (`postGross / nav`), and the whole-book rule at 1.0
-  // binds before the 2x line does. The case lowers the ceiling inside
-  // itself to reach the rule's code path, and puts the shipped limit back
-  // before any later case reads it.
+  // The rule measures the capital committed at risk against net asset
+  // value: what the office paid for the units it holds, over what it owns.
+  // It is a real control now, and the case that proves it is the case below
+  // it, where the market has fallen under the book. This case reaches the
+  // rule's code path by lowering the ceiling inside itself and puts the
+  // shipped limit back before any later case reads it.
   {
     portfolio.reset();
     const shipped = config.risk.maxLeverage;
@@ -2002,5 +2061,195 @@ function riskMeasurementSection() {
     check('the measured drawdown is the account\'s drawdown',
       res.verdict.measured.drawdownPct === acct.drawdownPct,
       JSON.stringify(res.verdict.measured));
+  }
+}
+
+/**
+ * The owner's answered decision `dec_s4umv`: the code must match the
+ * mandate.
+ *
+ * Three promises were made and each one is measured here:
+ *
+ *   1. a close passes under the kill switch        (risk-engine.js)
+ *   2. a close passes under a stale price          (risk-engine.js)
+ *   3. the 2x line is a real control, not dead text (portfolio.js)
+ *
+ * And the rule that carries all three: a risk-reducing order is never
+ * blocked by a limit that only limits new risk.
+ */
+function riskExitPathSection() {
+  console.log('\nAC3  the exit path: the code matches the mandate');
+
+  // --- a close under a stale price ---------------------------------------
+  // The feed for the instrument the office holds goes quiet: the cache still
+  // holds the instrument, but no bar, so there is no current price. The
+  // office must still be able to cut what it carries — a position it cannot
+  // value is a position it cannot close.
+  {
+    portfolio.reset();
+    promoteGoodStrategy('strat_stale_price');
+
+    clearQuote('AAPL');
+    const blind = riskEngine.submitOrder({
+      symbol: 'AAPL', market: 'equities', side: 'buy', units: 0.1,
+      strategyId: 'strat_stale_price', reason: 'harness',
+    });
+    check('an order that opens risk still needs a price',
+      blind.ok === false && blind.verdict.violations.some((v) => v.rule === 'priceable'),
+      JSON.stringify(blind.verdict && blind.verdict.violations.map((v) => v.rule)));
+
+    seedPrices();
+    const opened = riskEngine.submitOrder({
+      symbol: 'AAPL', market: 'equities', side: 'buy', units: 0.1,
+      strategyId: 'strat_stale_price', reason: 'harness',
+    });
+    check('the position is open', opened.ok === true,
+      JSON.stringify(opened.verdict && opened.verdict.violations.map((v) => v.rule)));
+    const pos = portfolio.positionOf(portfolio.load(), 'AAPL');
+    const entry = pos.avgPriceIdr;
+
+    clearQuote('AAPL');
+    const close = riskEngine.submitOrder({
+      symbol: 'AAPL', market: 'equities', side: 'sell', units: pos.units,
+      strategyId: 'strat_stale_price', reason: 'cut the loss the feed cannot price',
+    });
+    check('a close passes under a stale price', close.ok === true,
+      JSON.stringify(close.verdict && close.verdict.violations.map((v) => v.rule)));
+    check('the close says where its price came from',
+      close.verdict.measured.priceSource === 'book_value',
+      String(close.verdict.measured.priceSource));
+    check('the office is told the market could not price it',
+      close.verdict.warnings.some((w) => w.rule === 'stale_price'),
+      JSON.stringify(close.verdict.warnings.map((w) => w.rule)));
+    check('the close was filled at the price the book carried',
+      close.fill.priceIdr === entry, `${close.fill.priceIdr} against ${entry}`);
+    check('the position is gone', portfolio.positionOf(portfolio.load(), 'AAPL') === null);
+    seedPrices();
+  }
+
+  // --- the leverage line is a real control --------------------------------
+  // Five positions, each 19.2% of a million rupiah, and a market that has
+  // since fallen by 80%: the office committed 960,000 IDR for units the
+  // market now says are worth 192,000. The capital at risk is four times
+  // what the owner has left, while the market value of the book is a
+  // fraction of NAV — so the whole-book rule has nothing to say about it.
+  // Only the leverage line objects, and it objects on its own.
+  {
+    portfolio.reset();
+    promoteGoodStrategy('strat_leverage');
+    const held = ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL'];
+    let opened = 0;
+    for (const symbol of held) {
+      const res = riskEngine.submitOrder({
+        symbol, market: 'equities', side: 'buy', units: 0.12,
+        strategyId: 'strat_leverage', reason: 'harness',
+      });
+      if (res.ok) opened += 1;
+    }
+    check('five positions are open', opened === 5, String(opened));
+
+    const atEntry = portfolio.account();
+    check('the book committed 960,000 IDR at cost',
+      Math.abs(atEntry.committedNotional - 960_000) < 1, String(atEntry.committedNotional));
+
+    for (const symbol of held) seedQuote(symbol, 20); // 100 USD -> 20 USD
+    const crashed = portfolio.account();
+    check('the market fell and the capital at risk did not',
+      Math.abs(crashed.committedNotional - atEntry.committedNotional) < 1 &&
+        crashed.leverage > config.risk.maxLeverage,
+      JSON.stringify({ committed: crashed.committedNotional, leverage: crashed.leverage }));
+    check('the whole-book rule has nothing to say about that book',
+      crashed.gross / crashed.nav < config.risk.maxGrossExposurePct,
+      String(crashed.gross / crashed.nav));
+
+    // The peak is now the current NAV, so the refusal below is the leverage
+    // line's and not the drawdown's.
+    const state = portfolio.load();
+    state.peakNav = crashed.nav;
+    portfolio.save(state);
+
+    const res = riskEngine.submitOrder({
+      symbol: 'META', market: 'equities', side: 'buy', units: 0.02,
+      strategyId: 'strat_leverage', reason: 'harness',
+    });
+    check('the leverage line refuses an order that adds risk',
+      res.ok === false && res.verdict.violations.some((v) => v.rule === 'max_leverage'),
+      JSON.stringify(res.verdict.violations.map((v) => v.rule)));
+    check('the leverage line refuses it on its own',
+      JSON.stringify(res.verdict.violations.map((v) => v.rule)) === JSON.stringify(['max_leverage']),
+      JSON.stringify(res.verdict.violations.map((v) => v.rule)));
+    check('the measured leverage is the capital at risk over NAV',
+      Math.abs(res.verdict.measured.postLeverage - res.verdict.measured.postCommittedNotionalIdr / crashed.nav) < 1e-9,
+      String(res.verdict.measured.postLeverage));
+    seedPrices();
+  }
+
+  // --- the exposure caps do not block a reduce ----------------------------
+  // The office holds more of one instrument than the per-instrument limit
+  // allows: the position is 80% of NAV because NAV has fallen since it was
+  // opened. Cutting it is the only way back inside the limit, so no limit
+  // that only limits new risk may stand in the way.
+  {
+    portfolio.reset();
+    promoteGoodStrategy('strat_reduce_caps');
+    const state = portfolio.load();
+    state.cash = 100_000;
+    state.positions = [
+      { symbol: 'AAPL', market: 'equities', side: 'buy', units: 0.25, avgPriceIdr: 1_600_000 },
+    ];
+    portfolio.save(state);
+    const acct = portfolio.account();
+    check('the position is past the per-instrument limit',
+      acct.nav > 0 && Math.abs(acct.positions[0].valueIdr) / acct.nav > config.risk.maxPositionPct,
+      String(Math.abs(acct.positions[0].valueIdr) / acct.nav));
+
+    const open = riskEngine.checkOrder({
+      symbol: 'AAPL', market: 'equities', side: 'buy', units: 0.1,
+      strategyId: 'strat_reduce_caps', reason: 'harness',
+    });
+    check('adding to it is refused',
+      open.allowed === false && open.violations.some((v) => v.rule === 'max_position_pct'),
+      JSON.stringify(open.violations.map((v) => v.rule)));
+
+    const close = riskEngine.checkOrder({
+      symbol: 'AAPL', market: 'equities', side: 'sell', units: 0.005,
+      strategyId: 'strat_reduce_caps', reason: 'cut it back inside the limit',
+    });
+    check('cutting it is not refused by the per-instrument limit',
+      close.allowed === true, JSON.stringify(close.violations.map((v) => v.rule)));
+    check('the cut was measured as risk-reducing',
+      close.measured.reduceOnly === true, JSON.stringify(close.measured));
+  }
+
+  // --- the leverage line does not block a reduce either -------------------
+  // A book whose capital at risk is five times what the owner has left: the
+  // office may not add to it, and it may always cut it.
+  {
+    portfolio.reset();
+    promoteGoodStrategy('strat_leverage_reduce');
+    const state = portfolio.load();
+    state.cash = 0;
+    state.positions = [
+      { symbol: 'AAPL', market: 'equities', side: 'buy', units: 0.05, avgPriceIdr: 8_000_000 },
+    ];
+    portfolio.save(state);
+    const acct = portfolio.account();
+    check('the capital at risk is five times what the owner has left',
+      acct.leverage > config.risk.maxLeverage, String(acct.leverage));
+
+    const open = riskEngine.checkOrder({
+      symbol: 'AAPL', market: 'equities', side: 'buy', units: 0.01,
+      strategyId: 'strat_leverage_reduce', reason: 'harness',
+    });
+    check('the leverage line refuses an order that adds risk',
+      open.allowed === false && open.violations.some((v) => v.rule === 'max_leverage'),
+      JSON.stringify(open.violations.map((v) => v.rule)));
+
+    const close = riskEngine.checkOrder({
+      symbol: 'AAPL', market: 'equities', side: 'sell', units: 0.01,
+      strategyId: 'strat_leverage_reduce', reason: 'cut it',
+    });
+    check('the leverage line does not refuse a close',
+      close.allowed === true, JSON.stringify(close.violations.map((v) => v.rule)));
   }
 }

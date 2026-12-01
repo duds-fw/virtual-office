@@ -110,7 +110,29 @@ function checkOrder(intent, { account = null } = {}) {
   // the rule below can never disagree about it.
   const backing = backingStrategy(intent);
 
-  const price = portfolio.priceIdr(intent.symbol);
+  const state = portfolio.load();
+  const existing = portfolio.positionOf(state, intent.symbol);
+  // Only a close reduces: an opposite-side order whose units do not exceed
+  // the units held. Every other order — a new position, a same-side add, a
+  // flip past the units held — puts more exposure on the book than it had.
+  const reduces =
+    existing && existing.side !== intent.side && Math.abs(intent.units) <= existing.units + 1e-12;
+
+  // The price the order is measured at and filled at.
+  //
+  // A position the office holds can always be cut: a market that cannot
+  // price the symbol does not stop a close. The order falls back to the
+  // price the book carries for the position, the fallback is recorded on
+  // the order, and the office is told the market could not price it. An
+  // order that opens or enlarges risk still needs a real price — without
+  // one there is no notional to measure against a limit.
+  const marketPrice = portfolio.priceIdr(intent.symbol);
+  let price = marketPrice;
+  let priceSource = 'market';
+  if (!price && reduces) {
+    price = portfolio.fallbackPriceIdr(state, intent.symbol);
+    priceSource = price ? 'book_value' : 'none';
+  }
   if (!price) {
     violations.push({
       rule: 'priceable',
@@ -119,14 +141,14 @@ function checkOrder(intent, { account = null } = {}) {
     });
     return { allowed: false, violations, warnings, measured, backingStrategy: backing };
   }
-
-  const state = portfolio.load();
-  const existing = portfolio.positionOf(state, intent.symbol);
-  // Only a close reduces: an opposite-side order whose units do not exceed
-  // the units held. Every other order — a new position, a same-side add, a
-  // flip past the units held — puts more exposure on the book than it had.
-  const reduces =
-    existing && existing.side !== intent.side && Math.abs(intent.units) <= existing.units + 1e-12;
+  measured.priceSource = priceSource;
+  measured.priceIdr = price.idr;
+  if (priceSource !== 'market') {
+    warnings.push({
+      rule: 'stale_price',
+      detail: `no current price for ${intent.symbol}; the close is priced at the book's ${Math.round(price.idr)} IDR`,
+    });
+  }
 
   const notional = Math.abs(intent.units * price.idr);
   measured.orderNotionalIdr = notional;
@@ -216,13 +238,17 @@ function checkOrder(intent, { account = null } = {}) {
   }
 
   // --- one position ----------------------------------------------------
+  // The measured figure is recorded whatever the order is, so the approval
+  // carries the evidence either way. The limit itself never blocks a
+  // reduce: a position that has grown past the cap has to be cut, and the
+  // only way to cut it is to let the order out.
   const positionValue = existing ? Math.abs(existing.units * price.idr) : 0;
   const postPositionValue = reduces
     ? Math.max(0, positionValue - notional)
     : positionValue + notional;
   const positionPct = acct.nav > 0 ? postPositionValue / acct.nav : 1;
   measured.postPositionPctOfNav = positionPct;
-  if (positionPct > limits.maxPositionPct + 1e-9) {
+  if (!reduces && positionPct > limits.maxPositionPct + 1e-9) {
     violations.push({
       rule: 'max_position_pct',
       severity: 'violation',
@@ -236,7 +262,7 @@ function checkOrder(intent, { account = null } = {}) {
   const postGross = acct.gross - (reduces ? notional : 0) + (reduces ? 0 : notional);
   const grossPct = acct.nav > 0 ? postGross / acct.nav : 1;
   measured.postGrossPctOfNav = grossPct;
-  if (grossPct > limits.maxGrossExposurePct + 1e-9) {
+  if (!reduces && grossPct > limits.maxGrossExposurePct + 1e-9) {
     violations.push({
       rule: 'max_gross_exposure',
       severity: 'violation',
@@ -245,13 +271,34 @@ function checkOrder(intent, { account = null } = {}) {
       limit: limits.maxGrossExposurePct,
     });
   }
-  const leverage = acct.nav > 0 ? postGross / acct.nav : 0;
+
+  // --- leverage: the capital committed at risk --------------------------
+  // Leverage is the capital the office has committed against the positions
+  // it holds — what it paid for the units it still holds — measured against
+  // net asset value. It is not the market value of the book: a position
+  // that has fallen is still capital at risk, and that is exactly what this
+  // limit is for.
+  //
+  // The whole-book rule above caps the market value of the book at 100% of
+  // NAV. This line bites when the market has fallen far enough that the
+  // capital behind the positions is more than twice what the owner has
+  // left — a book that can no longer be unwound without the loss
+  // compounding. It adds a backstop; it never loosens the ceiling above,
+  // because both limits have to hold.
+  const committed = Number(acct.committedNotional) || 0;
+  const committedDelta = reduces
+    ? -Math.abs(intent.units * existing.avgPriceIdr)
+    : notional;
+  const postCommitted = committed + committedDelta;
+  const leverage = acct.nav > 0 ? postCommitted / acct.nav : 0;
+  measured.committedNotionalIdr = committed;
+  measured.postCommittedNotionalIdr = postCommitted;
   measured.postLeverage = leverage;
-  if (leverage > limits.maxLeverage + 1e-9) {
+  if (!reduces && leverage > limits.maxLeverage + 1e-9) {
     violations.push({
       rule: 'max_leverage',
       severity: 'violation',
-      detail: `leverage would be ${leverage.toFixed(2)}x; the limit is ${limits.maxLeverage}x`,
+      detail: `capital committed at risk would be ${leverage.toFixed(2)}x NAV; the limit is ${limits.maxLeverage}x`,
       value: leverage,
       limit: limits.maxLeverage,
     });
@@ -316,6 +363,11 @@ function checkOrder(intent, { account = null } = {}) {
     warnings,
     measured,
     checkedAt: Date.now(),
+    // The price the check measured the order at, and where that price came
+    // from. It travels to the fill so the order that was measured is the
+    // order that is booked.
+    price,
+    priceSource,
     // The strategy that stands behind the order, and the promotion the check
     // saw. It travels with the approval, so the order carries its own
     // evidence.
@@ -340,6 +392,10 @@ function submitOrder(intent, { source = 'office' } = {}) {
   }
   const result = portfolio.executeOrder(intent, {
     source,
+    // The price the check measured the order at. A close the market cannot
+    // price is filled at the price the check resolved, so the approval and
+    // the fill cannot disagree.
+    price: verdict.price,
     riskApproval: {
       checkedAt: verdict.checkedAt,
       warnings: verdict.warnings,
@@ -379,6 +435,7 @@ if (require.main === module) {
           cash: acct.cash,
           gross: acct.gross,
           grossPctOfNav: acct.nav > 0 ? acct.gross / acct.nav : 0,
+          committedNotional: acct.committedNotional,
           leverage: acct.leverage,
           drawdownPct: acct.drawdownPct,
           dailyChangePct: daily.percent,

@@ -1111,6 +1111,10 @@ function accountSnapshot(decisions = [], promotions = [], demotions = []) {
       cash: acct.cash,
       gross: acct.gross,
       net: acct.net,
+      // The capital committed at risk: what the office paid for the units it
+      // holds. `leverage` is this over nav, and it is not the market value of
+      // the book — a position that has fallen is still capital at risk.
+      committedNotional: acct.committedNotional,
       leverage: acct.leverage,
       realizedPnl: acct.realizedPnl,
       feesPaid: acct.feesPaid,
@@ -1122,6 +1126,10 @@ function accountSnapshot(decisions = [], promotions = [], demotions = []) {
       market: p.market,
       side: p.side,
       units: p.units,
+      // The average the office paid: the cost basis the leverage limit is
+      // measured on, and the price a close falls back to when the market
+      // cannot price the symbol.
+      avgPriceIdr: p.avgPriceIdr,
       priceIdr: p.priceIdr,
       valueIdr: p.valueIdr,
       unrealisedPnlIdr: p.unrealisedPnlIdr,

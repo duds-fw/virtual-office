@@ -3567,6 +3567,7 @@ const server = http.createServer(async (req, res) => {
       cash: acct.cash,
       gross: acct.gross,
       grossPctOfNav: acct.nav > 0 ? acct.gross / acct.nav : 0,
+      committedNotional: acct.committedNotional,
       leverage: acct.leverage,
       drawdownPct: acct.drawdownPct,
       dailyChangePct: daily.percent,

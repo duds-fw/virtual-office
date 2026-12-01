@@ -140,6 +140,30 @@ function priceTable() {
   return table;
 }
 
+/**
+ * The price a close is filled at when the market cannot price the symbol.
+ *
+ * The office must always be able to cut a position it holds, even when the
+ * feed has no price for it — a position it cannot value is a position it
+ * cannot close, and that is how a loss becomes permanent.
+ *
+ * The fallback is the price the book already carries for that position: the
+ * average the office paid for the units it holds. Net asset value is stated
+ * at that price whenever the market cannot say otherwise, so closing at it
+ * realises the profit or loss the book already shows and moves nothing
+ * else. A fill at any other price would change net asset value by a
+ * difference no market produced.
+ *
+ * Returns null when the office holds no position in the symbol, because
+ * then there is no book value to fall back to.
+ */
+function fallbackPriceIdr(state, symbol) {
+  const p = positionOf(state, symbol);
+  if (!p || !Number.isFinite(p.avgPriceIdr)) return null;
+  const spec = market.universe().find((s) => s.symbol === symbol);
+  return { idr: p.avgPriceIdr, quote: null, currency: (spec && spec.currency) || 'USD' };
+}
+
 // ------------------------------------------------------------------ account
 
 function positionOf(state, symbol) {
@@ -149,9 +173,15 @@ function positionOf(state, symbol) {
 /**
  * The account as it stands, valued at current prices.
  *
- * `nav` is what the owner has. `gross` is total notional, `net` is long
- * minus short, and `leverage` is gross over nav — the number the risk
- * engine caps.
+ * `nav` is what the owner has. `gross` is the market value of the book,
+ * `net` is long minus short, and `leverage` is the capital committed at
+ * risk over nav — what the office paid for the units it still holds, against
+ * what it owns.
+ *
+ * Leverage is deliberately not the market value of the book. A position that
+ * has fallen is still capital at risk, and the limit that is meant to stop
+ * the office has to see it: the market value of a book that has lost half
+ * its worth looks smaller, not more dangerous.
  */
 function account() {
   const state = load();
@@ -159,6 +189,7 @@ function account() {
   let positionsValue = 0;
   let gross = 0;
   let net = 0;
+  let committedNotional = 0;
   const positions = state.positions.map((p) => {
     const price = prices[p.symbol] ?? p.avgPriceIdr;
     const value = p.units * price;
@@ -166,6 +197,11 @@ function account() {
     positionsValue += signed;
     gross += Math.abs(value);
     net += signed;
+    // The capital committed at cost: what the office paid for the units it
+    // still holds, at the average it paid. This is the quantity the leverage
+    // limit measures, and the price the book falls back to when the market
+    // cannot price a position.
+    committedNotional += Math.abs(p.units * p.avgPriceIdr);
     return {
       ...p,
       priceIdr: price,
@@ -179,9 +215,13 @@ function account() {
     positions,
     positionsValue,
     gross,
+    committedNotional,
     net,
     nav,
-    leverage: nav > 0 ? gross / nav : 0,
+    // Capital committed at risk over net asset value. A flat book is 0x; a
+    // book that has lost half its worth while the positions it paid for are
+    // unchanged is 2x.
+    leverage: nav > 0 ? committedNotional / nav : 0,
     realizedPnl: state.realizedPnl,
     feesPaid: state.feesPaid,
     peakNav: state.peakNav,
@@ -332,14 +372,19 @@ function recordRefusal(intent = {}, verdict = {}, { source = 'office' } = {}) {
  * honest thing to fill at is the price the market last printed, and the
  * cost model charges the spread and slippage on top, so a simulated fill is
  * never better than the real one would be.
+ *
+ * A close that the risk engine could price but the market cannot is filled
+ * at the price the engine resolved, so the order that was measured is the
+ * order that is booked. Without that, an approved exit would be measured at
+ * one price and refused at another.
  */
-function executeOrder(intent, { source = 'office', riskApproval = null } = {}) {
+function executeOrder(intent, { source = 'office', riskApproval = null, price = null } = {}) {
   const state = load();
-  const price = priceIdr(intent.symbol);
-  if (!price) {
+  const fillPrice = price || priceIdr(intent.symbol);
+  if (!fillPrice) {
     return { ok: false, reason: 'no_price', symbol: intent.symbol };
   }
-  const notional = Math.abs(intent.units * price.idr);
+  const notional = Math.abs(intent.units * fillPrice.idr);
 
   // A trade that only reduces an existing position is never blocked for
   // being small: the floor exists to stop rounding noise, not to stop the
@@ -360,7 +405,7 @@ function executeOrder(intent, { source = 'office', riskApproval = null } = {}) {
     reason: intent.reason || '',
     source,
     status: 'filled',
-    priceIdr: price.idr,
+    priceIdr: fillPrice.idr,
     notionalIdr: notional,
     createdAt: Date.now(),
     riskApproval,
@@ -379,8 +424,8 @@ function executeOrder(intent, { source = 'office', riskApproval = null } = {}) {
     market: order.market,
     side: intent.side,
     units: intent.units,
-    priceIdr: price.idr,
-    currency: price.currency,
+    priceIdr: fillPrice.idr,
+    currency: fillPrice.currency,
     at: Date.now(),
   };
   applyFill(state, fill);
@@ -565,6 +610,7 @@ module.exports = {
   account,
   priceIdr,
   priceTable,
+  fallbackPriceIdr,
   positionOf,
   executeOrder,
   executeOrderAsync,

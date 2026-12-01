@@ -56,15 +56,24 @@ order. No agent can raise one, and no report may claim a limit is looser than it
 | --- | --- |
 | One instrument | 20% of NAV |
 | One order | 20% of NAV |
-| Whole book | 100% of NAV, 2x leverage |
+| Whole book | 100% of NAV at market value |
+| Leverage | 2x — capital committed at risk over NAV |
 | Drawdown | 25% peak-to-trough stops new risk |
 | A day | may not lose 5% of NAV |
 | Open positions | 6 |
 | Trades a day | 20 |
 | Minimum order | 5,000 IDR |
 
+The two book-level limits measure different things and both hold. The whole-book limit
+measures what the positions are worth now; the leverage limit measures what the office
+committed against them — what it paid for the units it still holds — over what it owns. A
+position that has fallen is still capital at risk, so the leverage line is the one that
+bites when the market has moved against the book.
+
 A rule that reduces risk is never blocked by a limit that only limits new risk: the office
-can always cut a position it holds.
+can always cut a position it holds. That includes the kill switch, the exposure limits, and
+the price itself: a close the market cannot price is filled at the price the book already
+carries for the position, and the order records that it was priced that way.
 
 ## 5. The daily loop
 

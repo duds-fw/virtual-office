@@ -336,7 +336,7 @@ function dailyDigest(board) {
     `  Drawdown ${esc(pct(d.risk.drawdownPct, 1))} / ${esc(pct(d.risk.maxDrawdownPct, 0))} · Gross ${esc(pct(d.risk.grossPct, 1))} / ${esc(pct(d.risk.maxGrossPct, 0))}`
   );
   lines.push(
-    `  Leverage ${esc(d.risk.leverage.toFixed(2))}x / ${esc(d.risk.maxLeverage)}x · Positions ${esc(d.risk.openPositions)} / ${esc(d.risk.maxOpenPositions)} · Trades today ${esc(d.risk.tradesToday)} / ${esc(d.risk.maxDailyTrades)}`
+    `  Leverage, committed ${esc(d.risk.leverage.toFixed(2))}x / ${esc(d.risk.maxLeverage)}x · Positions ${esc(d.risk.openPositions)} / ${esc(d.risk.maxOpenPositions)} · Trades today ${esc(d.risk.tradesToday)} / ${esc(d.risk.maxDailyTrades)}`
   );
   lines.push(`  Kill switch: ${d.risk.killSwitch ? 'ENGAGED — no new risk' : 'off'}`);
   lines.push('');
@@ -584,7 +584,7 @@ function weeklyReport(board) {
   lines.push('## Risk');
   lines.push('');
   lines.push(`- Gross exposure ${pct(d.risk.grossPct, 1)} of NAV (limit ${pct(d.risk.maxGrossPct, 0)})`);
-  lines.push(`- Leverage ${d.risk.leverage.toFixed(2)}x (limit ${d.risk.maxLeverage}x)`);
+  lines.push(`- Leverage, capital committed at risk ${d.risk.leverage.toFixed(2)}x (limit ${d.risk.maxLeverage}x)`);
   lines.push(`- Drawdown ${pct(d.risk.drawdownPct, 1)} (limit ${pct(d.risk.maxDrawdownPct, 0)})`);
   lines.push(`- Open positions ${d.risk.openPositions} of ${d.risk.maxOpenPositions} · trades today ${d.risk.tradesToday} of ${d.risk.maxDailyTrades}`);
   lines.push(`- Kill switch ${d.risk.killSwitch ? 'ENGAGED' : 'off'}`);
@@ -666,7 +666,7 @@ function weeklyDigest(board) {
   lines.push('');
   lines.push('<b>Risk</b>');
   lines.push(
-    `  Gross ${esc(pct(d.risk.grossPct, 1))} / ${esc(pct(d.risk.maxGrossPct, 0))} · Leverage ${esc(d.risk.leverage.toFixed(2))}x / ${esc(d.risk.maxLeverage)}x · Drawdown ${esc(pct(d.risk.drawdownPct, 1))} / ${esc(pct(d.risk.maxDrawdownPct, 0))}`
+    `  Gross ${esc(pct(d.risk.grossPct, 1))} / ${esc(pct(d.risk.maxGrossPct, 0))} · Leverage, committed ${esc(d.risk.leverage.toFixed(2))}x / ${esc(d.risk.maxLeverage)}x · Drawdown ${esc(pct(d.risk.drawdownPct, 1))} / ${esc(pct(d.risk.maxDrawdownPct, 0))}`
   );
   lines.push(
     `  Positions ${esc(d.risk.openPositions)} / ${esc(d.risk.maxOpenPositions)} · Trades today ${esc(d.risk.tradesToday)} / ${esc(d.risk.maxDailyTrades)} · Kill switch ${d.risk.killSwitch ? 'ENGAGED' : 'off'}`
