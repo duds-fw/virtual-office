@@ -1784,11 +1784,41 @@ function phaseFromText(text = '') {
 }
 
 /**
+ * This office's own session tree.
+ *
+ * The OpenCode server on this host is shared by more than one office, so the
+ * session list answers for every office's sessions and not for this one's
+ * alone. A session is this office's work when it descends from this office's
+ * own autopilot session (state/autopilot_session.json); a session under any
+ * other root belongs to another office, and recording it here would put
+ * another office's work in this office's permanent journal.
+ *
+ * The root is seeded even when the list does not carry it: a list that was
+ * truncated still names the parent of a child, and the child is the office's
+ * own because its parent is.
+ */
+function officeSessionIds(sessions) {
+  const root = autopilotSessionID();
+  if (!root) return new Set();
+  const own = new Set([root]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const s of sessions || []) {
+      if (!s || !s.id || own.has(s.id)) continue;
+      if (s.parentID && own.has(s.parentID)) { own.add(s.id); grew = true; }
+    }
+  }
+  return own;
+}
+
+/**
  * Subagents the office has seen.
  *
  * A child session is a subagent the engine spawned. The office records the
  * spawn when it sees it, so the journal carries the event instead of a
- * transcript being scraped for it later (D9.3).
+ * transcript being scraped for it later (D9.3). The list is the host's and
+ * not the office's, so only this office's own spawns are recorded.
  */
 const seenSubagents = new Set(
   journal.read()
@@ -1797,8 +1827,10 @@ const seenSubagents = new Set(
 );
 
 function noteSubagents(sessions) {
+  const own = officeSessionIds(sessions);
   for (const s of sessions) {
     if (!s || !s.parentID || !s.id) continue;
+    if (!own.has(s.id)) continue;              // another office's session
     if (seenSubagents.has(s.id)) continue;
     seenSubagents.add(s.id);
     const agent = s.agent || 'subagent';
@@ -2322,33 +2354,44 @@ function noteProviderHealth(ok) {
 }
 
 /**
- * Sessions left in `running` are zombies when their parent is idle or failed —
- * they will never complete. They inflate the board and waste context.
+ * This office's own stuck children.
+ *
+ * A child whose parent failed or was interrupted will never complete: it
+ * inflates the board and wastes context. It is this office's problem only
+ * when the session is this office's own.
  */
-async function reapStuckSubagents() {
+function stuckSubagentsIn(sessions) {
+  const own = officeSessionIds(sessions);
+  const byId = new Map((sessions || []).map((s) => [s.id, s]));
+  const stuck = [];
+  for (const s of sessions || []) {
+    if (!s.parentID || s.outcome) continue;               // only unfinished children
+    if (!own.has(s.id)) continue;                         // another office's session
+    const parent = byId.get(s.parentID);
+    if (!parent) continue;
+    if (parent.outcome === 'failed' || parent.outcome === 'interrupted') {
+      stuck.push({ id: s.id, title: s.title, agent: s.agent, parent: parent.title });
+    }
+  }
+  return stuck;
+}
+
+/**
+ * The stuck children the office reports.
+ *
+ * The health route reads this, so it reports and it does not write. The
+ * journal is the record of what happened: a read that interrupted nothing
+ * must not claim that it reaped a session, and it must not write the same
+ * claim again on the next read. The office interrupts its own autopilot
+ * session elsewhere (recoverStuckAutopilot); nothing here reaps.
+ */
+async function stuckSubagents() {
   try {
     const raw = await runOpenCode(['api', 'session.list', '--param', 'limit=60']);
     const parsed = JSON.parse(raw);
     const sessions = parsed.data || [];
-    const byId = new Map(sessions.map((s) => [s.id, s]));
     noteSubagents(sessions);
-    const stuck = [];
-    for (const s of sessions) {
-      if (!s.parentID || s.outcome) continue;               // only unfinished children
-      const parent = byId.get(s.parentID);
-      if (!parent) continue;
-      if (parent.outcome === 'failed' || parent.outcome === 'interrupted') {
-        stuck.push({ id: s.id, title: s.title, agent: s.agent, parent: parent.title });
-        journal.append(journal.EVENT.SUBAGENT_REAPED, {
-          who: 'Orchestrator',
-          text: `reaped stuck subagent ${s.agent || 'subagent'} (${s.id}) - parent ${parent.title || parent.id}`,
-          sessionId: s.id,
-          agent: s.agent || null,
-          parent: s.parentID,
-        });
-      }
-    }
-    return stuck;
+    return stuckSubagentsIn(sessions);
   } catch (e) {
     return [];
   }
@@ -3611,7 +3654,7 @@ async function handleRequest(req, res) {
 
   if (pathname === '/api/agency/health' && req.method === 'GET') {
     const provider = await detectProviderHealth();
-    const stuck = await reapStuckSubagents();
+    const stuck = await stuckSubagents();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     return res.end(JSON.stringify({
       provider,
@@ -3837,6 +3880,8 @@ module.exports = {
   noteBudgetExhausted,
   noteProviderHealth,
   noteSubagents,
+  officeSessionIds,
+  stuckSubagentsIn,
   providerVerdict,
   errorOf,
   authenticateRequest,

@@ -494,6 +494,7 @@ The journal is append-only and on disk, separate from `state/agency.json`
 agent lifecycle event — delegation opened and closed, subagent spawned and
 reaped, provider unhealthy, budget exhausted — is written by the engine at the
 moment it happens. The scraped-transcript path is retired, not supplemented.
+- **The journal records this office's own work** (added 2026-12-02). The OpenCode server on this host is shared by more than one office, so `session.list` answers for every office's sessions and not for this one's alone. The engine journalled the other office's delegations as its own (`subagent.spawned` — "researcher spawned for *Review open positions*", "performance spawned for *Reconcile trades and cash*") and reported the other office's orphans as this office's stuck subagents. A session belongs to this office when it descends from this office's own autopilot session (`state/autopilot_session.json`); a session outside that tree is another office's business — the engine neither journals it, nor reports it, nor counts it. The tree is the office's own; the host's session list is not.
 
 ### D9.4 — Both owner channels stay; the engine's decision record is the authority
 
@@ -536,6 +537,8 @@ explicit write.
 This also keeps the monitor off the same event loop as `runAutonomyTick` and the
 OpenCode CLI spawn — a console that blocks behind the engine's own work cannot
 report on it.
+
+- **A read that reaps nothing reaps nothing** (added 2026-12-02). `GET /api/agency/health` called `reapStuckSubagents()`, which appended a `subagent.reaped` entry to the permanent journal on every read — two entries from one read at 01:45:10 — and named an action the office never took: it never interrupted the session it named. A monitor that writes is not a monitor, and a record that says the engine reaped a session it did not reap is a false record of what the engine did. The route now reports the office's own stuck children and writes nothing. The journal says the engine reaped a session only where the engine actually reaps one (`reapStaleGoalRuns()`, on the autonomy path).
 
 ### What this does not change
 

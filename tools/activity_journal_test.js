@@ -14,6 +14,9 @@
  *        dependence on the OpenCode session transcript
  *   AC5  a caller-supplied script payload is stored as inert data and is
  *        never interpolated into markup by any consumer
+ *   AC7  the office records only its own work: a session of another office
+ *        never reaches this office's journal, and reading the health route
+ *        never writes a reap into the permanent record
  *
  * Runs against an isolated state directory so it never touches live office
  * data, and drives a second office process on its own port for the endpoint.
@@ -30,6 +33,37 @@ const ROOT = path.join(__dirname, '..');
 // destroyed, whatever the environment says.
 const { prepareState } = require('./test-state');
 const STATE = prepareState('/tmp/agency-journal-test');
+
+// Where the stub for the OpenCode CLI lives, and where it keeps the session
+// list it answers with.
+const STUBS = '/tmp/agency-journal-stubs';
+const SESSIONS_FILE = path.join(STUBS, 'sessions.json');
+
+/**
+ * The two session trees the office under test can see.
+ *
+ * `ses_parent` is this office's own autopilot session, so the child under it
+ * and the grandchild under that child are this office's work — the grandchild
+ * is stuck, because its parent failed. `ses_foreign_parent` is another
+ * office's autopilot session on the same host, with the same shape: its child
+ * is stuck in exactly the same way, and it is not this office's business.
+ */
+const STUB_SESSIONS = [
+  { id: 'ses_parent', title: 'Virtual Office Autopilot', agent: 'orchestrator' },
+  { id: 'ses_office_child', parentID: 'ses_parent', title: 'office child', agent: 'build', outcome: 'failed' },
+  { id: 'ses_office_grandchild', parentID: 'ses_office_child', title: 'stuck office grandchild', agent: 'tester' },
+  { id: 'ses_foreign_parent', title: 'Virtual Office Autopilot', agent: 'orchestrator', outcome: 'failed' },
+  { id: 'ses_foreign_child', parentID: 'ses_foreign_parent', title: 'foreign child', agent: 'researcher' },
+];
+
+// The office reads its session list by shelling out to the OpenCode CLI, so
+// the list the office under test sees can only be decided by replacing that
+// CLI — and it is replaced before the office is loaded, so the office in this
+// process and the office on its own port see the same list. The live
+// office's binary is never called by this harness.
+const stubs = writeOpencodeStub();
+process.env.OPENCODE_BIN = stubs.opencode;
+process.env.AGENCY_JOURNAL_STUB_SESSIONS = SESSIONS_FILE;
 
 const journal = require(path.join(ROOT, 'activity-journal.js'));
 const agency = require(path.join(ROOT, 'agency.js'));
@@ -125,6 +159,46 @@ function isolatedOwnerToken() {
   }
 }
 
+/**
+ * The OpenCode CLI, replaced by a stub.
+ *
+ * The office reads its session list through OPENCODE_BIN, and what the office
+ * does with that list is the thing under test. The stub answers the session
+ * list with the list this harness decides, and every other call with
+ * something the office cannot use — so the office under test spends nothing,
+ * creates no session of its own, and never overwrites the autopilot session
+ * this harness wrote for it.
+ */
+function writeOpencodeStub() {
+  fs.mkdirSync(STUBS, { recursive: true });
+  const opencode = path.join(STUBS, 'opencode');
+  fs.writeFileSync(opencode, [
+    '#!/bin/sh',
+    'case "$*" in',
+    '  *session.message.list*)',
+    '    printf \'{"data":[]}\\n\'',
+    '    exit 0',
+    '    ;;',
+    '  *session.list*)',
+    '    cat "$AGENCY_JOURNAL_STUB_SESSIONS"',
+    '    exit 0',
+    '    ;;',
+    '  *session.create*)',
+    '    printf \'{"data":null}\\n\'',
+    '    exit 0',
+    '    ;;',
+    '  *)',
+    '    printf \'stub\\n\'',
+    '    exit 0',
+    '    ;;',
+    'esac',
+    '',
+  ].join('\n'));
+  fs.chmodSync(opencode, 0o755);
+  fs.writeFileSync(SESSIONS_FILE, JSON.stringify({ data: STUB_SESSIONS }));
+  return { opencode };
+}
+
 (async () => {
   // ------------------------------------------------------------------- AC1
   console.log('\nAC1  the journal only grows');
@@ -193,6 +267,15 @@ function isolatedOwnerToken() {
   // ------------------------------------------------------------------- AC2
   console.log('\nAC2  agent lifecycle events are written when they happen');
 
+  // The office records its own work, and "its own" is decided by the session
+  // tree under this office's own autopilot session. The scratch office needs
+  // an autopilot session of its own before a child session can be one of its
+  // own: the id in state/autopilot_session.json is the root of the tree, so a
+  // child of that root is the office's child and a child of anything else
+  // belongs to another office.
+  fs.writeFileSync(path.join(STATE, 'autopilot_session.json'),
+    JSON.stringify({ sessionID: 'ses_parent', modelKey: null, createdAt: Date.now() }, null, 2));
+
   server.noteSubagents([{ id: 'ses_child', parentID: 'ses_parent', agent: 'build', title: 'child work' }]);
   const spawned = entriesOf(journal.EVENT.SUBAGENT_SPAWNED).filter((e) => e.sessionId === 'ses_child');
   check('a subagent spawn is written when the office sees it', spawned.length === 1, JSON.stringify(spawned));
@@ -241,6 +324,10 @@ function isolatedOwnerToken() {
         // would overwrite the live office's secret file and invalidate the
         // credential the running office answers to.
         AGENCY_OWNER_SECRET_FILE: path.join(STATE, 'owner.secret'),
+        // The office under test reads its session list from the stub, so what
+        // it sees is this harness's list and not the host's.
+        OPENCODE_BIN: stubs.opencode,
+        AGENCY_JOURNAL_STUB_SESSIONS: SESSIONS_FILE,
       },
       stdio: 'ignore',
     });
@@ -269,6 +356,53 @@ function isolatedOwnerToken() {
       entries.every((e) => typeof e.type === 'string' && typeof e.at === 'number'));
     check('the endpoint says how many entries there are', res.json && res.json.count === entries.length);
   }
+
+  // ------------------------------------------------------------------- AC7
+  console.log('\nAC7  the office records only its own work');
+
+  // The rule on its own: a child of another office is not this office's stuck
+  // subagent, however stuck it is.
+  const ownStuck = server.stuckSubagentsIn(STUB_SESSIONS);
+  check('the office reports its own stuck child',
+    ownStuck.some((s) => s.id === 'ses_office_grandchild'), JSON.stringify(ownStuck));
+  check("another office's stuck child is not this office's problem",
+    !ownStuck.some((s) => s.id === 'ses_foreign_child'), JSON.stringify(ownStuck));
+
+  // And the record: the other office's session is not in this office's
+  // journal, however many times the office sees it.
+  server.noteSubagents([{ id: 'ses_foreign_child', parentID: 'ses_foreign_parent', agent: 'researcher', title: 'foreign child' }]);
+  check("a session of another office is not written to this office's journal",
+    entriesOf(journal.EVENT.SUBAGENT_SPAWNED).filter((e) => e.sessionId === 'ses_foreign_child').length === 0);
+
+  if (!childUp) {
+    fail++;
+    console.log('  FAIL  reading the health route writes nothing :: the isolated office did not come up');
+  } else {
+    const token = isolatedOwnerToken();
+    const headers = token ? { 'X-Agency-Token': token } : null;
+    const reapedBefore = entriesOf(journal.EVENT.SUBAGENT_REAPED).length;
+    const first = await getJson(`http://127.0.0.1:${PORT}/api/agency/health`, 8000, headers);
+    const second = await getJson(`http://127.0.0.1:${PORT}/api/agency/health`, 8000, headers);
+    const reapedAfter = entriesOf(journal.EVENT.SUBAGENT_REAPED).length;
+    const reported = (first.json && first.json.stuckSubagents) || [];
+
+    check('the health route answers', first.status === 200 && second.status === 200,
+      `${first.status}, ${second.status}`);
+    check('reading the health route writes no reap into the permanent record',
+      reapedBefore === reapedAfter, `${reapedBefore} -> ${reapedAfter}`);
+    check("the office's own stuck child is not recorded as reaped",
+      entriesOf(journal.EVENT.SUBAGENT_REAPED).filter((e) => e.sessionId === 'ses_office_grandchild').length === 0);
+    check("the health answer reports the office's own stuck child",
+      reported.some((s) => s.id === 'ses_office_grandchild'), JSON.stringify(reported));
+    check("the health answer does not report another office's stuck child",
+      !reported.some((s) => s.id === 'ses_foreign_child'), JSON.stringify(reported));
+    check("another office's session is not written to this office's journal by the health read",
+      entriesOf(journal.EVENT.SUBAGENT_SPAWNED).filter((e) => e.sessionId === 'ses_foreign_child').length === 0);
+    const ownSpawns = entriesOf(journal.EVENT.SUBAGENT_SPAWNED).filter((e) => e.sessionId === 'ses_office_grandchild');
+    check("the office's own spawn is written once, however often health is read",
+      ownSpawns.length === 1, String(ownSpawns.length));
+  }
+
   // ------------------------------------------------------------------- AC6
   console.log('\nAC6  the console is not handed the whole record every time');
 

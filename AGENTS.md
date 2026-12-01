@@ -203,6 +203,19 @@ and will overwrite your edit.
   list and the day's figures are collected once a minute, and the budget
   check, which decides whether the office may spend another token, asks for
   fresh sessions when it decides.
+- **The office observes its own sessions, and a read does not write.** The
+  OpenCode server on this host is shared with another office, so the session
+  list answers for both. The engine journalled the other office's delegations
+  as its own spawns, reported the other office's orphans as its own stuck
+  subagents, and — on a *read* of `GET /api/agency/health` — appended a
+  `subagent.reaped` entry to the permanent journal every time, claiming an
+  interruption it never performed. Two rules follow. A session is this
+  office's when it descends from this office's own autopilot session
+  (`state/autopilot_session.json`): a session outside that tree is another
+  office's work — do not journal it, do not report it, do not count it. And a
+  read path computes and returns: if the engine did not act, the journal must
+  not say it did. A journal entry is a claim about what the engine did, and a
+  read that interrupted nothing claims nothing.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
