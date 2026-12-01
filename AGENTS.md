@@ -215,7 +215,9 @@ and will overwrite your edit.
   office's work — do not journal it, do not report it, do not count it. And a
   read path computes and returns: if the engine did not act, the journal must
   not say it did. A journal entry is a claim about what the engine did, and a
-  read that interrupted nothing claims nothing.
+  read that interrupted nothing claims nothing. The console's live list is the
+  one surface this rule does not yet cover —
+  `docs/console-live-scope-2026-12-02.md` says what is left and why.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
