@@ -951,13 +951,16 @@ function recordDailyStandup() {
 let autonomyTickInFlight = null;
 
 async function reapStaleGoalRuns() {
-  // The reaper wants the session list and nothing else. It used to ask for
-  // the whole live payload, which cost it the day's optimisation figures on
-  // every call.
+  // The reaper wants the office's own sessions and nothing else. It used to
+  // ask for the whole live payload, which cost it the day's optimisation
+  // figures on every call.
   let sessions = [];
-  try { sessions = await fetchSessions(); } catch (e) { sessions = []; }
-  const sessList = mapSessions(sessions);
-  const byId = new Map(sessList.map((s) => [s.id, s]));
+  // The reaper acts on what it reads, so it reads a fresh collection.
+  try { sessions = await officeSessions({ maxAgeMs: 0 }); } catch (e) { sessions = []; }
+  // The lookup is not capped: a run whose session has left the host's shared
+  // window is still this office's own session, and the office must not report
+  // it as 'session not found' and reap a run that is still running.
+  const byId = new Map(sessionRows(sessions).map((s) => [s.id, s]));
   const now = Date.now();
   const idleMs = (AUTONOMY.staleSessionMinutes || 10) * 60 * 1000;
   let reaped = 0;
@@ -1952,6 +1955,105 @@ async function fetchSessions(opts) {
 }
 
 /**
+ * The office's own sessions, as the host names them.
+ *
+ * The host's session list is shared with another office and flooded by the
+ * office's own model-router probes — one host session per probe — so the
+ * newest 60 sessions of it hold only the newest of this office's own work,
+ * and the office's own sessions fall out of that window within minutes. On
+ * 2026-12-02 that was measured: three of the office's five sessions touched
+ * that day were outside the window, 465,582 tokens of the office's own spend
+ * were never billed, and the console published two of the five.
+ *
+ * The host can be asked for the office's own tree instead of being filtered
+ * down from the shared window: `session.list` with a parentID names the
+ * children of one session, and `session.get` names one session. One
+ * collection, five host calls at most, cached for a minute like the window it
+ * replaces.
+ *
+ * The rows are filtered by the same closure before anything is billed or
+ * published: a host that ignored the parentID query would otherwise have the
+ * other office's sessions counted here.
+ */
+let ownSessionsCache = { ts: 0, list: null };
+let ownSessionsInFlight = null;
+
+/**
+ * Every row the host can be asked for about this office, in one collection.
+ *
+ * The roots themselves and their children come from the host by name; the
+ * shared window is kept for the deeper levels of the tree (a delegation's own
+ * child is not named by a query on the roots). The window's rows are filtered
+ * by the closure afterwards, so nothing another office's enters the tree.
+ *
+ * One collection reads the host at most five times: a row and a child list
+ * for each of the two roots, and the shared window. There is no call per
+ * session and no walk of an unbounded tree: the office's tree is two levels
+ * deep and the answer is bounded by its roots.
+ */
+async function collectOwnSessionRows() {
+  const { roots } = accountingRoots();
+  const rows = new Map();
+  const window = await fetchSessions();
+  for (const root of roots) {
+    try {
+      const raw = await runOpenCode(['api', 'session.get', '--param', `sessionID=${root}`]);
+      const parsed = JSON.parse(raw);
+      const row = parsed && parsed.data ? parsed.data : (parsed && parsed.id ? parsed : null);
+      if (row && row.id) rows.set(row.id, row);
+    } catch (e) { /* the host did not name this root */ }
+    try {
+      const raw = await runOpenCode(['api', 'session.list', '--param', `parentID=${root}`]);
+      const parsed = JSON.parse(raw);
+      const kids = Array.isArray(parsed) ? parsed : (parsed.data || parsed.sessions || []);
+      // A row the host named by id keeps the row the host named for it.
+      for (const k of kids) if (k && k.id && !rows.has(k.id)) rows.set(k.id, k);
+    } catch (e) { /* the host did not name this root's children */ }
+  }
+  // The window fills in what the queries did not name: a delegation's own
+  // child is only ever carried by the window.
+  for (const s of window) if (s && s.id && !rows.has(s.id)) rows.set(s.id, s);
+  return [...rows.values()];
+}
+
+/**
+ * This office's own session rows.
+ *
+ * Every reader of "the office's own sessions" reads this one collection: the
+ * bill, the console's live list, the run reaper and the office's own
+ * recovery. One answer, one owner — a second read of the host's window is a
+ * second answer, and one of the two will be wrong.
+ *
+ * `maxAgeMs` is the age a reader accepts: the office's own cadence
+ * (SESSION_LIST_TTL_MS) by default, and zero when the reader decides on the
+ * answer and needs it now. A reader that arrives while a collection is in
+ * flight joins that collection instead of starting another one.
+ */
+async function officeSessions(opts) {
+  const maxAgeMs = opts && opts.maxAgeMs !== undefined ? Number(opts.maxAgeMs) : SESSION_LIST_TTL_MS;
+  const now = Date.now();
+  if (maxAgeMs > 0 && ownSessionsCache.list && now - ownSessionsCache.ts < maxAgeMs) {
+    return ownSessionsCache.list;
+  }
+  if (ownSessionsInFlight) return ownSessionsInFlight;
+  ownSessionsInFlight = (async () => {
+    const { roots } = accountingRoots();
+    const rows = await collectOwnSessionRows();
+    const own = officeSessionIds(rows, roots);
+    const list = rows.filter((s) => s && s.id && own.has(s.id));
+    // A collection that came back empty is a failure, not an answer: caching
+    // it would serve "no sessions" to every reader for a minute.
+    if (list.length) ownSessionsCache = { ts: Date.now(), list };
+    return list;
+  })();
+  try {
+    return await ownSessionsInFlight;
+  } finally {
+    ownSessionsInFlight = null;
+  }
+}
+
+/**
  * Token budget for the autonomous loop, per local day.
  * Enforced before every tick; the human's own session is not charged here.
  */
@@ -1985,7 +2087,10 @@ function roleKeyForSession({ sessionId, agentName, mapping, autopilotRoot }) {
 }
 
 async function fetchTokenUsage(opts) {
-  const sessions = await fetchSessions(opts);
+  // The office's own tree, asked for by name: the shared window empties
+  // itself of this office's own sessions within minutes. A caller that
+  // decides on the answer — the budget check — asks for a fresh collection.
+  const sessions = await officeSessions(opts || { maxAgeMs: 0 });
   if (!sessions.length) {
     // A collection that failed is not a measurement of zero. The floor is the
     // last good measurement of this local day; the caller enforces it and
@@ -2399,11 +2504,15 @@ function stuckSubagentsIn(sessions) {
  */
 async function stuckSubagents() {
   try {
-    const raw = await runOpenCode(['api', 'session.list', '--param', 'limit=60']);
-    const parsed = JSON.parse(raw);
-    const sessions = parsed.data || [];
-    noteSubagents(sessions);
-    return stuckSubagentsIn(sessions);
+    // The journal's spawn record keeps the host's recent window as its input:
+    // a spawn happened recently, and the office must not claim, today, a spawn
+    // that happened days ago.
+    const window = await fetchSessions();
+    noteSubagents(window);
+    // The stuck children are looked up in the office's own tree: a delegation
+    // that stalled five minutes ago is outside the host's shared window by
+    // now, and the office must still find it.
+    return stuckSubagentsIn(await officeSessions({ maxAgeMs: SESSION_LIST_TTL_MS }));
   } catch (e) {
     return [];
   }
@@ -2460,8 +2569,12 @@ async function recoverStalledDelegations() {
   const parentID = autopilotSessionID();
   if (!parentID) return { interrupted: 0 };
   try {
-    const raw = await runOpenCode(['api', 'session.list', '--param', 'limit=60']);
-    const sessions = JSON.parse(raw).data || [];
+    // The office's own tree, asked for by name and read fresh: the host's
+    // shared window holds the newest sessions of a machine that runs two
+    // offices and floods it with probe sessions, so a delegation that stalled
+    // five minutes ago is outside that window already — a recovery that reads
+    // the window never finds it, and the delegation waits for ever.
+    const sessions = await officeSessions({ maxAgeMs: 0 });
     const now = Date.now();
     const deadline = (AUTONOMY.stalledDelegateMinutes || 5) * 60 * 1000;
     let interrupted = 0;
@@ -2618,11 +2731,16 @@ function wantsBoard(requestedRev, currentRev) {
  * list and the slice to 30 comes after it: sliced first, the host's sessions
  * would crowd this office's own out of the console — the same bug in a new
  * place.
+ *
+ * `sessionRows` maps without a cap; `mapSessions` is the published list, and
+ * the cap belongs to the publication, not to the mapper: a lookup that has to
+ * find a session by id (the run reaper) must not lose it to a limit that
+ * exists for the console's screen.
  */
-function mapSessions(sessList, own) {
+function sessionRows(sessList, own) {
   if (!Array.isArray(sessList)) return [];
   const list = own ? sessList.filter((s) => s && own.has(s.id)) : sessList;
-  return list.slice(0, 30).map((s) => ({
+  return list.map((s) => ({
     id: s.id,
     title: (s.title || '').slice(0, 60),
     agent: s.agent || null,
@@ -2631,12 +2749,16 @@ function mapSessions(sessList, own) {
   }));
 }
 
+function mapSessions(sessList, own) {
+  return sessionRows(sessList, own).slice(0, 30);
+}
+
 async function liveSlowParts() {
   // The office reads its own journal for what it did; it never reconstructs
   // activity from a chat transcript (D9.3).
-  const sessions = await fetchSessions({ maxAgeMs: SESSION_LIST_TTL_MS });
+  const sessions = await officeSessions({ maxAgeMs: SESSION_LIST_TTL_MS });
   // The console shows this office's own sessions and the bill counts them:
-  // the same closure, grown from the accounting's roots, so the two agree.
+  // the same collection, grown from the accounting's roots, so the two agree.
   const own = officeSessionIds(sessions, accountingRoots().roots);
   const liveSessions = mapSessions(sessions, own);
 
@@ -3904,7 +4026,16 @@ module.exports = {
   noteProviderHealth,
   noteSubagents,
   officeSessionIds,
+  officeSessions,
+  fetchTokenUsage,
+  fetchSessions,
+  sessionRows,
+  mapSessions,
   stuckSubagentsIn,
+  stuckSubagents,
+  reapStaleGoalRuns,
+  recoverStalledDelegations,
+  loadState,
   providerVerdict,
   errorOf,
   authenticateRequest,
