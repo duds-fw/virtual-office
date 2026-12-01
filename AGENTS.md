@@ -231,6 +231,22 @@ and will overwrite your edit.
   list that does not add up to the bill. One rule, one closure, one answer — a
   second closure of the same tree is a second answer, and one of them will be
   wrong.
+- **The office asks the host for its own tree; it does not filter the host's
+  window** (added 2026-12-02). The host's session list is shared with another
+  office and flooded by the office's own model-router probes — one host
+  session per probe — so the newest 60 sessions hold only the newest of the
+  office's own work. Those sessions then fall out of that window within
+  minutes: on 2026-12-02, 3 of the office's 5 sessions touched that day were
+  outside it, 465,582 tokens of the office's own spend were never billed, and
+  the console published 2 of the 5. The host can be asked for the office's own
+  tree directly — `session.list` with `parentID` names the children of one
+  session, `session.get` names one session — so the office collects its own
+  tree instead of filtering a window that empties itself. Two consequences to
+  keep: the bill *rises*, because spend that was already paid for starts
+  being counted (that is the honest number, not new spending); and a reader
+  that trusted the query without checking the parent link would count the
+  other office's sessions, so the collected rows are filtered by the same
+  closure before anything is billed or published.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
