@@ -1150,7 +1150,10 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
       // The office staffed its own queue: a task with an owner is that role's
       // work. The tick gets the list and the owner->subagent mapping, so it
       // never has to discover them by reading the source.
-      const openWork = (board.tasks || []).filter((t) => t.status === 'ready' || t.status === 'in_progress');
+      // Staffing order is the office's own (agency.staffingOrder): oldest
+      // first, so the standing patrols are not starved by fresh one-off work
+      // (owner decision dec_qcj2c).
+      const openWork = agency.staffingOrder(board.tasks);
       const waitingWork = (board.tasks || []).filter((t) => t.status === 'backlog');
       // The acceptance lane: finished work that holds capacity until an
       // acceptor gives it a verdict (D3). It is listed separately from

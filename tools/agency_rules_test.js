@@ -469,6 +469,23 @@ console.log('--- escalation ladder ---');
     check('an owner carrying the new role is assigned',
       rcNewOwner.ok === true && rcNewOwner.agentId === 'de', JSON.stringify(rcNewOwner));
   }).then(() => {
+    console.log('--- the office staffs its queue oldest first ---');
+    const queued = agency.staffingOrder([
+      { id: 'newest', status: 'ready', createdAt: 300 },
+      { id: 'oldest', status: 'ready', createdAt: 100 },
+      { id: 'running', status: 'in_progress', createdAt: 200 },
+      { id: 'finished', status: 'done', createdAt: 50 },
+      { id: 'waiting', status: 'backlog', createdAt: 60 },
+    ]);
+    check('the queue is read oldest first',
+      queued.map((t) => t.id).join(',') === 'oldest,running,newest', queued.map((t) => t.id).join(','));
+    check('finished and waiting work is not offered for staffing',
+      !queued.some((t) => t.id === 'finished' || t.id === 'waiting'), queued.map((t) => t.id).join(','));
+    const boardOrder = agency.staffingOrder(agency.state().tasks);
+    check('the board\'s own ready work comes out oldest first',
+      boardOrder.every((t, i) => i === 0 || (boardOrder[i - 1].createdAt || 0) <= (t.createdAt || 0)),
+      boardOrder.map((t) => `${t.id}:${t.createdAt}`).join(' '));
+
     console.log('--- metrics derive from real task data ---');
     const m = agency.metrics();
     check('lead time has samples', m.leadTime.samples >= 0);

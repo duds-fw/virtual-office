@@ -1444,6 +1444,21 @@ function freeHours(agentId) {
 }
 
 /**
+ * The order the office staffs its queue in.
+ *
+ * Newest-first starved the standing work: every tick the fresh one-off tasks
+ * took the whole delegation budget and the older standing patrols were never
+ * reached (owner decision dec_qcj2c). The queue is therefore read oldest
+ * first — the order the work was booked in — so nothing waits behind work
+ * that arrived after it.
+ */
+function staffingOrder(tasks) {
+  return (tasks || [])
+    .filter((t) => t.status === 'ready' || t.status === 'in_progress')
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+
+/**
  * The stages a task walks.
  *
  * A project carries the lifecycle its own work follows. A company that trades
@@ -2684,6 +2699,7 @@ module.exports = {
   createTask,
   assignTask,
   dispatchBacklog,
+  staffingOrder,
   advanceTask,
   setTaskStatus,
   // --- project pipeline (Phase A) ---

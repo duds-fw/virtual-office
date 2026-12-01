@@ -725,6 +725,7 @@ function summary({ today = null } = {}) {
     };
     let maxMove = 0;
     let maxMoveAt = null;
+    let maxMoveIdx = -1;
     let flatRun = 0;
     let longestFlat = 0;
     for (let i = 1; i < closes.length; i += 1) {
@@ -733,6 +734,7 @@ function summary({ today = null } = {}) {
       if (move > maxMove) {
         maxMove = move;
         maxMoveAt = bars[i].t;
+        maxMoveIdx = i;
       }
       if (closes[i] === prev) {
         flatRun += 1;
@@ -768,10 +770,27 @@ function summary({ today = null } = {}) {
     if (missingPct > limits.maxMissingPct) {
       reasons.push(`${(missingPct * 100).toFixed(1)}% of expected sessions missing`);
     }
+    let moveCorroboration = null;
     if (maxMove > moveLimit) {
-      reasons.push(
-        `move of ${(maxMove * 100).toFixed(1)}% on ${maxMoveAt} is beyond what a ${spec.assetClass || 'price'} can do`
-      );
+      const cor = corroborateMove(bars, maxMoveIdx, limits.corroboration);
+      if (cor.ok) {
+        // The move is bigger than the class can usually make, but the price
+        // holds up: the closes are inside their own ranges and the session
+        // traded hard. The evidence travels with the row, so the verdict can
+        // be audited rather than taken on trust.
+        moveCorroboration = {
+          at: maxMoveAt,
+          pct: maxMove,
+          volumeMultiple: cor.volumeMultiple,
+          volume: cor.volume,
+          medianVolume: cor.medianVolume,
+          rangeOk: cor.rangeOk,
+        };
+      } else {
+        reasons.push(
+          `move of ${(maxMove * 100).toFixed(1)}% on ${maxMoveAt} is beyond what a ${spec.assetClass || 'price'} can do`
+        );
+      }
     }
     if (idr === null) reasons.push(`currency ${spec.currency} cannot be valued in IDR`);
 
@@ -791,6 +810,8 @@ function summary({ today = null } = {}) {
       maxMovePct: maxMove,
       maxMoveAt,
       maxMoveLimitPct: moveLimit,
+      moveCorroboration,
+      maxMoveLimitPct: moveLimit,
       missingSessions: holes.missing,
       longestHole: holes.longest,
       longestFlatRun: longestFlat,
@@ -802,6 +823,60 @@ function summary({ today = null } = {}) {
   return out;
 }
 
+
+/**
+ * The median volume of the sessions before one.
+ *
+ * Returns null when the series carries no volume at all — a daily reference
+ * rate has none, and no multiple of nothing corroborates anything.
+ */
+function medianVolume(bars, idx, window) {
+  const vols = bars
+    .slice(Math.max(0, idx - window), idx)
+    .map((b) => Number(b.v) || 0)
+    .filter((v) => v > 0)
+    .sort((a, b) => a - b);
+  if (!vols.length) return null;
+  const mid = Math.floor(vols.length / 2);
+  return vols.length % 2 ? vols[mid] : (vols[mid - 1] + vols[mid]) / 2;
+}
+
+/** A close that sits inside its own session's range is a price that traded. */
+function closeInRange(bar) {
+  if (!bar) return false;
+  const h = Number(bar.h);
+  const l = Number(bar.l);
+  const c = Number(bar.c);
+  if (!Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) return false;
+  if (h <= 0 || l <= 0) return false;
+  return c >= Math.min(l, h) - 1e-9 && c <= Math.max(l, h) + 1e-9;
+}
+
+/**
+ * Corroboration for a one-session move that breaks the class ceiling.
+ *
+ * A move past the ceiling is only allowed when the price is confirmed the
+ * way an earnings gap is confirmed: the session's close sits inside its own
+ * high/low range, and the session traded at least `minVolumeMultiple` times
+ * its trailing median volume. Both closes that make the move have to hold
+ * up — a corrupt base close is exactly what a 30% move usually is. No volume
+ * evidence means no corroboration, and the ceiling stands.
+ */
+function corroborateMove(bars, idx, corroboration) {
+  const cur = bars[idx];
+  const prev = bars[idx - 1];
+  const rangeOk = closeInRange(cur) && closeInRange(prev);
+  const median = medianVolume(bars, idx, corroboration.volumeWindow);
+  const volume = Number(cur && cur.v) || 0;
+  const multiple = median ? volume / median : null;
+  return {
+    ok: rangeOk && multiple !== null && multiple >= corroboration.minVolumeMultiple,
+    rangeOk,
+    volume,
+    medianVolume: median,
+    volumeMultiple: multiple,
+  };
+}
 
 /** The cached series for one instrument, or null when it has never been fetched. */
 function readCache(spec) {

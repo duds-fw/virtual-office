@@ -237,6 +237,16 @@ const DATA_INTEGRITY = {
     // 50% single-session move (the crypto limit) is not a credible print.
     commodity: 0.2,
   },
+  // A move past the ceiling is allowed only when the price is corroborated
+  // (owner decision dec_ielai): the close must sit inside its own session's
+  // range and the session must have traded at least this multiple of its
+  // trailing median volume — an earnings gap is confirmed like that, a bad
+  // print is not. A series that carries no volume (a daily reference rate)
+  // cannot be corroborated, so the ceiling stands for it.
+  corroboration: {
+    minVolumeMultiple: 2,
+    volumeWindow: 60,
+  },
 };
 
 /**

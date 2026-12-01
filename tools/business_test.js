@@ -501,6 +501,37 @@ console.log('\nAC13 the integrity check reads the data, not the market');
     brokenRow.tradable === false && /beyond what/.test(brokenRow.reasons.join(' ')),
     JSON.stringify(brokenRow.reasons));
 
+  // The same move, but the market confirms it: the close sits inside its own
+  // range and the session traded hard. Owner decision dec_ielai made the
+  // ceiling conditional on exactly this.
+  const confirmed = flat.map((b, i) => (i === 15
+    ? { ...b, c: b.c * 3, o: b.c * 2.9, h: b.c * 3.1, l: b.c * 2.8, v: 50 }
+    : b));
+  const confirmedRow = verdictOn(confirmed);
+  check('a move past the ceiling is allowed when the price is corroborated',
+    confirmedRow.tradable === true
+      && confirmedRow.moveCorroboration
+      && confirmedRow.moveCorroboration.volumeMultiple >= 2,
+    `${JSON.stringify(confirmedRow.reasons)} ${JSON.stringify(confirmedRow.moveCorroboration)}`);
+
+  // The same move on quiet volume is still a print nobody made.
+  const quiet = flat.map((b, i) => (i === 15
+    ? { ...b, c: b.c * 3, o: b.c * 2.9, h: b.c * 3.1, l: b.c * 2.8, v: 1 }
+    : b));
+  const quietRow = verdictOn(quiet);
+  check('the same move on quiet volume is refused',
+    quietRow.tradable === false && /beyond what/.test(quietRow.reasons.join(' ')),
+    JSON.stringify(quietRow.reasons));
+
+  // A close outside its own session's range never traded.
+  const offRange = flat.map((b, i) => (i === 15
+    ? { ...b, c: b.c * 3, o: b.c * 2.9, h: b.c * 2.95, l: b.c * 2.8, v: 50 }
+    : b));
+  const offRangeRow = verdictOn(offRange);
+  check('a close outside its own session range is refused whatever the volume',
+    offRangeRow.tradable === false && /beyond what/.test(offRangeRow.reasons.join(' ')),
+    JSON.stringify(offRangeRow.reasons));
+
   // A provider that has stopped updating.
   const stuck = flat.map((b) => ({ ...b, c: 100, o: 100, h: 100, l: 100 }));
   const stuckRow = verdictOn(stuck);
