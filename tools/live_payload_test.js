@@ -16,6 +16,9 @@
  *        minute rather than once a poll
  *   AC3  the console, in a real browser: it names the revision it holds, and
  *        it keeps the board it already has while the office withholds it
+ *   AC4  the live list over HTTP: the console is answered with this office's
+ *        own sessions — the host's session list answers for another office
+ *        too — and the bill still counts the same sessions the same way
  *
  * The office under test is an isolated one: its own state directory, port and
  * credential. The live office is never touched.
@@ -30,7 +33,7 @@ const ROOT = path.join(__dirname, '..');
 // The state dir, wired through the same AGENCY_STATE_DIR mechanism agency.js
 // reads at load time. The guard decides: the live office state is never
 // destroyed, whatever the environment says.
-const { prepareState } = require('./test-state');
+const { prepareState, isolatedStateEnv } = require('./test-state');
 const STATE = prepareState('/tmp/agency-live-payload-test');
 
 // The office's modules resolve the state directory when they load, so
@@ -90,9 +93,9 @@ function freePort() {
  * The office writes its owner secret on first start; the API wants the full
  * token form `<principalId>.<secret>`. The secret is never printed.
  */
-function isolatedOwnerToken() {
+function isolatedOwnerToken(state = STATE) {
   try {
-    const secret = fs.readFileSync(path.join(STATE, 'owner.secret'), 'utf8').trim();
+    const secret = fs.readFileSync(path.join(state, 'owner.secret'), 'utf8').trim();
     return secret ? `owner.${secret}` : '';
   } catch (e) {
     return '';
@@ -119,8 +122,89 @@ function boardFixture(working) {
   };
 }
 
+/**
+ * The host's session list, as the office under test sees it.
+ *
+ * The OpenCode server on this host is shared with another office, so the list
+ * answers for both. This office's own sessions are at the END of the list,
+ * under forty of the other office's delegations: a list that is sliced before
+ * it is filtered leaves this office's own sessions out of the console
+ * altogether.
+ */
+const OWN_HUMAN = 'ses_scope_own_human';          // ACTIVE_SESSION_ID
+const OWN_AUTOPILOT = 'ses_scope_own_autopilot';  // state/autopilot_session.json
+const OWN_CHILD = 'ses_scope_own_child';          // a delegation of the autopilot
+const FOREIGN_ROOT = 'ses_scope_foreign_root';    // the other office's autopilot
+
+function scopeSessionList() {
+  const now = Date.now();
+  const tokens = (input, output) => ({ input, output, reasoning: 0, cache: { read: 0 } });
+  const session = (id, extra) => Object.assign({
+    id, title: id, agent: 'orchestrator', cost: 0,
+    time: { updated: now }, tokens: tokens(0, 0),
+  }, extra || {});
+  const list = [];
+  // The other office's delegations, above this office's own sessions.
+  for (let i = 0; i < 40; i++) {
+    list.push(session(`ses_scope_foreign_${i}`, {
+      parentID: FOREIGN_ROOT,
+      title: `another office's delegation ${i}`,
+      tokens: tokens(1000, 1000),
+    }));
+  }
+  // The other office's autopilot session — the same title this office's has,
+  // which is how a foreign run used to be drawn as this office's own.
+  list.push(session(FOREIGN_ROOT, { title: 'Virtual Office Autopilot', tokens: tokens(4000, 1000) }));
+  list.push(session('ses_scope_foreign_child', {
+    parentID: FOREIGN_ROOT, title: "another office's delegation", tokens: tokens(2000, 1000),
+  }));
+  // This office's own sessions, at the end of the host's list.
+  list.push(session(OWN_HUMAN, { title: "owner's chat session", tokens: tokens(400, 100) }));
+  list.push(session(OWN_AUTOPILOT, { title: 'Virtual Office Autopilot', tokens: tokens(900, 300) }));
+  list.push(session(OWN_CHILD, {
+    parentID: OWN_AUTOPILOT, title: 'a delegation of the office', agent: 'devops', tokens: tokens(700, 200),
+  }));
+  return list;
+}
+
+/**
+ * The stubs of the office under test.
+ *
+ * The OpenCode CLI is replaced by a script that answers with the harness's
+ * session list, so the office under test sees the host's list — this office's
+ * sessions and another office's — and nothing else. Every other call is
+ * answered with something the office cannot use, so the office under test
+ * spends nothing.
+ */
+function writeScopeStubs(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const opencode = path.join(dir, 'opencode');
+  fs.writeFileSync(opencode, [
+    '#!/bin/sh',
+    'case "$*" in',
+    '  *session.list*)',
+    '    cat "$SCOPE_STUB_SESSIONS"',
+    '    exit 0',
+    '    ;;',
+    '  *)',
+    '    printf \'stub\\n\'',
+    '    exit 0',
+    '    ;;',
+    'esac',
+    '',
+  ].join('\n'));
+  fs.chmodSync(opencode, 0o755);
+  const mmx = path.join(dir, 'mmx');
+  fs.writeFileSync(mmx, '#!/bin/sh\nprintf \'{"model_remains":[]}\n\'\nexit 0\n');
+  fs.chmodSync(mmx, 0o755);
+  const sessions = path.join(dir, 'sessions.json');
+  fs.writeFileSync(sessions, JSON.stringify(scopeSessionList()));
+  return { opencode, mmx, sessions };
+}
+
 (async () => {
   let child = null;
+  let scopeChild = null;
   try {
     // ------------------------------------------------------------------ AC1
     console.log('\nAC1  the revision rule');
@@ -243,11 +327,88 @@ function boardFixture(working) {
         check('the console raised no error', browser.errors.length === 0, browser.errors.join(' | '));
       }
     }
+
+    // ------------------------------------------------------------------ AC4
+    console.log('\nAC4  the live list shows this office\'s own sessions');
+    // The host's session list answers for every office on this host. The
+    // office publishes its own sessions and no one else's, and it publishes
+    // them the way the bill counts them: one closure, the accounting's roots.
+    const scope = isolatedStateEnv('/tmp/agency-live-payload-scope', process.env, { copyLiveState: false });
+    // The office under test needs an autopilot session of its own: the id in
+    // state/autopilot_session.json is a root of its tree, so a session under
+    // it is the office's own and a session under anything else is another
+    // office's.
+    fs.writeFileSync(path.join(scope.dir, 'autopilot_session.json'),
+      JSON.stringify({ sessionID: OWN_AUTOPILOT, modelKey: null, createdAt: Date.now() }, null, 2));
+    const scopeStubs = writeScopeStubs('/tmp/agency-live-payload-stubs');
+    const scopePort = await freePort();
+    const scopeBase = `http://127.0.0.1:${scopePort}`;
+    scopeChild = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
+      cwd: ROOT,
+      env: {
+        ...scope.env,
+        PORT: String(scopePort),
+        HOST: '127.0.0.1',
+        OPENCODE_BIN: scopeStubs.opencode,
+        MMX_BIN: scopeStubs.mmx,
+        SCOPE_STUB_SESSIONS: scopeStubs.sessions,
+        // The owner's chat session is a root of the office's own tree.
+        ACTIVE_SESSION_ID: OWN_HUMAN,
+      },
+      stdio: 'ignore',
+    });
+    let scopeUp = false;
+    for (let i = 0; i < 40 && !scopeUp; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      // The console page is exempt from the credential check; the API is not.
+      const up = await request(`${scopeBase}/`, 1500);
+      if (up.status === 200) scopeUp = true;
+    }
+    if (!scopeUp) {
+      fail++;
+      console.log('  FAIL  the live list shows this office\'s own sessions :: the stubbed office did not come up');
+    } else {
+      const scopeToken = isolatedOwnerToken(scope.dir);
+      const scopeHeaders = scopeToken ? { 'X-Agency-Token': scopeToken } : null;
+      check('the stubbed office has a credential of its own', !!scopeToken);
+      const live = await request(`${scopeBase}/api/opencode/live`, 120000, scopeHeaders);
+      const payload = live.json || {};
+      const ids = (Array.isArray(payload.sessions) ? payload.sessions : []).map((s) => s.id);
+      check('the other office\'s sessions are not in the live list',
+        live.status === 200 && !ids.some((id) => String(id).startsWith('ses_scope_foreign')),
+        `status ${live.status}, ids ${ids.join(', ')}`);
+      check('this office\'s own sessions are in the live list',
+        [OWN_HUMAN, OWN_AUTOPILOT, OWN_CHILD].every((id) => ids.includes(id)),
+        `ids ${ids.join(', ')}`);
+      check('a foreign session above the office\'s own session does not crowd it out of the slice',
+        ids.includes(OWN_HUMAN) && ids.length <= 30,
+        `ids ${ids.join(', ')}`);
+      check('the console\'s active run is this office\'s own autopilot session',
+        !!(payload.activeRun && payload.activeRun.sessionID === OWN_AUTOPILOT),
+        payload.activeRun ? `session ${payload.activeRun.sessionID}` : 'no active run');
+      // The bill is not moved by the refactor: the same stub, the same roots
+      // and the same figures per role as the accounting gave before.
+      const usage = (payload.tokens && payload.tokens.usage) || {};
+      const byRole = Array.isArray(usage.byRole) ? usage.byRole : [];
+      const roleTokens = (key) => {
+        const r = byRole.find((x) => x.matrixRole === key);
+        return r ? r.tokens : null;
+      };
+      check('the accounting counts this office\'s own sessions and no one else\'s',
+        usage.total === 2600, `total ${usage.total}`);
+      check('the accounting still bills the autopilot session to the lead',
+        roleTokens('orchestrator_lead') === 1200, `${roleTokens('orchestrator_lead')}`);
+      check('the accounting still bills a delegation to its role',
+        roleTokens('devops_sre') === 900, `${roleTokens('devops_sre')}`);
+      check('the accounting still bills the owner\'s session to the orchestrator',
+        roleTokens('orchestrator') === 500, `${roleTokens('orchestrator')}`);
+    }
   } catch (e) {
     fail++;
     console.log(`  FAIL  the harness ran to the end :: ${String(e && e.message ? e.message : e)}`);
   } finally {
     if (child) child.kill('SIGTERM');
+    if (scopeChild) scopeChild.kill('SIGTERM');
   }
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

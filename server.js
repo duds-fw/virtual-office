@@ -1784,29 +1784,64 @@ function phaseFromText(text = '') {
 }
 
 /**
+ * The roots the office's token accounting is grown from.
+ *
+ * The owner's chat session (ACTIVE_SESSION_ID) and the office's autopilot
+ * session. The bill and the console's live list must name the same sessions,
+ * so both are grown from these roots and from nothing else.
+ */
+function accountingRoots() {
+  const sessionID = process.env.ACTIVE_SESSION_ID || 'ses_e974f9b88ffeodUJEaNJHwlwsM';
+  const roots = new Set([sessionID]);
+  let autopilotRoot = null;
+  try {
+    if (fs.existsSync(AUTOPILOT_SESSION_FILE)) {
+      const saved = JSON.parse(fs.readFileSync(AUTOPILOT_SESSION_FILE, 'utf8'));
+      if (saved && saved.sessionID) {
+        roots.add(saved.sessionID);
+        autopilotRoot = saved.sessionID;
+      }
+    }
+  } catch (e) { /* autopilot session not created yet */ }
+  return { roots, autopilotRoot };
+}
+
+/**
  * This office's own session tree.
  *
  * The OpenCode server on this host is shared by more than one office, so the
  * session list answers for every office's sessions and not for this one's
- * alone. A session is this office's work when it descends from this office's
- * own autopilot session (state/autopilot_session.json); a session under any
- * other root belongs to another office, and recording it here would put
- * another office's work in this office's permanent journal.
+ * alone. A session is this office's work when it descends from one of this
+ * office's own roots; a session under any other root belongs to another
+ * office, and recording it here would put another office's work in this
+ * office's permanent journal.
  *
  * The root is seeded even when the list does not carry it: a list that was
  * truncated still names the parent of a child, and the child is the office's
  * own because its parent is.
+ *
+ * `roots` says which roots the tree is grown from. The default is the office's
+ * autopilot session alone — the journal's rule and the stuck-subagent rule,
+ * which must not change. The token accounting and the console's live list
+ * pass the accounting's roots (accountingRoots()), so the bill and the
+ * console name the same sessions: one closure, one answer.
+ *
+ * The answer is a map: every session of the tree, mapped to the root it
+ * descends from. The keys are the office's own sessions; the value is what
+ * tells the bill which root a session's spend belongs to.
  */
-function officeSessionIds(sessions) {
-  const root = autopilotSessionID();
-  if (!root) return new Set();
-  const own = new Set([root]);
+function officeSessionIds(sessions, roots) {
+  const rootSet = roots instanceof Set ? roots
+    : (Array.isArray(roots) ? new Set(roots) : new Set([autopilotSessionID()].filter(Boolean)));
+  if (!rootSet.size) return new Map();
+  const own = new Map();
+  for (const r of rootSet) own.set(r, r);
   let grew = true;
   while (grew) {
     grew = false;
     for (const s of sessions || []) {
       if (!s || !s.id || own.has(s.id)) continue;
-      if (s.parentID && own.has(s.parentID)) { own.add(s.id); grew = true; }
+      if (s.parentID && own.has(s.parentID)) { own.set(s.id, own.get(s.parentID)); grew = true; }
     }
   }
   return own;
@@ -1950,7 +1985,6 @@ function roleKeyForSession({ sessionId, agentName, mapping, autopilotRoot }) {
 }
 
 async function fetchTokenUsage(opts) {
-  const sessionID = process.env.ACTIVE_SESSION_ID || 'ses_e974f9b88ffeodUJEaNJHwlwsM';
   const sessions = await fetchSessions(opts);
   if (!sessions.length) {
     // A collection that failed is not a measurement of zero. The floor is the
@@ -1974,35 +2008,13 @@ async function fetchTokenUsage(opts) {
     };
   }
 
-  const roots = new Set([sessionID]);
-  let autopilotRoot = null;
-  try {
-    if (fs.existsSync(AUTOPILOT_SESSION_FILE)) {
-      const saved = JSON.parse(fs.readFileSync(AUTOPILOT_SESSION_FILE, 'utf8'));
-      if (saved && saved.sessionID) {
-        roots.add(saved.sessionID);
-        autopilotRoot = saved.sessionID;
-      }
-    }
-  } catch (e) { /* autopilot session not created yet */ }
-
-  // Descendant closure — a delegated session counts against its root too.
-  const rootOf = new Map();
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const s of sessions) {
-      if (rootOf.has(s.id)) continue;
-      const parent = s.parentID;
-      if (parent && roots.has(parent)) {
-        rootOf.set(s.id, parent === autopilotRoot ? autopilotRoot : rootOf.get(parent) || parent);
-        grew = true;
-      } else if (roots.has(s.id)) {
-        rootOf.set(s.id, s.id);
-        grew = true;
-      }
-    }
-  }
+  // One closure, owned by officeSessionIds: the owner's chat session and the
+  // office's autopilot session, and every session descended from them — a
+  // delegated session counts against its root too. The console's live list is
+  // filtered with the same roots, so the bill and the console name the same
+  // sessions.
+  const { roots, autopilotRoot } = accountingRoots();
+  const rootOf = officeSessionIds(sessions, roots);
 
   // One subagent can cover several matrix roles (e.g. "general" covers
   // business, database, AI and service desk). Labelling those by role would
@@ -2599,10 +2611,18 @@ function wantsBoard(requestedRev, currentRev) {
  * The raw OpenCode session carries its update time under `time`; the office
  * publishes it flat. Everything that reads the list — the live payload and
  * the reaper — reads this shape.
+ *
+ * `own` is the office's own session tree. The host's session list answers for
+ * every office on this host, so the list the office publishes is this
+ * office's own sessions and nobody else's. The filter runs over the whole
+ * list and the slice to 30 comes after it: sliced first, the host's sessions
+ * would crowd this office's own out of the console — the same bug in a new
+ * place.
  */
-function mapSessions(sessList) {
+function mapSessions(sessList, own) {
   if (!Array.isArray(sessList)) return [];
-  return sessList.slice(0, 30).map((s) => ({
+  const list = own ? sessList.filter((s) => s && own.has(s.id)) : sessList;
+  return list.slice(0, 30).map((s) => ({
     id: s.id,
     title: (s.title || '').slice(0, 60),
     agent: s.agent || null,
@@ -2615,7 +2635,10 @@ async function liveSlowParts() {
   // The office reads its own journal for what it did; it never reconstructs
   // activity from a chat transcript (D9.3).
   const sessions = await fetchSessions({ maxAgeMs: SESSION_LIST_TTL_MS });
-  const liveSessions = mapSessions(sessions);
+  // The console shows this office's own sessions and the bill counts them:
+  // the same closure, grown from the accounting's roots, so the two agree.
+  const own = officeSessionIds(sessions, accountingRoots().roots);
+  const liveSessions = mapSessions(sessions, own);
 
   const activeSessions = liveSessions.filter((s) => {
     const outcome = String(s.outcome || '').toLowerCase().trim();
