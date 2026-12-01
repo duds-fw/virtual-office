@@ -102,7 +102,7 @@ check('no paused section when nothing is parked', !/Paused/.test(dq2));
 console.log('\n--- savings reported ---');
 const savings = {
   ok: true, totalSaved: 191, totalSavedLabel: '191', percentOfSpend: 0.02,
-  rtk: { commands: 11, tokensSaved: 191, tokensSavedLabel: '191', percent: 36.7, byCommand: [{ command: 'rtk ls docs', saved: 58, percent: 57.4 }] },
+  rtk: { commands: 11, tokensSaved: 191, tokensSavedLabel: '191', percent: 36.7 },
   caveman: { records: 1, tokensSaved: 101, tokensSavedLabel: '101', percent: 0.3, byType: [] },
 };
 const ds = briefing.digest(state, metrics, tokens, [], [], savings, []);
@@ -114,13 +114,26 @@ check('shows rtk efficiency', /36\.7%/.test(ds));
 const scopedSavings = {
   ...savings,
   scope: { period: 'day', date: '2026-11-27', label: 'today', rtkScope: 'project', rtkPath: '/home/opencode/virtual-office' },
-  rtk: { ...savings.rtk, allTime: { commands: 13136, tokensSaved: 1931269, tokensSavedLabel: '1.93M', percent: 39.8, scope: 'project' } },
+  rtk: { ...savings.rtk, allTime: { commands: 13136, tokensSaved: 1931269, tokensSavedLabel: '1.93M', percent: 39.8, scope: 'project', byCommand: [{ command: 'rtk ls docs', saved: 58, percent: 57.4 }] } },
 };
 const dsc = briefing.digest(state, metrics, tokens, [], [], scopedSavings, []);
 check('names the period the figure covers', /Token optimisation saved 191<\/b> \(today\)/.test(dsc));
 check('keeps the rtk and caveman figures', /rtk 191/.test(dsc) && /caveman 101/.test(dsc));
 check('labels the best command as all-time', /all time, project scope/.test(dsc));
 check('says no period when there is no scope', !/all time, project scope/.test(ds));
+
+// The best command is read from the all-time block. A row left in the day
+// block is not read: it would print an all-time figure as today's.
+const staleSavings = {
+  ...scopedSavings,
+  rtk: {
+    ...scopedSavings.rtk,
+    byCommand: [{ command: 'rtk stale', saved: 999999 }],
+    allTime: { ...scopedSavings.rtk.allTime, byCommand: [] },
+  },
+};
+const dstale = briefing.digest(state, metrics, tokens, [], [], staleSavings, []);
+check('the best command is read from the all-time block, not the day block', !/rtk stale/.test(dstale));
 
 console.log('\n--- lessons reported ---');
 const lessons = [

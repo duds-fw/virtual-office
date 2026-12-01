@@ -15,7 +15,8 @@
  * The payload keeps the two views apart:
  *   rtk / caveman          the period figures — the ones the percentage is
  *                          computed from
- *   rtk.allTime            the all-time, project-scoped context
+ *   rtk.allTime            the all-time, project-scoped context, including
+ *                          the per-command rows (rtk.allTime.byCommand)
  *   caveman.allTime        the all-time recovery context
  *   scope                  names the period, the date and the tree RTK read
  *
@@ -122,6 +123,8 @@ function parseRtkGain(text) {
   // Per-command rows: " 1.  rtk ls docs                   2     58   57.4%     6ms"
   // The saved column is compact too ("2.1K"), so it goes through the same
   // conversion — otherwise the largest saver parses as NaN and sorts nowhere.
+  // These rows come from the all-time, project-scoped summary, so they belong
+  // with the all-time figures and not with a single day.
   const rowRe = /^\s*\d+\.\s+(.+?)\s{2,}(\d+)\s+(\d+(?:\.\d+)?\s*[KMB]?)\s+([\d.]+)%/gim;
   let m;
   while ((m = rowRe.exec(text)) !== null) {
@@ -182,7 +185,6 @@ async function readRtkSavings({ cwd = OFFICE_ROOT } = {}) {
   return {
     error: text.error || daily.error || null,
     scopePath: text.scopePath || cwd,
-    byCommand: text.byCommand || [],
     daily: daily.daily,
     allTime: {
       commands: Number(summary.total_commands) || text.commands || 0,
@@ -190,6 +192,10 @@ async function readRtkSavings({ cwd = OFFICE_ROOT } = {}) {
       percent: Number(summary.avg_savings_pct) || text.percent || 0,
       scope: 'project',
       scopePath: text.scopePath || cwd,
+      // The per-command rows are parsed from the all-time text summary: they
+      // are the all-time, project-scoped breakdown and travel with those
+      // figures, never with the day's.
+      byCommand: text.byCommand || [],
     },
   };
 }
@@ -304,6 +310,14 @@ function compact(n) {
  * Every figure the percentage is computed from belongs to one period — the
  * local day named in `scope`. The all-time views travel beside it, labelled,
  * and are never mixed into the period maths.
+ *
+ * The period rule this function enforces: a figure sits with the other
+ * figures of the period it belongs to, and the block it sits in names that
+ * period. The rtk per-command rows are parsed from the all-time, project-
+ * scoped summary (`rtk gain -p`) — the per-day rows carry no breakdown at
+ * all — so they travel in `rtk.allTime.byCommand` beside the all-time
+ * totals. Publishing them in the day block made a consumer read 13,793
+ * all-time commands as today's, next to `rtk.commands: 0` for the same day.
  */
 function buildReport({ spentTokens = 0, rtk = {}, caveman = {}, date = localDay() } = {}) {
   const row = pickDailyRow(rtk.daily, date);
@@ -314,7 +328,7 @@ function buildReport({ spentTokens = 0, rtk = {}, caveman = {}, date = localDay(
     inputTokens: Number(row && row.input_tokens) || 0,
     outputTokens: Number(row && row.output_tokens) || 0,
   };
-  const rtkAll = rtk.allTime || { commands: 0, tokensSaved: 0, percent: 0 };
+  const rtkAll = rtk.allTime || { commands: 0, tokensSaved: 0, percent: 0, byCommand: [] };
   const cav = caveman.period || emptyCavemanAgg();
   const cavAll = caveman.allTime || emptyCavemanAgg();
 
@@ -343,7 +357,6 @@ function buildReport({ spentTokens = 0, rtk = {}, caveman = {}, date = localDay(
       tokensSaved: rtkPeriod.tokensSaved,
       tokensSavedLabel: compact(rtkPeriod.tokensSaved),
       percent: rtkPeriod.percent,
-      byCommand: (rtk.byCommand || []).slice(0, 5),
       allTime: {
         commands: rtkAll.commands || 0,
         tokensSaved: rtkAll.tokensSaved || 0,
@@ -351,6 +364,9 @@ function buildReport({ spentTokens = 0, rtk = {}, caveman = {}, date = localDay(
         percent: Math.round((rtkAll.percent || 0) * 10) / 10,
         scope: rtkAll.scope || 'project',
         scopePath: rtkAll.scopePath || rtk.scopePath || OFFICE_ROOT,
+        // The all-time per-command breakdown, with the all-time figures it
+        // belongs to. The day block above carries day figures only.
+        byCommand: (rtkAll.byCommand || []).slice(0, 5),
       },
       error: rtk.error || null,
     },

@@ -23,6 +23,7 @@
  *   AC6  the day's row is picked out of the per-day rows
  *   AC7  the report counts one period, and keeps the all-time view apart
  *   AC8  a read that fails says so — never a silent zero
+ *   AC9  the per-command rows travel with the all-time figures, not the day's
  */
 const path = require('path');
 const os = require('os');
@@ -149,9 +150,12 @@ async function main() {
     date: '2026-11-27',
     rtk: {
       scopePath: '/home/opencode/virtual-office',
-      byCommand: [{ command: 'rtk grep', saved: 6000000 }],
       daily: [{ date: '2026-11-27', commands: 47, input_tokens: 100, output_tokens: 50, saved_tokens: 11849, savings_pct: 66.71 }],
-      allTime: { commands: 13136, tokensSaved: 1931269, percent: 39.8, scope: 'project', scopePath: '/home/opencode/virtual-office' },
+      allTime: {
+        commands: 13136, tokensSaved: 1931269, percent: 39.8, scope: 'project',
+        scopePath: '/home/opencode/virtual-office',
+        byCommand: [{ command: 'rtk grep', saved: 6000000 }],
+      },
       error: null,
     },
     caveman: {
@@ -170,6 +174,38 @@ async function main() {
   check('the rtk figures are the day', report.rtk.commands === 47 && report.rtk.tokensSaved === 11849);
   check('the rtk percent is the day percent', report.rtk.percent === 66.7, String(report.rtk.percent));
   check('the all-time context is carried alongside', report.rtk.allTime.tokensSaved === 1931269 && report.caveman.allTime.records === 15);
+
+  // AC9 — the per-command rows are the all-time, project-scoped breakdown.
+  // They are handed over in both places: the top-level key is where the
+  // reader used to leave them, the all-time block is where they belong.
+  // The published day block must not pick up the all-time ones — a consumer
+  // reading `rtk.byCommand` as today's rows next to `rtk.commands: 0` reads
+  // an all-time counter as the day's figure.
+  const mixed = savings.buildReport({
+    spentTokens: 100000,
+    date: '2026-11-27',
+    rtk: {
+      scopePath: '/home/opencode/virtual-office',
+      byCommand: [{ command: 'rtk grep', count: 13793, saved: 2000000, percent: 39.8 }],
+      daily: [{ date: '2026-11-27', commands: 0, input_tokens: 0, output_tokens: 0, saved_tokens: 0, savings_pct: 0 }],
+      allTime: {
+        commands: 13793, tokensSaved: 2000000, percent: 39.8, scope: 'project',
+        scopePath: '/home/opencode/virtual-office',
+        byCommand: [{ command: 'rtk grep', count: 13793, saved: 2000000, percent: 39.8 }],
+      },
+      error: null,
+    },
+    caveman: {
+      period: { records: 0, tokensBefore: 0, tokensAfter: 0, tokensSaved: 0, percent: 0, byType: [] },
+      allTime: { records: 0, tokensBefore: 0, tokensAfter: 0, tokensSaved: 0, percent: 0, byType: [] },
+      error: null,
+    },
+  });
+  check('the day block carries no all-time per-command row', !mixed.rtk.byCommand || mixed.rtk.byCommand.length === 0, JSON.stringify(mixed.rtk.byCommand));
+  check('the all-time block carries the per-command rows', !!(mixed.rtk.allTime.byCommand && mixed.rtk.allTime.byCommand.length === 1 && mixed.rtk.allTime.byCommand[0].saved === 2000000), JSON.stringify(mixed.rtk.allTime.byCommand));
+  check('the day figures stay the day', mixed.rtk.commands === 0 && mixed.rtk.tokensSaved === 0);
+  check('the all-time figures stay all time', mixed.rtk.allTime.commands === 13793 && mixed.rtk.allTime.tokensSaved === 2000000);
+  check('the all-time block stays out of the percentage maths', mixed.totalSaved === 0 && mixed.percentOfSpend === 0 && mixed.baselineTokens === 100000, JSON.stringify({ totalSaved: mixed.totalSaved, percentOfSpend: mixed.percentOfSpend, baselineTokens: mixed.baselineTokens }));
 
   // A failed read is reported in the payload it belongs to.
   const failed = savings.buildReport({

@@ -162,7 +162,15 @@ and will overwrite your edit.
   Count one period, name it in the payload (`scope`) and in the owner's
   digest, and keep the all-time view beside it as labelled context. Never
   divide an all-time counter by a day's spend, and never let a context figure
-  into a percentage without saying which period it belongs to.
+  into a percentage without saying which period it belongs to. The payload's
+  *shape* carries the period too: a figure sits with the other figures of the
+  period it belongs to, and the block it sits in names that period. In
+  `GET /api/agency/savings` the per-command rows are the all-time,
+  project-scoped breakdown (`rtk gain -p` has no per-day breakdown at all),
+  so they travel as `rtk.allTime.byCommand` beside the all-time totals; the
+  day block (`rtk.commands`, `rtk.tokensSaved`, `rtk.percent`) carries day
+  figures only. The owner's digest line reads the rows from
+  `rtk.allTime.byCommand` and prints their period beside them.
 - **A read that fails says so.** The caveman read needed `node:sqlite`, a
   builtin only from Node 22, and the office runs Node 20: the read failed and
   the report answered "0 tokens saved, no error" while the database held
