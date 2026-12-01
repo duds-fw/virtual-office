@@ -208,19 +208,10 @@ function sweep() {
  * figure that its own metrics do not carry: the note and the metrics are
  * the same measurement, and the floors are named so a reader can see what
  * the measurement was measured against.
+ *
+ * The registry owns it, because the registry owns the criteria it quotes.
  */
-function measurementNotes(metrics) {
-  const m = metrics || {};
-  const oos = m.outOfSample || {};
-  const c = strategy.PROMOTION_CRITERIA;
-  return (
-    `measured: sharpe ${(Number(m.sharpe) || 0).toFixed(2)} (floor ${c.minSharpe}), ` +
-    `held-out sharpe ${(Number(oos.sharpe) || 0).toFixed(2)} (floor ${c.requireOutOfSampleSharpe}), ` +
-    `${Number(m.trades) || 0} trades (floor ${c.minTrades}), ` +
-    `${Number(oos.trades) || 0} held-out trades (floor ${c.minOutOfSampleTrades}), ` +
-    `drawdown ${((Number(m.maxDrawdown) || 0) * 100).toFixed(1)}% (ceiling ${(c.maxDrawdown * 100).toFixed(0)}%)`
-  );
-}
+const measurementNotes = strategy.measurementNotes;
 
 /**
  * The validation record for a re-measurement.

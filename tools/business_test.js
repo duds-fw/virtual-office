@@ -1032,6 +1032,9 @@ console.log('\nAC15 the office re-measures what it promoted');
     status: 'promoted',
     metrics: { sharpe: 1.4, maxDrawdown: 0.12, trades: 42, outOfSample: { sharpe: 0.8, trades: 14 } },
     validation: { result: 'pass', validatedBy: 'quality_assurance', at: Date.now() },
+    // The note of an older measurement: a record that carries it says a
+    // figure its metrics do not, until the re-measurement rewrites it.
+    notes: 'measured: sharpe 1.43 (floor 1), held-out sharpe 0.81 (floor 0.5), 42 trades (floor 30), 13 held-out trades (floor 10), drawdown 12.0% (ceiling 25%)',
   });
   const holding = {
     id: 'remeasure_holding',
@@ -1053,6 +1056,14 @@ console.log('\nAC15 the office re-measures what it promoted');
   check('its validation record carries the numbers of that measurement',
     /0\.93/.test((holding0.validation || {}).notes || '') && /1\.57/.test((holding0.validation || {}).notes || ''),
     JSON.stringify(holding0.validation));
+  check('its own note is written from that same measurement',
+    /0\.93/.test(holding0.notes || '') && /1\.57/.test(holding0.notes || '') &&
+    /48/.test(holding0.notes || '') && /16/.test(holding0.notes || ''),
+    JSON.stringify(holding0.notes));
+  check('the re-measurement leaves no figure of the older measurement on the record',
+    !/1\.43/.test(holding0.notes || '') && !/0\.81/.test(holding0.notes || '') &&
+    !/42 trades/.test(holding0.notes || '') && !/13 held-out/.test(holding0.notes || ''),
+    JSON.stringify(holding0.notes));
 
   // A strategy the desk cannot measure keeps its standing: a missing series
   // is not evidence against anything.

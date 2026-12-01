@@ -205,6 +205,31 @@ function evaluateCriteria(metrics) {
 }
 
 /**
+ * The sentence that describes a measurement.
+ *
+ * It is written from the numbers it describes, so a record can never claim a
+ * figure that its own metrics do not carry: the note and the metrics are the
+ * same measurement, and the floors are named so a reader can see what the
+ * measurement was measured against.
+ *
+ * The criteria and the sentence that quotes them live together, so the note
+ * can never be measured against a different floor than the one the promotion
+ * check applies.
+ */
+function measurementNotes(metrics) {
+  const m = metrics || {};
+  const oos = m.outOfSample || {};
+  const c = PROMOTION_CRITERIA;
+  return (
+    `measured: sharpe ${(Number(m.sharpe) || 0).toFixed(2)} (floor ${c.minSharpe}), ` +
+    `held-out sharpe ${(Number(oos.sharpe) || 0).toFixed(2)} (floor ${c.requireOutOfSampleSharpe}), ` +
+    `${Number(m.trades) || 0} trades (floor ${c.minTrades}), ` +
+    `${Number(oos.trades) || 0} held-out trades (floor ${c.minOutOfSampleTrades}), ` +
+    `drawdown ${((Number(m.maxDrawdown) || 0) * 100).toFixed(1)}% (ceiling ${(c.maxDrawdown * 100).toFixed(0)}%)`
+  );
+}
+
+/**
  * Promote a strategy, if it earns it.
  *
  * Promotion is the gate between research and money, so it checks the
@@ -286,6 +311,11 @@ function revalidate(id, { metrics = null, validation = null, by = 'desk-remeasur
     status: 'promoted',
     metrics: metrics || s.metrics,
     validation: validation || s.validation,
+    // The note is written from the measurement the record now carries. A
+    // re-measurement rewrites the metrics, so a note that still quoted the
+    // older measurement would put a figure on the record that its own
+    // metrics do not carry — the note and the metrics are one measurement.
+    notes: metrics ? measurementNotes(metrics) : s.notes,
   });
   recordHistory({ action: 'revalidated', id, at, by, reason: reason || '' });
   return { ok: true, strategy: record };
@@ -734,6 +764,7 @@ module.exports = {
   history,
   upsert,
   evaluateCriteria,
+  measurementNotes,
   promote,
   revalidate,
   demote,
