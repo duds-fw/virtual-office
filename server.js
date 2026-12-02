@@ -1910,8 +1910,22 @@ function noteSubagents(sessions) {
  * One collection a minute, and every reader reads what was collected. The
  * dashboard polls the office every twenty seconds and the day's figures do
  * not change that fast; a decision asks for the list fresh when it makes one.
+ *
+ * The collection belongs to the office, not to the reader that happens to
+ * arrive first: a part that costs a subprocess is collected on the office's
+ * own cadence. `startSessionCollector()` owns that cadence.
  */
 const SESSION_LIST_TTL_MS = 60000;
+
+/**
+ * How long the office waits for its first collection before it answers.
+ *
+ * The office knows its own figures before it serves, so a reader that polls
+ * never pays for a collection. A host that does not answer does not keep the
+ * office down: the office serves, and the collector tries again on its
+ * cadence.
+ */
+const BOOT_COLLECTION_WAIT_MS = 5000;
 
 let sessionsCache = { ts: 0, list: null };
 
@@ -1990,22 +2004,32 @@ let ownSessionsInFlight = null;
  * for each of the two roots, and the shared window. There is no call per
  * session and no walk of an unbounded tree: the office's tree is two levels
  * deep and the answer is bounded by its roots.
+ *
+ * `answered` says whether the host answered at all. A collection that
+ * answered and found none of this office's own sessions is an answer; a
+ * collection the host did not answer is a failure, and the two are not the
+ * same thing to the office that reads them.
  */
 async function collectOwnSessionRows() {
   const { roots } = accountingRoots();
   const rows = new Map();
+  let answered = false;
   const window = await fetchSessions();
+  if (window.length) answered = true;
   for (const root of roots) {
     try {
       const raw = await runOpenCode(['api', 'session.get', '--param', `sessionID=${root}`]);
       const parsed = JSON.parse(raw);
       const row = parsed && parsed.data ? parsed.data : (parsed && parsed.id ? parsed : null);
-      if (row && row.id) rows.set(row.id, row);
+      if (row && row.id) { rows.set(row.id, row); answered = true; }
     } catch (e) { /* the host did not name this root */ }
     try {
       const raw = await runOpenCode(['api', 'session.list', '--param', `parentID=${root}`]);
       const parsed = JSON.parse(raw);
       const kids = Array.isArray(parsed) ? parsed : (parsed.data || parsed.sessions || []);
+      // The host answered: this root has no children of its own, or it named
+      // them. Either way the answer is the host's.
+      answered = true;
       // A row the host named by id keeps the row the host named for it.
       for (const k of kids) if (k && k.id && !rows.has(k.id)) rows.set(k.id, k);
     } catch (e) { /* the host did not name this root's children */ }
@@ -2013,7 +2037,7 @@ async function collectOwnSessionRows() {
   // The window fills in what the queries did not name: a delegation's own
   // child is only ever carried by the window.
   for (const s of window) if (s && s.id && !rows.has(s.id)) rows.set(s.id, s);
-  return [...rows.values()];
+  return { rows: [...rows.values()], answered };
 }
 
 /**
@@ -2038,12 +2062,16 @@ async function officeSessions(opts) {
   if (ownSessionsInFlight) return ownSessionsInFlight;
   ownSessionsInFlight = (async () => {
     const { roots } = accountingRoots();
-    const rows = await collectOwnSessionRows();
+    const { rows, answered } = await collectOwnSessionRows();
     const own = officeSessionIds(rows, roots);
     const list = rows.filter((s) => s && s.id && own.has(s.id));
-    // A collection that came back empty is a failure, not an answer: caching
-    // it would serve "no sessions" to every reader for a minute.
-    if (list.length) ownSessionsCache = { ts: Date.now(), list };
+    // A collection the host did not answer is a failure, not an answer, and it
+    // is not cached: the next reader tries again. A collection that answered
+    // and found none of this office's own sessions IS an answer — the office
+    // has no sessions of its own right now — and it is cached like one. A
+    // reader that polls therefore never collects the session list afresh, and
+    // a cache hit is not counted as a collection.
+    if (answered) ownSessionsCache = { ts: Date.now(), list };
     return list;
   })();
   try {
@@ -2051,6 +2079,28 @@ async function officeSessions(opts) {
   } finally {
     ownSessionsInFlight = null;
   }
+}
+
+/**
+ * The office's own collection of the session list.
+ *
+ * The collection costs a subprocess — five of them at most — so it belongs to
+ * the office's cadence and not to the reader that happens to arrive first.
+ * The console polls the office every seven seconds; the day's figures do not
+ * change that fast. The office collects once a minute, every reader reads
+ * what was collected, and a decision — the budget check, a task that is
+ * created or assigned — asks for a fresh list.
+ *
+ * The first collection is part of the boot: the office knows its own figures
+ * before it answers a reader, so a reader that polls never pays for one.
+ */
+function startSessionCollector() {
+  const collect = () => officeSessions({ maxAgeMs: 0 })
+    .catch((e) => console.error('[sessions] collection failed:', e.message));
+  const first = collect();
+  setInterval(collect, SESSION_LIST_TTL_MS);
+  console.log(`[sessions] collecting the office's own tree every ${SESSION_LIST_TTL_MS / 1000}s`);
+  return first;
 }
 
 /**
@@ -4002,17 +4052,29 @@ if (require.main === module) {
     console.error(`[auth] refusing to start: ${e.message}`);
     process.exit(1);
   }
-  server.listen(PORT, HOST, () => {
-    console.log(`Virtual Office running on http://${HOST}:${PORT} | autonomy every ${AUTONOMY.intervalMs/60000}min | kill: ${AUTONOMY_KILL_FILE}`);
-    // Ask the ladder once, in the background. Without it the dashboard shows
-    // "no model can serve" until the first tick, which reads as a dead office
-    // when the office is in fact waiting for its first heartbeat.
-    setTimeout(() => {
-      router.selectModel()
-        .then((m) => console.log(`[router] boot probe: ${m ? m.key : 'no model can serve'}`))
-        .catch((e) => console.error('[router] boot probe failed:', e.message));
-    }, 2000);
-  });
+  // The office knows its own figures before it answers a reader: the first
+  // collection is part of the boot, so a reader that polls never collects the
+  // session list afresh. A host that does not answer does not keep the office
+  // down — the office serves, and the collector tries again on its cadence.
+  const firstCollection = startSessionCollector();
+  let serving = false;
+  function serve() {
+    if (serving) return;
+    serving = true;
+    server.listen(PORT, HOST, () => {
+      console.log(`Virtual Office running on http://${HOST}:${PORT} | autonomy every ${AUTONOMY.intervalMs/60000}min | kill: ${AUTONOMY_KILL_FILE}`);
+      // Ask the ladder once, in the background. Without it the dashboard shows
+      // "no model can serve" until the first tick, which reads as a dead office
+      // when the office is in fact waiting for its first heartbeat.
+      setTimeout(() => {
+        router.selectModel()
+          .then((m) => console.log(`[router] boot probe: ${m ? m.key : 'no model can serve'}`))
+          .catch((e) => console.error('[router] boot probe failed:', e.message));
+      }, 2000);
+    });
+  }
+  const bootDeadline = setTimeout(serve, BOOT_COLLECTION_WAIT_MS);
+  firstCollection.then(() => { clearTimeout(bootDeadline); serve(); });
 }
 
 // The step budget is exported so it can be exercised on its own, without
