@@ -16,8 +16,8 @@
  * the commit the tree is on, and which files moved between them.
  *
  * "Serving code" is the top-level *.js of the office root — the modules the
- * process loads. Everything else is read per request (public/, prompt/,
- * config/) or is not part of the process at all (docs/, tools/, state/): a
+ * process loads. Everything else is read per request (public/, config/) or is
+ * not part of the process at all (docs/, tools/, state/, prompt/, assets/): a
  * change there is live without a restart, and calling it drift would cry wolf
  * on every documentation commit.
  */
@@ -51,11 +51,28 @@ function changedSince(sha) {
   return out.split('\n').map((l) => l.trim()).filter(Boolean);
 }
 
-/** The files that are not committed right now — the working tree against HEAD. */
+/**
+ * The files that are not committed right now — the working tree against HEAD.
+ *
+ * `git diff HEAD` names the tracked files that changed. It does not name a
+ * file the office has never committed: the new module an agent wrote and
+ * wired in is untracked until it is added, and a diff cannot see a file git
+ * does not know yet. Both the verdict and the restart tool's interlock read
+ * this list, so an invisible file is uncommitted serving code that neither of
+ * them sees — and a restart would then land on a tree whose serving code was
+ * never committed, which is a tree that can fail to boot. Untracked files are
+ * therefore asked for by name, and .gitignore is honoured, so the office's own
+ * state, evidence and tooling directories stay out of the answer.
+ *
+ * The names are read NUL-terminated (`-z`), so a path is the path itself and
+ * not git's quoted rendering of it.
+ */
 function workingTreeChanges() {
-  const out = git(['diff', '--name-only', 'HEAD']);
-  if (out === null) return [];
-  return out.split('\n').map((l) => l.trim()).filter(Boolean);
+  const out = git(['diff', '--name-only', '-z', 'HEAD']);
+  const tracked = out === null ? [] : out.split('\0').filter(Boolean);
+  const fresh = git(['ls-files', '--others', '--exclude-standard', '-z']);
+  const untracked = fresh === null ? [] : fresh.split('\0').filter(Boolean);
+  return [...tracked, ...untracked];
 }
 
 /**

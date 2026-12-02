@@ -13,7 +13,12 @@
  *      and a file it reads per request or never loads is not;
  *   3. a moved serving file is STALE — the office is running older code than
  *      its tree — while a moved document is merely 'moved';
- *   4. the running office is not stale right now.
+ *   4. the running office is not stale right now;
+ *   5. a file the office has never committed is uncommitted serving code: the
+ *      verdict sees it, and the restart tool's interlock refuses it;
+ *   6. the files the verdict calls serving code are the modules the process
+ *      actually loads — in both directions, so the rule can never be blind to
+ *      a live module and never cry wolf about a dead one.
  *
  * No network, no service restart: the git facts come from this repository and
  * the office's own boot record. A check that cannot run is a FAIL, never a
@@ -39,6 +44,111 @@ function gitExists(sha) {
   } catch (e) {
     return false;
   }
+}
+
+/**
+ * A throwaway git tree with the office's own drift module in it.
+ *
+ * The module reads the tree it answers about from AGENCY_ROOT, so a child
+ * process pointed at this tree answers about this tree and not about the
+ * office's. That is how the check proves what the verdict does with a file
+ * the office has *never committed* without touching the office's own tree.
+ */
+function scratchTree(label) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `office-drift-${label}-`));
+  const env = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'Drift Check', GIT_AUTHOR_EMAIL: 'check@localhost',
+    GIT_COMMITTER_NAME: 'Drift Check', GIT_COMMITTER_EMAIL: 'check@localhost',
+  };
+  execFileSync('git', ['-C', dir, 'init', '-q'], { stdio: 'ignore', env });
+  // The drift module and the two modules it needs, copied so that their
+  // relative requires resolve inside this tree.
+  for (const name of ['service-drift.js', 'office-paths.js', 'git-run.js']) {
+    fs.copyFileSync(path.join(drift.OFFICE_ROOT, name), path.join(dir, name));
+  }
+  fs.writeFileSync(path.join(dir, '.gitignore'), 'state/\nignored.js\n');
+  fs.writeFileSync(path.join(dir, 'server.js'), '// the process entry point\n');
+  execFileSync('git', ['-C', dir, 'add', '-A'], { stdio: 'ignore', env });
+  execFileSync('git', ['-C', dir, 'commit', '-q', '-m', 'the tree'], { stdio: 'ignore', env });
+  // What the tree holds without a commit: a module (serving code), a document
+  // (not serving code), and two files .gitignore hides.
+  fs.writeFileSync(path.join(dir, 'newmodule.js'), '// written, never added\n');
+  fs.mkdirSync(path.join(dir, 'docs'));
+  fs.writeFileSync(path.join(dir, 'docs', 'note.md'), '# a note\n');
+  fs.writeFileSync(path.join(dir, 'ignored.js'), '// hidden by .gitignore\n');
+  fs.mkdirSync(path.join(dir, 'state'));
+  fs.writeFileSync(path.join(dir, 'state', 'agency.json'), '{}\n');
+  return { dir, env };
+}
+
+/** What the drift module says this tree holds uncommitted, asked in a child process. */
+function probe(tree, moduleFile = 'service-drift.js') {
+  const script = `const d = require(${JSON.stringify(path.join(tree.dir, moduleFile))});`
+    + 'console.log(JSON.stringify(d.workingTreeChanges()));';
+  const out = execFileSync(process.execPath, ['-e', script], {
+    encoding: 'utf8',
+    env: { ...tree.env, AGENCY_ROOT: tree.dir, AGENCY_STATE_DIR: path.join(tree.dir, 'state') },
+    timeout: 30000,
+  });
+  return JSON.parse(out.trim().split('\n').pop());
+}
+
+/**
+ * A copy of the drift module with one rule removed: the query that names the
+ * files the office has never committed. The copy lives in the same tree, so
+ * it answers about the same tree — and it answers wrongly, which is what
+ * makes the assertion beside it a proof and not a claim.
+ */
+function brokenCopy(tree) {
+  const src = fs.readFileSync(path.join(drift.OFFICE_ROOT, 'service-drift.js'), 'utf8');
+  const marker = "const fresh = git(['ls-files', '--others', '--exclude-standard', '-z']);";
+  const mutated = src.replace(marker, 'const fresh = null; /* the rule is broken on purpose */');
+  if (mutated === src) return null;
+  const file = path.join(tree.dir, 'service-drift-broken.js');
+  fs.writeFileSync(file, mutated);
+  return file;
+}
+
+/**
+ * The modules the office's process loads, from the process entry point.
+ *
+ * The closure is read from the sources: a module that requires another module
+ * is an edge. A require that is not a literal cannot be followed, and then the
+ * closure is not known — which fails this check rather than skipping it: the
+ * office must not keep a rule it cannot prove.
+ */
+function loadedModules() {
+  const root = drift.OFFICE_ROOT;
+  const rootModules = fs.readdirSync(root).filter((f) => f.endsWith('.js')).sort();
+  const edges = {};
+  const dynamic = [];
+  for (const name of rootModules) {
+    const src = fs.readFileSync(path.join(root, name), 'utf8');
+    const targets = [];
+    const call = /require\(\s*([^)]*)\)/g;
+    let m;
+    while ((m = call.exec(src))) {
+      const arg = m[1].trim();
+      if (!/^['"]/.test(arg)) { dynamic.push(`${name}: require(${arg})`); continue; }
+      const target = arg.slice(1, -1);
+      if (!target.startsWith('./')) continue;
+      const rel = target.slice(2);
+      if (rel.endsWith('.js')) targets.push(rel);
+      else if (fs.existsSync(path.join(root, `${rel}.js`))) targets.push(`${rel}.js`);
+      else targets.push(rel);
+    }
+    edges[name] = targets;
+  }
+  const loaded = new Set();
+  const stack = ['server.js'];
+  while (stack.length) {
+    const cur = stack.pop();
+    if (loaded.has(cur)) continue;
+    loaded.add(cur);
+    for (const t of edges[cur] || []) stack.push(t);
+  }
+  return { rootModules, loaded: [...loaded].sort(), dynamic };
 }
 
 async function main() {
@@ -85,7 +195,49 @@ async function main() {
   const line = drift.verdictLine(st);
   check('the verdict is one line the tick can read', typeof line === 'string' && line.length > 0 && !line.includes('\n'), line);
 
-  // 5. The drift verdict reads the office root, not the repository the
+  // 5. A file the office has never committed is uncommitted serving code.
+  //    A diff cannot see it: `git diff HEAD` names the tracked files that
+  //    changed, and a module that was written and wired in but never added is
+  //    not among them. The verdict and the restart tool's interlock both read
+  //    that list, so a file invisible there is a restart into a tree whose
+  //    serving code was never committed.
+  const tree = scratchTree('untracked');
+  try {
+    const seen = probe(tree).slice().sort();
+    check('a module the office has never committed is in the answer', seen.includes('newmodule.js'), JSON.stringify(seen));
+    check('a document the office has never committed is in the answer', seen.includes('docs/note.md'), JSON.stringify(seen));
+    check('a file .gitignore hides is not in the answer',
+      !seen.includes('ignored.js') && !seen.some((f) => f.startsWith('state/')), JSON.stringify(seen));
+    check('the tree holds nothing else uncommitted', seen.length === 2, JSON.stringify(seen));
+
+    // The same question to a copy of the module with the rule removed: it does
+    // not see the file, so the assertions above are a proof and not a claim.
+    const broken = brokenCopy(tree);
+    check('the copy of the drift module without the untracked query was made', !!broken);
+    if (broken) {
+      const blind = probe(tree, 'service-drift-broken.js');
+      check('that copy does not see the file, so the assertion above is not vacuous',
+        !blind.includes('newmodule.js'), JSON.stringify(blind));
+    }
+  } finally {
+    fs.rmSync(tree.dir, { recursive: true, force: true });
+  }
+
+  // 6. The files the verdict calls serving code are the modules the process
+  //    loads — in both directions. A module the process loads that the rule
+  //    does not see is drift the office cannot report (stale code lives on);
+  //    a module the process does not load that the rule calls serving code is
+  //    a needless restart, and a needless restart aborts live delegates.
+  const closure = loadedModules();
+  check('the modules the process loads can be read from the sources',
+    closure.dynamic.length === 0, closure.dynamic.join('; '));
+  const dead = closure.rootModules.filter((f) => !closure.loaded.includes(f));
+  check('every module of the office root is loaded by the process', dead.length === 0, dead.join(', '));
+  const blindTo = closure.loaded.filter((f) => !drift.isServingFile(f));
+  check('every module the process loads is serving code to the verdict',
+    blindTo.length === 0, blindTo.join(', '));
+
+  // 7. The drift verdict reads the office root, not the repository the
   //    environment points git at.
   const other = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'office-drift-other-')), 'repo');
   fs.mkdirSync(other, { recursive: true });

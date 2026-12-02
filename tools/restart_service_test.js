@@ -277,6 +277,17 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
   check('uncommitted serving code runs no command', callsOf(h10.calls, 'cmd').length === 0, JSON.stringify(h10.calls));
   check('the refusal says to commit before restarting', /commit before restarting/.test(h10.result.message || ''), h10.result.message);
 
+  // A file the office has never committed is uncommitted serving code too: the
+  // tree holds a module the process would load, and the office's rule is to
+  // commit before restarting.
+  const h10b = await runTool(mod, {
+    drift: driftStub([STALE], ['newmodule.js']),
+    run: { execute: true },
+  });
+  check('a module that was never committed refuses the restart', h10b.result.refused === true, JSON.stringify(h10b.result.reason));
+  check('a module that was never committed runs no command', callsOf(h10b.calls, 'cmd').length === 0, JSON.stringify(h10b.calls));
+  check('the refusal names the module that was never committed', /newmodule\.js/.test(h10b.result.message || ''), h10b.result.message);
+
   // ------------------------------------------------------------------- AC9
   if (vacuity) {
     say('\nAC9  the check is not vacuous');

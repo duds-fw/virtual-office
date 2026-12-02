@@ -275,7 +275,8 @@ and will overwrite your edit.
   run between ticks. It restarts for one reason only — the serving code
   moved — and it refuses a `clean` verdict, a `moved` verdict (a commit that
   changed no serving code is not staleness), a tree with uncommitted serving
-  code, and an `unknown` verdict (there is no boot record: read
+  code — a file the office has written and never added counts as uncommitted
+  too — and an `unknown` verdict (there is no boot record: read
   `state/service.json` before deciding anything). It arms the kill switch
   through the office's own API (`POST /api/autonomy/stop`) and removes it
   (`POST /api/autonomy/start`) only after the boot record
