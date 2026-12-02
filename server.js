@@ -2565,6 +2565,23 @@ async function recoverStuckAutopilot() {
  */
 const interruptedDelegations = new Set();
 
+/**
+ * When a delegation last showed life.
+ *
+ * The stall deadline is a statement about silence, not about age: a delegate
+ * that is still working after the deadline has not stalled, and interrupting it
+ * kills live work — the office lost a delegate's board writes that way. The
+ * run reaper reads the same signal (`session.updated`); the creation time is
+ * the fallback for a row that carries no activity at all.
+ */
+function lastActivityAt(session) {
+  if (!session) return 0;
+  const time = session.time || {};
+  const updated = Number(time.updated || session.updated || 0) || 0;
+  const created = Number(time.created || session.created || 0) || 0;
+  return Math.max(updated, created);
+}
+
 async function recoverStalledDelegations() {
   const parentID = autopilotSessionID();
   if (!parentID) return { interrupted: 0 };
@@ -2582,8 +2599,11 @@ async function recoverStalledDelegations() {
       if (s.parentID !== parentID) continue;   // this office's delegations only
       if (s.outcome) continue;                 // it reported back
       if (interruptedDelegations.has(s.id)) continue;  // already released once
-      const created = (s.time && s.time.created) || 0;
-      if (!created || now - created <= deadline) continue;
+      // The deadline is measured against the delegation's last activity, not
+      // against its creation: a delegate that is still working when the
+      // deadline passes has not stalled, and interrupting it kills live work.
+      const lastActivity = lastActivityAt(s);
+      if (!lastActivity || now - lastActivity <= deadline) continue;
       await runOpenCode(['api', 'session.interrupt', '--param', `sessionID=${s.id}`]);
       interruptedDelegations.add(s.id);
       interrupted += 1;
