@@ -61,6 +61,20 @@ Two invariants the tool holds even when the restart fails:
   process is not.
 - **It is dry-run by default.** A restart needs `--execute`.
 
+## The rule in AGENTS.md now names the tool
+
+The office's standing rule in `AGENTS.md` said the office's restart "is
+scheduled by the close worker" and told the reader to arm the kill switch
+(`.autonomy_stop`) by hand. Both were true when they were written and are false
+now that the tool exists — a document that names the wrong mechanism sends the
+next tick back to the defect. The rule now names `tools/restart_service.js`,
+says it restarts for staleness only, and says the switch is armed and removed
+through the office's own API rather than by composing the switch's path.
+
+`AGENTS.md` is a root document, not a module the process loads, so it is not
+serving code: the drift verdict stays `moved` and this correction owes no
+restart.
+
 ## Proof
 
 The check is `tools/restart_service_test.js` — 43 assertions across nine
