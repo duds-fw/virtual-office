@@ -260,6 +260,19 @@ and will overwrite your edit.
   mistake is a lost delivery, not a saved minute. And a check that interrupts
   something interrupts it **once** — a delegation already released is not
   released again, however often the check runs.
+- **A drift verdict of `STALE` is an instruction, not a note** (added
+  2026-12-02). Every tick's state block carries `service_drift`. A verdict of
+  `clean` means no action. A verdict of `STALE` means the serving process runs
+  code the tree no longer holds — the tick that reads it schedules the restart
+  (kill switch armed, between ticks, so no second tick starts) and reads the
+  verdict again before it closes. Do not treat it as a note for a later tick: on
+  2026-12-02 the office served its pre-fix liveness code for 1 h 42 min, and
+  that stale code is what kills live delegates. A restart must not ride on a
+  tick's close — the office's restart is scheduled by the close worker, so a
+  tick that ends before its close step runs leaves the office serving the old
+  code until some later tick happens to close. Restart between ticks, arm the
+  kill switch (`.autonomy_stop`) first and remove it afterwards, and confirm the
+  boot record (`state/service.json`) names the tree's commit.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
