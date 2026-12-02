@@ -238,9 +238,13 @@ console.log('--- one owner of the office paths ---');
   check('office-paths.js is the module that reads them',
     VARIABLES.every((v) => ownerSrc.includes(`process.env.${v}`)),
     VARIABLES.filter((v) => !ownerSrc.includes(`process.env.${v}`)).join(', '));
-  check('office-paths.js exports exactly the six office paths',
+  // The six paths, and the one fact about the instance that the paths cannot
+  // give: whether this is the office itself or a scratch copy of it. The
+  // office's recurring self-work is allowed only in the office, and that
+  // distinction is the paths' to answer.
+  check('office-paths.js exports exactly the six office paths and the office itself',
     Object.keys(require(OFFICE_PATHS)).sort().join(',')
-      === 'CREDENTIALS_FILE,OFFICE_ROOT,OWNER_SECRET_FILE,REPOSITORIES_FILE,ROOT,STATE_DIR',
+      === 'CREDENTIALS_FILE,IS_THE_OFFICE,OFFICE_ROOT,OWNER_SECRET_FILE,REPOSITORIES_FILE,ROOT,STATE_DIR',
     Object.keys(require(OFFICE_PATHS)).sort().join(','));
 }
 

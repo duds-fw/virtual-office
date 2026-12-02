@@ -90,6 +90,7 @@ directly while the server is running — the server holds that state in memory
 and will overwrite your edit.
 
 - `GET /api/agency/state` — board, tasks, roster, metrics, standup
+- `GET /api/agency/checks` — the office's own check inventory: the last sweep's verdict and the red rows
 - `GET /api/agency/workload` — capacity and utilisation per role
 - `GET /api/agency/metrics` — velocity, SLA, lead time, utilisation
 - `GET /api/agency/savings` — what rtk + caveman have saved
@@ -131,6 +132,36 @@ and will overwrite your edit.
   prerequisite — an office that cannot be reached, a credential that cannot be
   read, no chromium — is a FAIL, never a SKIP, so a green run always means the
   property was proved.
+- **The office sweeps its own check inventory, and the inventory is the
+  guardrail** (added 2026-12-03). The office ran exactly one check of itself
+  per tick — the one that asks whether the documents still match the code —
+  and the other forty-six harnesses under `tools/` were run only when a human
+  remembered to run them. Two of them sat red for a day while the office
+  reported itself healthy, and both were real defects in `server.js`: the
+  office's health was one check, and it was green. `office-checks.js` owns two
+  things now. The **inventory**: every file under `tools/` is either swept by
+  the office or excluded with a reason, and there is no third state, so a
+  harness that is added and not declared is a defect the inventory check finds.
+  The **sweep**: the inventory runs on the office's own cadence, because a
+  sweep costs a subprocess per harness and belongs to the office's clock rather
+  than to a reader's; the state block carries the last sweep's verdict and
+  never waits for one, so a reader never waits for the office to check itself.
+  Two rules follow. A harness the office does not sweep is **excluded with a
+  reason**, never quietly dropped — an exclusion with no reason is a gap with
+  no name, and `tools/office_checks_test.js` reports one. And a check that did
+  not run is a red check: a harness that times out, crashes or prints nothing
+  is failed, because a green sweep that did not happen proves nothing.
+  A third rule is about who may sweep. **Only the office sweeps its own
+  checks**, and the answer has two parts: a copy of the office that keeps its
+  book somewhere else is not the office (`office-paths.js` answers that), and a
+  process that was started *under* a sweep is that sweep's own work — the
+  sweep marks everything it runs, and an office that carries the mark never
+  starts a sweep. A harness starts an office of its own, so without the mark
+  a sweep starts a harness that starts an office that sweeps: on 2026-12-03
+  that ran nine harnesses at once until the unit's own timeout killed it. The
+  mark makes the recursion impossible rather than merely unlikely, and a
+  harness that times out is taken down with its whole process group, so a
+  timed-out check leaves no office of its own running.
 
 - **The office's paths come from one owner.** `office-paths.js` is the only
   module allowed to turn the office's environment into a path

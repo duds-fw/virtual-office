@@ -60,6 +60,13 @@ const { resolveStaticFile } = require('./static-files');
 // The office once changed its own code and kept serving the old code for
 // eight days; this is how the office learns that it has drifted.
 const serviceDrift = require('./service-drift');
+// The office's own check inventory, swept on the office's cadence. The office
+// ran exactly one check of itself per tick — the one that asks whether the
+// documents still match the code — and the other forty-five harnesses were
+// run only when a human remembered to run them. Two of them sat red for a
+// day while the office reported itself healthy, because a check the office
+// never runs is not a check.
+const officeChecks = require('./office-checks');
 const { runGit } = require('./git-run');
 // The credential rule — the digest, the comparison, the store and its
 // permissions — lives in one module, so the office and the provisioning
@@ -1141,6 +1148,10 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
       const uncommitted = dirtyOfficeFiles();
       const docDrift = sopConsistency();
       const drift = serviceDrift.status();
+      // The office's own checks: the last completed sweep's verdict. This is a
+      // reading of a sweep that already happened, never a request for one — a
+      // reader never waits for the office to check itself.
+      const checks = officeChecks.status();
       const tickPrompt = [
         'AUTOPILOT_TICK — you are the duDDev Virtual Office Orchestrator running autonomously.',
         '',
@@ -1192,6 +1203,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '- `node ' + OFFICE_ROOT + '/tools/queue_check.js` — the office queue path: a tick that no provider can serve is parked as owed work instead of being dropped, and a served tick pays the debt.',
         '- `node ' + OFFICE_ROOT + '/tools/metrics_scope_test.js` — the metrics route answers about the project it was asked for: a request naming a known project gets that project, a request naming an unknown project is refused with 404, and a request without projectId keeps the default active project.',
         '- A UI change is verified in a real browser through the playwright MCP server (node ' + OFFICE_ROOT + '/tools/ui_verify.js runs the sweep); a hand-rolled HTTP assertion is not a browser check.',
+        '- The office sweeps its own check inventory on its own cadence; office_checks below carries the last sweep\'s verdict. When it is red, the named check is the defect: fix the code it guards, never the check.',
         '',
         'DELEGATION RULES (the office runs unattended — nobody is there to answer a question):',
         '- One job per delegation: the exact files to read, the exact file to write, the expected output size.',
@@ -1258,6 +1270,8 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         `open_escalations = ${Number(m.escalations.open) || 0}`,
         `office_uncommitted_files = ${uncommitted.length ? uncommitted.map((f) => asData(f, { max: 120 })).join(' | ') : 'none (the office root is clean)'}`,
         `sop_consistency = ${docDrift ? `${docDrift.passed} passed, ${docDrift.failed} failed` : 'not run'}`,
+        `office_checks = ${asData(officeChecks.verdictLine(checks), { max: 200 })}`,
+        ...(officeChecks.redLine(checks) ? [`office_checks_red = ${asData(officeChecks.redLine(checks), { max: 600 })}`] : []),
         `service_drift = ${asData(serviceDrift.verdictLine(drift))}`,
         `standup_done = ${Number(s.totals.done) || 0}`,
         `standup_in_progress = ${Number(s.totals.inProgress) || 0}`,
@@ -3308,6 +3322,24 @@ async function handleRequest(req, res) {
     return res.end(JSON.stringify(agency.state(localDate())));
   }
 
+  if (pathname === '/api/agency/checks' && req.method === 'GET') {
+    // The office's own check inventory: what the last sweep found. This is
+    // the verdict of a sweep that has already happened — a reader never waits
+    // for the office to check itself.
+    const checks = officeChecks.status();
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(JSON.stringify({
+      phase: checks.phase,
+      checks: checks.checks || 0,
+      passed: checks.passed || 0,
+      failed: checks.failed || 0,
+      verdict: officeChecks.verdictLine(checks),
+      red: checks.red || [],
+      at: checks.at || null,
+      ms: checks.ms || 0,
+    }));
+  }
+
   if (pathname === '/api/agency/metrics' && req.method === 'GET') {
     // The report is about the project it was asked about (P6). A request that
     // names a project gets that project's numbers; a request that names none
@@ -4057,6 +4089,15 @@ if (require.main === module) {
   // session list afresh. A host that does not answer does not keep the office
   // down — the office serves, and the collector tries again on its cadence.
   const firstCollection = startSessionCollector();
+  // The office verifies itself on its own cadence: a sweep costs a subprocess
+  // per harness, so it belongs to the office's clock, not to a reader's. The
+  // sweep is cut short while the office is stopping — the kill switch has one
+  // owner, and the office asks it through `shouldPause`.
+  //
+  // Whether this process may sweep at all is the sweep's own answer: a
+  // scratch copy of the office, and an office that was started under a sweep,
+  // do not sweep. See office-checks.js.
+  officeChecks.startCheckSweeper({ shouldPause: isAutonomyStopped });
   let serving = false;
   function serve() {
     if (serving) return;

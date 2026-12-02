@@ -58,6 +58,21 @@ const STATE_DIR = process.env.AGENCY_STATE_DIR
 /** The tree this instance owns: deliverables, evidence, site profile. */
 const OFFICE_ROOT = process.env.AGENCY_ROOT ? path.resolve(process.env.AGENCY_ROOT) : ROOT;
 
+/**
+ * Whether this instance is the office itself, or a copy of it.
+ *
+ * The office keeps its book in `<root>/state` unless it is told otherwise. An
+ * instance that was given a state directory of its own is a scratch copy: it
+ * keeps its book somewhere else, so it is not the office.
+ *
+ * The difference decides what the office may do to itself. Work that recurs —
+ * the sweep of the office's own checks — belongs to the office alone. A
+ * scratch copy that swept the checks would start a harness, and one of those
+ * harnesses starts an office, and that office would sweep the checks, and the
+ * recursion does not end.
+ */
+const IS_THE_OFFICE = STATE_DIR === path.join(ROOT, 'state');
+
 /** The credential store: sha256 digests only, 0600 in a 0700 directory. */
 const CREDENTIALS_FILE = process.env.AGENCY_CREDENTIALS_FILE
   ? path.resolve(process.env.AGENCY_CREDENTIALS_FILE)
@@ -88,4 +103,5 @@ module.exports = {
   CREDENTIALS_FILE,
   OWNER_SECRET_FILE,
   REPOSITORIES_FILE,
+  IS_THE_OFFICE,
 };
