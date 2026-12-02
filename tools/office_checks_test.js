@@ -24,11 +24,16 @@
  *   9. a sweep never starts a sweep: the office may sweep its own checks, a
  *      copy with a state directory of its own may not, and an office started
  *      under a sweep may not
+ *   10. the red path is proved against real harnesses: five scratch harnesses
+ *       in a scratch tools directory are run through the real runner, so a
+ *       real failure is read as red, and a red row names how the check failed
  *
- * Nothing here runs a harness: the sweep itself is the office's job, and this
- * file is one of the harnesses the sweep runs.
+ * The harnesses run here are scratch ones, in a scratch tools directory the
+ * office does not sweep: the office's own harnesses are the sweep's job, and
+ * this file is one of the harnesses the sweep runs.
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
@@ -87,6 +92,106 @@ console.log('--- a check that did not run is a red check ---');
   check('a green sweep has no red row to report',
     officeChecks.redLine({ red: [] }) === null,
     String(officeChecks.redLine({ red: [] })));
+
+  console.log('--- the red path is proved against a real harness ---');
+  {
+    // A stubbed runner proves nothing about how the office reads a REAL
+    // failure, and a real failure read as green is the defect this module
+    // exists to close. So the real module runs real subprocesses, in a
+    // scratch tools directory the office does not sweep.
+    const scratch = path.join(os.tmpdir(), 'office-checks-e2e-' + process.pid);
+    const scratchTools = path.join(scratch, 'tools');
+    const files = [
+      'e2e_fail_exit.js',
+      'e2e_fail_count.js',
+      'e2e_silent.js',
+      'e2e_green_count.js',
+      'e2e_green_plain.js',
+    ];
+    fs.mkdirSync(scratchTools, { recursive: true });
+    const write = (name, body) => fs.writeFileSync(path.join(scratchTools, name), body);
+    write('e2e_fail_exit.js', 'console.log("FAIL  the check that must pass did not");\nprocess.exit(1);\n');
+    write('e2e_fail_count.js', 'console.log("3 passed, 1 failed");\n');
+    write('e2e_silent.js', '');
+    write('e2e_green_count.js', 'console.log("4 passed, 0 failed");\n');
+    write('e2e_green_plain.js', 'console.log("e2e tests pass");\n');
+
+    // The child reads the SCRATCH tools directory: office-checks.js derives
+    // it from OFFICE_ROOT, and office-paths.js takes OFFICE_ROOT from
+    // AGENCY_ROOT. The sweep mark stops the child from ever sweeping, and the
+    // scratch state directory keeps it away from the live office's book.
+    const script = [
+      "const c = require('./office-checks');",
+      '(async () => {',
+      `  const files = ${JSON.stringify(files)};`,
+      '  const rows = [];',
+      "  for (const f of files) rows.push(await c.runOne({ file: f, guards: 'a scratch harness' }));",
+      "  console.log('ROWS' + JSON.stringify(rows));",
+      '})();',
+    ].join('\n');
+
+    let rows = null;
+    let spawnError = '';
+    try {
+      const out = execFileSync(process.execPath, ['-e', script], {
+        cwd: ROOT,
+        env: {
+          ...process.env,
+          AGENCY_ROOT: scratch,
+          AGENCY_STATE_DIR: path.join(scratch, 'state'),
+          AGENCY_CHECK_SWEEP: '1',
+        },
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      const line = out.split('\n').find((l) => l.startsWith('ROWS'));
+      if (!line) throw new Error('the child printed no ROWS line');
+      rows = JSON.parse(line.slice('ROWS'.length));
+    } catch (e) {
+      spawnError = String((e && e.message) || e).slice(0, 200);
+    }
+
+    if (rows === null) {
+      check('the red path is proved against a real harness', false,
+        `the child could not be run: ${spawnError}`);
+    } else {
+      const row = (name) => rows.find((r) => r.check === name) || null;
+      const shown = (r) => (r ? JSON.stringify({ status: r.status, code: r.code, passed: r.passed, failed: r.failed }) : 'no row');
+      const failExit = row('e2e_fail_exit.js');
+      const failCount = row('e2e_fail_count.js');
+      const silent = row('e2e_silent.js');
+      const greenCount = row('e2e_green_count.js');
+      const greenPlain = row('e2e_green_plain.js');
+
+      check('a harness that exits non-zero is red',
+        Boolean(failExit) && failExit.status === 'red',
+        shown(failExit));
+      check('a harness that reports a failure is red',
+        Boolean(failCount) && failCount.status === 'red',
+        shown(failCount));
+      check('the failing count is carried in the row',
+        Boolean(failCount) && failCount.passed === 3 && failCount.failed === 1,
+        shown(failCount));
+      check('a harness that prints nothing is red',
+        Boolean(silent) && silent.status === 'red',
+        shown(silent));
+      check('a red harness is named with its exit code',
+        Boolean(failExit) && officeChecks.redLine({ red: [failExit] }).includes('exited 1'),
+        String(failExit && officeChecks.redLine({ red: [failExit] })));
+      check('a red harness that reports counts is named with them',
+        Boolean(failCount) && officeChecks.redLine({ red: [failCount] }).includes('3 passed, 1 failed'),
+        String(failCount && officeChecks.redLine({ red: [failCount] })));
+      check('a harness that passes is green',
+        Boolean(greenCount) && greenCount.status === 'green',
+        shown(greenCount));
+      check('a harness that passes in its own words is green',
+        Boolean(greenPlain) && greenPlain.status === 'green',
+        shown(greenPlain));
+    }
+
+    // The scratch tree goes away whether the checks passed or not.
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
 
   console.log('--- the server runs the sweep and reports it ---');
   {

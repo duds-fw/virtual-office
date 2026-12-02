@@ -230,11 +230,16 @@ function runOne(entry) {
       // A harness that did not answer is a red check, never an unrun one: a
       // timeout, a crash and an empty answer are all failures.
       const red = code !== 0 || (failed !== null && failed > 0) || (passed === null && !out.trim());
+      // The row says HOW the check failed, so a reader of the report is not
+      // left to guess: the exit code is the harness's own verdict, and the
+      // kill flag says the child never came back at all.
       resolve({
         check: entry.file,
         guards: entry.guards,
         passed,
         failed,
+        code,
+        killed: Boolean(err && err.killed),
         status: red ? 'red' : 'green',
         ms: Date.now() - started,
       });
@@ -320,7 +325,14 @@ function verdictLine(v = status()) {
 function redLine(v = status()) {
   if (!v || !v.red || !v.red.length) return null;
   return v.red
-    .map((r) => `${r.check}${r.passed === null ? ' (did not answer)' : ` (${r.passed} passed, ${r.failed} failed)`}`)
+    .map((r) => {
+      if (r.passed !== null) return `${r.check} (${r.passed} passed, ${r.failed} failed)`;
+      // A check that did not answer still failed in a way worth naming: it
+      // was killed, or it said no with an exit code, or it said nothing.
+      if (r.killed) return `${r.check} (killed, did not answer)`;
+      if (r.code) return `${r.check} (exited ${r.code})`;
+      return `${r.check} (did not answer)`;
+    })
     .join(' | ');
 }
 
