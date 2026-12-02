@@ -260,6 +260,22 @@ and will overwrite your edit.
   mistake is a lost delivery, not a saved minute. And a check that interrupts
   something interrupts it **once** — a delegation already released is not
   released again, however often the check runs.
+- **A delegate runs only the commands its own bash permission allows** (added
+  2026-12-02). A command runs only if it matches *that* agent's own bash
+  permission set, so the question before dispatching is not "which agent" but
+  "does this command match that agent's permission set". The DevOps/SRE
+  delegate's bash is pattern-restricted: `node tools/*`, `git*`,
+  `systemctl is-active*` and `systemctl status*`; everything else asks for
+  approval. In an unattended tick nobody answers an approval request, so a
+  command that asks never runs — the office's five-minute stall rule
+  (`stalledDelegateMinutes: 5`) then interrupts the delegation, and the work
+  is lost. So an arbitrary command needs a delegate whose bash permission is
+  `allow`: the implementation, debugging, research and backend delegates have
+  it. A chain that must survive a cancelled delegation belongs in one script
+  on disk, launched detached and flock-guarded so it cannot run twice.
+  Why it matters: on 2026-12-02 three delegates of one tick produced nothing
+  for this reason, and the rule exists so the next tick does not pay for it
+  again.
 - **A drift verdict of `STALE` is an instruction, not a note** (added
   2026-12-02). Every tick's state block carries `service_drift`. A verdict of
   `clean` means no action, and `moved, serving code unchanged` means the tree
