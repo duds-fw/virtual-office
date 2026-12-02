@@ -7,7 +7,7 @@
 
 Run in the morning and after any incident:
 
-1. `GET /api/agency/health` — confirm no stuck subagent (threshold `stalledDelegateMinutes: 5`), provider state and autonomy status.
+1. `GET /api/agency/health` — confirm no stuck subagent (idle threshold `stalledDelegateMinutes: 5` — five minutes *without activity*, not five minutes of age; a delegate that keeps working is never released, see `docs/office-delegation-liveness-2026-12-02.md`), provider state and autonomy status.
 2. `GET /api/agency/state` (owner token) — confirm open tasks, backlog count, blocked count and open escalations.
 3. `GET /api/agency/metrics` — record velocity, SLA, lead time, utilization, tokens and defects as a point-in-time snapshot.
 4. `GET /api/autonomy/status` — confirm the tick ran in the last hour ([usage].lastTickAt), tick steps and tick refusals.

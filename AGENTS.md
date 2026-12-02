@@ -247,6 +247,19 @@ and will overwrite your edit.
   that trusted the query without checking the parent link would count the
   other office's sessions, so the collected rows are filtered by the same
   closure before anything is billed or published.
+- **A liveness check measures silence, not age; and it acts once** (added
+  2026-12-02). The stalled-delegation recovery used to measure its five-minute
+  deadline from a delegation's *creation* time, so a delegate that was still
+  working when the deadline passed was interrupted mid-flight — on 2026-12-02
+  that cost the office a delegate's board writes, in the tick before the fix.
+  The deadline is measured from the delegation's last activity (`time.updated`,
+  falling back to `time.created`), the same signal the run reaper reads, so
+  the two no longer disagree about what a dead run looks like. Two rules
+  follow. Ask "has this stopped moving?", never "is this old?": an age
+  threshold interrupts work that is still in flight, and the price of that
+  mistake is a lost delivery, not a saved minute. And a check that interrupts
+  something interrupts it **once** — a delegation already released is not
+  released again, however often the check runs.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
