@@ -1,0 +1,1 @@
+{"id": "COMP-mean_reversion-entry2-period30", "name": "COMP 30-bar mean reversion 2 sigma", "market": "indices", "symbols": ["COMP"], "type": "mean_reversion", "params": {"period": 30, "entry": 2}, "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-12-02-0356.md"}
