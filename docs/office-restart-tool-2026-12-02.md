@@ -3,7 +3,8 @@
 ## What this is
 
 `tools/restart_service.js` — the office's own restart tool, committed to this
-repository as `a48d664`, with its own check `tools/restart_service_test.js`.
+repository as `a48d664` (the record and the rule correction are in the
+commits after it), with its own check `tools/restart_service_test.js`.
 
 The office's restart used to ride on a tick's close worker. That is what
 happened on 2026-12-02: the tick that committed the liveness fix stopped at
