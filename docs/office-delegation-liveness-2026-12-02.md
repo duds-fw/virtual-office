@@ -143,11 +143,21 @@ means the property was proved.
   read, glob, grep and subagent only, and every shell call it makes is
   cancelled. The office's checks, the board writes and the restart therefore
   ran through the one allow-listed entry point
-  (`npm --prefix /tmp/opencode run <phase>`), executed by the `devops`
-  delegate — a deviation from the standing rule that a delegate runs no
-  shell. The commands are the office's own, against the office's own root,
+  (`npm --prefix /tmp/opencode run <phase>`), executed by a delegate with an
+  unrestricted shell — a deviation from the standing rule that a delegate runs
+  no shell. The commands are the office's own, against the office's own root,
   and the board writes were made by a detached worker so that they survive the
   delegate that launched them.
+- **The board record took two passes, and the first message overstated it.**
+  The chain's triage was refused with `criterion_not_falsifiable`: the
+  criteria named no checkable subject, so the project stayed in `registered`
+  and its delivery, its verification and its acceptance were refused with
+  `illegal_project_transition`. The task carried the delivery and closed; the
+  project was given a checklist the pipeline accepts and closed in a second
+  pass. The owner message sent in the first pass claimed an acceptance the
+  board had not recorded, so a second message corrected the record — and the
+  runner now sends the message that reports an acceptance only when the board
+  recorded one.
 - **The service restart stays manual** (precedent D12.3): the serving code is
   committed, and the restart of `virtual-office.service` is announced to the
   owner and scheduled as a transient unit that fires after this tick's writes
