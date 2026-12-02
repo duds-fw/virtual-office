@@ -1,7 +1,8 @@
 # The office's own check inventory (2026-12-03)
 
-**Commit:** `e081836`
-**Where:** `office-checks.js` (new root module), `tools/office_checks_test.js` (new
+**Commits:** `e081836` (the module, the sweep and the wiring), `b22c0b5` (the
+red-path proof, added the same day).
+**Where:** `office-checks.js` (root module), `tools/office_checks_test.js` (the
 harness), `server.js` (wiring), `AGENTS.md` (the rule).
 
 ---
@@ -147,6 +148,49 @@ office also kills any group still alive when it stops.
 may sweep, a copy with a state directory of its own may not, and an office
 started under a sweep may not.
 
+## The red path, proved (added the same day)
+
+The sweep was first accepted on a sweep that was **entirely green**. That
+proves the office reads a *passing* harness; it does not prove the office reads
+a **failing** one — and a failure read as green is the same defect one level
+down: the office reporting itself healthy while a check is red, which is
+exactly what hid the two serving-code defects for a day.
+
+The red path is therefore proved against real harnesses, not against a stub.
+`tools/office_checks_test.js` writes five scratch harnesses into a scratch
+tools directory and runs them through the **real** module — the real
+subprocess runner, the real exit-code verdict:
+
+| scratch harness | what it does | what the office must say |
+|---|---|---|
+| `e2e_fail_exit.js` | prints a failure, exits 1 | **red**, and the row names the exit code |
+| `e2e_fail_count.js` | prints `3 passed, 1 failed`, exits 0 | **red**, and the row carries the counts |
+| `e2e_silent.js` | prints nothing, exits 0 | **red** — a check that did not run is a failed check |
+| `e2e_green_count.js` | prints `4 passed, 0 failed`, exits 0 | **green** |
+| `e2e_green_plain.js` | prints `e2e tests pass`, exits 0 | **green** — a harness may report in its own words |
+
+The green direction is proved as well, because a proof that calls everything
+red proves nothing. The harness grew from 19 checks to 27.
+
+**No seam was added to the serving code for the sake of a test.**
+`office-checks.js` derives its tools directory from `OFFICE_ROOT`, and
+`office-paths.js` takes `OFFICE_ROOT` from `AGENCY_ROOT`, so one child
+process pointed at a scratch tree runs the **real** module against the
+**scratch** harnesses. The child carries the sweep mark
+(`AGENCY_CHECK_SWEEP`), so it can never sweep, and a scratch state directory
+keeps it away from the live office's book. The module already had the seam,
+in the one place that owns paths.
+
+**What a red row says.** The row carries the harness's exit code and whether
+the child was killed, so the report names *how* the check failed instead of
+always saying "did not answer":
+
+```
+office_checks_red = "capacity_poll_test.js (exited 1)"
+office_checks_red = "some_harness.js (killed, did not answer)"
+office_checks_red = "capacity_poll_test.js (9 passed, 1 failed)"
+```
+
 ## The wiring in `server.js`
 
 Six edits, all in the serving code:
@@ -220,10 +264,31 @@ restart — by the office's own process, on its own cadence, read back from
 46 checks, 1440 passed, 0 failed (swept just now, took 156s)
 ```
 
-That exercises the inventory, the subprocess runner, the timeout and the
-exit-code verdict — the whole sweep, on the office's own code, and the
-recursion guard in the same pass: every harness that starts an office is
-marked, so no office started under the sweep ever sweeps.
+That exercises the inventory, the subprocess runner and the exit-code verdict
+— the whole sweep, on the office's own code, and the recursion guard in the
+same pass: every harness that starts an office is marked, so no office started
+under the sweep ever sweeps. It does **not** exercise the red path: a sweep of
+a healthy inventory is green by construction, and the exit-code verdict was
+only ever read on a passing harness. The red path is proved separately, by the
+harness against real failing harnesses (the section above).
+
+### The red-path commit's own verification
+
+The red-path commit changes the serving module and its harness, so the office
+owes a restart: the serving code moved, and the office must serve the code in
+its tree. After the restart:
+
+```
+node tools/office_checks_test.js :: rc=0 :: 27 passed, 0 failed
+node tools/sop-consistency-check.js :: 307 passed, 0 failed
+node tools/service_drift_check.js :: rc=0 :: 33 passed, 0 failed
+```
+
+and the office's own sweep, run by the restarted office on its own cadence:
+
+```
+office sweep after the restart: 46 checks, 1448 passed, 0 failed (took 172s)
+```
 
 ## What the office can now see
 
@@ -238,7 +303,13 @@ and when something is red:
 
 ```
 office_checks_red = "capacity_poll_test.js (9 passed, 1 failed)"
+office_checks_red = "capacity_poll_test.js (exited 1)"
+office_checks_red = "some_harness.js (killed, did not answer)"
 ```
+
+The three forms are the three ways a check can fail — it reported a failure,
+it said no with an exit code, or it never came back at all — and the row
+carries enough to tell them apart.
 
 The same verdict is readable on demand, without waiting for a sweep:
 
