@@ -77,9 +77,9 @@ restart.
 
 ## Proof
 
-The check is `tools/restart_service_test.js` — 43 assertions across nine
-acceptance cases, all run against the tool's seams with nothing live touched
-(no systemd, no network, no live office, no live state).
+The check is `tools/restart_service_test.js` — 43 assertions across ten
+acceptance cases (AC1–AC10), all run against the tool's seams with nothing
+live touched (no systemd, no network, no live office, no live state).
 
 | # | Claim | Evidence | Result |
 |---|---|---|---|
@@ -94,15 +94,17 @@ acceptance cases, all run against the tool's seams with nothing live touched
 | 9 | A service that does not come back leaves the switch armed | AC6: the switch is not removed, the tool says it is still armed and how the office is released from the parked state | pass |
 | 10 | A boot record naming another commit leaves the switch armed | AC7: the switch is not removed, the tool says what the record should have named | pass |
 | 11 | The verdict is named in the refusal and in the final report | AC8 | pass |
-| 12 | The area's checks are green on this tree | `sop-consistency-check` 307/0 · `service_drift_check` 24/0 · `queue_check` 10/0 · `office_paths_test` 43/0 | pass |
-| 13 | The tool refuses against the live office and changed nothing | `node tools/restart_service.js --dry-run` → exit 1, "refusing to restart: the drift verdict is moved — the tree moved only in files the office does not load (4 other file(s)), and a moved line is not staleness. moved, serving code unchanged (serving e0be7f4, tree a48d664; 4 other file(s) changed). Nothing was changed." | pass |
-| 14 | The office was not parked by this tick | the kill switch was not armed after the proof | pass |
+| 12 | A tree with uncommitted serving code is not restarted | AC10: refusal, no command run, the refusal says to commit before restarting | pass |
+| 13 | The area's checks are green on this tree | `sop-consistency-check` 307/0 · `service_drift_check` 24/0 · `queue_check` 10/0 · `office_paths_test` 43/0 | pass |
+| 14 | The tool refuses against the live office and changed nothing | `node tools/restart_service.js --dry-run` → exit 1, "refusing to restart: the drift verdict is moved — the tree moved only in files the office does not load (5 other file(s)), and a moved line is not staleness. moved, serving code unchanged (serving e0be7f4, tree b0d6e1c; 5 other file(s) changed). Nothing was changed." | pass |
+| 15 | The office was not parked by this tick | the kill switch was not armed after the proof | pass |
+| 16 | Every file this tick changed is committed | `git status --porcelain` is empty | pass |
 
-Row 13 is the live proof of the rule that matters most: the tool was run
+Row 14 is the live proof of the rule that matters most: the tool was run
 against the running office and **declined to restart it**, because the tree
-had moved only in files the office does not load. The verdict after the
-commit is `moved, serving code unchanged (serving e0be7f4, tree a48d664)` —
-the same verdict as before this tick, because a tool and a test are not
+had moved only in files the office does not load. The verdict is
+`moved, serving code unchanged (serving e0be7f4, tree b0d6e1c)` — the same
+verdict as before this tick, because a tool, a test and a document are not
 serving code. **No restart was owed and none was made.**
 
 ## The command

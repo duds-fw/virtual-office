@@ -22,6 +22,7 @@
  *   AC8  the verdict is named in the refusal and in the final report
  *   AC9  the check is not vacuous: the same assertions against a deliberately
  *        broken copy of the tool (one rule removed) must fail there
+ *   AC10 a tree with uncommitted serving code is not restarted
  *
  * Nothing live is touched: no systemd, no network, no live office, no live
  * state. Every external effect of the tool goes through its seams, the drift
