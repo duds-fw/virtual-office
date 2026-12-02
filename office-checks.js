@@ -336,6 +336,27 @@ function redLine(v = status()) {
     .join(' | ');
 }
 
+/**
+ * One line for the owner: the office's own health, in the office's words.
+ *
+ * The owner reads the daily briefing, not the tick's state block, so this is
+ * how a red check reaches them. The module that owns the checks owns the
+ * words that describe them: the briefing only prints this line.
+ *
+ * A sweep that has not run is not a green sweep, and a sweep in flight has
+ * no verdict yet. Both say so, because a check that did not run is a failed
+ * check, never a silent one.
+ */
+function healthLine(v = status()) {
+  const red = redLine(v);
+  if (red) {
+    return `⛔ The office's own check is red: ${red} — the named check is the defect; the office fixes the code it guards, never the check.`;
+  }
+  const phase = (v && v.phase) || 'not run';
+  const marker = (phase === 'swept' || phase === 'cut short') ? '✓' : '⚠️';
+  return `${marker} The office's own checks: ${verdictLine(v)}`;
+}
+
 function ageText(at) {
   const mins = Math.floor((Date.now() - at) / 60000);
   if (mins <= 0) return 'just now';
@@ -415,5 +436,6 @@ module.exports = {
   status,
   verdictLine,
   redLine,
+  healthLine,
   startCheckSweeper,
 };

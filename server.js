@@ -2398,7 +2398,7 @@ async function handleClientCommand(cmd) {
 
     case 'status': {
       const report = await buildStatusReport();
-      await client.send(briefing.digest(report.state, report.metrics, report.tokens, report.pendingDecisions, report.queue, report.savings, report.lessons));
+      await client.send(briefing.digest(report.state, report.metrics, report.tokens, report.pendingDecisions, report.queue, report.savings, report.lessons, officeChecks.healthLine()));
       return;
     }
 
@@ -2774,7 +2774,7 @@ function startClientReports() {
     if (lastSentDay === today) return;
     lastSentDay = today;
     const report = await buildStatusReport();
-    await client.send(briefing.digest(report.state, report.metrics, report.tokens, report.pendingDecisions, report.queue, report.savings, report.lessons));
+    await client.send(briefing.digest(report.state, report.metrics, report.tokens, report.pendingDecisions, report.queue, report.savings, report.lessons, officeChecks.healthLine()));
   }, 5 * 60 * 1000);
 }
 
@@ -3982,7 +3982,7 @@ async function handleRequest(req, res) {
   if (pathname === '/api/client/report' && req.method === 'POST') {
     if (denyScope(res, req.agencyCaller, 'client')) return;
     const report = await buildStatusReport();
-    const sent = await client.send(briefing.digest(report.state, report.metrics, report.tokens, report.pendingDecisions, report.queue, report.savings, report.lessons));
+    const sent = await client.send(briefing.digest(report.state, report.metrics, report.tokens, report.pendingDecisions, report.queue, report.savings, report.lessons, officeChecks.healthLine()));
     res.writeHead(sent.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
     return res.end(JSON.stringify({ ok: sent.ok, error: sent.error, report: { pending: report.pendingDecisions.length, blocked: report.blocked.length } }));
   }

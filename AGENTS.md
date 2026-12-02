@@ -163,6 +163,19 @@ and will overwrite your edit.
   harness that times out is taken down with its whole process group, so a
   timed-out check leaves no office of its own running.
 
+- **The owner's briefing carries the office's own checks.** The owner reads the
+  daily briefing, not the tick's state block, so the briefing is how a red
+  check reaches them: the office says so itself, and does not wait for a lead
+  to notice. It carries the sweep's verdict on one line, directly under the
+  sprint line so it cannot hide behind a green marker: **green as evidence**
+  (`✓ The office's own checks: 46 checks, 1448 passed, 0 failed`), **red as a
+  ⛔ that names the failing check**, and **⚠️ when the sweep has not run or is
+  in flight**. A sweep that has not run is never reported as green — the same
+  rule the harnesses follow: a check that did not run is a failed check, never
+  a silent one. `office-checks.js` owns the sentence (`healthLine()`), because
+  the module that owns the checks owns the words that describe them;
+  `briefing.js` only prints the line it is given.
+
 - **The office's paths come from one owner.** `office-paths.js` is the only
   module allowed to turn the office's environment into a path
   (`AGENCY_ROOT`, `AGENCY_STATE_DIR`, `AGENCY_CREDENTIALS_FILE`,

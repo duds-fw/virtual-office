@@ -193,6 +193,18 @@ console.log('--- a check that did not run is a red check ---');
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 
+  console.log('--- the office tells the owner how it is ---');
+  {
+    const green = officeChecks.healthLine({ phase: 'swept', checks: 46, passed: 1440, failed: 0, red: [], at: Date.now(), ms: 1000 });
+    check('a green sweep says so', /^✓/.test(green) && /1440 passed/.test(green), green);
+    const red = officeChecks.healthLine({ phase: 'swept', checks: 46, passed: 1439, failed: 1, red: [{ check: 'capacity_poll_test.js', passed: 9, failed: 1, code: 1 }], at: Date.now(), ms: 1000 });
+    check('a red sweep names the check that is red', /^⛔/.test(red) && /capacity_poll_test\.js/.test(red), red);
+    const notRun = officeChecks.healthLine({ phase: 'not run' });
+    check('a sweep that has not run is never reported as green', /^⚠/.test(notRun) && !/✓/.test(notRun), notRun);
+    const sweeping = officeChecks.healthLine({ phase: 'sweeping', startedAt: Date.now(), checks: 46 });
+    check('a sweep in flight is not a verdict yet', /^⚠/.test(sweeping) && !/✓/.test(sweeping), sweeping);
+  }
+
   console.log('--- the server runs the sweep and reports it ---');
   {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');

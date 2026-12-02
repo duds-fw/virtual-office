@@ -51,6 +51,19 @@ check('lists blocked work with the reason', /Stuck thing/.test(d) && /upstream m
 check('lists ready-but-unstarted work', /Backlog item/.test(d));
 check('reports cost and tokens', /\$4\.85/.test(d) && /1\.23M/.test(d));
 
+console.log('\n--- the office\'s own checks ---');
+{
+  const red = briefing.digest(state, metrics, tokens, [], null, null, null, '⛔ The office\'s own check is red: capacity_poll_test.js (9 passed, 1 failed) — the named check is the defect; the office fixes the code it guards, never the check.');
+  check('a red check reaches the briefing', /capacity_poll_test\.js/.test(red) && /9 passed, 1 failed/.test(red));
+  check('a red check is marked as red', /⛔/.test(red));
+  check('the briefing names what to fix', /fixes the code it guards, never the check/.test(red));
+  const green = briefing.digest(state, metrics, tokens, [], null, null, null, '✓ The office\'s own checks: 46 checks, 1448 passed, 0 failed (swept 2 min ago, took 172s)');
+  check('a green sweep reaches the briefing as evidence', /1448 passed/.test(green));
+  check('a briefing with no check line says nothing about checks', !/office's own checks/i.test(d));
+  const markup = briefing.digest(state, metrics, tokens, [], null, null, null, '⛔ red: <b>x</b>');
+  check('the check line is escaped', !/<b>x<\/b>/.test(markup));
+}
+
 console.log('\n--- briefing says nothing about machinery ---');
 // "queue" is only forbidden as a machine term; a task whose title legitimately
 // contains it is fine. Check the briefing's own wording, not user content.

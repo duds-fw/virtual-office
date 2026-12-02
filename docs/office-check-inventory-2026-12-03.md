@@ -191,6 +191,37 @@ office_checks_red = "some_harness.js (killed, did not answer)"
 office_checks_red = "capacity_poll_test.js (9 passed, 1 failed)"
 ```
 
+## The owner hears about a red check without a lead in the loop (added the same day)
+
+The sweep made the office able to *see* red. It did not make the owner able
+to *hear* about it: the verdict was in the tick's state block, which the lead
+reads, and the owner's daily briefing — the one thing the owner actually reads
+— carried sprint health, decisions, shipped work, blocked work, cost, savings
+and lessons, and **no office-health verdict at all**. So the briefing could
+print "🟢 on track" on a day when one of the office's own checks was red, and a
+red check reached the owner only when a lead remembered to send a message.
+That is the same defect this module was built to close, one level up: the
+office reporting itself healthy while a check is red.
+
+The fix is one line, in the channel the owner already reads:
+
+* **`office-checks.js` owns the sentence** (`healthLine()`): green as evidence
+  (`✓ The office's own checks: 46 checks, 1448 passed, 0 failed`), red as a
+  ⛔ that names the failing check and says which side is the defect, and ⚠️
+  when the sweep has not run or is in flight. The module that owns the checks
+  owns the words that describe them.
+* **`briefing.js` prints the line it is given**, directly under the sprint
+  line, so it cannot hide behind a green marker. It takes the line as an
+  optional last argument, so every existing caller keeps working.
+* **`server.js` passes it at all three digest call sites** — the periodic
+  briefing and the `/status` reply — so every snapshot the office sends the
+  owner carries it.
+
+**Silence is not an answer.** A sweep that has not run is not a green sweep,
+and a sweep in flight has no verdict yet: both say ⚠️, never ✓. The rule the
+harnesses already follow — a check that did not run is a failed check, never a
+silent one — applies to the office's report about itself.
+
 ## The wiring in `server.js`
 
 Six edits, all in the serving code:

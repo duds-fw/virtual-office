@@ -123,7 +123,7 @@ function queuedWork(queueItems, state) {
 }
 
 /** The daily digest — business health, not machine events. */
-function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
+function digest(state, metrics, tokens, decisions, queue, savings, lessons, checks) {
   const cs = metrics.currentSprint || {};
   const tasks = state.tasks || [];
   const byStatus = (s) => tasks.filter((t) => t.status === s);
@@ -149,6 +149,14 @@ function digest(state, metrics, tokens, decisions, queue, savings, lessons) {
     lines.push(`Velocity by sprint: ${trend.map((v) => `${v.completedPoints}/${v.committedPoints}`).join(' → ')}`);
   }
   lines.push('');
+
+  // 1b. The office's own checks. The owner reads this briefing, not the
+  // tick's state block, so this is how a red check reaches them, and it
+  // sits under the sprint line so it cannot hide behind a green marker.
+  if (checks && String(checks).trim()) {
+    lines.push(escapeHtml(String(checks).trim()));
+    lines.push('');
+  }
 
   // 2. What needs me?
   if (decisions && decisions.length) {
