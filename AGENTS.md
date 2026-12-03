@@ -47,8 +47,8 @@ so the rules below are about not wasting the office's token budget.
 
 ## Token discipline (strict)
 The office is billed per token and tracks spend per role against a
-4,000,000 token/day budget. Every role that exceeds its budget is refused
-further work until the next local day.
+4,000,000 token/day budget, except the orchestrator lead, which is uncapped.
+Every role that exceeds its budget is refused further work until the next local day.
 
 - **Read only what you need.** Use `rtk read`, `rtk grep`, `rtk ls`, `rtk find`,
   `rtk git`, `rtk diff`, `rtk json`, `rtk tree`, `rtk wc` instead of raw

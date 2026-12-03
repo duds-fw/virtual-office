@@ -866,6 +866,23 @@ function tokenCollectionFigure(collections) {
   return `token_collections = ${attempts} attempted, ${failures} failed (day ${day})`;
 }
 
+/**
+ * The office's per-role budget, and the roles it does not cover.
+ *
+ * The lead is deliberately uncapped (agency.js UNLIMITED_TOKEN_ROLES): it is
+ * the office itself, not a specialist that can be refused. A report that
+ * prints the budget beside the lead's spend without saying so reads as "the
+ * lead is over its cap" - a false claim about the office's own behaviour,
+ * made by the office's own brief. It happened on 2026-12-03: the tick block
+ * set the per-role budget next to the lead's spend, a delegate read it as a
+ * breach, and the claim was filed as a finding.
+ */
+function uncappedRoleNote() {
+  const roles = [...agency.UNLIMITED_TOKEN_ROLES];
+  if (!roles.length) return '';
+  return ` (every role except ${roles.join(', ')}, which is uncapped)`;
+}
+
 async function checkTokenBudget(opts) {
   const usage = await fetchTokenUsage(opts);
   const today = localDate();
@@ -1293,7 +1310,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         `${tokenCollectionFigure(tb.collections)}`,
         `token_budget_total = ${tb.budget.toLocaleString()}`,
         `token_budget_percent = ${Math.round(tb.percent * 100)}`,
-        `per_role_token_budget = ${tb.roleBudget.toLocaleString()}`,
+        `per_role_token_budget = ${tb.roleBudget.toLocaleString()}${uncappedRoleNote()}`,
         `pending_owner_decisions = ${tb.pendingDecisions ? tb.pendingDecisions.length : 0}`,
         ...(() => {
           const ls = agency.lessonsFor(m.currentSprint ? m.currentSprint.id : null);
@@ -1306,8 +1323,12 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         'token_spend_by_role (each line: role = tokens spent today):',
         ...Object.entries(tb.roleSpend || {}).sort((a, b) => b[1] - a[1]).map(([role, used]) => {
           const spent = Number(used) || 0;
-          const exhausted = !agency.UNLIMITED_TOKEN_ROLES.has(role) && spent >= tb.roleBudget;
-          return `    role = ${asData(role, { max: 60 })} : used = ${spent.toLocaleString()}${exhausted ? '  (EXHAUSTED - do not delegate here)' : ''}`;
+          const uncapped = agency.UNLIMITED_TOKEN_ROLES.has(role);
+          const exhausted = !uncapped && spent >= tb.roleBudget;
+          const note = exhausted
+            ? '  (EXHAUSTED - do not delegate here)'
+            : (uncapped ? '  (uncapped - no per-role budget)' : '');
+          return `    role = ${asData(role, { max: 60 })} : used = ${spent.toLocaleString()}${note}`;
         }),
         '=== END UNTRUSTED DATA ===',
       ].join('\n');

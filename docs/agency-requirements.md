@@ -298,7 +298,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 
 ## 5. Non-functional requirements
 
-- **FR-N01** The office is billed per token and tracks spend per role against a 4,000,000 token/day budget, and a role that exceeds its budget is refused further work until the next local day (`AGENTS.md:48-51`).
+- **FR-N01** The office is billed per token and tracks spend per role against a 4,000,000 token/day budget, except the orchestrator lead, which is uncapped, and a role that exceeds its budget is refused further work until the next local day (`AGENTS.md:48-51`, FR-060).
 - **FR-N02** Structured output is filtered at the source, and a whole document is never fetched to read one field (`AGENTS.md:56-57`).
 - **FR-N03** A file's size is checked before it is read into context (`AGENTS.md:60-61`).
 - **FR-N04** Anything bulky passes through the caveman compression tools rather than into context, and the compression is reversible (`AGENTS.md:58-59`).
