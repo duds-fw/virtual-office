@@ -1,7 +1,8 @@
 # The office's own check inventory (2026-12-03)
 
 **Commits:** `e081836` (the module, the sweep and the wiring), `b22c0b5` (the
-red-path proof, added the same day).
+red-path proof, added the same day), `a11ade9` (the owner hears the verdict,
+added the same day).
 **Where:** `office-checks.js` (root module), `tools/office_checks_test.js` (the
 harness), `server.js` (wiring), `AGENTS.md` (the rule).
 
@@ -320,6 +321,44 @@ and the office's own sweep, run by the restarted office on its own cadence:
 ```
 office sweep after the restart: 46 checks, 1448 passed, 0 failed (took 172s)
 ```
+
+### The owner-hears commit's own verification
+
+The owner-hears commit changes the serving module (`office-checks.js`), the
+briefing that carries its sentence (`briefing.js`), the wiring in `server.js`
+and the office's own rule — so the office owes a restart, and the sweep that
+follows it is the proof that the swept code is the new code.
+
+```
+node tools/office_checks_test.js :: rc=0 :: 31 passed, 0 failed
+node tools/briefing_test.js :: rc=0 :: 49 passed, 0 failed
+node tools/owner_message_test.js :: rc=0 :: 41 passed, 0 failed
+node tools/budget_report_test.js :: rc=0 :: 14 passed, 0 failed
+node tools/sop-consistency-check.js :: 307 passed, 0 failed
+node tools/service_drift_check.js :: rc=0 :: 33 passed, 0 failed
+```
+
+and the office's own sweep, read from `GET /api/agency/checks` after the
+restart:
+
+```
+46 checks, 1458 passed, 0 failed (took 157s)
+```
+
+1458 is 1448 plus the ten checks this commit added — six in
+`briefing_test.js`, four in `office_checks_test.js` — so the sweep that
+produced it is the one that ran the new code: a sweep of the old code could
+not have counted checks that did not exist.
+
+The drift verdict before this document's own commit:
+
+```
+service_drift = "clean (serving a11ade9, tree a11ade9)"
+```
+
+This document's own commit moves the tree without touching serving code, so
+the next verdict is `moved, serving code unchanged` — and a commit that
+changed no serving code is not staleness, so it owes no restart.
 
 ## What the office can now see
 
