@@ -74,8 +74,7 @@ misreading of its board.
 | **Project stage** — 6 steps | `registered, triaged, planning, delivering, acceptance, done` (+ terminal `cancelled`) (`project-pipeline.js:18`) | `project-pipeline.js` | *Whether the delivery may be accepted.* A project moves only along the legal edges of `PROJECT_TRANSITIONS` (`project-pipeline.js:37`; sop §3.5.2). |
 
 A **task** is the unit of delivery; a **project** is the unit of acceptance
-(`docs/agency-requirements.md` §3). One project carries many tasks, each at its own
-phase, and the project's stage says where the *project* is, not where its tasks are.
+(`docs/agency-requirements.md` §3); one project carries many tasks, each at its own phase — the stage says where the *project* is, not where its tasks are.
 
 ### 1.2 The seven phases — what enters, what leaves
 
@@ -111,28 +110,26 @@ derivation from roster order (`D5`).
 
 ### 1.4 Where the board phase maps onto the pipeline stage
 
-**There is no such map in the code, and the office says so.** The console's own
-vocabulary harness is titled *"AC3 — no phase-to-room map; the console's stage order
-is the engine's"* (`tools/vocabulary_test.js:555`): the office holds no dictionary
-that translates a phase into a stage, and the console's stage order is read from the
-engine rather than restated (`tools/vocabulary_test.js:561-563`).
+**There is no such map in the code, and the office says so.** The console's own vocabulary
+harness is titled *"AC3 — no phase-to-room map; the console's stage order is the engine's"*
+(`tools/vocabulary_test.js:555`): the office holds no dictionary that translates a phase
+into a stage, and the console's stage order is read from the engine rather than restated
+(`tools/vocabulary_test.js:561-563`).
 
 What exists instead:
 
 - The **phase** is carried on the task (`agency.js:88`) and read by the board payload
-  (`agency.js:2815-2820`).
-- The **stage** is carried on the project (`project-pipeline.js:18`) and read by the
-  same payload (`agency.js:2818`).
+  (`agency.js:2815-2820`); the **stage** is carried on the project
+  (`project-pipeline.js:18`) and read by the same payload (`agency.js:2818`).
 - The two are joined only by **convention and by timing**: `POST …/:id/deliver` walks
   `planning → delivering → acceptance` in one call (`server.js:3866-3871`), so a
-  project reaches Acceptance without any check that its tasks sit in any particular
-  phase. The edge reads the tasks **only** to compute the P7 producer set
-  (`project-pipeline.js:289-298`); it checks no task's phase, status or sprint.
+  project reaches Acceptance with no check on its tasks' phases; the edge reads them
+  **only** to compute the P7 producer set (`project-pipeline.js:289-298`).
 - The only code that ties a phase to a stage is the **gate**: a task in a gated phase
   cannot be accepted until that phase's gate is signed (`agency.js:2226-2235`).
 
 **Where I looked:** `agency.js` `PHASES`/`GATES`/`state` (88, 111, 2810),
-`project-pipeline.js` `canTransition` (256), `server.js` project endpoints (3681-3924),
+`project-pipeline.js` `canTransition` (256), `server.js` endpoints (3681-3924),
 `tools/vocabulary_test.js` (528-563). No phase→stage table exists in any of them.
 
 ### 1.5 The walk, end to end
@@ -140,15 +137,13 @@ What exists instead:
 1. **Ask → Registration.** A project record is created with `status: 'registered'`, an
    empty checklist, a null delivery and a **default 480-hour budget nobody chose**
    (`agency.js:1482-1489`; G-06).
-2. **Triage.** The PO writes the checklist. `setAcceptanceCriteria` refuses an empty
-   or non-falsifiable checklist (`agency.js:1588-1598`; `project-pipeline.js:138-154`),
-   and `normaliseCriterion` forces every criterion to `met: false`, `metBy: []`,
-   `evidence: null` — a checklist is a plan, never a self-asserted verdict
-   (`project-pipeline.js:165-173`; FR-049).
-3. **Planning.** `POST …/:id/plan` transitions `triaged → planning` — the edge is
-   refused without a valid checklist (P2) — and opens a sprint
-   (`server.js:3838-3841`). Tasks are created with an estimate and an eligible role
-   (`agency.js:1854`; sop §5.2).
+2. **Triage.** The PO writes the checklist. `setAcceptanceCriteria` refuses an empty or
+   non-falsifiable checklist (`agency.js:1588-1598`; `project-pipeline.js:138-154`), and
+   `normaliseCriterion` forces every criterion to `met: false`, `metBy: []`, `evidence:
+   null` — a checklist is a plan, never a self-asserted verdict (`project-pipeline.js:165-173`; FR-049).
+3. **Planning.** `POST …/:id/plan` transitions `triaged → planning` — refused without a
+   valid checklist (P2) — and opens a sprint (`server.js:3838-3841`). Tasks are created
+   with an estimate and an eligible role (`agency.js:1854`; sop §5.2).
 4. **Delivery.** The Orchestrator sequences; the dispatcher staffs the backlog oldest
    first (`agency.js:1984-2012`); assignment refuses a role whose load plus the
    estimate exceeds capacity, blocking the task and raising an escalation
@@ -209,10 +204,9 @@ Three distinct behaviours, and they are not the same refusal:
    `approve` scope, is refused with `role_not_approver` (`agency.js:2397-2399`,
    `2434-2436`).
 
-The gate is signed for the **current** phase or the **next** phase while the task
-sits where it sits: `approveGate` accepts the current phase's gate id and the next
-phase's gate id (`agency.js:2415-2429`; sop §4.2a). That is why a Design-phase task
-can carry `design_approval` before it ever enters Development.
+The gate is signed for the **current** phase or the **next** phase while the task sits
+where it sits (`agency.js:2415-2429`; sop §4.2a) — which is why a Design-phase task can
+carry `design_approval` before it ever enters Development.
 
 ### 2.4 Gate rules the code does not carry
 
@@ -220,8 +214,8 @@ can carry `design_approval` before it ever enters Development.
   `docs/agency-security-review.md`. Looked at: `agency.js` `approveGate` (2394-2454),
   `GATES` (111-122).
 - **Recoverability is DevOps/SRE's to certify** (`AGENTS.md:438-441`):
-  `approveGate` checks scope, phase, gate id and approver role and nothing else.
-  Looked at: `agency.js:2394-2454`. (G-13.)
+  `approveGate` checks scope, phase, gate id and approver role and nothing else
+  (`agency.js:2394-2454`). (G-13.)
 - **`security_signoff` has never been granted**, so the Deployment gate is closed
   (sop §4.6; `docs/agency-decisions.md:79-83`). The fixes for F-01, F-02 and F-03
   are recorded as **delivered** and the gate waits on a re-review
@@ -256,9 +250,8 @@ the decision (role-guidelines R-10 §4, §5), the **PO** owns scope and the crit
 
 ### 4.1 The acts and where each one lives
 
-`D7.2` and sop §11.3 name acceptance as **two acts**, and then list three items — the
-third is the Client's optional ratification, which is the same transition performed by
-a different role (sop §11.8).
+`D7.2` and sop §11.3 name acceptance as **two acts**, then list three items — the third
+is the Client's optional ratification, the same transition performed by another role (sop §11.8).
 
 | Act | Who | What it is | Where it is enforced | Endpoint |
 |---|---|---|---|---|
@@ -266,9 +259,9 @@ a different role (sop §11.8).
 | **2. Decision** | Product Owner | Accepts (T6) or requests changes (T5) | `canTransition` (`project-pipeline.js:285-325`); request-changes clears the verdict and every criterion (`agency.js:1569-1577`) | `POST …/:id/accept` (`server.js:3885-3897`) |
 | **3. Ratification** *(conditional)* | Owner (`client`) | Only where acceptance would change scope, budget or accepted risk | Only `client` may ratify (`server.js:3901-3903`); the project records `acceptedBy` and `ratified` (`agency.js:1555-1556`) | `POST …/:id/ratify` (`server.js:3899-3908`) |
 
-A delivery that meets its checklist unchanged **must** be accepted by the PO and
-reported to the Client as a digest item, and **must not** be escalated as an
-authority interrupt (sop §11.4; `D7.2`).
+A delivery that meets its checklist unchanged **must** be accepted by the PO and reported
+to the Client as a digest item, and **must not** be escalated as an authority interrupt
+(sop §11.4; `D7.2`).
 
 ### 4.2 The separation rule, and how it is computed
 
@@ -288,10 +281,9 @@ The code computes it from the **evidence chain**, not from a claim:
 The rule is enforced on **both** edges that carry acceptance — entering `acceptance`
 and closing into `done` (`project-pipeline.js:285-302`, `306-325`).
 
-At task level the same rule has a different name and a different implementation:
-`isExecutor(c, t)` compares the caller's agent id with `task.ownerId`
-(`agency.js:2189-2191`) and the refusal code is `self_acceptance_forbidden`
-(`agency.js:2219-2221`, `2273-2275`).
+At task level the same rule has a different implementation: `isExecutor(c, t)` compares
+the caller's agent id with `task.ownerId` (`agency.js:2189-2191`) and the refusal code
+is `self_acceptance_forbidden` (`agency.js:2219-2221`, `2273-2275`).
 
 ### 4.3 The authority rule
 
@@ -313,20 +305,19 @@ is recorded in the register as **G-04** and is not settled here.
   `project-pipeline.js:285-325`.
 - **Verification is not a precondition of the decision.** `canTransition` checks that
   criteria are met, not that they were verified by a distinct role
-  (`project-pipeline.js:306-325`); sop §3.9 / §3.10 state the rule in prose
-  ("A Product Owner **MUST NOT** accept a project whose criteria are unverified").
-  Looked at: `project-pipeline.js:256-336`.
+  (`project-pipeline.js:306-325`); sop §3.9 / §3.10 state the rule in prose ("A Product
+  Owner **MUST NOT** accept a project whose criteria are unverified").
 
 ---
 
 ## 5. Requirements and traceability
 
 One row per requirement. **This table is the traceability table**: every requirement
-in this document carries its source (an `agency.js`/`project-pipeline.js` function, an
-HTTP route, or a decision/invariant id) and the check or evidence that proves it.
-**CODE** means the rule is enforced in code, with the file and line; **PROCEDURE**
-means the rule is stated in the ratified procedure only, with the clause. Where the
-register already carries the rule, its id is given.
+carries its source (an `agency.js`/`project-pipeline.js` function, an HTTP route, or a
+decision/invariant id) and the check or evidence that proves it. **CODE** means the rule
+is enforced in code, with the file and line; **PROCEDURE** means the rule is stated in
+the ratified procedure only, with the clause. Where the register already carries the
+rule, its id is given.
 
 | ID | Requirement (one falsifiable sentence) | Source | Enforced | Check or evidence that proves it |
 |---|---|---|---|---|
@@ -409,24 +400,13 @@ register already carries the rule, its id is given.
 
 ### 6.4 Open questions this map could not settle
 
-1. **Is the `delivering → acceptance` actor check a deliberate tightening or a bug?**
-   The code refuses the Orchestrator there (item 1 above). Nothing in `D7`, the SOP or
-   the design doc says the PO alone may move a project into Acceptance. Looked at:
-   `docs/agency-decisions.md` §D7, sop §3.5.3 (292-300),
-   `docs/design-project-pipeline.md` §2 (29-36).
-2. **Which acceptance list governs a task?** The task lane accepts for the
-   Orchestrator and for owner/console principals; the project lane does not (G-04).
-   The two are not reconciled by any decision. Looked at: `agency.js:151-152`,
-   `project-pipeline.js:58`, `D7.2`.
-3. **Is P9 advisory?** It is either binding or amended — the code does not decide it
-   (G-02, and the register's Q1). Looked at: sop §3.5.6 (349-352), `D7.4`.
-4. **Is the budget a hard ceiling or a report?** The standing rule says "strict to the
-   budget" (`D7.1`), the code only reports (G-14). Looked at: `D7.1`, sop §5.5-§5.6
-   (535-546), `briefing.js:279-320`.
-5. **Is the verification role to be separated from the accepting role in code?**
-   The sources state the split three times (D7.2, sop §11.3, role-guidelines R-10
-   §13) and the code does not enforce it (G-03). Looked at: `agency.js:1642-1715`,
-   `project-pipeline.js:285-325`.
+| # | Open question | What was checked |
+|---|---|---|
+| 1 | Is the `delivering → acceptance` actor check a deliberate tightening or a bug? The code refuses the Orchestrator there (item 1 above); nothing in `D7`, the SOP or the design doc says the PO alone may move a project into Acceptance. | `docs/agency-decisions.md` §D7, sop §3.5.3 (292-300), `docs/design-project-pipeline.md` §2 (29-36) |
+| 2 | Which acceptance list governs a task? The task lane accepts for the Orchestrator and for owner/console principals; the project lane does not (G-04); the two are not reconciled by any decision. | `agency.js:151-152`, `project-pipeline.js:58`, `D7.2` |
+| 3 | Is P9 advisory? Either binding or amended — the code does not decide it (G-02, and the register's Q1). | sop §3.5.6 (349-352), `D7.4` |
+| 4 | Is the budget a hard ceiling or a report? The standing rule says "strict to the budget" (`D7.1`); the code only reports (G-14). | `D7.1`, sop §5.5-§5.6 (535-546), `briefing.js:279-320` |
+| 5 | Is the verification role to be separated from the accepting role in code? The sources state the split three times (D7.2, sop §11.3, role-guidelines R-10 §13); the code does not enforce it (G-03). | `agency.js:1642-1715`, `project-pipeline.js:285-325` |
 
 ---
 
@@ -452,24 +432,19 @@ register already carries the rule, its id is given.
 
 ### 7.2 Verification log
 
-**Method.** Read-only. No state was written and no command was run: the map was
-built from the sources listed in §0.1 with grep and bounded reads.
+**Method.** Read-only: no state was written and no command was run; the map was built
+from the §0.1 sources with grep and bounded reads.
 
-**Cross-checks performed.**
+**Cross-checks performed.** Every `agency.js`, `project-pipeline.js` and `server.js` line
+cited above was read in place — no line number came from memory or from another
+document; every `sop` clause cited was read in the same pass, with the status markers to
+confirm which clauses are `[shipped]`; the register's `FR`/`G` ids were confirmed to exist
+by grep before being cited; each of the six conflicts in §6.3 was read in both the
+document and the code.
 
-- Every `agency.js`, `project-pipeline.js` and `server.js` line cited above was read
-  in place; no line number was taken from memory or from another document.
-- Every `sop` clause cited was read in the same pass, and the SOP's status markers
-  were read to confirm which clauses are `[shipped]`.
-- The register's `FR`/`G` ids were confirmed to exist by grep before being cited
-  (`docs/agency-requirements.md`).
-- The six conflicts in §6.3 were each read in both the document and the code before
-  being recorded.
-
-**Not verified.** No route was called and no test was run, because this task is
-read-only. The "check or evidence" column in §5 states the call a reader should
-make; it is a claim about what the code does at the cited line, not a transcript of
-a call made here. The register's own verification log (`docs/agency-requirements.md`
-§9) is the record of calls that were actually made.
+**Not verified.** No route was called and no test was run, because this task is read-only.
+The "check or evidence" column in §5 states the call a reader should make; it is a claim
+about what the code does at the cited line, not a transcript of a call. The register's own
+verification log (`docs/agency-requirements.md` §9) records the calls that were made.
 
 **Date:** 2026-12-05.
