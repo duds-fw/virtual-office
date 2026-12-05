@@ -4,12 +4,11 @@ Ops report. Every figure below was read from the host during the diagnostic.
 
 ## What was measured
 
-Filesystem `/` (device `/dev/vda2`, 59G total): before 48G used, 8.7G free,
-85%; after 30G used, 27G free, 53%.
+Filesystem `/` (device `/dev/vda2`, 59G total): before 48G used, 8.7G free, 85%;
+after 30G used, 27G free, 53%.
 
-Top consumers (`du -x -d1 /`, 1K blocks): / 50,040,132; /root 24,959,780; /usr
-12,183,916; /home 7,693,948; /tmp 1,938,436; /var 757,268; /opt 258,548;
-boot 204,696.
+Top consumers (`du -x -d1 /`, 1K blocks): / 50,040,132; /root 24,959,780; /usr 12,183,916;
+/home 7,693,948; /tmp 1,938,436; /var 757,268; /opt 258,548; boot 204,696.
 
 Breakdowns (1K blocks): `/root` — `.cache` 18,429,176 (17.5G huggingface),
 `.local` 2,546,388, `.npm` 1,004,360, `graphify-out` 885,332, `.caveman`
@@ -36,7 +35,7 @@ Breakdowns (1K blocks): `/root` — `.cache` 18,429,176 (17.5G huggingface),
 | /root/.cache/ms-playwright | 701M | The browser the office's UI checks use. |
 | /root/.caveman | 840M | The caveman database. |
 | /root/graphify-out | 885M | The knowledge graph. |
-| /root/.opencode | 488M | The office's own state. |
+| /root/.opencode | 488M | The host's opencode configuration and plugins (the caveman-native plugin lives there). |
 | /root/.local/share/opencode | 1.99G | The opencode session store — what the office's token accounting reads. |
 | /home/myoo, /home/opencode/opencode, the office's own state and code | — | Named as out of bounds by the brief. |
 
@@ -47,11 +46,9 @@ brief named. The 17.5G in `/root/.cache/huggingface/hub/blobs` was 15 blob
 files, and a script walked the whole cache comparing every blob against every
 symlink target and every `.refs` marker: 15 blob files, 0 referenced, 15
 orphaned, 16.71 GB of orphaned bytes, and 19 of 19 `.refs` targets pointing at
-paths that no longer exist.
-
-The 16.71G of blobs were referenced by nothing at all: no symlink resolved to
-them and no `.refs` marker named them. They were the residue of downloads
-whose model entries had been removed.
+paths that no longer exist. No symlink resolved to them and no `.refs` marker
+named them: they were the residue of downloads whose model entries had been
+removed.
 
 Every model snapshot in the cache was already broken. Weight-file symlinks
 under `models--Qwen--Qwen2.5-3B-Instruct`, `models--Qwen--Qwen2.5-0.5B-Instruct`,
@@ -61,9 +58,8 @@ config and tokenizer files were present. No model server was running that
 could have had them open — the only python processes on the host were
 fail2ban, three `mcp-server-git` instances and `/home/myoo/site/serve.py`.
 
-Not measured: the download timestamps of the orphaned blobs were not recorded,
-so the rate of accumulation is not established; nor was it identified which
-model entries had been removed.
+Not measured: the orphaned blobs' download timestamps, so the rate of
+accumulation is not established; nor which model entries had been removed.
 
 ## Caveman: why the ratio is 0
 
