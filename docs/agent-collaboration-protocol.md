@@ -27,6 +27,13 @@ Trello conventions:
 - Card description carries the office task id + acceptance criteria.
 - Card comments carry progress and the commit SHA on completion.
 
+Harbor work split:
+- **Local/day-to-day and small tech work** stays on the Harbor board + `#harbor`,
+  done by Harbor's own roles. No Foundry involvement.
+- **Heavy engineering / cross-cutting tech** goes through the interoffice bridge
+  as a project proposal: Harbor proposes → Foundry plans/builds/delivers →
+  Harbor UATs and accepts. Tracked on both boards.
+
 Flow (office board stays source of truth for acceptance/gates):
 1. Harbor requests a project → Foundry Planning task created.
 2. Agent starts: move card to In Progress, post `[role] starting <task>`.
