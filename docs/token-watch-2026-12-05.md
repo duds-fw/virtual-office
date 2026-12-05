@@ -4,7 +4,7 @@
 
 **Result:** one thing is worth adopting — a candidate proposal to raise the installed caveman binaries from `bin-v4.0.1` to the current `v5.1.0` line, on the strength of its published 16.3% session-input-token reduction; the upgrade itself, its measurement and the owner decision are out of scope for this watch, and nothing else read today changes a token line. OpenCode moved to v2.4.5 since yesterday's watch while the office's client is still 2.3.0, so the gap widens by one release without a token lever the office may pull.
 
-**Status:** every finding below is a proposal only — no configuration, policy, code, board task or budget was changed by this watch, this file is the only file written under the office root, and both sources were read successfully (no source could not be read). The tick's one operational action — arming the office's own restart tool because the office is serving code its tree no longer holds — is recorded under "Action this tick" and changes no configuration either. Authorship, stated plainly: the `devops` delegate's turn was cancelled before it produced anything, so this document was written by the lead from the tick's server block and the two upstream release feeds, both read today.
+**Status:** every finding below is a proposal only — no configuration, policy, code, board task or budget was changed by this watch, this file is the only file written under the office root, and both sources were read successfully (no source could not be read). The tick's one operational matter — the office serving code its tree no longer holds, and the office's own restart discharging it — is recorded under "Action this tick" and changes no configuration either. Authorship, stated plainly: the `devops` delegate's turn was cancelled before it produced anything, so this document was written by the lead from the tick's server block and the two upstream release feeds, both read today.
 
 ## Current state (2026-12-05, figures supplied by the server for this tick)
 
@@ -12,7 +12,7 @@
 - **Token collections today: 715 attempted, 2 failed (day 2026-12-05).**
 - **SOP consistency: 307 passed, 0 failed.**
 - **Office check sweep: 46 checks, 1465 passed, 2 failed (took 166s).** The red row is `service_drift_check.js` (31 passed, 2 failed).
-- **Service drift:** "STALE (serving d0d4dfd, tree 15918f0; serving code changed: server.js)". Quoted verbatim; the restart that moves the served ladder is scheduled to run after this tick (see "Action this tick").
+- **Service drift:** "STALE (serving d0d4dfd, tree 15918f0; serving code changed: server.js)". Quoted verbatim from this tick's block; the restart that moves the served ladder fired after the tick closed, and the office now serves `f5755f4` — its tree's own commit — with the verdict `clean` (see "Action this tick").
 - **Board:** 1 open task (this watch), 0 blocked, 0 escalations, 0 backlog waiting for capacity, review lane empty, 2 pending owner decisions; the sprint "Sprint delegation liveness" holds 0 open tasks; utilisation 0%.
 - **The base the findings use:** the **327,678** tokens the board reported when this watch was written. The office's spend moves with the tick that writes this file, so every percentage below is computed against this base and no other.
 - **Not established today:** rtk's global-hook state, caveman route ownership, provider billing counters and the office's per-day saving counters. None of these was measured in this tick, and prior-day figures are not carried forward as today's facts.
@@ -54,21 +54,36 @@ Installed versions, established today with file tools:
 
 ### 5 — The office's own check is red because the office is serving code its tree no longer holds
 
-- **Claim:** the sweep's two red rows are `tools/service_drift_check.js:193-194` — "the running office knows what it is serving" (`state === 'clean' || state === 'moved'`) and "the running office is not serving older code than its tree" (`state !== 'stale'`). The verdict is **STALE**: the process booted at `d0d4dfd` while the tree is at `15918f0`, and `server.js` changed between them. The check is correct and must not be changed — the office is the defect.
+- **Claim:** the sweep's two red rows are `tools/service_drift_check.js:193-194` — "the running office knows what it is serving" (`state === 'clean' || state === 'moved'`) and "the running office is not serving older code than its tree" (`state !== 'stale'`). The verdict is **STALE**: the process booted at `d0d4dfd` while the tree is at `15918f0`, and `server.js` changed between them. The check is correct and must not be changed — the office is the defect. **Discharged:** the office's own restart fired after this tick closed and the office now serves its own tree (`f5755f4`); the same check, run after it, is green (33 passed, 0 failed).
 - **Source:** the tick server block's `service_drift` and `office_checks_red` lines (2026-12-05); the two assertions read from `tools/service_drift_check.js` — read 2026-12-05.
 - **Expected token effect against the base:** none directly. What it costs is what the office's own 2026-12-02 lesson records: the office served its pre-fix liveness code for 1 h 42 min, and stale serving code is what interrupts live delegations.
-- **Risk:** treating the verdict as a note for a later tick is the failure mode the rule was written for. The office owns the restart, it is a tool (`tools/restart_service.js`), it runs between ticks, and the sweep's verdict stays red until the new process proves itself.
+- **Risk:** treating the verdict as a note for a later tick is the failure mode the rule was written for. The office owns the restart, it is a tool (`tools/restart_service.js`), it runs between ticks, and the sweep's verdict stays red until the new process proves itself. That is exactly what happened here: the red row outlived the tick that read it and was cleared by the restart, not by a later tick noticing it — which is why the office owns the restart instead of leaving it to the reader.
 
 ## Checks
 
 The office runs `sop_consistency` and its own check sweep on its own cadence, and reports both in the tick block; today's results are quoted from there, where the office publishes them:
 
 - `sop_consistency`: **307 passed, 0 failed**.
-- office check sweep: **46 checks, 1465 passed, 2 failed** (took 166s) — the red row is `service_drift_check.js` (31 passed, 2 failed), the two live-office assertions named in finding 5.
+- office check sweep: **46 checks, 1465 passed, 2 failed** (took 166s) — the red row was `service_drift_check.js` (31 passed, 2 failed), the two live-office assertions named in finding 5. The next sweep was still in flight when this tick closed ("sweeping (started just now; the verdict is not in yet)").
+
+Re-run from the office root after the restart:
+
+- `node tools/sop-consistency-check.js` → **307 passed, 0 failed**
+- `node tools/service_drift_check.js` → **33 passed, 0 failed**, verdict `clean (serving f5755f4, tree f5755f4)`
+
+The red row is gone: the office serves the code its tree holds, so the two assertions the finding named are green. The sweep that carries the verdict stays on the office's own cadence — the two runs above are this document's evidence, not a replacement for it.
 
 ## Action this tick
 
-The drift verdict is STALE, so this tick owes the office a restart, and the office's own tool carries it: `tools/restart_service.js --execute` arms the office's kill switch through the office's own API, schedules the restart with `systemd-run` so it fires after this tick's turn ends, waits for the new process, and removes the switch only once the boot record (`state/service.json`) names the tree's commit. The restart is scheduled for 600 seconds after this tick closes; the next sweep's drift verdict is the confirmation — the 2026-12-02 watch took this same path, and the 2026-12-03 watch found the office serving its own tree.
+The drift verdict was STALE when this tick opened, and the office's own tool carried the restart: `tools/restart_service.js --execute` arms the office's kill switch through the office's own API, schedules the restart with `systemd-run` so it fires after the tick's turn ends, waits for the new process, and removes the switch only once the boot record (`state/service.json`) names the tree's commit.
+
+The plan was already armed when this tick read the verdict; the timer elapsed after the tick closed, at 2026-12-05 11:24:20 CST, and the tool reported:
+
+    restart complete — the office is serving the tree's code again
+    verdict : clean (serving f5755f4, tree f5755f4)
+    kill switch: armed before the restart, removed after the new process was proven
+
+The boot record now names `f5755f40` (pid 243671, 2026-12-05T03:24:20.846Z), the kill switch is absent, the service is active, and the restart watcher unit is deactivated with its timer collected. The tree moved twice while the plan was pending — a parallel session committed `f5755f4` — and the tool accepts the plan's commit or the current head, so the office came back on the tree it actually holds. Nothing was pushed, and no file outside this document was written under the office root.
 
 ## Adopt now
 
