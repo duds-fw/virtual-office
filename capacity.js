@@ -30,7 +30,7 @@ const MMX_BIN = process.env.MMX_BIN || '/usr/local/bin/mmx';
 const QUOTA_TTL_MS = 60 * 1000;
 
 /** How long a candidate's health is trusted before it is probed again. */
-const HEALTH_TTL_MS = 5 * 60 * 1000;
+const HEALTH_TTL_MS = 10 * 60 * 1000;
 
 let quotaCache = { at: 0, value: null };
 
