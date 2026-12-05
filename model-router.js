@@ -46,7 +46,19 @@ const MODEL_POLICY = {
     'opencode/mimo-v2.6-flash-free',
     'opencode/nemotron-3.5-lightning-free',
   ],
+  // opencode-go models are covered by the owner's OpenCode Go subscription
+  // (no per-call cost beyond the subscription), so they are the office's
+  // primary, reliable workhorses. Listed under "paid" because they are not
+  // zero-cost free-tier models; isFreeModel() returns false for them.
   paid: [
+    'opencode-go/minimax-m3.1-flash',
+    'opencode-go/mimo-v2.6-flash',
+    'opencode-go/glm-5.3-flash',
+    'opencode-go/qwen3.8-max',
+    'opencode-go/kimi-k3.1-pro',
+    'opencode-go/gemini-4-argon',
+    'opencode-go/gpt-5.6-luna',
+    'opencode-go/qwen3.7-plus',
     'minimax-coding-plan/MiniMax-M3.1-Flash',
   ],
 };
@@ -352,7 +364,10 @@ async function selectModel({ probe = true, probeFn = null } = {}) {
     }
     // Health is trusted for a short window. Re-probing the whole ladder on
     // every tick is what turned one unlucky probe into a blind office.
-    if (c.healthy === true && nowTs - c.lastChecked < HEALTH_TTL_MS) {
+    // Subscription/paid models are cached longer than free ones: they are
+    // reliable, so re-probing them every 5 minutes only spends quota.
+    const healthTtl = (MODEL_POLICY.free.includes(c.key)) ? HEALTH_TTL_MS : (30 * 60 * 1000);
+    if (c.healthy === true && nowTs - c.lastChecked < healthTtl) {
       state.active = c.key;
       return { ...c, degraded: !MODEL_POLICY.free.includes(c.key), trusted: true };
     }
