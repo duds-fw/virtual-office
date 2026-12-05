@@ -47,15 +47,32 @@ async function resolveChannel(ref) {
   return ch.id;
 }
 
-// Parse optional --thread <ts> anywhere in args.
+// Parse optional --thread <ts> and --as <role> anywhere in args.
 const args = process.argv.slice(2);
 let threadTs = null;
+let asRole = null;
 const filtered = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--thread') { threadTs = args[++i]; continue; }
+  if (args[i] === '--as') { asRole = args[++i]; continue; }
   filtered.push(args[i]);
 }
 const [cmd, ...rest] = filtered;
+
+// Display identity per role (requires chat:write.customize scope to take effect).
+const ROLE_IDENTITY = {
+  orchestrator_lead: { name: 'Orchestrator Lead', emoji: ':robot_face:' },
+  product_owner: { name: 'Product Owner', emoji: ':clipboard:' },
+  business_enablement: { name: 'Business Enablement', emoji: ':briefcase:' },
+  software_engineer: { name: 'Software Engineer', emoji: ':computer:' },
+  devops_sre: { name: 'DevOps SRE', emoji: ':gear:' },
+  quality_assurance: { name: 'QA', emoji: ':mag:' },
+  ui_ux: { name: 'UI/UX', emoji: ':art:' },
+  database_engineer: { name: 'Database Engineer', emoji: ':floppy_disk:' },
+  security: { name: 'Security', emoji: ':shield:' },
+  data_analyst: { name: 'Data Analyst', emoji: ':bar_chart:' },
+  ai_engineer: { name: 'AI Engineer', emoji: ':brain:' },
+};
 
 (async () => {
   if (cmd === 'channels') {
@@ -84,10 +101,14 @@ const [cmd, ...rest] = filtered;
     const cid = await resolveChannel(ref);
     const params = { channel: cid, text };
     if (threadTs) params.thread_ts = threadTs;
+    if (asRole && ROLE_IDENTITY[asRole]) {
+      params.username = ROLE_IDENTITY[asRole].name;
+      params.icon_emoji = ROLE_IDENTITY[asRole].emoji;
+    }
     const body = await api('chat.postMessage', params);
-    console.log(`posted ts=${body.ts} channel=${body.channel}${threadTs ? ' (thread)' : ''}`);
+    console.log(`posted ts=${body.ts} channel=${body.channel}${threadTs ? ' (thread)' : ''}${asRole ? ' as ' + asRole : ''}`);
   } else {
-    console.error('usage: slack.js channels | history <ch> [limit] | replies <ch> <ts> | post <ch> <text...> [--thread <ts>]');
+    console.error('usage: slack.js channels | history <ch> [limit] | replies <ch> <ts> | post <ch> <text...> [--thread <ts>] [--as <role>]');
     process.exit(2);
   }
 })().catch((e) => { console.error('ERROR:', e.message); process.exit(1); });
