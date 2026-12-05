@@ -190,8 +190,9 @@ function bootstrapCredentialStore(file = CREDENTIALS_FILE) {
 
 /**
  * Startup gate. A missing file is a first start: the owner principal is
- * created and its secret printed once. A malformed file is fatal — the office
- * never starts on "no credentials means open".
+ * created and its secret written to the secret file — never printed. A
+ * malformed file is fatal — the office never starts on "no credentials means
+ * open".
  */
 function initCredentialStore() {
   credentialStore.assertPermissions(CREDENTIALS_FILE);
@@ -204,9 +205,8 @@ function initCredentialStore() {
   if (secret) {
     credentialStore.writeOwnerSecretFile(OWNER_SECRET_FILE, secret);
     console.log('');
-    console.log('[auth] owner credential created — printed once, move it to your password manager:');
-    console.log(`[auth]   ${secret}`);
-    console.log(`[auth] a local copy for automation was written to ${OWNER_SECRET_FILE} (0600).`);
+    console.log('[auth] owner credential created — written to the secret file, never printed:');
+    console.log(`[auth]   read it with: cat ${OWNER_SECRET_FILE}   (0600)`);
     console.log('');
   }
   return store;
