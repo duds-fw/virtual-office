@@ -1,5 +1,12 @@
 {
   "prefer": [
+    "opencode/mimo-v2.6-flash-free",
+    "opencode/glm-5.3-flash-free",
+    "opencode/deepseek-v4.1-flash-free",
+    "opencode/flint-40b-free",
+    "opencode/big-pickle",
+    "ollama-cloud/gpt-oss:20b",
+    "ollama-cloud/nemotron-3-super",
     "opencode-go/minimax-m3.1-flash",
     "opencode-go/mimo-v2.6-flash",
     "opencode-go/glm-5.3-flash",
@@ -8,9 +15,6 @@
     "opencode-go/gemini-4-argon",
     "opencode-go/gpt-5.6-luna",
     "opencode-go/qwen3.7-plus",
-    "ollama-cloud/gpt-oss:20b",
-    "ollama-cloud/nemotron-3-super",
-    "pollinations/openai-fast",
     "minimax-coding-plan/MiniMax-M3.1-Flash"
   ]
 }
