@@ -1,0 +1,12 @@
+{
+  "id": "CL-mean_reversion-entry1-period5",
+  "name": "CL Mean Reversion Entry1 period5",
+  "market": "futures",
+  "symbols": ["CL"],
+  "type": "mean_reversion",
+  "params": {
+    "period": 5,
+    "entry": 1
+  },
+  "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-12-06.md"
+}
