@@ -23,6 +23,10 @@
  *   AC9  the check is not vacuous: the same assertions against a deliberately
  *        broken copy of the tool (one rule removed) must fail there
  *   AC10 a tree with uncommitted serving code is not restarted
+ *   AC11 the office completes its own restart protocol at boot: a switch
+ *        armed before the boot record is removed by the office, a copy never
+ *        removes it, a switch armed after the boot is left alone, and no
+ *        switch file is not an error
  *
  * Nothing live is touched: no systemd, no network, no live office, no live
  * state. Every external effect of the tool goes through its seams, the drift
@@ -36,6 +40,9 @@ const path = require('path');
 // The verdicts are the office's own: this check asks service-drift for them
 // instead of spelling the rule again.
 const realDrift = require('../service-drift');
+// The kill-switch rule is the office's own rule, in the office's own module:
+// this check asks that module, so what is proved is what runs.
+const officeServer = require('../server');
 
 const TOOL_PATH = path.join(__dirname, 'restart_service.js');
 // Everything this check writes lives under /tmp.
@@ -307,17 +314,118 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
   return { pass, fail, failures };
 }
 
+/**
+ * AC11 — the office completes its own restart protocol at boot.
+ *
+ * The defect this exists for (2026-12-03): the restart tool arms the kill
+ * switch, schedules the restart 300 seconds later, and removes the switch
+ * only after the new process is proven. The office interrupts its own stuck
+ * autopilot steps, so the turn that was waiting for the restart could be
+ * killed before the removal ran — and the switch stayed armed. The office
+ * then refused every one of its own ticks (`kill_switch`) and its check
+ * sweeper never started, so the office was dark for two days.
+ *
+ * The rule: a switch armed BEFORE this process booted belongs to the restart
+ * that brought this process up. This process has proven it serves the tree's
+ * commit by writing its boot record (`{sha, at, pid}`), so the office — which
+ * owns the switch — completes the protocol itself. A switch armed AFTER this
+ * boot is a deliberate parking and is left alone. A copy of the office is not
+ * the office and never touches the office's switch.
+ *
+ * Nothing live is touched: every switch this check writes lives under /tmp,
+ * and the office's own switch is never named by it.
+ */
+function killSwitchSuite() {
+  let pass = 0;
+  let fail = 0;
+  const failures = [];
+  function check(label, cond, detail) {
+    if (cond) {
+      pass++;
+      console.log(`  PASS  ${label}`);
+    } else {
+      fail++;
+      failures.push(label);
+      console.log(`  FAIL  ${label}${detail ? ' :: ' + detail : ''}`);
+    }
+  }
+
+  const SWITCH_DIR = path.join(WORK, 'switch');
+  fs.mkdirSync(SWITCH_DIR, { recursive: true });
+  const BOOT_AT = '2026-12-01T10:00:00.000Z';
+
+  /** A switch file armed at the given moment, with that moment as its mtime. */
+  function armSwitch(name, atMs) {
+    const file = path.join(SWITCH_DIR, name);
+    fs.writeFileSync(file, new Date(atMs).toISOString());
+    fs.utimesSync(file, new Date(atMs), new Date(atMs));
+    return file;
+  }
+
+  console.log('\nAC11  the office completes its own restart protocol at boot');
+
+  // A switch armed before the boot record belongs to the restart that brought
+  // this process up, and the office removes it.
+  const before = armSwitch('armed-before', Date.parse(BOOT_AT) - 60000);
+  const d1 = officeServer.clearRestartKillSwitch({ switchFile: before, bootAt: BOOT_AT, isOffice: true });
+  check('a switch armed before the boot is removed', d1.removed === true, JSON.stringify(d1));
+  check('the switch file is gone', !fs.existsSync(before));
+
+  // The disposition is the rule itself, readable without removing anything.
+  const pure = armSwitch('disposition', Date.parse(BOOT_AT) - 60000);
+  const p1 = officeServer.killSwitchDisposition({ switchFile: pure, bootAt: BOOT_AT, isOffice: true });
+  check('the disposition sees the switch and reads its age',
+    p1.armed === true && p1.armedBeforeBoot === true, JSON.stringify(p1));
+  check('the disposition removes nothing', p1.removed === false && fs.existsSync(pure), JSON.stringify(p1));
+
+  // A copy of the office is not the office: it never touches the switch.
+  const copy = armSwitch('armed-before-copy', Date.parse(BOOT_AT) - 60000);
+  const d2 = officeServer.clearRestartKillSwitch({ switchFile: copy, bootAt: BOOT_AT, isOffice: false });
+  check('a copy never removes the switch', d2.removed === false, JSON.stringify(d2));
+  check('the switch is still there after the copy looked at it', fs.existsSync(copy));
+
+  // A switch armed after the boot is a deliberate parking: it survives.
+  const after = armSwitch('armed-after', Date.parse(BOOT_AT) + 60000);
+  const d3 = officeServer.clearRestartKillSwitch({ switchFile: after, bootAt: BOOT_AT, isOffice: true });
+  check('a switch armed after the boot is left alone',
+    d3.removed === false && d3.armedBeforeBoot === false, JSON.stringify(d3));
+  check('the deliberate parking survives the boot', fs.existsSync(after));
+
+  // No switch file is not an error.
+  const missing = path.join(SWITCH_DIR, 'not-armed');
+  let d4 = null;
+  let threw = null;
+  try {
+    d4 = officeServer.clearRestartKillSwitch({ switchFile: missing, bootAt: BOOT_AT, isOffice: true });
+  } catch (e) {
+    threw = e;
+  }
+  check('no switch file removes nothing and does not throw',
+    !threw && d4 && d4.removed === false && d4.armed === false,
+    threw ? String(threw) : JSON.stringify(d4));
+
+  return { pass, fail, failures };
+}
+
 (async () => {
   let pass = 0;
   let fail = 0;
   try {
     const mod = require(TOOL_PATH);
     const result = await suite(mod);
-    pass = result.pass;
-    fail = result.fail;
+    pass += result.pass;
+    fail += result.fail;
   } catch (e) {
     fail += 1;
     console.log(`  FAIL  the harness ran to the end :: ${String(e && e.stack ? e.stack : e)}`);
+  }
+  try {
+    const result = killSwitchSuite();
+    pass += result.pass;
+    fail += result.fail;
+  } catch (e) {
+    fail += 1;
+    console.log(`  FAIL  the kill-switch harness ran to the end :: ${String(e && e.stack ? e.stack : e)}`);
   }
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

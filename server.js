@@ -51,7 +51,7 @@ const { createAvailability } = require('./provider-availability');
 // Every path the office resolves comes from one owner, so the HTTP layer, the
 // domain model and the credential CLI can never disagree about where the
 // credential store or the state directory lives.
-const { STATE_DIR, OFFICE_ROOT, CREDENTIALS_FILE, OWNER_SECRET_FILE } = require('./office-paths');
+const { STATE_DIR, OFFICE_ROOT, CREDENTIALS_FILE, OWNER_SECRET_FILE, IS_THE_OFFICE } = require('./office-paths');
 // The console serves its own assets and nothing else. The rule that decides
 // which request names one of them lives in one module, so it can be tested
 // without a listening socket.
@@ -647,6 +647,68 @@ function recordCollection(ok, error) {
 
 function isAutonomyStopped() {
   return fs.existsSync(AUTONOMY_KILL_FILE);
+}
+
+/**
+ * What the kill switch means at boot, decided from the facts.
+ *
+ * A switch armed BEFORE this process booted belongs to the restart that
+ * brought this process up: the office arms it, the restart happens, and the
+ * new process proves it serves the tree's commit by writing its boot record
+ * (service-drift.js `record()` writes `{sha, at, pid}`). The office owns the
+ * switch, so the office completes its own protocol. A switch armed AFTER this
+ * boot is a deliberate parking and is left alone — nobody asked for it to be
+ * removed, and removing it would start a tick nobody wanted. A copy of the
+ * office is not the office and never touches the office's switch.
+ *
+ * This function only reads and decides. It removes nothing.
+ *
+ * @param {{switchFile: string, bootAt: string, isOffice: boolean}} facts
+ *   the switch's path, the boot record's `at`, and whether this process is
+ *   the office itself
+ * @returns {{armed: boolean, armedBeforeBoot: boolean, removed: boolean, reason: string}}
+ *   `removed` is always false here: this function does not remove anything.
+ */
+function killSwitchDisposition({ switchFile, bootAt, isOffice }) {
+  let st;
+  try {
+    st = fs.statSync(switchFile);
+  } catch (e) {
+    return { armed: false, armedBeforeBoot: false, removed: false, reason: 'no kill switch is armed' };
+  }
+  const bootAtMs = Date.parse(bootAt);
+  const armedBeforeBoot = Number.isFinite(bootAtMs) ? st.mtimeMs < bootAtMs : false;
+  if (!isOffice) {
+    return { armed: true, armedBeforeBoot, removed: false, reason: 'not the office: a copy never touches the office\'s kill switch' };
+  }
+  if (!armedBeforeBoot) {
+    return { armed: true, armedBeforeBoot, removed: false, reason: 'armed after this boot: a deliberate parking is left alone' };
+  }
+  return { armed: true, armedBeforeBoot, removed: false, reason: 'armed before this boot: the office completes its own restart protocol' };
+}
+
+/**
+ * Complete the restart protocol the office owns, at boot.
+ *
+ * The switch is removed only when the disposition says so: it is armed, it was
+ * armed before this boot, and this process is the office. Everything else is
+ * left exactly as it was — a deliberate parking survives the boot, and a copy
+ * of the office never reaches the office's switch. The disposition is
+ * returned so the caller can report what happened.
+ *
+ * @param {{switchFile: string, bootAt: string, isOffice: boolean}} facts
+ * @returns {{armed: boolean, armedBeforeBoot: boolean, removed: boolean, reason: string}}
+ */
+function clearRestartKillSwitch({ switchFile, bootAt, isOffice }) {
+  const disposition = killSwitchDisposition({ switchFile, bootAt, isOffice });
+  const shouldRemove = disposition.armed && disposition.armedBeforeBoot && isOffice;
+  if (!shouldRemove) return disposition;
+  try {
+    fs.unlinkSync(switchFile);
+    return { ...disposition, removed: true };
+  } catch (e) {
+    return { ...disposition, removed: false, reason: `${disposition.reason}; the switch could not be removed: ${e.message}` };
+  }
 }
 
 /**
@@ -1632,6 +1694,13 @@ if (require.main === module) {
   // does not know this served a guard that was not running for eight days.
   const bootCommit = serviceDrift.record();
   console.log(`[service] serving commit ${bootCommit.sha ? bootCommit.sha.slice(0, 7) : 'unknown'}`);
+  // The office completes its own restart protocol here: a switch armed
+  // before this boot belongs to the restart that brought this process up, and
+  // this process has proven it serves the tree's commit by writing its boot
+  // record. A switch armed after this boot is a deliberate parking and is
+  // left alone.
+  const killSwitch = clearRestartKillSwitch({ switchFile: AUTONOMY_KILL_FILE, bootAt: bootCommit.at, isOffice: IS_THE_OFFICE });
+  if (killSwitch.removed) console.log(`[autonomy] the restart's kill switch (${AUTONOMY_KILL_FILE}) was armed before this boot and has been removed`);
   void reapStaleGoalRuns();
   startAutonomy();
   startDispatcher();
@@ -4154,6 +4223,8 @@ module.exports = {
   STEP_COUNTERS,
   server,
   initCredentialStore,
+  killSwitchDisposition,
+  clearRestartKillSwitch,
   autonomyBudget,
   hourlyTickCap,
   autonomyTickAllowed,
