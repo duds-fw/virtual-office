@@ -35,12 +35,25 @@
  *     The boot record it waits for lives there, so a path that does not exist
  *     means the proof can never arrive: the switch would stay armed and the
  *     office would be left parked.
+ *   - it refuses an API base that is not this host's own loopback. The tool
+ *     carries the control credential — the one that arms the kill switch — and
+ *     sends it with every call, so a base that names another host would carry
+ *     that credential off this machine.
+ *   - it refuses a service that is not an office instance unit. This tool
+ *     restarts an office and runs as root; it is not a systemctl, and a name
+ *     that is not an office would stop a service the office has nothing to do
+ *     with.
  *
  * The instance to act on is named on the command line, because one host runs
  * more than one office instance and the drift verdict names one of them:
  *   --service <unit>    the systemd unit to restart
  *   --state-dir <dir>   the state directory whose service.json holds the boot record
  *   --api-base <url>    the office API base the switch is armed and removed on
+ *
+ * The verdict it acts on is read from THAT instance's book: the boot record in
+ * the state directory the operator named, judged against the tree this tool
+ * lives in. The office's own record is never read in its place — one
+ * instance's staleness must not authorise a restart of another instance.
  *
  *   node tools/restart_service.js                # the plan, nothing changed
  *   node tools/restart_service.js --dry-run      # the same, said out loud
@@ -57,8 +70,9 @@
  * Provision one with: node tools/agency_credentials.js provision dso
  *
  * Exit codes: 0 the plan was printed or the restart was proven; 1 the tool
- * refused (nothing was changed) or the restart was not proven (the switch is
- * still armed); 2 the arguments were not understood.
+ * refused (nothing was changed), the restart was not proven (the switch is
+ * still armed), or the drift verdict was still stale after the restart; 2 the
+ * arguments were not understood.
  */
 
 const fs = require('fs');
@@ -76,6 +90,15 @@ const STALE = 'stale';
 const DEFAULT_SERVICE = 'virtual-office.service';
 const DEFAULT_UNIT = 'virtual-office-restart';
 const DEFAULT_DELAY_SECONDS = 300;
+/**
+ * The units this tool may restart: an office instance, and nothing else.
+ *
+ * One host runs more than one office instance, so the unit is the operator's
+ * to name — but the tool runs as root and `systemctl restart` is a privilege
+ * the office holds, not a general one. The office's instances are the units
+ * named after it: virtual-office.service, virtual-office-<name>.service.
+ */
+const OFFICE_UNIT = /^virtual-office(-[a-z0-9]+(-[a-z0-9]+)*)?\.service$/;
 /** How long the office may take after the restart fires before it is not coming back. */
 const WAIT_GRACE_SECONDS = 120;
 const POLL_INTERVAL_MS = 2000;
@@ -137,6 +160,35 @@ function makeApi(o) {
   };
 }
 
+/**
+ * The transient unit that carries the restart — one per instance.
+ *
+ * Two office instances on one host must not share it: the tool clears a
+ * leftover unit before it schedules its own, so a shared name would let one
+ * instance's restart cancel the other's.
+ */
+function transientUnitFor(serviceName) {
+  return `${String(serviceName || DEFAULT_SERVICE).replace(/\.service$/, '')}-restart`;
+}
+
+/**
+ * Is this URL on this host?
+ *
+ * The tool's most dangerous possession is the control credential: it arms the
+ * kill switch with it. A base that names another host would carry that
+ * credential off this machine, so the base has to be this machine's own
+ * loopback. The hostname is read from the parsed url, not from the text: a
+ * base that carries a userinfo part (`http://x@elsewhere`) names elsewhere.
+ */
+function isLoopbackUrl(url) {
+  let parsed;
+  try { parsed = new URL(String(url || '')); } catch (_) { return false; }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (host === 'localhost' || host === '::1') return true;
+  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+}
+
 /** The defaults every seam may be overridden from. */
 function withDefaults(opts = {}) {
   const o = Object.assign({}, opts);
@@ -145,7 +197,7 @@ function withDefaults(opts = {}) {
   o.execute = o.execute === true;
   o.delaySeconds = Number.isFinite(o.delaySeconds) ? o.delaySeconds : DEFAULT_DELAY_SECONDS;
   o.serviceName = o.serviceName || DEFAULT_SERVICE;
-  o.unitName = o.unitName || DEFAULT_UNIT;
+  o.unitName = o.unitName || transientUnitFor(o.serviceName);
   o.stateDir = o.stateDir || STATE_DIR;
   // The base is a prefix, not a URL: a trailing slash would make the API
   // path a double slash, and the plan reports the base it really used.
@@ -261,15 +313,18 @@ function refused(st, line, refusal) {
  * is wrong is not a small mistake. The boot record the tool waits for lives
  * in the state directory: a state directory that does not exist means the
  * proof can never arrive, the switch stays armed and the office is left
- * parked. So the names are checked while nothing has been touched.
+ * parked. The unit has to be an office instance, and the API base has to be
+ * this host: the tool runs as root and it carries the control credential, so
+ * neither of them may be an arbitrary name. So the names are checked while
+ * nothing has been touched.
  *
  * A refusal, like the verdict refusals: nothing was changed.
  */
 function checkOverrides(o) {
-  if (!o.serviceName || !/^\S+$/.test(o.serviceName)) {
+  if (!OFFICE_UNIT.test(String(o.serviceName || ''))) {
     return {
       reason: 'refused_service',
-      message: `refusing to restart: the service must be a systemd unit name (got "${o.serviceName}"). Nothing was changed.`,
+      message: `refusing to restart: "${o.serviceName}" is not an office instance unit — the office's instances are virtual-office.service and virtual-office-<name>.service. This tool restarts an office and it runs as root; it is not a systemctl, and a name that is not an office would stop a service the office has nothing to do with. Nothing was changed.`,
     };
   }
   if (!o.stateDir || !path.isAbsolute(o.stateDir)) {
@@ -286,10 +341,10 @@ function checkOverrides(o) {
       message: `refusing to restart: the state directory "${o.stateDir}" is not an existing directory — the boot record (${path.join(o.stateDir, RECORD_NAME)}) is read from there, and a directory that does not exist means the proof can never arrive and the office would be left parked. Nothing was changed.`,
     };
   }
-  if (!/^https?:\/\/\S+$/.test(o.apiBase)) {
+  if (!isLoopbackUrl(o.apiBase)) {
     return {
       reason: 'refused_api_base',
-      message: `refusing to restart: the API base must be an http(s) url (got "${o.apiBase}") — the kill switch is armed and removed through the office's own API at that base. Nothing was changed.`,
+      message: `refusing to restart: the API base must be this host's own loopback (got "${o.apiBase}") — the control credential is sent with every call, and a base that names another host would carry that credential off this machine. Nothing was changed.`,
     };
   }
   return null;
@@ -351,6 +406,27 @@ function parked(o, detail) {
 }
 
 /**
+ * The verdict of the instance the operator named.
+ *
+ * The verdict is service-drift's rule over the facts of the boot record in the
+ * state directory the operator named: that record says what the instance
+ * serves, and the tree says what the code should be. The office's own record
+ * is not read in its place — one instance's staleness must not authorise a
+ * restart of another instance.
+ */
+function verdictFor(o, d) {
+  const record = d.readRecord(path.join(o.stateDir, RECORD_NAME));
+  const serving = record && record.sha ? record.sha : null;
+  const head = d.headSha();
+  return d.verdict({
+    serving,
+    head,
+    changed: serving ? d.changedSince(serving) : [],
+    working: d.workingTreeChanges(),
+  });
+}
+
+/**
  * Run the tool: read the verdict, refuse or plan, and — only on `--execute` —
  * arm the switch, schedule the restart, wait for the new process, remove the
  * switch and report the verdict again.
@@ -367,8 +443,9 @@ async function run(opts = {}) {
     return refused(null, null, override);
   }
 
-  // The verdict comes from service-drift, never from this tool.
-  const st = o.verdict || d.status();
+  // The verdict comes from service-drift, never from this tool — and it is
+  // the verdict of the instance the operator named.
+  const st = o.verdict || verdictFor(o, d);
   const line = d.verdictLine(st);
 
   // The only reason to restart: the serving code moved.
@@ -408,11 +485,18 @@ async function run(opts = {}) {
   //    switch; this tool does not compose its path.
   const arm = await o.api('POST', '/api/autonomy/stop', undefined);
   if (!isOk(arm)) {
+    // An unanswered request is not a request that was refused: it may have
+    // been handled and the answer lost, so the office may be parked. The tool
+    // says so instead of claiming that nothing was changed.
+    const unanswered = !arm || arm.status === 0;
+    const message = unanswered
+      ? `the kill switch MAY be armed: the office did not answer (${arm && arm.status}${apiDetail(arm)}), and a request that is not answered may still have been handled — the office may be parked. Nothing was scheduled and the service was not touched; check the office's state (POST ${o.apiBase}/api/autonomy/start removes the switch) before anything else.`
+      : `the kill switch was not armed: the office answered ${arm && arm.status}${apiDetail(arm)}. Nothing was scheduled and the service was not touched.`;
     return {
       ok: false,
       refused: false,
       reason: 'arm_failed',
-      message: `the kill switch was not armed: the office answered ${arm && arm.status}${apiDetail(arm)}. Nothing was scheduled and the service was not touched.`,
+      message,
       verdict: st,
       verdictLine: line,
       plan,
@@ -483,9 +567,35 @@ async function run(opts = {}) {
     };
   }
 
-  // 6. The verdict again, now that the new process is serving.
-  const after = d.status();
+  // 6. The verdict again, now that the new process is serving — and it is
+  //    checked, not just printed. A restart that leaves the office serving
+  //    code the tree no longer holds is not a restart: the tool says so, and
+  //    says the verdict.
+  const after = verdictFor(o, d);
   const afterLine = d.verdictLine(after);
+  if (after.state === STALE || after.state === 'unknown') {
+    const stale = [
+      'the restart is over, but the drift verdict is still not clean — the office is not serving the tree\'s code',
+      `  service   : ${plan.service}`,
+      `  boot      : ${plan.recordFile} names ${ready.sha}`,
+      `  verdict   : ${afterLine}`,
+      '  kill switch: armed before the restart, removed after the new process was proven',
+      '  the office is up; it is the verdict that has to move. Read the verdict again before acting on it.',
+    ].join('\n');
+    o.log(stale);
+    return {
+      ok: false,
+      refused: false,
+      reason: 'still_stale',
+      message: stale,
+      verdict: after,
+      verdictLine: afterLine,
+      plan,
+      armed: false,
+      disarmed: true,
+      record: ready.record,
+    };
+  }
   const report = [
     'restart complete — the office is serving the tree\'s code again',
     `  service   : ${plan.service}`,
@@ -544,12 +654,15 @@ function usage() {
     '  --execute     arm the kill switch, schedule the restart, wait for the new',
     '                process, remove the switch and report the verdict again',
     '  --in <s>      the delay before the restart fires (default 300)',
-    '  --service <unit>   the systemd unit to restart (default virtual-office.service)',
+    '  --service <unit>   the systemd unit to restart: an office instance unit',
+    '                     (virtual-office.service or virtual-office-<name>.service)',
     '  --state-dir <dir>  the state directory whose service.json holds the boot',
     '                     record (default: the office\'s own state directory)',
     '  --api-base <url>   the office API base the kill switch is armed and',
     '                     removed on, and the one the plan reports',
-    '                     (default http://127.0.0.1:9012)',
+    '                     (default http://127.0.0.1:9012). It must be this',
+    '                     host\'s own loopback: the control credential travels',
+    '                     with every call.',
   ].join('\n'));
 }
 
@@ -597,6 +710,11 @@ module.exports = {
   DEFAULT_SERVICE,
   DEFAULT_UNIT,
   DEFAULT_DELAY_SECONDS,
+  OFFICE_UNIT,
+  isLoopbackUrl,
+  transientUnitFor,
+  verdictFor,
+  makeApi,
   run,
   main,
   parseArgs,

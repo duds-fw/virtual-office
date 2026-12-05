@@ -32,6 +32,17 @@
  *        name, the defaults are the office's own when they are absent, and a
  *        state directory that is not an absolute existing directory is refused
  *        before anything is armed
+ *   AC13 the names are checked before anything is armed, and two of them are
+ *        refused outright: the API base must be this host's own loopback (the
+ *        control credential travels with every call) and the service must be
+ *        an office instance unit (this tool is not a systemctl and it runs as
+ *        root). The credential is sent to the base that was named, nowhere else
+ *   AC14 the verdict after the restart is checked, not only printed: a
+ *        restart that leaves the office serving code the tree no longer holds
+ *        is reported as a failure, with the verdict named
+ *   AC15 the verdict is read from the book of the instance that was named: the
+ *        boot record in the state directory the operator gave decides it, so
+ *        one instance's staleness cannot authorise a restart of another
  *
  * Nothing live is touched: no systemd, no network, no live office, no live
  * state. Every external effect of the tool goes through its seams, the drift
@@ -56,10 +67,13 @@ const TOOL_PATH = path.join(__dirname, 'restart_service.js');
 // Everything this check writes lives under /tmp.
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'office-restart-check-'));
 const STATE = path.join(WORK, 'state');
+// A second book, for the instance the operator names instead of the office's.
+const STATE_B = path.join(WORK, 'state-b');
 const BROKEN = path.join(WORK, 'broken');
 // The tool reads the boot record from the state directory it is given, and
 // that directory has to exist: it is made before the first case runs.
 fs.mkdirSync(STATE, { recursive: true });
+fs.mkdirSync(STATE_B, { recursive: true });
 
 const SERVING = 'aaa1111aaaa';   // the commit the office booted with
 const TREE = 'bbb2222bbbb';     // the commit the tree is on
@@ -71,25 +85,41 @@ const STALE = realDrift.verdict({ serving: SERVING, head: TREE, changed: ['serve
 const UNKNOWN = realDrift.verdict({ serving: null, head: TREE, changed: [], working: [] });
 
 /** The boot record the office's new process would write. */
-function writeRecord(sha) {
-  fs.mkdirSync(STATE, { recursive: true });
-  fs.writeFileSync(path.join(STATE, 'service.json'),
+function writeRecord(sha, dir = STATE) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'service.json'),
     JSON.stringify({ sha, at: new Date().toISOString(), pid: 4242 }, null, 2));
+}
+
+/** No boot record at all: the office has never written one here. */
+function clearRecord(dir = STATE) {
+  try { fs.unlinkSync(path.join(dir, 'service.json')); } catch (_) { /* there was none */ }
 }
 
 /**
  * The drift module with the facts the check wants.
  *
  * The stub is the office's own module with three answers replaced — the
- * verdict, the tree's commit and the working tree. Everything else (how a
- * file is judged, how a boot record is read) stays the office's.
+ * tree's commit, the working tree, and the files that moved since a commit.
+ * Everything else (the verdict rule, how a boot record is read) stays the
+ * office's.
+ *
+ * The verdict is read from the boot record of the instance that was named, so
+ * the stub's git answers the files that moved since THAT record's commit: a
+ * record naming the tree's commit is clean, a record naming the serving
+ * commit has serving code changed, a record naming the third commit has only
+ * a document changed. The record itself is a real file in the state
+ * directory, so the tool reads the same bytes the office would.
  */
-function driftStub(statuses, uncommitted = []) {
-  const queue = statuses.slice();
+function driftStub(over = {}) {
   const stub = Object.create(realDrift);
-  stub.status = () => (queue.length > 1 ? queue.shift() : queue[0]);
   stub.headSha = () => TREE;
-  stub.workingTreeChanges = () => uncommitted.slice();
+  stub.workingTreeChanges = () => (over.uncommitted || []).slice();
+  stub.changedSince = over.changedSince || ((sha) => {
+    if (sha === SERVING) return ['server.js'];
+    if (sha === OTHER) return ['docs/office-service-restart-2026-12-02.md'];
+    return [];
+  });
   return stub;
 }
 
@@ -99,7 +129,7 @@ function driftStub(statuses, uncommitted = []) {
  * The order of the calls is the evidence: the tool's rules are about order
  * (arm, then schedule, then wait, then remove), so the check keeps the order.
  */
-function harness(over = {}) {
+function harness(over = {}, stateDir = STATE) {
   const calls = [];
   const printed = [];
   const api = async (method, apiPath, body) => {
@@ -110,6 +140,8 @@ function harness(over = {}) {
   const runCommand = async (argv) => {
     calls.push({ kind: 'cmd', argv: argv.slice() });
     if (over.runCommand) return over.runCommand(argv);
+    // The restart was scheduled: the new process boots and writes its record.
+    if (argv[0] === 'systemd-run') writeRecord(TREE, stateDir);
     // The office is up and serving, and the command succeeded.
     return { ok: true, status: 0, out: 'active', err: '' };
   };
@@ -118,7 +150,7 @@ function harness(over = {}) {
 
 /** Run the tool under test with every seam injected. */
 async function runTool(mod, { drift, over = {}, run = {} } = {}) {
-  const h = harness(over);
+  const h = harness(over, run.stateDir);
   const result = await mod.run(Object.assign({
     drift,
     stateDir: STATE,
@@ -178,35 +210,44 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
 
   // ------------------------------------------------------------------- AC1
   say('\nAC1  a clean verdict refuses');
-  const h1 = await runTool(mod, { drift: driftStub([CLEAN]), run: { execute: true } });
+  writeRecord(TREE);
+  const h1 = await runTool(mod, { drift: driftStub(), run: { execute: true } });
   check('a clean verdict refuses the restart', h1.result.refused === true, JSON.stringify(h1.result.reason));
   check('a clean verdict runs no command', callsOf(h1.calls, 'cmd').length === 0, JSON.stringify(h1.calls));
   check('a clean verdict arms nothing', callsOf(h1.calls, 'api').length === 0, JSON.stringify(h1.calls));
   check('the refusal names the verdict clean', /clean/.test(h1.result.message || ''), h1.result.message);
+  check('the verdict it refused for is the clean one',
+    (h1.result.verdict || {}).state === CLEAN.state, JSON.stringify(h1.result.verdict));
 
   // ------------------------------------------------------------------- AC2
   say('\nAC2  a moved verdict refuses — a documentation commit is not staleness');
-  const h2 = await runTool(mod, { drift: driftStub([MOVED]), run: { execute: true } });
+  writeRecord(OTHER);
+  const h2 = await runTool(mod, { drift: driftStub(), run: { execute: true } });
   check('a moved verdict refuses the restart', h2.result.refused === true, JSON.stringify(h2.result.reason));
   check('a moved verdict runs no command', callsOf(h2.calls, 'cmd').length === 0, JSON.stringify(h2.calls));
   check('a moved verdict arms nothing', callsOf(h2.calls, 'api').length === 0, JSON.stringify(h2.calls));
   check('the refusal says a moved line is not staleness', /not staleness/.test(h2.result.message || ''), h2.result.message);
   check('the refusal names the verdict moved', /moved/.test(h2.result.message || ''), h2.result.message);
+  check('the verdict it refused for is the moved one',
+    (h2.result.verdict || {}).state === MOVED.state, JSON.stringify(h2.result.verdict));
 
   // ------------------------------------------------------------------- AC3
   say('\nAC3  an unknown verdict refuses, and says the boot record must be read');
-  const h3 = await runTool(mod, { drift: driftStub([UNKNOWN]), run: { execute: true } });
+  clearRecord();
+  const h3 = await runTool(mod, { drift: driftStub(), run: { execute: true } });
   check('an unknown verdict refuses the restart', h3.result.refused === true, JSON.stringify(h3.result.reason));
   check('an unknown verdict runs no command', callsOf(h3.calls, 'cmd').length === 0, JSON.stringify(h3.calls));
   check('an unknown verdict arms nothing', callsOf(h3.calls, 'api').length === 0, JSON.stringify(h3.calls));
   check('the refusal names the verdict unknown', /unknown/.test(h3.result.message || ''), h3.result.message);
   check('the refusal says the boot record must be read',
     /boot record/.test(h3.result.message || '') && /service\.json/.test(h3.result.message || ''), h3.result.message);
+  check('the verdict it refused for is the unknown one',
+    (h3.result.verdict || {}).state === UNKNOWN.state, JSON.stringify(h3.result.verdict));
 
   // ------------------------------------------------------------------- AC4
   say('\nAC4  the dry run prints the plan and runs no command');
-  writeRecord(TREE);
-  const h4 = await runTool(mod, { drift: driftStub([STALE]) });
+  writeRecord(SERVING);
+  const h4 = await runTool(mod, { drift: driftStub() });
   const plan = h4.printed.join('\n');
   check('the dry run runs no command', callsOf(h4.calls, 'cmd').length === 0, JSON.stringify(h4.calls));
   check('the dry run calls no API', callsOf(h4.calls, 'api').length === 0, JSON.stringify(h4.calls));
@@ -219,8 +260,8 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
 
   // ------------------------------------------------------------------- AC5
   say('\nAC5  an execute arms the switch first and removes it last');
-  writeRecord(TREE);
-  const h5 = await runTool(mod, { drift: driftStub([STALE, CLEAN]), run: { execute: true } });
+  writeRecord(SERVING);
+  const h5 = await runTool(mod, { drift: driftStub(), run: { execute: true } });
   const r5 = h5.result;
   const stopAt = h5.calls.findIndex((c) => c.kind === 'api' && c.path === '/api/autonomy/stop');
   const scheduleAt = h5.calls.findIndex((c) => c.kind === 'cmd' && c.argv[0] === 'systemd-run');
@@ -245,9 +286,9 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
 
   // ------------------------------------------------------------------- AC6
   say('\nAC6  a service that does not come back leaves the switch armed');
-  writeRecord(OTHER);
+  writeRecord(SERVING);
   const h6 = await runTool(mod, {
-    drift: driftStub([STALE]),
+    drift: driftStub(),
     run: { execute: true },
     over: {
       runCommand: async (argv) => (argv[0] === 'systemd-run'
@@ -266,8 +307,22 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
 
   // ------------------------------------------------------------------- AC7
   say('\nAC7  a boot record that names another commit leaves the switch armed');
-  writeRecord(OTHER);
-  const h7 = await runTool(mod, { drift: driftStub([STALE]), run: { execute: true } });
+  writeRecord(SERVING);
+  const h7 = await runTool(mod, {
+    drift: driftStub(),
+    run: { execute: true },
+    over: {
+      // The new process boots, but its record names a commit that is not the
+      // tree's: the proof has not arrived.
+      runCommand: async (argv) => {
+        if (argv[0] === 'systemd-run') {
+          writeRecord(OTHER);
+          return { ok: true, status: 0, out: '', err: '' };
+        }
+        return { ok: true, status: 0, out: 'active', err: '' };
+      },
+    },
+  });
   check('a boot record that names another commit leaves the switch armed',
     apiCalls(h7.calls, '/api/autonomy/start').length === 0, JSON.stringify(h7.calls));
   check('the tool says the switch is still armed',
@@ -287,8 +342,9 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
 
   // ------------------------------------------------------------------ AC10
   say('\nAC10  a tree with uncommitted serving code is not restarted');
+  writeRecord(SERVING);
   const h10 = await runTool(mod, {
-    drift: driftStub([STALE], ['server.js']),
+    drift: driftStub({ uncommitted: ['server.js'] }),
     run: { execute: true },
   });
   check('uncommitted serving code refuses the restart', h10.result.refused === true, JSON.stringify(h10.result.reason));
@@ -299,7 +355,7 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
   // tree holds a module the process would load, and the office's rule is to
   // commit before restarting.
   const h10b = await runTool(mod, {
-    drift: driftStub([STALE], ['newmodule.js']),
+    drift: driftStub({ uncommitted: ['newmodule.js'] }),
     run: { execute: true },
   });
   check('a module that was never committed refuses the restart', h10b.result.refused === true, JSON.stringify(h10b.result.reason));
@@ -317,8 +373,9 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
     && parsed.stateDir === STATE
     && parsed.apiBase === 'http://127.0.0.1:39743', JSON.stringify(parsed));
 
+  writeRecord(SERVING);
   const h12 = await runTool(mod, {
-    drift: driftStub([STALE]),
+    drift: driftStub(),
     run: { serviceName: parsed.serviceName, stateDir: parsed.stateDir, apiBase: parsed.apiBase },
   });
   const plan12 = h12.result.plan || {};
@@ -341,7 +398,7 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
   check('no flag leaves the defaults alone',
     bare.serviceName === undefined && bare.stateDir === undefined && bare.apiBase === undefined,
     JSON.stringify(bare));
-  const h12b = await runTool(mod, { drift: driftStub([STALE]), run: { stateDir: undefined } });
+  const h12b = await runTool(mod, { drift: driftStub(), run: { stateDir: undefined, verdict: STALE } });
   const plan12b = h12b.result.plan || {};
   check('the default service is the office unit',
     plan12b.service === 'virtual-office.service', JSON.stringify(plan12b));
@@ -354,7 +411,7 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
 
   // A state directory that is not an absolute existing directory is refused,
   // and refused before anything is armed.
-  const h12c = await runTool(mod, { drift: driftStub([STALE]), run: { stateDir: 'relative/state' } });
+  const h12c = await runTool(mod, { drift: driftStub(), run: { stateDir: 'relative/state' } });
   check('a relative state directory refuses', h12c.result.refused === true, JSON.stringify(h12c.result.reason));
   check('the refusal names the state directory',
     /state directory/.test(h12c.result.message || ''), h12c.result.message);
@@ -363,13 +420,83 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
   check('a refused state directory arms nothing',
     callsOf(h12c.calls, 'api').length === 0, JSON.stringify(h12c.calls));
   const h12d = await runTool(mod, {
-    drift: driftStub([STALE]),
+    drift: driftStub(),
     run: { stateDir: path.join(WORK, 'no-such-directory') },
   });
   check('a state directory that does not exist refuses',
     h12d.result.refused === true, JSON.stringify(h12d.result.reason));
   check('the refusal for a missing directory names the boot record',
     /service\.json/.test(h12d.result.message || ''), h12d.result.message);
+
+  // ------------------------------------------------------------------ AC13
+  say('\nAC13  the operator\'s names are checked, and two of them are refused');
+  const h13 = await runTool(mod, { drift: driftStub(), run: { apiBase: 'http://elsewhere.example:9012' } });
+  check('an api base that is not this host refuses', h13.result.refused === true, JSON.stringify(h13.result.reason));
+  check('the refusal names the loopback rule',
+    /loopback/.test(h13.result.message || ''), h13.result.message);
+  check('a refused api base calls no api, so the credential travels nowhere',
+    callsOf(h13.calls, 'api').length === 0, JSON.stringify(h13.calls));
+  check('a refused api base runs no command', callsOf(h13.calls, 'cmd').length === 0, JSON.stringify(h13.calls));
+
+  // A base that hides the host in the userinfo part names another host.
+  const h13b = await runTool(mod, { drift: driftStub(), run: { apiBase: 'http://127.0.0.1@elsewhere.example:9012' } });
+  check('an api base that hides the host in the userinfo refuses',
+    h13b.result.refused === true, JSON.stringify(h13b.result.reason));
+
+  const h13c = await runTool(mod, { drift: driftStub(), run: { serviceName: 'nginx.service' } });
+  check('a service that is not an office instance refuses', h13c.result.refused === true, JSON.stringify(h13c.result.reason));
+  check('the refusal names the office instance units',
+    /virtual-office/.test(h13c.result.message || ''), h13c.result.message);
+  check('a refused service runs no command', callsOf(h13c.calls, 'cmd').length === 0, JSON.stringify(h13c.calls));
+
+  // The credential goes to the base that was named, and nowhere else.
+  const seen = [];
+  const realFetch = global.fetch;
+  global.fetch = async (url, init) => {
+    seen.push({ url: String(url), headers: (init && init.headers) || {} });
+    return { status: 200, json: async () => ({ ok: true }) };
+  };
+  try {
+    await mod.makeApi({ apiBase: 'http://127.0.0.1:39743', controlToken: 'dso.test-secret' })('POST', '/api/autonomy/stop', undefined);
+  } finally {
+    global.fetch = realFetch;
+  }
+  check('the credential is sent to the base that was named',
+    seen.length === 1 && seen[0].url === 'http://127.0.0.1:39743/api/autonomy/stop', JSON.stringify(seen));
+  check('the credential travels in the agency token header',
+    seen.length === 1 && seen[0].headers['X-Agency-Token'] === 'dso.test-secret', JSON.stringify(seen));
+
+  // Two instances on one host must not share the transient unit.
+  const h13d = await runTool(mod, { drift: driftStub(), run: { serviceName: 'virtual-office-stocks.service' } });
+  check('the transient unit follows the service that was named',
+    (h13d.result.plan || {}).unit === 'virtual-office-stocks-restart.service', JSON.stringify(h13d.result.plan));
+
+  // ------------------------------------------------------------------ AC14
+  say('\nAC14  the verdict after the restart is checked, not only printed');
+  writeRecord(SERVING);
+  const h14 = await runTool(mod, {
+    drift: driftStub({ changedSince: () => ['server.js'] }),
+    run: { execute: true },
+  });
+  check('a restart that leaves the verdict stale is not reported as complete',
+    h14.result.ok === false && h14.result.reason === 'still_stale', JSON.stringify(h14.result.reason));
+  check('the failure names the verdict', /STALE/.test(h14.result.verdictLine || ''), h14.result.verdictLine);
+  check('the switch was removed after the new process was proven',
+    h14.result.disarmed === true, JSON.stringify(h14.result));
+  check('the report does not claim the office is serving the tree\'s code',
+    !/serving the tree's code again/.test(h14.result.message || ''), h14.result.message);
+
+  // ------------------------------------------------------------------ AC15
+  say('\nAC15  the verdict is read from the book of the instance that was named');
+  writeRecord(SERVING, STATE);
+  writeRecord(TREE, STATE_B);
+  const h15a = await runTool(mod, { drift: driftStub(), run: { stateDir: STATE } });
+  check('the instance whose record names the serving commit is stale',
+    h15a.result.refused === false && (h15a.result.verdict || {}).state === 'stale',
+    JSON.stringify(h15a.result.verdict));
+  const h15b = await runTool(mod, { drift: driftStub(), run: { stateDir: STATE_B } });
+  check('the instance whose record names the tree\'s commit is clean and refuses',
+    h15b.result.refused === true && /clean/.test(h15b.result.message || ''), h15b.result.message);
 
   // ------------------------------------------------------------------- AC9
   if (vacuity) {
