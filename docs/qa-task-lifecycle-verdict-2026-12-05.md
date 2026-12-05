@@ -112,6 +112,38 @@ walk'` (`:827`).
 `'work in review may not be cancelled'` (`:862`), `'the blocked work carries an escalation'`
 (`:870`), `'cancelling the blocked work takes its escalation with it'` (`:874`).
 
+## Task identity
+
+One board rule changed after this verdict was written, on 2026-12-05, and it concerns how a task
+is named rather than how it moves: a task id is now minted deterministically from the work it
+names. The identity of a piece of work is the project's name, the task's title, its phase and its
+role — the four things a document may cite a task by — and the id is derived from that identity
+(`task-id.js:38-49`). `task-id.js` owns the shape of an id (`task_` and exactly six lowercase
+alphanumerics, `task-id.js:19`) together with the identity, the derivation and the collision rule,
+and `agency.js` asks it for an id instead of deriving one itself: the module is required at
+`agency.js:24-27` and consulted at the only two places an id is minted — the seeding of the first
+sprint (`agency.js:736`) and the creation of a task (`agency.js:1889-1894`).
+
+Three consequences follow, and `tools/task_id_test.js` proves each of them. The same work mints the
+same id on any board, because the derivation depends on the work alone and not on the board
+(`tools/task_id_test.js:79`); two boards seeded independently in scratch directories of their own
+hold the same ids in the same order (`tools/task_id_test.js:160`). An id already on the board is
+never handed out twice: the base id is the identity's own, and where the board already holds it the
+next deterministic variant of the identity is used instead (`task-id.js:59-69`, proved at
+`tools/task_id_test.js:104`). And an id is frozen at mint time, so renaming a task never re-derives
+it — the rename is performed and the id is unchanged (`tools/task_id_test.js:136`).
+
+This changes nothing about the lifecycle and resource rules this verdict covers. No lane, no
+transition, no estimate bound, no capacity ceiling and no assignment rule inspects an id: inside
+the engine the id is the key a task is looked up by and nothing more, and the shape of it is not
+read at all. Both suites therefore stand as they were, and the two verdicts above remain as they
+were written. What does not change either is the rule for a document. A task is still cited by its
+title, its role and its phase, and an id is still checked against the live board before it is
+written down, because a derived id proves what a task is called and not that the board still holds
+it. The ids already on the board keep the random ids they were minted with: there was no
+migration, and the id being frozen at mint time is why there was none
+(`docs/task-id-determinism-2026-12-05.md:19`).
+
 ## Defects
 
 **None found in this pass.** Every rule the office states about these two areas behaved as the
@@ -170,3 +202,9 @@ assertions in `tools/agency_transition_test.js`, and the P1-P9 range `:133-679`.
 No assertion was touched. `agency_rules_test.js` (146), `agency_transition_test.js` (99) and
 `sop-consistency-check.js` (307) ran green against an isolated state directory; the office's live
 state was not a test target.
+
+A third pass on 2026-12-05, after the task-id change landed, re-checked the same **72 citations**
+against the two suites: every one still names the file and the line where its assertion now lives,
+so no citation was corrected this time and no line number moved. The change moved no assertion in
+either suite and changed no verdict — the resource rules and the lifecycle lanes remain **met**, and
+no defect was found.

@@ -151,6 +151,11 @@ all. `office-checks.js` owns the inventory, and `tools/office_checks_test.js`
 holds both directions — a file under `tools/` that is neither swept nor
 excluded is a defect the check reports.
 
+**Correction (2026-12-05).** The inventory grew by one file again when
+`tools/task_id_test.js` was added — the harness that proves the id derivation
+— so 48 files under `tools/` are swept now. The rest of the paragraph stands
+as it was measured.
+
 ## What is not covered
 
 - **The minting is still random.** A future re-seed mints new ids for the same
@@ -166,3 +171,12 @@ excluded is a defect the check reports.
 - **The check proves resolution, not identity.** An id that resolves is an id
   the board holds; it does not prove the document means the work the id names.
   That remains the writer's judgement.
+
+**Correction (2026-12-05).** As of 2026-12-05 an id is derived from the work
+it names — the project's name, the task's title, its phase and its role — by
+the new owner `task-id.js`, so the statement above describes the state before
+that change, and the item about random minting under "What is not covered" is
+now closed. The tasks already on the board keep the random ids they were
+minted with; there was no migration. The rule for a document is unchanged: an
+id in a document is still a claim to be checked against the live board. The
+record is `docs/task-id-determinism-2026-12-05.md`.

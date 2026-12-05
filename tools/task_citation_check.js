@@ -16,10 +16,10 @@
  *
  *   - the corpus is every `*.md` under <OFFICE_ROOT>/docs/ plus
  *     <OFFICE_ROOT>/AGENTS.md;
- *   - an id is /\btask_[a-z0-9]{6}(?![A-Za-z0-9_.])/ — exactly six characters
- *     after `task_`, not followed by a word character, a dot or an
- *     underscore, so `task_evidence.js`, `task_attachment_test.js` and
- *     `task_status_counts` are names, not ids;
+ *   - an id is the shape task-id.js owns: exactly six characters after
+ *     `task_`, not followed by a word character, a dot or an underscore, so
+ *     `task_evidence.js`, `task_attachment_test.js` and `task_status_counts`
+ *     are names, not ids;
  *   - the board's ids come from GET /api/agency/state with the owner's
  *     credential, read from the file office-paths.js owns, in the form
  *     tools/ui_browser.js builds it. The secret is never printed, never
@@ -49,14 +49,17 @@ const path = require('path');
 const http = require('http');
 
 const { OFFICE_ROOT, OWNER_SECRET_FILE } = require('../office-paths');
+// The shape of a task id is owned by task-id.js, so the shape an id is minted
+// with and the shape this check looks for in a document cannot drift apart.
+const { idInText } = require('../task-id');
 
 const BASE_URL = `http://127.0.0.1:${process.env.PORT || 9012}`;
 
 /** The marker a document carries when its ids are kept for the record. */
 const HISTORY_MARKER = 'office:board-history-record';
 
-/** The shape of a task id: `task_` and exactly six lowercase alphanumerics. */
-const TASK_ID = /\btask_[a-z0-9]{6}(?![A-Za-z0-9_.])/g;
+/** The shape of a task id in prose: `task_` and exactly six lowercase alphanumerics. */
+const TASK_ID = idInText();
 
 /**
  * The documents that are exempt from the rule, each with the reason it is

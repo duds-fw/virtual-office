@@ -352,17 +352,26 @@ and will overwrite your edit.
   switch's path yourself, and never remove the switch before the new process
   is proven.
 
-- **A task id is not a stable identifier.** The office's board is re-seeded, and a
-  re-seed mints new ids for the same work — ids are drawn at random at seed time
-  (`agency.js:729`) — so an id that was real in one board instance resolves to
-  nothing in the next. On 2026-12-05 a sweep of every task id the office's
-  documents cite found that 152 of 246 match no task on the live board
-  (`docs/task-id-provenance-sweep-2026-12-05.md`). So a document cites a task by
-  the work item's own words — its title, its role, its phase — never by an id,
-  and an id in a document is a claim that has to be checked against the live
-  board before it is written down. A citation the board cannot resolve is false
-  provenance, and it is worse than no citation: a reader follows it and finds
-  nothing.
+- **A task id is derived from the work it names — and it is still not a citation.**
+  Since 2026-12-05 an id is minted deterministically: `task-id.js` owns the
+  shape of an id and the derivation, and it derives the id from the project's
+  name, the task's title, its phase and its role — the four things a document
+  may cite a task by. So the same work mints the same id on any board, an id
+  already on the board is never handed out twice (the next deterministic
+  variant of the identity is used instead), and the id is frozen at mint
+  time: renaming a task never re-derives its id. The tasks already on the
+  board keep the random ids they were minted with, so their ids still do not
+  survive a re-seed — and the rule for a document is unchanged: cite a task
+  by its title, its role and its phase, never by an id, and check an id
+  against the live board before it is written down. A citation the board
+  cannot resolve is false provenance, and it is worse than no citation: a
+  reader follows it and finds nothing.
+- **The task id's shape and derivation have one owner too.** `task-id.js`
+  owns both: the shape of an id and the derivation from the project's name,
+  the task's title, its phase and its role. `agency.js` asks it for an id;
+  `tools/task_citation_check.js` asks it for the shape an id has when it
+  appears in prose. Two owners of one rule is how an id ends up quoted as one
+  thing and minted as another.
 - **The office checks its own citations.** `tools/task_citation_check.js` asks
   the live board which ids it holds and compares them with every id the
   office's documents cite, and it runs in the office's own sweep: a document

@@ -125,6 +125,7 @@ const INVENTORY = [
   { file: 'static_files_test.js', guards: 'the console serves its own assets and nothing else' },
   { file: 'task_attachment_test.js', guards: "a task's attachment" },
   { file: 'task_citation_check.js', guards: 'a document cites no task id the board cannot resolve' },
+  { file: 'task_id_test.js', guards: 'the same work mints the same task id' },
   { file: 'test_state_test.js', guards: 'the test state' },
   { file: 'token_collection_count_test.js', guards: 'a cache hit is not a collection' },
   { file: 'token_savings_test.js', guards: 'the savings report' },

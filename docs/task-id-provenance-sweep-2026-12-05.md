@@ -203,3 +203,10 @@ loads — so it is not staleness and the service is not restarted.
   carries the marker `office:board-history-record`, which the check skips, and three
   owner-authority documents are exempt with their reasons printed by the check. The record is
   `docs/task-citation-check-2026-12-05.md`.
+
+**Correction (2026-12-05).** As of 2026-12-05 an id is derived from the work it names — the
+project's name, the task's title, its phase and its role — by the new owner `task-id.js`, so the
+statement above describes the state before that change, and the "Not done, and why" item about
+random minting is now closed. The tasks already on the board keep the random ids they were
+minted with; there was no migration. The rule for a document is unchanged. The record is
+`docs/task-id-determinism-2026-12-05.md`.

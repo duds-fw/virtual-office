@@ -25,6 +25,13 @@ done; its citation is therefore by title and role, not by an id the board cannot
 Every `file:line` citation below was printed from the current source; the corrections made in the latest
 pass are listed in §8 and in the re-verification section at the end.
 
+**Correction (2026-12-05).** The note above says a task id is not a stable identifier because the
+board is re-seeded. That was true of every id minted before today: the id was drawn at random at mint
+time. Since 2026-12-05 an id is derived from the work it names — the project's name, the task's title,
+its phase and its role — so the same work mints the same id on any board, and the ids this document
+keeps for the record are still the ids of the board instances that held them. The record is
+`docs/task-id-determinism-2026-12-05.md`.
+
 ## 1. Touchpoints
 
 **Read side.** One place builds the board the tick acts on: `runAutonomyTickInner`, `server.js:1099`, calls
@@ -412,3 +419,11 @@ passes are cited by their date. The findings of each pass are unchanged.
   verdict `clean (serving 5fe84a7, tree 5fe84a7)`. The earlier statement that the suites were not
   executed is withdrawn: it was true of that delegate's pass — it could not run a shell command — and it
   left the pass without counts. The counts above are this pass's.
+
+**Correction (2026-12-05).** As of 2026-12-05 an id is derived from the work
+it names — the project's name, the task's title, its phase and its role — by
+the new owner `task-id.js`, so the statement above describes the state before
+that change. The tasks already on the board keep the random ids they were
+minted with; there was no migration, and this document's provenance note about
+the ids its earlier passes carried still stands. The record is
+`docs/task-id-determinism-2026-12-05.md`.

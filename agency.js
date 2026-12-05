@@ -21,6 +21,10 @@ const { STATE_DIR, OFFICE_ROOT } = require('./office-paths');
 // What a deliverable's ref may be is owned by deliverable-ref.js, so every
 // route that writes or accepts a deliverable asks the same rule.
 const { resolveRef } = require('./deliverable-ref');
+// The shape of a task id and the derivation behind it are owned by task-id.js,
+// so an id is derived from the work it names in one place and not in every
+// place that mints one.
+const { mintTaskId } = require('./task-id');
 
 const FILE = path.join(STATE_DIR, 'agency.json');
 if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
@@ -718,6 +722,9 @@ function seedSprintOne() {
   // of capabilities gets the same shape of work, done by a role that exists:
   // a task nobody can work would sit in the backlog forever.
   const staffed = (role) => ROSTER.some((a) => a.matrixRole === role);
+  // The ids the board already holds: an id is never handed out twice, so the
+  // set travels with the loop and grows with every id that is minted.
+  const taken = new Set((d.tasks || []).map((t) => t.id));
   for (const b of backlog) {
     let role = b.role;
     if (!staffed(role)) {
@@ -726,7 +733,7 @@ function seedSprintOne() {
       role = fallback.matrixRole;
     }
     const t = {
-      id: 'task_' + Math.random().toString(36).slice(2, 8),
+      id: mintTaskId({ projectName: project.name, title: b.title, phase: b.phase, role }, taken),
       projectId: project.id,
       sprintId: sprint.id,
       title: b.title,
@@ -743,6 +750,7 @@ function seedSprintOne() {
       completedAt: null,
       dueAt: sprint.endDate,
     };
+    taken.add(t.id);
     d.tasks.push(t);
   }
   d.activity.unshift({ time: Date.now(), who: 'Orchestrator', text: `seeded Sprint 1 with ${backlog.length} tasks across ${new Set(backlog.map(b => b.phase)).size} phases` });
@@ -1872,8 +1880,18 @@ function createTask({ title, projectId, sprintId, phase, role, estimateHours, ow
   }
   const hours = estimateHours === undefined || estimateHours === null ? 8 : Number(estimateHours);
   if (!validEstimate(hours)) return { ok: false, reason: 'invalid_estimate_hours' };
+  // The id is derived from the work it names, so the same work minted on
+  // another board mints the same id here. The four fields are the project's
+  // name, the title, the phase and the role — the four things a document may
+  // cite a task by.
+  const project = d.projects.find((x) => x.id === p);
   const t = {
-    id: 'task_' + Math.random().toString(36).slice(2, 8),
+    id: mintTaskId({
+      projectName: project ? project.name : '',
+      title: title || 'Untitled task',
+      phase: ph,
+      role: matrixRole,
+    }, (d.tasks || []).map((x) => x.id)),
     projectId: p,
     sprintId: sprint ? sprint.id : null,
     title: title || 'Untitled task',
