@@ -4,7 +4,7 @@
 
 **Result:** one thing is worth adopting — a candidate proposal to raise the installed caveman binaries from `bin-v4.0.1` to the current `v5.1.0` line, on the strength of its published 16.3% session-input-token reduction; the upgrade itself, its measurement and the owner decision are out of scope for this watch, and nothing else read today changes a token line. OpenCode moved to v2.4.5 since yesterday's watch while the office's client is still 2.3.0, so the gap widens by one release without a token lever the office may pull.
 
-**Status:** every finding below is a proposal only — no configuration, policy, code, board task or budget was changed by this watch, this file is the only file written under the office root, and both sources were read successfully (no source could not be read). The tick's one operational action — arming the office's own restart tool because the office is serving code its tree no longer holds — is recorded under "Action this tick" and changes no configuration either.
+**Status:** every finding below is a proposal only — no configuration, policy, code, board task or budget was changed by this watch, this file is the only file written under the office root, and both sources were read successfully (no source could not be read). The tick's one operational action — arming the office's own restart tool because the office is serving code its tree no longer holds — is recorded under "Action this tick" and changes no configuration either. Authorship, stated plainly: the `devops` delegate's turn was cancelled before it produced anything, so this document was written by the lead from the tick's server block and the two upstream release feeds, both read today.
 
 ## Current state (2026-12-05, figures supplied by the server for this tick)
 
