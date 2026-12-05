@@ -27,6 +27,11 @@
  *        armed before the boot record is removed by the office, a copy never
  *        removes it, a switch armed after the boot is left alone, and no
  *        switch file is not an error
+ *   AC12 the operator can name the instance the drift verdict names: the
+ *        service, the state directory and the API base are the operator's to
+ *        name, the defaults are the office's own when they are absent, and a
+ *        state directory that is not an absolute existing directory is refused
+ *        before anything is armed
  *
  * Nothing live is touched: no systemd, no network, no live office, no live
  * state. Every external effect of the tool goes through its seams, the drift
@@ -43,12 +48,18 @@ const realDrift = require('../service-drift');
 // The kill-switch rule is the office's own rule, in the office's own module:
 // this check asks that module, so what is proved is what runs.
 const officeServer = require('../server');
+// The office has one owner of its paths, and the tool's default state
+// directory is that owner's answer.
+const officePaths = require('../office-paths');
 
 const TOOL_PATH = path.join(__dirname, 'restart_service.js');
 // Everything this check writes lives under /tmp.
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'office-restart-check-'));
 const STATE = path.join(WORK, 'state');
 const BROKEN = path.join(WORK, 'broken');
+// The tool reads the boot record from the state directory it is given, and
+// that directory has to exist: it is made before the first case runs.
+fs.mkdirSync(STATE, { recursive: true });
 
 const SERVING = 'aaa1111aaaa';   // the commit the office booted with
 const TREE = 'bbb2222bbbb';     // the commit the tree is on
@@ -294,6 +305,71 @@ async function suite(mod, { quiet = false, vacuity = true } = {}) {
   check('a module that was never committed refuses the restart', h10b.result.refused === true, JSON.stringify(h10b.result.reason));
   check('a module that was never committed runs no command', callsOf(h10b.calls, 'cmd').length === 0, JSON.stringify(h10b.calls));
   check('the refusal names the module that was never committed', /newmodule\.js/.test(h10b.result.message || ''), h10b.result.message);
+
+  // ------------------------------------------------------------------ AC12
+  say('\nAC12  the operator can name the instance the drift verdict names');
+  const parsed = mod.parseArgs([
+    '--dry-run', '--service', 'virtual-office.service',
+    '--state-dir', STATE, '--api-base', 'http://127.0.0.1:39743',
+  ]);
+  check('the three flags are parsed',
+    parsed.serviceName === 'virtual-office.service'
+    && parsed.stateDir === STATE
+    && parsed.apiBase === 'http://127.0.0.1:39743', JSON.stringify(parsed));
+
+  const h12 = await runTool(mod, {
+    drift: driftStub([STALE]),
+    run: { serviceName: parsed.serviceName, stateDir: parsed.stateDir, apiBase: parsed.apiBase },
+  });
+  const plan12 = h12.result.plan || {};
+  const printed12 = h12.printed.join('\n');
+  check('the plan names the service the operator gave',
+    plan12.service === 'virtual-office.service', JSON.stringify(plan12));
+  check('the plan names the api base the operator gave',
+    plan12.apiBase === 'http://127.0.0.1:39743', JSON.stringify(plan12));
+  check('the plan names the record file of the state directory the operator gave',
+    plan12.recordFile === path.join(STATE, 'service.json'), JSON.stringify(plan12));
+  check('the printed plan shows the api base',
+    /api base\s+: http:\/\/127\.0\.0\.1:39743/.test(printed12), printed12);
+  check('the printed plan shows the record file',
+    /record\s+: .*service\.json/.test(printed12), printed12);
+  check('the transient unit is the office own, not the service',
+    plan12.unit === 'virtual-office-restart.service', JSON.stringify(plan12));
+
+  // Without the flags the plan is the office's own, unchanged.
+  const bare = mod.parseArgs(['--dry-run']);
+  check('no flag leaves the defaults alone',
+    bare.serviceName === undefined && bare.stateDir === undefined && bare.apiBase === undefined,
+    JSON.stringify(bare));
+  const h12b = await runTool(mod, { drift: driftStub([STALE]), run: { stateDir: undefined } });
+  const plan12b = h12b.result.plan || {};
+  check('the default service is the office unit',
+    plan12b.service === 'virtual-office.service', JSON.stringify(plan12b));
+  check('the default unit is the office transient unit',
+    plan12b.unit === 'virtual-office-restart.service', JSON.stringify(plan12b));
+  check('the default api base is the office port',
+    plan12b.apiBase === `http://127.0.0.1:${process.env.PORT || 9012}`, JSON.stringify(plan12b));
+  check('the default record file is the office own state directory',
+    plan12b.recordFile === path.join(officePaths.STATE_DIR, 'service.json'), JSON.stringify(plan12b));
+
+  // A state directory that is not an absolute existing directory is refused,
+  // and refused before anything is armed.
+  const h12c = await runTool(mod, { drift: driftStub([STALE]), run: { stateDir: 'relative/state' } });
+  check('a relative state directory refuses', h12c.result.refused === true, JSON.stringify(h12c.result.reason));
+  check('the refusal names the state directory',
+    /state directory/.test(h12c.result.message || ''), h12c.result.message);
+  check('a refused state directory runs no command',
+    callsOf(h12c.calls, 'cmd').length === 0, JSON.stringify(h12c.calls));
+  check('a refused state directory arms nothing',
+    callsOf(h12c.calls, 'api').length === 0, JSON.stringify(h12c.calls));
+  const h12d = await runTool(mod, {
+    drift: driftStub([STALE]),
+    run: { stateDir: path.join(WORK, 'no-such-directory') },
+  });
+  check('a state directory that does not exist refuses',
+    h12d.result.refused === true, JSON.stringify(h12d.result.reason));
+  check('the refusal for a missing directory names the boot record',
+    /service\.json/.test(h12d.result.message || ''), h12d.result.message);
 
   // ------------------------------------------------------------------- AC9
   if (vacuity) {

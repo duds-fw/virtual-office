@@ -31,11 +31,23 @@
  *   - it never touches the kill switch's file. The office's API owns the
  *     switch; this tool asks it (POST /api/autonomy/stop, POST
  *     /api/autonomy/start) and never composes the path itself.
+ *   - it refuses a state directory that is not an absolute existing directory.
+ *     The boot record it waits for lives there, so a path that does not exist
+ *     means the proof can never arrive: the switch would stay armed and the
+ *     office would be left parked.
+ *
+ * The instance to act on is named on the command line, because one host runs
+ * more than one office instance and the drift verdict names one of them:
+ *   --service <unit>    the systemd unit to restart
+ *   --state-dir <dir>   the state directory whose service.json holds the boot record
+ *   --api-base <url>    the office API base the switch is armed and removed on
  *
  *   node tools/restart_service.js                # the plan, nothing changed
  *   node tools/restart_service.js --dry-run      # the same, said out loud
  *   node tools/restart_service.js --execute      # do it
  *   node tools/restart_service.js --in 600       # the delay before it fires
+ *   node tools/restart_service.js --dry-run --service virtual-office.service \
+ *       --state-dir /tmp/agency-live-payload-test --api-base http://127.0.0.1:39743
  *
  * The credential: arming the switch needs the 'control' scope, which the owner
  * token does not have (the owner carries board, client and re-pair). The
@@ -49,6 +61,7 @@
  * still armed); 2 the arguments were not understood.
  */
 
+const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 // The verdict is not this tool's to make: service-drift owns it, and this
@@ -134,7 +147,9 @@ function withDefaults(opts = {}) {
   o.serviceName = o.serviceName || DEFAULT_SERVICE;
   o.unitName = o.unitName || DEFAULT_UNIT;
   o.stateDir = o.stateDir || STATE_DIR;
-  o.apiBase = o.apiBase || `http://127.0.0.1:${process.env.PORT || 9012}`;
+  // The base is a prefix, not a URL: a trailing slash would make the API
+  // path a double slash, and the plan reports the base it really used.
+  o.apiBase = (o.apiBase || `http://127.0.0.1:${process.env.PORT || 9012}`).replace(/\/+$/, '');
   o.controlToken = o.controlToken !== undefined ? o.controlToken : (process.env.AGENCY_CONTROL_TOKEN || '');
   o.pollIntervalMs = Number.isFinite(o.pollIntervalMs) ? o.pollIntervalMs : POLL_INTERVAL_MS;
   o.timeoutMs = Number.isFinite(o.timeoutMs) ? o.timeoutMs : (o.delaySeconds + WAIT_GRACE_SECONDS) * 1000;
@@ -186,6 +201,8 @@ function planText(plan, dryRun) {
     `  verdict   : ${plan.verdictLine}`,
     `  service   : ${plan.service}`,
     `  unit      : ${plan.unit} (transient — fires in ${plan.delaySeconds}s, after the current tick's turn ends)`,
+    `  api base  : ${plan.apiBase}`,
+    `  record    : ${plan.recordFile}`,
     `  1. POST ${plan.apiBase}/api/autonomy/stop      (arm the kill switch)`,
     `  2. systemctl stop ${plan.unitTimer} ${plan.unit}   (a leftover unit must not block this one)`,
     `  3. ${plan.restartCommand}`,
@@ -234,6 +251,48 @@ function refused(st, line, refusal) {
     armed: false,
     disarmed: false,
   };
+}
+
+/**
+ * The plan values the operator named, checked before anything is armed.
+ *
+ * One host runs more than one office instance, so the unit, the state
+ * directory and the API base are named on the command line — and a name that
+ * is wrong is not a small mistake. The boot record the tool waits for lives
+ * in the state directory: a state directory that does not exist means the
+ * proof can never arrive, the switch stays armed and the office is left
+ * parked. So the names are checked while nothing has been touched.
+ *
+ * A refusal, like the verdict refusals: nothing was changed.
+ */
+function checkOverrides(o) {
+  if (!o.serviceName || !/^\S+$/.test(o.serviceName)) {
+    return {
+      reason: 'refused_service',
+      message: `refusing to restart: the service must be a systemd unit name (got "${o.serviceName}"). Nothing was changed.`,
+    };
+  }
+  if (!o.stateDir || !path.isAbsolute(o.stateDir)) {
+    return {
+      reason: 'refused_state_dir',
+      message: `refusing to restart: the state directory must be an absolute path (got "${o.stateDir}") — it names the directory whose ${RECORD_NAME} holds the boot record, and a relative path names a different directory depending on where the tool runs. Nothing was changed.`,
+    };
+  }
+  let dir = null;
+  try { dir = fs.statSync(o.stateDir); } catch (_) { dir = null; }
+  if (!dir || !dir.isDirectory()) {
+    return {
+      reason: 'refused_state_dir',
+      message: `refusing to restart: the state directory "${o.stateDir}" is not an existing directory — the boot record (${path.join(o.stateDir, RECORD_NAME)}) is read from there, and a directory that does not exist means the proof can never arrive and the office would be left parked. Nothing was changed.`,
+    };
+  }
+  if (!/^https?:\/\/\S+$/.test(o.apiBase)) {
+    return {
+      reason: 'refused_api_base',
+      message: `refusing to restart: the API base must be an http(s) url (got "${o.apiBase}") — the kill switch is armed and removed through the office's own API at that base. Nothing was changed.`,
+    };
+  }
+  return null;
 }
 
 /** Two hundred is success; everything else is a refusal by the office. */
@@ -299,6 +358,14 @@ function parked(o, detail) {
 async function run(opts = {}) {
   const o = withDefaults(opts);
   const d = o.drift;
+
+  // The operator's own names are checked first: a wrong state directory
+  // would leave the office parked with the switch armed, so it is refused
+  // before the verdict is read and long before anything is armed.
+  const override = checkOverrides(o);
+  if (override) {
+    return refused(null, null, override);
+  }
 
   // The verdict comes from service-drift, never from this tool.
   const st = o.verdict || d.status();
@@ -441,6 +508,13 @@ async function run(opts = {}) {
   };
 }
 
+/** The value that follows a flag. A flag is never a value. */
+function flagValue(argv, i, flag) {
+  const value = argv[i + 1];
+  if (value === undefined || value.startsWith('--')) throw new Error(`${flag} needs a value`);
+  return value.trim();
+}
+
 /** The command line. */
 function parseArgs(argv) {
   const out = { execute: false, delaySeconds: DEFAULT_DELAY_SECONDS, help: false };
@@ -452,7 +526,10 @@ function parseArgs(argv) {
       const value = Number(argv[++i]);
       if (!Number.isFinite(value) || value < 0) throw new Error('--in needs a delay in seconds');
       out.delaySeconds = Math.floor(value);
-    } else if (arg === '--help' || arg === '-h') out.help = true;
+    } else if (arg === '--service') { out.serviceName = flagValue(argv, i, '--service'); i += 1; }
+    else if (arg === '--state-dir') { out.stateDir = flagValue(argv, i, '--state-dir'); i += 1; }
+    else if (arg === '--api-base') { out.apiBase = flagValue(argv, i, '--api-base'); i += 1; }
+    else if (arg === '--help' || arg === '-h') out.help = true;
     else throw new Error(`unknown argument: ${arg}`);
   }
   return out;
@@ -461,11 +538,18 @@ function parseArgs(argv) {
 function usage() {
   console.log([
     'usage: node tools/restart_service.js [--dry-run | --execute] [--in <seconds>]',
+    '                                [--service <unit>] [--state-dir <dir>] [--api-base <url>]',
     '',
     '  --dry-run     print the plan and change nothing (the default)',
     '  --execute     arm the kill switch, schedule the restart, wait for the new',
     '                process, remove the switch and report the verdict again',
     '  --in <s>      the delay before the restart fires (default 300)',
+    '  --service <unit>   the systemd unit to restart (default virtual-office.service)',
+    '  --state-dir <dir>  the state directory whose service.json holds the boot',
+    '                     record (default: the office\'s own state directory)',
+    '  --api-base <url>   the office API base the kill switch is armed and',
+    '                     removed on, and the one the plan reports',
+    '                     (default http://127.0.0.1:9012)',
   ].join('\n'));
 }
 
@@ -483,7 +567,13 @@ async function main(argv) {
     usage();
     return 0;
   }
-  const result = await run({ execute: args.execute, delaySeconds: args.delaySeconds });
+  const result = await run({
+    execute: args.execute,
+    delaySeconds: args.delaySeconds,
+    serviceName: args.serviceName,
+    stateDir: args.stateDir,
+    apiBase: args.apiBase,
+  });
   if (result.ok && !result.dryRun) return 0;
   if (result.ok) {
     console.log(result.message);
@@ -513,4 +603,5 @@ module.exports = {
   buildPlan,
   planText,
   refusalFor,
+  checkOverrides,
 };
