@@ -19,6 +19,8 @@ Identity (one shared bot token, `agent_office`):
 - Every message is prefixed with the acting role in brackets:
   `[devops_sre]`, `[software_engineer]`, `[po]`, `[qa]`, etc.
 - Use threads for a task's discussion; do not start a new message per reply.
+  Read with `slack.js history`, reply with `slack.js post <ch> <text> --thread <ts>`,
+  view with `slack.js replies <ch> <ts>`.
 - Blockers go to `#alerts` with the prefix.
 
 Trello conventions:
