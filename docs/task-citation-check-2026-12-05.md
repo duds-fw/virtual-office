@@ -131,11 +131,14 @@ belong to no board, and they are written in the harness rather than in this
 document — a document that cited them would be the very red row the check
 reports.
 
-This is the office's existing practice, not a new one: the office has measured
-its harnesses against the code they were written for before
+The office has proved its harnesses non-vacuous before, by measuring one
+against the code it was written to catch
 (`docs/office-service-restart-2026-11-27.md`,
-`docs/qa-verification-token-collection-reliability-2026-11-27.md`). What was
-missing was that the citation check had never caught anything, so nothing had
+`docs/qa-verification-token-collection-reliability-2026-11-27.md`). Here the
+same proof is kept inside the harness, because a citation check cannot be
+measured by reverting code: the subject of the rule is the documents, so the
+violation has to be a document. What was missing was that the citation check
+had never been measured against anything it was meant to catch, so nothing had
 proved it could.
 
 ## The inventory
