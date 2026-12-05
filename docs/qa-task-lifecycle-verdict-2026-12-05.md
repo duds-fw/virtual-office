@@ -22,13 +22,15 @@ unpinned:
 
 Existing coverage that was read and deliberately not duplicated: the approval gates and the
 deployment security sign-off (`tools/agency_rules_test.js:41-70`), the escalation ladder
-(`:91-125`), the per-role token budget (`:134-165`), owner decisions (`:171-197`), retrospective
+(`:91-117`), the per-role token budget (`:134-165`), owner decisions (`:171-197`), retrospective
 learning (`:200-230`), the escalation-resolve endpoint (`:242-325`), domain input validation
 (F-03, F-12, F-13, F-14, F-20 — `:333-439`), the defect-at-review-rejection path (`:469-513`), the
 estimate-change capacity guard added in `f5755f4` (`:525-562`); and in the transition suite the
 project-stage rules P1-P9 (`tools/agency_transition_test.js:133-679`).
 
 ## Resource rules — **met**
+
+*Every line citation in this section is in `tools/agency_rules_test.js`.*
 
 **Estimate bounds.** `MIN_ESTIMATE_HOURS` (0.25) and `MAX_ESTIMATE_HOURS` (200) are enforced on
 both routes, and the boundary itself is pinned, not only the outside of it:
@@ -82,6 +84,8 @@ owner is fully booked after the dispatch'` (`:754`), `'a task with no capacity l
 capacity'` (`:759`).
 
 ## Lifecycle lanes — **met**
+
+*Every line citation in this section is in `tools/agency_transition_test.js`.*
 
 **The lane has one way in.** `'an assigned task waits in ready'` (`:691`), `'a task in ready may not
 enter the review lane'` (`:697`), `'the refused submission leaves the task in ready'` (`:699`),
@@ -150,3 +154,19 @@ The Orchestrator ran the whole sweep against an isolated state directory
 
 **Verdict: accepted.** The lifecycle lanes and the resource rules are pinned by 66 new assertions,
 all green, and no defect was found in the areas under test.
+
+## Re-verification — 2026-12-05
+
+All **72 citations** were re-checked on 2026-12-05 against the two suites, by `grep`/`read` on the
+exact lines: 36 named assertions and 9 coverage ranges in `tools/agency_rules_test.js`, 26 named
+assertions in `tools/agency_transition_test.js`, and the P1-P9 range `:133-679`.
+**Two were wrong and are corrected here; the other seventy held.**
+- The escalation ladder was cited `:91-125`, but the block ends at `:117` — line 119 starts the
+  per-role token budget, which is cited separately. Now `:91-117`.
+- The lifecycle-lane citations carried no file; read as written they point into
+  `tools/agency_rules_test.js`, where the same numbers name other assertions. Both sections now name
+  the file they belong to. No line number changed.
+
+No assertion was touched. `agency_rules_test.js` (146), `agency_transition_test.js` (99) and
+`sop-consistency-check.js` (307) ran green against an isolated state directory; the office's live
+state was not a test target.
