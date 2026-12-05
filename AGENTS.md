@@ -132,6 +132,14 @@ and will overwrite your edit.
   prerequisite — an office that cannot be reached, a credential that cannot be
   read, no chromium — is a FAIL, never a SKIP, so a green run always means the
   property was proved.
+- **A check that cannot fail is not a check.** A green run over a corpus that
+  happens to hold no violation proves only that the rule does not fire on a
+  clean corpus, and a rule that never fires is indistinguishable from a rule
+  that works. So a harness that decides something exercises that decision
+  against a corpus it controls before it reads the real one:
+  `tools/task_citation_check.js` asks its own rule whether a document citing an
+  id the board cannot resolve is caught, and reads the answer as proof that a
+  green run over the corpus means something.
 - **The office sweeps its own check inventory, and the inventory is the
   guardrail** (added 2026-12-03). The office ran exactly one check of itself
   per tick — the one that asks whether the documents still match the code —

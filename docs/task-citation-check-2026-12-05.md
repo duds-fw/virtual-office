@@ -1,8 +1,10 @@
 # Task citation check — 2026-12-05
 
 **Author:** the office's Orchestrator (lead), from the harness the engineering
-delegate wrote and ran in this tick. The measurements are the delegate's; this
-document is the record of them, not a second measurement.
+delegate wrote and ran. The measurements are the delegate's; this document is
+the record of them, not a second measurement. The self-test and the standing
+rule were added by the Orchestrator in the next tick, when the check's first
+green run showed that it had never caught anything.
 
 **Question.** A document cites a task id; the board re-seeds and mints new ids
 for the same work, so an id that was real resolves to nothing. The sweep of
@@ -15,6 +17,9 @@ alone?
 office's own sweep: a document that cites an id the live board cannot resolve
 is a red row that names the document. One marker keeps a record's ids; three
 owner-authority documents are exempt, with their reasons printed by the check.
+And the check proves it can fail: it exercises its own rule against a corpus
+it controls before it reads the real corpus, so a green run means the rule
+catches a violation and not only that the corpus is clean.
 
 ---
 
@@ -41,7 +46,10 @@ is mechanical:
 
 A missing prerequisite is a failure, not a quiet pass: an office that cannot
 be reached, a credential that cannot be read, or a payload without a task list
-is a failed check, so a green run always means the property was proved.
+is a failed check, so a green run always means the property was proved. And a
+check that cannot fail is not a check: the rule is exercised against a corpus
+the harness controls before the real corpus is read, so a green run means the
+rule catches a violation as well as passing a clean one.
 
 ## The marker
 
@@ -94,19 +102,41 @@ The sweep that measured the class is
 
 ## The checks
 
-The three commands the office runs over the areas this change touches, run
-against the final tree:
+The commands the office runs over the areas this change touches, run against
+the final tree:
 
 | Command | Result |
 |---|---|
-| `node tools/task_citation_check.js` | 10 passed, 0 failed |
+| `node tools/task_citation_check.js` | 11 passed, 0 failed |
 | `node tools/office_checks_test.js` | 31 passed, 0 failed |
 | `node tools/sop-consistency-check.js` | 307 passed, 0 failed |
+| `node tools/agency_rules_test.js` | 146 passed, 0 failed |
+| `node tools/agency_transition_test.js` | 99 passed, 0 failed |
 
-The harness's two failure paths were proved against a dead port and an
-unreadable credential: `PORT=9999` gives 2 passed, 1 failed and exit 1, and an
-unreadable credential gives 1 passed, 2 failed and exit 1. Neither output
-carries the secret.
+The harness's two missing-prerequisite paths were proved against a dead port
+and an unreadable credential: `PORT=9999` gives 3 passed, 1 failed and exit 1,
+and an unreadable credential gives 2 passed, 2 failed and exit 1. Neither
+output carries the secret.
+
+### The check proves it can fail
+
+A green run over a corpus that holds no violation proves only that the rule
+does not fire on a clean corpus, and a rule that never fires is
+indistinguishable from a rule that works. So the harness exercises its own
+rule against a synthetic corpus before it reads the real one: a document citing
+an id the board does not hold must come back an offender, a document carrying
+the marker and a document the exemptions list must not, and a document citing
+only ids the board holds must come back clean. Those ids are synthetic and
+belong to no board, and they are written in the harness rather than in this
+document — a document that cited them would be the very red row the check
+reports.
+
+This is the office's existing practice, not a new one: the office has measured
+its harnesses against the code they were written for before
+(`docs/office-service-restart-2026-11-27.md`,
+`docs/qa-verification-token-collection-reliability-2026-11-27.md`). What was
+missing was that the citation check had never caught anything, so nothing had
+proved it could.
 
 ## The inventory
 

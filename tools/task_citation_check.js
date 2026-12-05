@@ -35,6 +35,10 @@
  * reached, a credential that cannot be read, or a payload without a task list
  * is a red row, never a quiet pass.
  *
+ * And a check that cannot fail is not a check: the rule is exercised against a
+ * synthetic corpus before the real corpus is read, so a green run means the
+ * rule catches a violation as well as passing a clean corpus.
+ *
  * It writes nothing, and it never reads state/agency.json: the board is asked
  * over the owner's own API, which is the only place the running office's ids
  * live.
@@ -90,6 +94,55 @@ function check(label, ok, detail) {
     console.log(`  FAIL  ${label}${detail ? ' :: ' + detail : ''}`);
   }
   return !!ok;
+}
+
+/**
+ * The rule for one document, over the ids the board holds.
+ *
+ * `clean` when every id the document cites resolves, `record` when it carries
+ * the marker, `exempt` when the exemptions list it, and `offender` when it
+ * cites an id the board cannot resolve. The rule has one owner: the corpus
+ * below and the self-test below both go through this function, so the office
+ * cannot pass a rule it does not apply.
+ */
+function classify(rel, text, live) {
+  const ids = [...new Set(text.match(TASK_ID) || [])].sort();
+  const unresolvable = ids.filter((id) => !live.has(id));
+  let status = 'clean';
+  if (unresolvable.length) {
+    if (text.includes(HISTORY_MARKER)) status = 'record';
+    else if (EXEMPT.some((e) => e.file === rel)) status = 'exempt';
+    else status = 'offender';
+  }
+  return { rel, status, ids, unresolvable };
+}
+
+/**
+ * The check proves that it can fail.
+ *
+ * A green run over a corpus nobody violates proves that the rule does not
+ * fire on a clean corpus; it does not prove the rule fires on a broken one —
+ * and a rule that never fires is indistinguishable from a rule that works.
+ * So the rule is exercised here against a synthetic corpus: a document that
+ * cites an id the board does not hold must come back an offender, and a
+ * document that carries the marker, and a document the exemptions list, must
+ * not. The ids below are synthetic and belong to no board.
+ */
+function selfTest() {
+  const live = new Set(['task_live00']);
+  const probes = [
+    { rel: 'docs/probe.md', text: 'cites task_ghost1 and task_live00', want: 'offender' },
+    { rel: 'docs/probe.md', text: `carries ${HISTORY_MARKER} and cites task_ghost1`, want: 'record' },
+    { rel: 'docs/agency-decisions.md', text: 'cites task_ghost1', want: 'exempt' },
+    { rel: 'docs/probe.md', text: 'cites task_live00', want: 'clean' },
+  ];
+  const wrong = probes.filter((p) => classify(p.rel, p.text, live).status !== p.want);
+  check('the citation rule detects a document that cites an id the board cannot resolve',
+    wrong.length === 0,
+    wrong.map((p) => {
+      const got = classify(p.rel, p.text, live).status;
+      return `${p.rel} came back ${got}, expected ${p.want}`;
+    }).join('; '));
 }
 
 /** The corpus: every markdown document under docs/, plus AGENTS.md. */
@@ -169,6 +222,8 @@ function finish() {
 async function main() {
   console.log('--- task id citations against the live board ---');
 
+  selfTest();
+
   const files = corpus(OFFICE_ROOT);
   if (!check('the corpus is every markdown document the office owns', files.length > 0,
     'no markdown document was found under docs/ or AGENTS.md')) {
@@ -227,22 +282,21 @@ async function main() {
       offenders.push({ rel, ids: [], unreadable: true });
       continue;
     }
-    const ids = [...new Set(text.match(TASK_ID) || [])].sort();
-    if (!ids.length) continue;
+    const row = classify(rel, text, live);
+    if (!row.ids.length) continue;
     documents++;
-    citations += ids.length;
-    const unresolvable = ids.filter((id) => !live.has(id));
-    if (!unresolvable.length) continue;
-    if (text.includes(HISTORY_MARKER)) {
+    citations += row.ids.length;
+    if (row.status === 'clean') continue;
+    if (row.status === 'record') {
       marked++;
       continue;
     }
-    const exempt = EXEMPT.find((e) => e.file === rel);
-    if (exempt) {
-      exemptRows.push({ rel, reason: exempt.reason, ids: unresolvable });
+    if (row.status === 'exempt') {
+      const exempt = EXEMPT.find((e) => e.file === rel);
+      exemptRows.push({ rel, reason: exempt.reason, ids: row.unresolvable });
       continue;
     }
-    offenders.push({ rel, ids: unresolvable });
+    offenders.push({ rel, ids: row.unresolvable });
   }
 
   // The exemptions, printed with the ids they keep: never silent.
