@@ -101,6 +101,7 @@ const INVENTORY = [
   { file: 'budget_report_test.js', guards: 'the budget report' },
   { file: 'capacity_poll_test.js', guards: 'a poll does not spawn a collection' },
   { file: 'client_channel_test.js', guards: 'the owner channel' },
+  { file: 'criteria_authority_test.js', guards: 'the acceptance checklist is written by the roles that may accept' },
   { file: 'daily_watch_test.js', guards: 'the daily watch' },
   { file: 'deliverable_ref_check.js', guards: 'a deliverable ref resolves' },
   { file: 'interoffice_test.js', guards: 'the interoffice leg this office owns' },

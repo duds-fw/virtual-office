@@ -35,7 +35,7 @@ Created by `createProject` (`agency.js:1475-1511`); moved by `transitionProject`
 | `goal` | string | yes | `createProject` | free text; defaults to `''`; a goal is not a criterion | `agency.js:1480` |
 | `client` | string | yes | `createProject` | free text; defaults to `internal` | `agency.js:1481` |
 | `status` | enum(7) | yes | `createProject`, `transitionProject`, `defaultDb` | `registered, triaged, planning, delivering, acceptance, done, cancelled`; `active` is derived, never stored | `agency.js:1482`; `project-pipeline.js:18-26, 29, 69-71` |
-| `acceptanceCriteria` | object[] | yes (may be empty) | `createProject`, `setAcceptanceCriteria`, `mergeAcceptanceCriteria`, `verifyCriterion` | each criterion is `{id, text, met, metBy[], evidence, verifiedBy[], verifiedRole}`, plus `verifiedAt` once it is verified; the verdict fields are never taken from the caller, and the verifier is the caller the office authenticated | `agency.js:1485, 1588-1598, 1614-1629, 1642-1715`; `project-pipeline.js:165-173` |
+| `acceptanceCriteria` | object[] | yes (may be empty) | `createProject`, `writeAcceptanceCriteria`, `setAcceptanceCriteria`, `mergeAcceptanceCriteria`, `verifyCriterion` | each criterion is `{id, text, met, metBy[], evidence, verifiedBy[], verifiedRole}`, plus `verifiedAt` once it is verified; the verdict fields are never taken from the caller, and the verifier is the caller the office authenticated; the checklist is written only by a caller whose role may accept the project (`product_owner_product_manager` or `client`) and a write that says nothing about merging merges when the project already carries a verified criterion | `agency.js:1485, 1588-1598, 1614-1629, 1679-1750, 1642-1715`; `project-pipeline.js:165-173, 194` |
 | `delivery` | object or null | yes | `createProject`, `transitionProject` | `null` until the project enters `acceptance`; then the caller's `opts.delivery` stored verbatim — the engine assembles nothing | `agency.js:1487, 1549-1551` |
 | `budgetHours` | number | yes | `createProject` | defaults to `480`; overrun measured against hours spent on done tasks | `agency.js:1488`; `project-pipeline.js:361-362` |
 | `dueAt` | number or null | yes | `createProject` | `null` = no deadline | `agency.js:1489` |
@@ -325,7 +325,7 @@ Each claim is one sentence that is true or false.
 
 | what | file | the owner of it |
 |---|---|---|
-| `projects[]` record | `agency.js` | `createProject`, `transitionProject`, `setAcceptanceCriteria`, `mergeAcceptanceCriteria`, `verifyCriterion`, `recordHandoff`, `projectDetail`, `listProjects` (exports: `agency.js:3304-3364`) |
+| `projects[]` record | `agency.js` | `createProject`, `transitionProject`, `writeAcceptanceCriteria`, `setAcceptanceCriteria`, `mergeAcceptanceCriteria`, `verifyCriterion`, `recordHandoff`, `projectDetail`, `listProjects` (exports: `agency.js:3304-3364`) |
 | project stage rules, criterion shape, migration | `project-pipeline.js` | `canTransition`, `isLegalTransition`, `validateChecklist`, `normaliseCriterion`, `checkDoneGates`, `checkNoActiveSprintBeforePlanning`, `migrateProject`, `migrateTask` (exports: `project-pipeline.js:450-470`) |
 | `sprints[]` record | `agency.js` | `createSprint`, `closeSprint`, `activeSprint` (`closeProjectSprints` is internal to the engine) |
 | `tasks[]` record | `agency.js` | `createTask`, `updateTask`, `setTaskStatus`, `advanceTask`, `assignTask`, `dispatchBacklog`, `cancelTask`, `approveGate` |

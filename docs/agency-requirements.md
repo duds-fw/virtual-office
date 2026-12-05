@@ -258,6 +258,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 - **FR-057** A request for changes on the accept endpoint sends the project back to `planning` (`server.js:3148-3160`).
 - **FR-058** A cancelled project records the reason it was cancelled (`server.js:3173-3187`).
 - **FR-059** `GET /api/agency/project/:id` serves one project's detail and `GET /api/agency/projects` serves every project with its progress (`server.js:2962-2982`, `agency.js:1327`, `agency.js:1352`).
+- **FR-085** The acceptance checklist of a project is written only by a caller whose role may accept the project — `product_owner_product_manager` or `client` — and a write that says nothing about merging merges when the project already carries a criterion the office has verified, and replaces otherwise (`agency.js:1679-1750`, `agency.js:1708-1750`, `project-pipeline.js:194`, `server.js:3787-3803`, `server.js:3837-3841`, `server.js:3916-3920`; §7, G-23).
 
 ### 4.7 Token budgets and escalation
 
@@ -408,6 +409,7 @@ Each requirement is one falsifiable sentence: true or false, never a goal.
 | FR-082 | No harness under `tools/` reports a skipped check. | `tools/sop-consistency-check.js:605-625` |
 | FR-083 | A task whose role no agent could hold is repaired at load. | `agency.js:572-589` |
 | FR-084 | A legacy project status is migrated at load; an unknown one keeps its original in `legacyStatus`. | `project-pipeline.js:385-419` |
+| FR-085 | The checklist is written by an acceptor role, and the merge default keeps a verified criterion. | `agency.js:1708-1750` |
 | FR-N01 | The office is billed per token and tracks spend per role. | `AGENTS.md:48-51` |
 | FR-N02 | Structured output is filtered at the source. | `AGENTS.md:56-57` |
 | FR-N03 | A file's size is checked before it is read. | `AGENTS.md:60-61` |
@@ -484,6 +486,8 @@ gaps that document does not already name.
 **G-21 — The "never write to a remote" rule has no enforcement and no owner.** FR-N09 forbids pushing, opening a pull request, tagging or writing to a remote without the owner's go-ahead (`AGENTS.md:179-181`); the office owns no remote and no harness asserts it. *Consequence:* the rule is a convention with no violation signal, which is the same shape as G-12. *Cheapest fix:* a harness check that the configured remote is absent or unchanged after a tick — cheap, read-only, and it fails loudly rather than silently.
 
 **G-22 — The decision log still describes the pipeline as unshipped.** D8.2 states that the six-stage pipeline is "designed, not implemented" and that `agency.js` still creates projects with `status: 'active'` (`agency-decisions.md:267-283`), and D9's standing rule repeats that the pipeline is "designed, not shipped" (`agency-decisions.md:539-544`); the stage machine and all seven stage endpoints are shipped (`project-pipeline.js:18-55`, `server.js:3034-3195`), and `status: 'active'` is a derived alias only (`project-pipeline.js:29`). D9.2's citation of `public/index.html:660` (`agency-decisions.md:474-477`) also no longer holds — the console's write path is `public/shift-layer.js:938-947`. *Consequence:* an agent reading the decision log first is told the live pipeline is a proposal, the same drift D8.2 was re-affirmed to correct. *Cheapest fix:* amend those two passages and the stale citation; no code changes.
+
+**G-23 — The acceptance checklist could be rewritten by any authenticated principal (closed).** P2 makes the typed checklist the contract the acceptance is judged against (`design-project-pipeline.md:172-173`), but the route that writes it — `POST /api/agency/project/:id/acceptance-criteria` — carried no scope or role check and called `agency.setAcceptanceCriteria` or `agency.mergeAcceptanceCriteria` directly; the default path replaced the checklist, and a replacement resets `met`, `metBy` and `evidence` (`project-pipeline.js:165-177`), so it silently wiped criteria that had already been verified — the loss the `merge` flag was added to prevent. *Consequence (historic):* any authenticated principal could replace the checklist the acceptance is judged against — criteria dropped, weakened or substituted, and a verdict reached against evidence silently lost. *Closed:* `agency.writeAcceptanceCriteria` is now the write path for the checklist. It requires the caller the office authenticated and refuses without one (`caller_required`); it refuses a role that may not accept the project (`acceptor_not_authorised`, the code P8 already names); and it decides the merge — an absent `merge` flag merges when the project already carries a criterion the office has verified, and replaces otherwise. The three routes that write the checklist over HTTP (`server.js:3799`, `server.js:3837`, `server.js:3916`) all go through it. The behaviour is held by `tools/criteria_authority_test.js`; the record is `docs/criteria-authority-2026-12-05.md`.
 
 ---
 

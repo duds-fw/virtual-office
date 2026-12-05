@@ -419,6 +419,18 @@ and will overwrite your edit.
   `acceptor_not_authorised`. The record is
   `docs/acceptance-authority-2026-12-05.md` and the harness is
   `tools/acceptance_authority_test.js`.
+- **The acceptance checklist is written by the roles that may accept.**
+  `agency.js` owns the write path (`writeAcceptanceCriteria`) and
+  `project-pipeline.js` owns the authority it asks (`isAcceptorAuthorised`) —
+  one acceptor list, not two. The checklist is the contract the acceptance is
+  judged against (P2), so the caller the office authenticated must be a role
+  that may accept: any other caller is refused `acceptor_not_authorised`, a
+  write with no caller is refused `caller_required`, and a refusal changes
+  nothing. When the caller says nothing about merging, the write merges if
+  the project already carries a criterion the office has verified — a
+  replacement drops the verdicts with the criteria — and replaces otherwise.
+  The record is `docs/criteria-authority-2026-12-05.md` and the harness is
+  `tools/criteria_authority_test.js`.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →

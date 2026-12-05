@@ -55,9 +55,12 @@ RACI (from `docs/design-project-pipeline.md` §2, carried over from the
 ### Triage (PO)
 
 - **Inputs** — scope goal, `budgetHours`, `dueAt`, acceptance checklist
-  (`setAcceptanceCriteria` `agency.js:1588-1598`; `mergeAcceptanceCriteria` adds
-  without losing verified criteria, `agency.js:1614-1629`). The triage route
-  also writes goal/budget/due/name (`server.js:3717-3738`).
+  (`writeAcceptanceCriteria` `agency.js:1708-1750` — the checklist is written by
+  the roles that may accept the project, and a body that says nothing about
+  merging merges when the project already carries a verified criterion;
+  `mergeAcceptanceCriteria` adds without losing verified criteria,
+  `agency.js:1654-1669`). The triage route also writes goal/budget/due/name
+  (`server.js:3799-3820`).
 - **Exit rule** — checklist validated (`validateChecklist`,
   `project-pipeline.js:138-154`): non-empty array, unique ids, every criterion
   falsifiable (P2). `isFalsifiableCriterion` (`project-pipeline.js:100-129`)
@@ -436,14 +439,21 @@ The office has no separate "client feedback" object. Client input arrives
 through four surfaces, and each has its own rule:
 
 1. **New or changed acceptance criteria** — `POST
-   /api/agency/project/:id/acceptance-criteria` (`server.js:3746-3756`).
-   `merge: true` calls `mergeAcceptanceCriteria` (`agency.js:1614-1629`): a repeat
-   proposal adds criteria without clearing the verdict or the evidence of the
-   criteria already verified. Without `merge` the checklist is replaced
-   (`setAcceptanceCriteria`, `agency.js:1588-1598`), and every criterion is
-   stored with `met: false` and an empty `metBy`, because a checklist is a plan
+   /api/agency/project/:id/acceptance-criteria` (`server.js:3837`). The
+   checklist is written by the roles that may accept the project — the Product
+   Owner and the client — and the caller is the one the office authenticated;
+   any other caller is refused with `acceptor_not_authorised`, and a write
+   with no caller with `caller_required` (`writeAcceptanceCriteria`,
+   `agency.js:1708-1750`). `merge: true` calls `mergeAcceptanceCriteria`
+   (`agency.js:1654-1669`): a repeat proposal adds criteria without clearing
+   the verdict or the evidence of the criteria already verified. `merge:
+   false` replaces (`setAcceptanceCriteria`, `agency.js:1628-1638`). A body
+   that says nothing about merging leaves the decision to the engine: it
+   merges when the project already carries a criterion the office has
+   verified, and replaces otherwise — because a replacement stores every
+   criterion with `met: false` and an empty `metBy`, as a checklist is a plan
    and never a self-asserted verdict (`normaliseCriterion`,
-   `project-pipeline.js:165-173`).
+   `project-pipeline.js:165-177`).
 2. **Request changes on a project** — `POST /api/agency/project/:id/accept` with
    `accept: false`, `requestChanges: true` or `decision: 'requestChanges'` sends
    the project back to `planning` (`server.js:3822-3824`). The move clears

@@ -50,7 +50,7 @@ vocabulary `:18-26`; `active` is a derived alias only (`:29`). Migration repairs
 | stage | entry → exit | accountable (RACI) | code guard |
 |---|---|---|---|
 | Registration | ask exists → `registered` | owner | `createProject` writes `registered` (`agency.js:1475-1511`, `:1482`); the HTTP route refuses a project with no name/goal (`server.js:POST /api/agency/project`); no acting-role check (G-07) |
-| Triage | `registered → triaged` | Product Owner | `setAcceptanceCriteria` + falsifiable checklist (`agency.js:1588-1598`; `project-pipeline.js:100-129`, `:138-154`); endpoint `server.js:POST /api/agency/project/:id/triage`; no actor check (G-07) |
+| Triage | `registered → triaged` | Product Owner | `writeAcceptanceCriteria` + falsifiable checklist (`agency.js:1708-1750`; `project-pipeline.js:100-129`, `:138-154`); the checklist is written by the roles that may accept the project — PO or client — and any other caller is refused `acceptor_not_authorised`; endpoint `server.js:POST /api/agency/project/:id/triage`; no actor check on the transition itself (G-07) |
 | Planning | `triaged → planning` | PO + Orchestrator | P2 checklist on the edge (`project-pipeline.js:273-276`) + P1 no active sprint (`:232-240`, `:280-281`; `agency.js:1773-1775`); sprint opened by `server.js:POST /api/agency/project/:id/plan`; no actor check (G-20) |
 | Delivery | `planning → delivering → acceptance` | phase-matched roles | task gates + P3 only (`agency.js:2024-2097`, `:2200-2288`); **no stage gate** (G-05) |
 | Acceptance | `delivering → acceptance → done` | PO (QA verifies) | P8 acceptor role + P7 no self-acceptance (`project-pipeline.js:285-302`, `:181-185`); verification not separated (G-03) |
@@ -99,7 +99,7 @@ status is split.
 | Task status lane (`014`–`029`, `083`) | shipped: vocabulary `agency.js:402`, validation `:1176-1178`, `:2334`, `:2974`; advance `:2024-2097`; lane `:2200-2288`; cancellation `:3026-3038`; role repair `:636-653` | software_engineer / QA | **G-09** cancel deletes record; **G-04** acceptor lists differ |
 | Capacity (`030`–`037`) | shipped: load over `ready/in_progress/review` `agency.js:375`, `:1279-1284`; over-capacity refusal `:1948-1957`; oldest-first dispatch `:1984-2012`; managers non-staffable `:1195-1198`, `:1232-1240`; catalogue capacity `:243-270`, `:311` | orchestrator_lead (staffing) | **G-17** catalogue-order fallback; budget not consulted — **G-14** |
 | Gates (`038`–`044`) | shipped: `GATES` `agency.js:111-122`, approval checks `:2394-2454`, blocked advance `:2079-2086`, acceptance block `:2226-2235` | UX / PO (`design`); NetSec / SOC (`security`) | **`security_signoff` closed** (fixes delivered, re-review outstanding); **G-13** no recoverability check |
-| Deliverables & acceptance (`045`–`059`) | shipped, except **FR-046 partial**: a code deliverable needs `ref` `agency.js:2046-2055`, `:2247-2249`, `:2915-2921`, and the ref is now *resolved* (`deliverable-ref.js:267-287`); a qualified `repo:sha` is checked (`:208-225`); stage endpoints `server.js:POST …/{deliver,verify,accept,ratify,cancel}`; P7/P8 `project-pipeline.js:285-302` | Product Owner / client | **G-03** verify vs accept same role; **G-05** no delivery exit; **G-19** bare office SHA unverified |
+| Deliverables & acceptance (`045`–`059`, `085`) | shipped, except **FR-046 partial**: a code deliverable needs `ref` `agency.js:2046-2055`, `:2247-2249`, `:2915-2921`, and the ref is now *resolved* (`deliverable-ref.js:267-287`); a qualified `repo:sha` is checked (`:208-225`); stage endpoints `server.js:POST …/{deliver,verify,accept,ratify,cancel}`; P7/P8 `project-pipeline.js:285-302`; the checklist is written only by the roles that may accept the project — `writeAcceptanceCriteria`, `agency.js:1708-1750` — and a write that says nothing about merging keeps a criterion the office has verified | Product Owner / client | **G-03** verify vs accept same role; **G-05** no delivery exit; **G-19** bare office SHA unverified |
 | Token budgets & escalation (`060`–`065`) | shipped: per-role cap default 4,000,000 `agency.js:171-186`, exhausted handling `:1916-1931`, escalation level formula `:2465-2487`, `:2501-2543`; read model `capacity.js:18`, `:83-266` | orchestrator_lead (monitoring) | **G-15** no structured `blockedCause` |
 | Journal & console (`066`–`082`) | shipped: append-only journal `activity-journal.js:22`, `:45-58`, `:76-99`; vocabulary endpoint `agency.js:3243-3302` + `server.js:GET /api/agency/vocabulary`; timeline `server.js:GET /api/agency/timeline`; state route `server.js:GET /api/agency/state` | frontend / engine | **G-10** board vs journal authority; **G-18** console writes on task route |
 | NFRs enforced by code (`N01`, `N05`, `N06`, `N10`–`N12`, `N14`, `N17`) | shipped: token cap `agency.js:171-186`; read purity `:2624-2630`, `:2810-2813`; atomic write `:1080-1111`; `state/` ignored `.gitignore:3`; paths owner `office-paths.js:26-30`, `:54-59`; no-SKIP guard `tools/sop-consistency-check.js:605-625`; no false-compliance claim `:249-275`; error envelope `server.js:sendError` | orchestrator_lead / DevOps-SRE | — |
@@ -161,6 +161,11 @@ Two phase-keyed task gates: `GATES` `agency.js:111-122`.
   `:548`) and still cites `public/index.html:660` for a console write that is now
   `public/shift-layer.js:938-947` (`docs/agency-decisions.md:476`; the file is 121 lines).
   Treat code as truth (precedence D8.3). G-22.
+- **Drift:** the route that writes a project's acceptance checklist —
+  `POST /api/agency/project/:id/acceptance-criteria` — was in neither the SOP's §11A
+  table nor the code's authority: it had no role check, and its default replaced the
+  checklist. It is now listed in §11A and written only by the roles that may accept the
+  project (`agency.js:1708-1750`); closed 2026-12-05 (G-23).
 - **Advisory P9:** no sequencing is stored or checked; two contending projects can both
   advance (G-02). The owner should pick (a) binding or (b) amend P9.
 - **Unenforced stage controls:** Planning/Delivery actor (G-20), Delivery exit (G-05),
@@ -213,6 +218,7 @@ scoped `POST /api/client/decision` items before implementing heavier guard machi
 | G-20 | Planning/Delivery actor | designed | `project-pipeline.js:canTransition()` (`:285-332`) — check the acting role on `planning → delivering` | Orchestrator |
 | G-21 | FR-N09 | designed | a harness check that the configured remote is absent or unchanged after a tick | DevOps/SRE |
 | G-22 | FR-077 (D8.2/D9 drift) | designed | `docs/agency-decisions.md:270-271`, `:432-434`, `:476`, `:548` — amend the passages and the stale citation; no code | orchestrator_lead |
+| G-23 | FR-085, P2 | closed 2026-12-05 | closed: `agency.js:writeAcceptanceCriteria()` is the write path for the checklist — it requires the authenticated caller, refuses a role that may not accept the project (`acceptor_not_authorised`), and defaults to merge when the project already carries a verified criterion; the three checklist routes go through it (`server.js:3799`, `:3837`, `:3916`) | Product Owner |
 
 ## 6. Verification note (task `task_2qtv1m`, 2026-12-05)
 

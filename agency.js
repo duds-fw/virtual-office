@@ -1669,6 +1669,68 @@ function mergeAcceptanceCriteria(projectId, criteria) {
 }
 
 /**
+ * Does this project already carry a criterion the office has verified?
+ *
+ * A verified criterion is one the office has checked: it carries `verifiedAt`
+ * (`verifyCriterion` writes it, `normaliseCriterion` never does). The verdict
+ * belongs to the claim that was checked, so a write that replaced the
+ * checklist would drop it — which is why the merge default reads this.
+ */
+function carriesVerifiedCriterion(projectId) {
+  const d = load();
+  const project = d.projects.find((p) => p.id === projectId);
+  if (!project) return false;
+  const current = Array.isArray(project.acceptanceCriteria) ? project.acceptanceCriteria : [];
+  return current.some((c) => c && c.verifiedAt);
+}
+
+/**
+ * Write a project's acceptance checklist — the authorised write path.
+ *
+ * The checklist is the contract the acceptance is judged against (P2), so it
+ * is written only by the roles that may accept the project: the Product Owner
+ * and the client. That authority already exists — `project-pipeline.js` owns
+ * it in `isAcceptorAuthorised` — and this entry point asks it, so the office
+ * keeps one role list rather than two (SEC-05).
+ *
+ * The caller is the principal the office authenticated. A name in the request
+ * body is a name the office did not check, so it is never read here.
+ *
+ * The merge default: when the caller says nothing about merging, the write
+ * MERGES if the project already carries a criterion the office has verified,
+ * and REPLACES otherwise. A replacement drops the verdicts with the criteria
+ * (`normaliseCriterion` resets `met`, `metBy` and `evidence`), so the default
+ * is the one that protects a verdict reached against evidence. `merge: true`
+ * merges and `merge: false` replaces, whatever the project carries.
+ *
+ * A refusal changes nothing: the project is not touched.
+ */
+function writeAcceptanceCriteria(projectId, criteria, opts = {}) {
+  const caller = opts.caller || null;
+  if (!caller) {
+    return {
+      ok: false,
+      reason: 'caller_required',
+      errors: [`the acceptance checklist of ${projectId} cannot be written without a caller`],
+    };
+  }
+  const actingRole = caller.matrixRole || null;
+  if (!pipeline.isAcceptorAuthorised(actingRole)) {
+    return {
+      ok: false,
+      reason: 'acceptor_not_authorised',
+      errors: [`role ${actingRole || 'unknown'} may not write the acceptance checklist`],
+    };
+  }
+  const merge = (opts.merge === undefined || opts.merge === null)
+    ? carriesVerifiedCriterion(projectId)
+    : opts.merge === true;
+  return merge
+    ? mergeAcceptanceCriteria(projectId, criteria)
+    : setAcceptanceCriteria(projectId, criteria);
+}
+
+/**
  * Record a criterion's verification verdict.
  *
  * `met` may only be set true when evidence is supplied (design doc §5:
@@ -3592,6 +3654,7 @@ module.exports = {
   transitionProject,
   setAcceptanceCriteria,
   mergeAcceptanceCriteria,
+  writeAcceptanceCriteria,
   recordHandoff,
   verifyCriterion,
   projectDetail,

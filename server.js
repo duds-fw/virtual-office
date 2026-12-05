@@ -3777,10 +3777,29 @@ async function handleRequest(req, res) {
         return res.end(JSON.stringify({ ok: false, error: { code, message }, reason: result && result.reason }));
       }
 
+      /**
+       * The merge flag a checklist write carries.
+       *
+       * `merge: true` merges, `merge: false` replaces, and a body that says
+       * nothing leaves the decision to the engine: it merges when the project
+       * already carries a verified criterion, and replaces otherwise (SEC-05).
+       */
+      function mergeFlag(payload) {
+        if (!payload) return undefined;
+        if (payload.merge === true) return true;
+        if (payload.merge === false) return false;
+        return undefined;
+      }
+
       // POST /api/agency/project/:id/triage
       if (action === 'triage') {
         const criteria = body.acceptanceCriteria !== undefined ? body.acceptanceCriteria : (body.criteria !== undefined ? body.criteria : []);
-        const setResult = agency.setAcceptanceCriteria(pid, criteria);
+        // The checklist is written by the roles that may accept the project,
+        // and the caller is the one the office authenticated (SEC-05).
+        const setResult = agency.writeAcceptanceCriteria(pid, criteria, {
+          caller: req.agencyCaller || null,
+          merge: mergeFlag(body),
+        });
         if (setResult && setResult.ok === false) return failResult(setResult, 400);
         // budget / due / goal updates
         try {
@@ -3809,11 +3828,16 @@ async function handleRequest(req, res) {
       }
       if (action === 'acceptance-criteria' || action === 'acceptance_criteria' || action === 'criteria' || action === 'checklist') {
         const criteria = body.acceptanceCriteria !== undefined ? body.acceptanceCriteria : (body.criteria !== undefined ? body.criteria : (body.checklist !== undefined ? body.checklist : undefined));
-        // `merge` adds to the checklist instead of replacing it: a repeat
-        // proposal must not clear a criterion that was already verified.
-        const result = body.merge === true
-          ? agency.mergeAcceptanceCriteria(pid, criteria)
-          : agency.setAcceptanceCriteria(pid, criteria);
+        // The checklist is written by the roles that may accept the project,
+        // and the caller is the one the office authenticated (SEC-05).
+        // `merge: true` adds to the checklist instead of replacing it: a repeat
+        // proposal must not clear a criterion that was already verified. A body
+        // that says nothing leaves the decision to the engine, which merges
+        // when the project already carries a verified criterion.
+        const result = agency.writeAcceptanceCriteria(pid, criteria, {
+          caller: req.agencyCaller || null,
+          merge: mergeFlag(body),
+        });
         if (result && result.ok === false) return failResult(result, 400);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: true, project: result.project, criteria: result.criteria }));
@@ -3886,7 +3910,13 @@ async function handleRequest(req, res) {
       // POST /api/agency/project/:id/accept
       if (action === 'accept') {
         if (Array.isArray(body.acceptanceCriteria)) {
-          const setResult = agency.setAcceptanceCriteria(pid, body.acceptanceCriteria);
+          // The checklist a client brings to the acceptance is written by the
+          // roles that may accept, and the merge default keeps a criterion
+          // the office has already verified (SEC-05).
+          const setResult = agency.writeAcceptanceCriteria(pid, body.acceptanceCriteria, {
+            caller: req.agencyCaller || null,
+            merge: mergeFlag(body),
+          });
           if (setResult && setResult.ok === false) return failResult(setResult, 400);
         }
         const requestChanges = body.accept === false || body.requestChanges === true || body.decision === 'requestChanges' || body.decision === 'changes';

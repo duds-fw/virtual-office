@@ -833,7 +833,8 @@ project's status is through the endpoint that governs its transition.
 | Method | Path | Transition | Initiator role | Refused with |
 |---|---|---|---|---|
 | `POST` | `/api/agency/project` | — (creates `registered`) | Client / PO | — |
-| `POST` | `/api/agency/project/:id/triage` | T1 | Product Owner | `no_acceptance_criteria`, `criterion_not_falsifiable` |
+| `POST` | `/api/agency/project/:id/triage` | T1 | Product Owner | `no_acceptance_criteria`, `criterion_not_falsifiable`, `acceptor_not_authorised` |
+| `POST` | `/api/agency/project/:id/acceptance-criteria` | — (writes the checklist) | PO or Client | `acceptor_not_authorised`, `no_acceptance_criteria`, `criterion_not_falsifiable` |
 | `POST` | `/api/agency/project/:id/plan` | T2 | Orchestrator | `project_not_registered` |
 | `POST` | `/api/agency/project/:id/deliver` | T3, T4 | Orchestrator | `missing_deliverable` |
 | `POST` | `/api/agency/project/:id/verify` | (within `acceptance`) | QA | `criterion_unverified` |
