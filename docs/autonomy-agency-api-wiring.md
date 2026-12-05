@@ -58,7 +58,7 @@ never printed, never written into a report). `authenticateRequest` (`server.js:2
 presented header must validate — a bad header never falls back to the console cookie; without the header
 the console cookie is used; without either the request is refused `401 unauthorized`. `authenticateToken`
 (`server.js:233-264`) splits `principal.secret`, rejects unknown, revoked or malformed records, and
-compares the secret as a sha256 digest with `timingSafeEqual` (`server.js:256` → `credential-store.js:42-50`);
+compares the secret as a sha256 digest with `timingSafeEqual` (`server.js:256` → `credential-store.js:47-55`);
 only the digest is stored (`server.js:100-102`). `resolvePrincipal` (`server.js:220-231`) maps the principal
 to a scope set: the owner token carries `board`/`client`/`re-pair` (`server.js:122`), a roster agent gets
 `board` plus its matrix-role scopes (`server.js:229`, table at `server.js:113-120`).

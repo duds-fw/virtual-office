@@ -208,6 +208,17 @@ and will overwrite your edit.
   CLI writes is the credential the office accepts — `tools/office_paths_test.js`
   proves that end to end, and its ownership cases fail if either surface
   grows a copy of the rule again.
+- **The rule is applied, not asked for.** A mode that is requested is not a
+  mode that is held: `mkdirSync` with a mode leaves an existing directory's
+  own mode alone, and `writeFileSync` with a mode leaves an existing file's
+  own mode alone. So the writer tightens the directory to 0700, writes
+  through a temporary name only it can create (`openSync(tmp, 'wx', 0o600)`),
+  sets the mode on the descriptor, and removes the temporary file when the
+  write fails — a failed write leaves no copy of the plaintext behind. And a
+  read enforces the rule too: the provisioning CLI checks the permissions
+  before every command, `list` included, so it cannot read a store the
+  office would refuse. The record is
+  `docs/credential-write-path-2026-12-06.md`.
 - **A measurement names its period.** The savings report added RTK's global,
   all-time counter — every project on the host, forever — to the office's
   spend for the day and reported the ratio to the owner as "73% of spend".

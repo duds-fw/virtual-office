@@ -27,6 +27,10 @@
  *   8. the state directory has one owner: no module composes it by hand
  *   9. an instance given its own state directory reads its own channel
  *      credential, its own queue and its own autopilot session file
+ *  *  10. the credential rule is enforced on the write path and on every read:
+ *      the writer applies the mode instead of asking for it, writes through
+ *      a name only it knows, leaves no plaintext behind when it fails, and
+ *      the CLI refuses to read a store the office would refuse
  *
  * office-paths.js reads the environment once, when it loads, so every
  * environment case is evaluated in a child process. Nothing here touches the
@@ -332,6 +336,166 @@ console.log('--- one owner of the credential rule ---');
   check('credential-store.js is the module that owns the credential rule',
     markers.every(([marker]) => ownerSrc.includes(marker)),
     markers.map(([m]) => m).join(' | '));
+}
+
+console.log('--- the credential rule is enforced on the write path and on every read ---');
+{
+  // The defect this guards: the writer *asked* for a mode instead of
+  // applying one. `mkdirSync` with a mode leaves an existing directory's own
+  // mode alone and `writeFileSync` with a mode leaves an existing file's own
+  // mode alone, so a loose directory kept its 0755 and the credential inside
+  // it was readable by everybody who could reach the directory. The read path
+  // checked the mode; the write path did not.
+  const credentialStore = require(path.join(OFFICE_ROOT, 'credential-store.js'));
+  const rule = path.join(SCRATCH, 'rule');
+  fs.mkdirSync(rule, { recursive: true, mode: 0o755 });
+  fs.chmodSync(rule, 0o755);
+
+  const storeFile = path.join(rule, 'credentials.json');
+  credentialStore.writeStore(storeFile, { version: 1, createdAt: 1, principals: {} });
+  const dirMode = fs.statSync(rule).mode & 0o777;
+  const storeMode = fs.statSync(storeFile).mode & 0o777;
+  check('the writer puts a loose directory right to 0700',
+    dirMode === 0o700, '0' + dirMode.toString(8));
+  check('the store the writer leaves behind is 0600',
+    storeMode === 0o600, '0' + storeMode.toString(8));
+
+  const ownerFile = path.join(rule, 'owner.secret');
+  credentialStore.writeOwnerSecretFile(ownerFile, 'the-owner-plaintext');
+  const ownerMode = fs.statSync(ownerFile).mode & 0o777;
+  check("the owner's local copy is 0600", ownerMode === 0o600, '0' + ownerMode.toString(8));
+
+  // A fixed temporary name is a name somebody else can create first, with a
+  // mode of their choosing. The office writes through a name only it knows.
+  const planted = path.join(rule, 'credentials.json.tmp');
+  fs.writeFileSync(planted, 'planted by somebody else');
+  fs.chmodSync(planted, 0o644);
+  credentialStore.writeStore(storeFile, {
+    version: 1, createdAt: 2, principals: { owner: { digest: 'x' } },
+  });
+  check('a planted temporary file is not overwritten by the writer',
+    fs.readFileSync(planted, 'utf8') === 'planted by somebody else',
+    fs.readFileSync(planted, 'utf8'));
+  check('a planted temporary file keeps its own mode',
+    (fs.statSync(planted).mode & 0o777) === 0o644,
+    '0' + (fs.statSync(planted).mode & 0o777).toString(8));
+  check('a planted temporary file is never given the credential',
+    !fs.readFileSync(planted, 'utf8').includes('digest'));
+
+  const leftovers = fs.readdirSync(rule)
+    .filter((n) => n.endsWith('.tmp') && n !== 'credentials.json.tmp');
+  check('the writer leaves no temporary file of its own behind',
+    leftovers.length === 0, leftovers.join(', '));
+
+  // A write that cannot finish must not leave the plaintext behind.
+  const blocked = path.join(rule, 'target-is-a-directory');
+  fs.mkdirSync(blocked, { recursive: true, mode: 0o700 });
+  let refused = false;
+  try {
+    credentialStore.writeOwnerSecretFile(blocked, 'the-secret-that-must-not-survive');
+  } catch (e) {
+    refused = true;
+  }
+  check('a write that cannot finish is refused', refused, 'the write reported success');
+  const copies = fs.readdirSync(rule).filter((n) => {
+    const p = path.join(rule, n);
+    try {
+      return fs.statSync(p).isFile()
+        && fs.readFileSync(p, 'utf8').includes('the-secret-that-must-not-survive');
+    } catch (e) {
+      return false;
+    }
+  });
+  check('a failed write leaves no copy of the plaintext behind',
+    copies.length === 0, copies.join(', '));
+
+  // A corrupt store is a fact about the file, not about its content: the
+  // content is a digest, and a digest in a log line is half a credential.
+  const corrupt = path.join(rule, 'corrupt.json');
+  const digest = 'a'.repeat(64);
+  fs.writeFileSync(corrupt, `{"principals":{"owner":{"digest":"${digest}"`);
+  let message = '';
+  try {
+    credentialStore.readStore(corrupt);
+  } catch (e) {
+    message = String(e.message || '');
+  }
+  check('a corrupt store is refused', message.length > 0, 'the corrupt store was read');
+  check("the refusal does not quote the store's content",
+    !message.includes(digest) && !message.includes('principals'), message);
+
+  // The rule on the read path: a loose directory, a group- or other-readable
+  // file and a file the owner cannot read are refused; a correct file and a
+  // missing file are accepted.
+  const loose = path.join(SCRATCH, 'loose');
+  fs.mkdirSync(loose, { recursive: true, mode: 0o755 });
+  fs.chmodSync(loose, 0o755);
+  let looseError = '';
+  try {
+    credentialStore.assertPermissions(path.join(loose, 'credentials.json'));
+  } catch (e) {
+    looseError = String(e.message || '');
+  }
+  check('the rule refuses a loose directory',
+    looseError.includes('must be mode 0700'), looseError);
+
+  const groupReadable = path.join(rule, 'group-readable.json');
+  fs.writeFileSync(groupReadable, '{}');
+  fs.chmodSync(groupReadable, 0o640);
+  let groupError = '';
+  try {
+    credentialStore.assertPermissions(groupReadable);
+  } catch (e) {
+    groupError = String(e.message || '');
+  }
+  check('the rule refuses a group-readable file',
+    groupError.includes('must not be readable by group or other'), groupError);
+
+  const ownerUnreadable = path.join(rule, 'owner-unreadable.json');
+  fs.writeFileSync(ownerUnreadable, '{}');
+  fs.chmodSync(ownerUnreadable, 0o000);
+  let ownerError = '';
+  try {
+    credentialStore.assertPermissions(ownerUnreadable);
+  } catch (e) {
+    ownerError = String(e.message || '');
+  }
+  check('the rule refuses a file its owner cannot read',
+    ownerError.includes('must be readable by its owner'), ownerError);
+
+  let accepted = true;
+  try {
+    credentialStore.assertPermissions(storeFile);
+  } catch (e) {
+    accepted = false;
+  }
+  check('the rule accepts a 0600 file', accepted, 'a correct file was refused');
+
+  let missingOk = true;
+  try {
+    credentialStore.assertPermissions(path.join(rule, 'not-there.json'));
+  } catch (e) {
+    missingOk = false;
+  }
+  check('the rule accepts a missing file', missingOk, 'a missing file was refused');
+
+  // A read is a read: the CLI must not read a store the office would refuse.
+  const cliLoose = path.join(SCRATCH, 'cli-loose');
+  fs.mkdirSync(cliLoose, { recursive: true, mode: 0o755 });
+  fs.chmodSync(cliLoose, 0o755);
+  let cliOut = '';
+  let cliCode = 0;
+  try {
+    cliOut = execFileSync(process.execPath, [CLI, 'list'], {
+      env: baseEnv({ AGENCY_STATE_DIR: cliLoose }), encoding: 'utf8',
+    });
+  } catch (e) {
+    cliCode = e.status === undefined ? -1 : e.status;
+    cliOut = String((e && e.stdout) || '') + String((e && e.stderr) || '');
+  }
+  check('the CLI refuses to list a store under a loose directory',
+    cliCode === 1 && cliOut.includes('must be mode 0700'),
+    `exit ${cliCode} :: ${cliOut.trim().split('\n').join(' | ')}`);
 }
 
 console.log('--- the credential the CLI writes is the credential the office accepts ---');

@@ -1,5 +1,7 @@
 # Runbook & SLA Monitoring
 
+*Superseded for operations on 2026-12-06 by `docs/office-sla-monitoring-runbook-2026-12-06.md`, which owns the numbers and their triage. This file is kept as the record of the delivered work (acceptance criterion c10 in `docs/acceptance-checklist-office-build.md` cites it) and for the daily health checklist it still holds; where the two differ, the newer runbook is the current procedure.*
+
 **Task:** *Runbook & SLA monitoring* · Operations phase (4 h) · owner `it_support_service_desk` (`sd`).  
 **Purpose:** operating notes and SLA monitoring for the single-site Virtual Office, so an operator can keep the office healthy without reading source on demand.
 

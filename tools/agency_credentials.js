@@ -179,15 +179,17 @@ function usage() {
 function main() {
   const [command, id] = process.argv.slice(2);
   if (!command) return usage();
-  if (command === 'list') return cmdList();
-  if (!['provision', 'rotate', 'revoke', 'unrevoke'].includes(command)) return usage();
-  if (!validateId(id)) return 1;
+  if (!['list', 'provision', 'rotate', 'revoke', 'unrevoke'].includes(command)) return usage();
+  if (command !== 'list' && !validateId(id)) return 1;
+  // The permission rule before any command, reads included: a store the
+  // office would refuse to accept must not be read by the CLI either.
   try {
     credentialStore.assertPermissions(CREDENTIALS_FILE);
   } catch (e) {
     console.error(e.message);
     return 1;
   }
+  if (command === 'list') return cmdList();
   // The store this command writes to. A filesystem path and nothing else:
   // never a secret, never a digest, never a part of a token.
   console.log(`  store: ${CREDENTIALS_FILE}`);

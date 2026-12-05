@@ -10,7 +10,7 @@ The board API is the source of truth while the server runs. Do not read `state/a
 
 - `server.js` — the HTTP surface: board API, autonomy routes, console; writes the boot record and builds the tick prompt (`server.js:1690-1710`).
 - `agency.js` — the board engine: phases (`agency.js:92`), phase roles (`agency.js:104-112`), gates (`agency.js:115-126`), status vocabulary and lanes (`agency.js:406`, `agency.js:432-436`), metrics (`agency.js:2642-2781`), workload (`agency.js:1326-1353`).
-- `credential-store.js` — the one owner of the credential rule: digest, comparison, store reader and writer, permission rule, the owner's local plaintext copy (`credential-store.js:1-129`).
+- `credential-store.js` — the one owner of the credential rule: digest, comparison, store reader and writer, permission rule, the owner's local plaintext copy (`credential-store.js:1-194`).
 - `office-paths.js` — the one owner of the office's paths: state directory, credential store, owner secret file (`office-paths.js:77-97`).
 - `task-id.js` — the one owner of a task id's shape and derivation (`task-id.js:1-45`).
 - `service-drift.js` — the drift verdict: what the office serves against what the tree holds (`service-drift.js:104-173`).
@@ -41,10 +41,10 @@ The board API is the source of truth while the server runs. Do not read `state/a
 
 ### 3. A credential is missing, unreadable, or must be provisioned
 
-**TRIGGER.** The office refuses to start with `credential directory <dir> must be mode 0700` or `credential file <file> must be mode 0600` (`credential-store.js:93-119`, `server.js:4168-4176`), or the store cannot be read, or a call is refused with `invalid_token` (`server.js:247`).
-**COMMAND.** `node tools/agency_credentials.js list | provision <id> | rotate <id> | revoke <id> | unrevoke <id>`, one command at a time (`tools/agency_credentials.js:5-11`, `tools/agency_credentials.js:175`). The permission fix the code prints is `chmod 700 <dir>` and `chmod 600 <file>` (`credential-store.js:104`, `credential-store.js:116`).
-**GOOD OUTCOME.** `list` shows the principal with `revoked` `no` (`tools/agency_credentials.js:91-106`); the store is `state/credentials.json`, 0600 inside a 0700 directory (`office-paths.js:77-79`, `credential-store.js:67-75`).
-**IF IT FAILS.** The CLI refuses to write when the permissions are wrong and prints the `chmod` line (`tools/agency_credentials.js:185-190`). `provision` refuses an id that is already provisioned (`tools/agency_credentials.js:110-112`) and an id outside the roster (`tools/agency_credentials.js:84-87`). A malformed store is fatal to the office: it never starts on "no credentials means open" (`server.js:191-196`).
+**TRIGGER.** The office refuses to start with `credential directory <dir> must be mode 0700` or `credential file <file> must not be readable by group or other` (`credential-store.js:149-184`, `server.js:4168-4176`), or the store cannot be read, or a call is refused with `invalid_token` (`server.js:247`).
+**COMMAND.** `node tools/agency_credentials.js list | provision <id> | rotate <id> | revoke <id> | unrevoke <id>`, one command at a time (`tools/agency_credentials.js:5-11`, `tools/agency_credentials.js:175`). The permission fix the code prints is `chmod 700 <dir>` and `chmod 600 <file>` (`credential-store.js:159-160`, `credential-store.js:173-174`).
+**GOOD OUTCOME.** `list` shows the principal with `revoked` `no` (`tools/agency_credentials.js:91-106`); the store is `state/credentials.json`, 0600 inside a 0700 directory — the writer applies the mode rather than asking for it (`office-paths.js:77-79`, `credential-store.js:90-135`).
+**IF IT FAILS.** The CLI refuses to write when the permissions are wrong and prints the `chmod` line; the check runs before every command, `list` included (`tools/agency_credentials.js:186-191`). `provision` refuses an id that is already provisioned (`tools/agency_credentials.js:110-112`) and an id outside the roster (`tools/agency_credentials.js:84-87`). A malformed store is fatal to the office: it never starts on "no credentials means open" (`server.js:191-196`).
 **RECOVERY.** Revoke the lost principal and provision it again (`tools/agency_credentials.js:146-172`). The store holds one sha256 digest per principal; the plaintext is never stored (`credential-store.js:5-7`, `tools/agency_credentials.js:12-15`). Read the owner's secret with `$(cat <OWNER_SECRET_FILE>)` and never print it, write it into a file, or put it in a report (`server.js:1243-1244`). The owner's local copy is `~/.config/virtual-office/owner.secret`, mode 0600 (`office-paths.js:82-84`, `tools/agency_credentials.js:72-75`).
 
 ### 4. A task is held in the review lane, or a status write was refused

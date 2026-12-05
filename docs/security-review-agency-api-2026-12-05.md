@@ -146,7 +146,7 @@ name is silently granted gate-approval authority.
 ### SEC-10 — the owner credential is printed to the process log on first start
 **Where:** `server.js:204-211` — `console.log('[auth]   ${secret}')`.
 **Risk:** the plaintext owner secret lands in stdout and in whatever collects it. Service logs are
-usually readable and retained more widely than the 0600 secret file (`credential-store.js:78-86`), which
+usually readable and retained more widely than the 0600 secret file (`credential-store.js:137-140`), which
 is the one place the office deliberately keeps it.
 **Remedy:** print the path and the instruction to read it (`cat ~/.config/virtual-office/owner.secret`)
 instead of the secret.
@@ -204,11 +204,12 @@ without the presented value.
   bytes as they arrive, an oversize declaration is refused before a byte is read, the answer is 413 in
   the office's error shape, and the drain of a refused upload is itself bounded (`server.js:1797`).
 - **The credential store keeps only digests; the CLI prints the plaintext once.**
-  `credential-store.js:29-30` (sha256 hex), `credential-store.js:42-50` (constant-time comparison that
-  never throws into the request path), `credential-store.js:68-75` (0600 in a 0700 directory, through a
-  temporary file). `tools/agency_credentials.js:114-127` prints the secret once and stores only the
+  `credential-store.js:34-36` (sha256 hex), `credential-store.js:47-55` (constant-time comparison that
+  never throws into the request path), `credential-store.js:90-135` (0600 in a 0700 directory, the mode
+  applied rather than asked for, through a temporary file only the office can create).
+  `tools/agency_credentials.js:114-127` prints the secret once and stores only the
   digest; `tools/agency_credentials.js:91-106` (`list`) prints no digest. The office refuses to start on
-  a loose store (`credential-store.js:93-119`, `server.js:196-213`).
+  a loose store (`credential-store.js:149-184`, `server.js:196-213`).
 - **A deliverable ref cannot escape the office root.** `deliverable-ref.js:267-287` refuses absolute
   paths and unknown repositories; `deliverable-ref.js:175-193` resolves the real path of both root and
   target, so a symlink out of the tree is refused. The check runs on every close path
