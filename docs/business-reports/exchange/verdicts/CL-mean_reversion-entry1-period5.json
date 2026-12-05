@@ -1,0 +1,1 @@
+{"id":"CL-mean_reversion-entry1-period5","result":"fail","validatedBy":"quality_assurance","evidence":"/home/stocks/virtual-office/docs/business-reports/validation-2026-12-06.md","notes":"Fails 1 of 5 criteria: sharpe 0.656098651936086 is below 1 (minSharpe); the other four clear. Measured on state/business-candidates.json row CL-mean_reversion-entry1-period5. Not promoted."}
