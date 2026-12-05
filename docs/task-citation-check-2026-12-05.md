@@ -113,13 +113,12 @@ the final tree:
 | `node tools/agency_rules_test.js` | 146 passed, 0 failed |
 | `node tools/agency_transition_test.js` | 99 passed, 0 failed |
 
-The harness's two missing-prerequisite paths were proved against a dead port
-and an unreadable credential: `PORT=9999` fails the board row and exits 1,
-and an unreadable credential fails the credential row and the board row and
-exits 1. Neither output carries the secret — the credential is read into the
-token and never printed. The self-test is a passing row in every run, so the
-dead-port run reports 3 passed and 1 failed, and the unreadable-credential run
-2 passed and 2 failed.
+The harness's two missing-prerequisite paths were measured on the final tree: a
+dead port gives 3 passed, 1 failed and exit 1 — the office did not answer
+(ECONNREFUSED) — and an unreadable credential gives 2 passed, 2 failed and
+exit 1 — the credential could not be read (ENOENT), so there was no credential
+to offer the office. Neither output carries the secret: the credential is read
+into the token and never printed.
 
 ### The check proves it can fail
 
