@@ -2843,6 +2843,17 @@ function updateTask(taskId, patch, caller) {
   if (patch.estimateHours !== undefined && patch.estimateHours !== null) {
     estimate = Number(patch.estimateHours);
     if (!validEstimate(estimate)) return { ok: false, reason: 'invalid_estimate_hours' };
+    // The ceiling assignTask enforces binds estimate changes too: a bigger
+    // estimate on an owned task must not over-commit the owner. The task's own
+    // hours count only while it is open, so they are replaced, not added twice.
+    const owner = t.ownerId ? agentById(t.ownerId) : null;
+    if (owner) {
+      const counted = OPEN_STATUSES.includes(t.status) ? (t.estimateHours || 0) : 0;
+      const committed = loadFor(t.ownerId) - counted + estimate;
+      if (committed > owner.capacityHours) {
+        return { ok: false, reason: 'insufficient_capacity', agentId: owner.id, freeHours: freeHours(t.ownerId) };
+      }
+    }
   }
   if (typeof patch.projectId === 'string' && patch.projectId) {
     if (!d.projects.some((x) => x.id === patch.projectId)) return { ok: false, reason: 'unknown_project' };

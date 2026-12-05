@@ -513,6 +513,56 @@ console.log('--- escalation ladder ---');
     check('the velocity entry of the sprint reports the defect',
       !!entry && entry.defects >= 1, JSON.stringify(entry));
   }).then(() => {
+    console.log('--- estimate changes respect the capacity ceiling ---');
+    // The owner is read from the roster, so the cases do not depend on what
+    // the earlier sections left on the board.
+    const ownerId = 'de';
+    const owner = () => agency.workload().find((a) => a.id === ownerId);
+
+    // (a) A raise past the ceiling is refused, and the patch changes nothing.
+    const owned = agency.createTask({ title: 'Estimate over ceiling', phase: 'Development', role: 'database_engineer', estimateHours: 4 });
+    const ownedAssign = agency.assignTask(owned.id, ownerId);
+    check('the task under test is owned', ownedAssign.ok === true, JSON.stringify(ownedAssign));
+    const ceiling = owner().capacityHours;
+    const raised = agency.updateTask(owned.id, { estimateHours: ceiling + 1 }, CALLER);
+    check('a raise past the ceiling is refused',
+      raised.ok === false && raised.reason === 'insufficient_capacity', JSON.stringify(raised));
+    const afterRaise = agency.state().tasks.find((x) => x.id === owned.id);
+    check('the refused patch left the estimate alone',
+      !!afterRaise && afterRaise.estimateHours === 4, afterRaise && String(afterRaise.estimateHours));
+
+    // The refusal reads like assignTask's: same reason, same agent, same hours.
+    const tooBig = agency.createTask({ title: 'Assign past the ceiling', phase: 'Development', role: 'database_engineer', estimateHours: ceiling + 1 });
+    const refusedAssign = agency.assignTask(tooBig.id, ownerId);
+    check('the refusal carries the agentId and freeHours assignTask returns',
+      refusedAssign.ok === false && refusedAssign.reason === raised.reason &&
+      refusedAssign.agentId === raised.agentId && refusedAssign.freeHours === raised.freeHours,
+      JSON.stringify({ update: raised, assign: refusedAssign }));
+
+    // (b) A raise that still fits the owner's remaining hours is applied.
+    const room = owner();
+    const fits = room.capacityHours - room.loadHours + 4;
+    const fitted = agency.updateTask(owned.id, { estimateHours: fits }, CALLER);
+    const afterFit = agency.state().tasks.find((x) => x.id === owned.id);
+    check('a raise that still fits the owner is applied',
+      fitted.ok === true && !!afterFit && afterFit.estimateHours === fits &&
+      afterFit.points === Math.max(1, Math.round(fits / 4)),
+      JSON.stringify({ ok: fitted.ok, hours: afterFit && afterFit.estimateHours, points: afterFit && afterFit.points }));
+
+    // (c) Lowering an estimate is never a capacity claim.
+    const lowered = agency.updateTask(owned.id, { estimateHours: 2 }, CALLER);
+    const afterLower = agency.state().tasks.find((x) => x.id === owned.id);
+    check('lowering an estimate always succeeds',
+      lowered.ok === true && !!afterLower && afterLower.estimateHours === 2, JSON.stringify(lowered));
+
+    // (d) An unowned task carries no capacity claim.
+    const unowned = agency.createTask({ title: 'Unowned estimate', phase: 'Development', role: 'database_engineer', estimateHours: 4 });
+    const unownedPatch = agency.updateTask(unowned.id, { estimateHours: ceiling + 1 }, CALLER);
+    const afterUnowned = agency.state().tasks.find((x) => x.id === unowned.id);
+    check('an unowned task is not blocked by the ceiling',
+      unownedPatch.ok === true && !!afterUnowned && afterUnowned.estimateHours === ceiling + 1,
+      JSON.stringify(unownedPatch));
+  }).then(() => {
     console.log('--- metrics derive from real task data ---');
     const m = agency.metrics();
     check('lead time has samples', m.leadTime.samples >= 0);
