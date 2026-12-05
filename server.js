@@ -1110,7 +1110,6 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
       // Still read the budget for the prompt's report; enforcement is waived.
       tb = await checkTokenBudget();
     }
-    if (tb === undefined) tb = await checkTokenBudget();
     // The hourly cap limits *new* autonomous starts. A tick that was already
     // queued represents work that was supposed to happen, so it is not blocked
     // by the cap — otherwise queued work can never drain.
