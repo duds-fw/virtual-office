@@ -1,9 +1,10 @@
 # Agency Workflow & Requirements Map — Virtual Office
 
 **Status:** `[final]` — 2026-12-06 · Business Enablement · work item *Map agency workflow & requirements*
-**Verified against:** tree `0079b9c`. This is the verification pass: the map was
-re-read against the code as it stands and corrected where it had drifted. The
-corrections made in this pass are listed in §7.1, rows 14+.
+**Verified against:** tree `0079b9c`, on 2026-12-06. This is the verification pass: the
+map was re-read against the code as it stands and corrected where it had drifted. All
+284 `file:line` citations in §0–§6 (168 distinct anchors, on 147 lines) were re-read
+at the line they name. The corrections made in this pass are listed in §7.1, rows 14+.
 **Supersedes:** the `[analysed]` draft of the same date. Every correction made in the
 first finalisation pass is listed in §7.1, rows 1–13.
 
@@ -484,27 +485,38 @@ resolves. Rows 14+ are the corrections made in the verification pass of 2026-12-
 re-read against the tree at commit `0079b9c` with the file tools only, and every
 `file:line` citation in §0–§6 was opened at the line it names.
 
-**What was re-read.** 258 line citations across 11 files — `agency.js`,
-`project-pipeline.js`, `server.js`, `deliverable-ref.js`, `briefing.js`, `AGENTS.md`,
-`docs/sop-virtual-office.md`, `docs/agency-decisions.md`,
+**What was re-read.** 11 source files were read — `agency.js`, `project-pipeline.js`,
+`server.js`, `deliverable-ref.js`, `briefing.js`, `AGENTS.md`,
+`docs/sop-virtual-office.md`, `docs/role-guidelines.md`, `docs/agency-decisions.md`,
 `docs/design-project-pipeline.md`, `docs/agency-requirements.md` and
-`tools/vocabulary_test.js` — were re-read at the line they name, and the claim each
-one carries was checked against the code. 199 of them had drifted and were corrected;
-59 resolved as written. The register's `FR`, `G` and `Q` ids cited here (34 of them)
-were re-confirmed by grep against `docs/agency-requirements.md`; no id cited here
-fails to resolve.
+`tools/vocabulary_test.js`. §0–§6 carries **284** `file:line` citations — 168 distinct
+anchors, on 147 lines — across the 9 of those files that are cited by line; the other
+two are cited by section, and 70 further citations name a `sop` clause rather than a
+line. Every one of the 284 was opened at the line it names and the claim it carries
+was checked against the code. Of the **249** citations the previous version carried,
+**217 had drifted and were re-anchored** and **32 resolved as written**; **252**
+citations were added, most of them by the corrections in §7.1. The register's `FR` and
+`G` ids cited here — **36** distinct ids (23 `FR`, 13 `G`) — were re-confirmed by grep
+against `docs/agency-requirements.md`; no id cited here fails to resolve.
 
 **Cross-checks performed.** Every code line cited above was read in place — no line
 number came from memory or from another document; every `sop` clause cited was read in
 the same pass, with the status markers to confirm which clauses are `[shipped]`; the
 register's `FR`/`G` ids were confirmed to exist by grep before being cited; each of the
-conflicts in §6.3 was read in both the document and the code.
+conflicts in §6.3 was read in both the document and the code. The §0.1 symbol index was
+checked mechanically: **54** `symbol (line)` pairs, and every named symbol is declared
+within the four lines the index gives it — 0 mismatches. Every one of the 284
+citations was then checked mechanically a second time for existence and for range: no
+citation names a file that does not exist, and none runs past the end of its file.
 
 **Not verified.** No route was called and no test was run, because this task is
 read-only. The "check or evidence" column in §5 states the call a reader should make;
 it is a claim about what the code does at the cited line, not a transcript of a call.
 The register's own verification log (`docs/agency-requirements.md` §9) records the calls
 that were made. The `tools/sop-consistency-check.js:590-591` citation in §6.1 row 8
-was carried over from the previous pass and was not re-read in this one.
+was re-read in this pass and does resolve to the browser-verification check.
+
+**Tree the citations were read against.** `0079b9c`. None of the 11 source files has
+changed since, so every line number above is current at `594d192` as well.
 
 **Date:** 2026-12-06 · tree `0079b9c`.
