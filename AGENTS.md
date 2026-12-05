@@ -102,6 +102,28 @@ and will overwrite your edit.
 - `POST /api/client/decision` — raise a strategic decision for the owner
 - `POST /api/client/notify` — send a plain-text message to the owner channel (Telegram); body `{ "text": "..." }` (max 4000 chars). Used to report completed work or status to the owner.
 
+Autonomy — the office's own throttle, its usage and its kill switch. Every
+`POST` here needs the `control` scope, which only the roster roles
+`devops_sre` and `orchestrator_lead` carry; the reads are open to every
+authenticated caller.
+- `GET /api/autonomy/budget` — the autonomy limits: the daily step cap, the
+  hourly tick cap, the concurrency cap, the stale-session age, the per-role
+  token budget
+- `POST /api/autonomy/budget` — scope `control`; apply new autonomy limits.
+  Body keys `dailyTokenBudget`, `maxStepsPerDay`, `maxTicksPerHour`,
+  `maxConcurrentRuns`, `staleSessionMinutes`, `roleTokenBudget`, `intervalMs`
+  — each a positive number, `intervalMs` at least 60000; answers the limits
+  it applied and the whole budget
+- `GET /api/autonomy/status` — the kill switch, the day's usage and the live runs
+- `POST /api/autonomy/reap` — scope `control`; reap the goal runs whose
+  session is stale or finished; answers how many were reaped
+- `POST /api/autonomy/tick` — scope `control`; run one tick; answers `423`
+  with `{ "reason": "stopped" }` while the kill switch is armed
+- `POST /api/autonomy/stop` — scope `control`; arm the kill switch so every
+  tick is refused; answers `{ "stopped": true }`
+- `POST /api/autonomy/start` — scope `control`; clear the kill switch so ticks
+  run again; answers `{ "stopped": false }`
+
 ## Rules for the work itself
 - **Do not restart OpenCode.** A restart aborts every running subagent and
   drops the caller's in-flight command. If a service must be restarted, say so

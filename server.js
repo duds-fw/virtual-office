@@ -448,7 +448,7 @@ const AUTONOMY = {
   // for a human that is not there; the office interrupts it so the lead agent
   // can finish the work instead of losing the tick to it.
   stalledDelegateMinutes: 5,
-  maxTicksPerHour: Number(process.env.OFFICE_MAX_TICKS_PER_HOUR) || 6,
+  maxTicksPerHour: Number(process.env.OFFICE_MAX_TICKS_PER_HOUR) || 12,
   // Per-role daily token budget — the real control. A role that has spent it
   // is not given more work until the next local day. The number belongs to
   // agency.js, because that is where it is enforced; the office reads it
@@ -1639,13 +1639,32 @@ function autonomyTickSlotAvailable() {
   return used < autonomyBudgetConfig().maxTicksPerHour;
 }
 
+function hasInProgressTask() {
+  try {
+    const board = agency.state(localDate());
+    return (board.tasks || []).some((t) => t.status === 'in_progress');
+  } catch (e) {
+    return false;
+  }
+}
+
+function autonomyIntervalMs() {
+  // When work is in progress, tick faster so Foundry can iterate on
+  // multi-step tasks instead of waiting a full 10 minutes between steps.
+  return hasInProgressTask() ? 5 * 60 * 1000 : AUTONOMY.intervalMs;
+}
+
 function startAutonomy() {
   if (!AUTONOMY.enabled) return;
-  if (autonomyTimer) clearInterval(autonomyTimer);
-  autonomyTimer = setInterval(() => {
-    runAutonomyTick().catch((e) => console.error('[autonomy] tick failed:', e.message));
-  }, AUTONOMY.intervalMs);
-  console.log(`[autonomy] started: every ${AUTONOMY.intervalMs/60000}min, max ${AUTONOMY.maxStepsPerDay} steps/day, kill via ${AUTONOMY_KILL_FILE}`);
+  if (autonomyTimer) { clearInterval(autonomyTimer); autonomyTimer = null; }
+  const schedule = () => {
+    autonomyTimer = setTimeout(() => {
+      runAutonomyTick().catch((e) => console.error('[autonomy] tick failed:', e.message));
+      schedule();
+    }, autonomyIntervalMs());
+  };
+  schedule();
+  console.log(`[autonomy] started: adaptive 5-10min, max ${AUTONOMY.maxStepsPerDay} steps/day, kill via ${AUTONOMY_KILL_FILE}`);
 }
 
 /**

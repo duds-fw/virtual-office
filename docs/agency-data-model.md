@@ -170,7 +170,7 @@ Created by `createTask` (`agency.js:1854-1902`), patched by `updateTask`
 | `acceptanceStatus`, `blockedReason` | enum, string \| null | `updateTask`, `applyStatusTransition`, `setTaskStatus` | `acceptanceStatus` ∈ `pending, accepted, changes_requested`, and a verdict other than `pending` needs an acceptor who is not the executor (`agency.js:2883-2901`); `blockedReason` is set when blocked and cleared on any other status (`agency.js:2373-2380`) |
 | `createdAt`, `startedAt`, `completedAt`, `dueAt` | ms \| null | `createTask`, `setTaskStatus`, `advanceTask` | `startedAt` on entry to `in_progress` (`agency.js:2346`); `completedAt` on close (`agency.js:2068, 2312`); `dueAt` = sprint end (`agency.js:1893`) |
 | `defect`, `defectAt` | boolean, ms | `markDefect` | written when the review lane sends the work back — the `changes_requested` move of `applyStatusTransition` (`agency.js:2315-2319`) and the PATCH route that sets `acceptanceStatus` to `changes_requested` (`agency.js:2985-2992`); the flag is sticky, a later acceptance does not clear it. `metrics` counts it (`agency.js:2688, 2728`) |
-| `decisionId` | string | **no writer** | read by `answerDecision` (`agency.js:3141`); nothing sets it, so the effect report of an answered decision never names a task |
+| `decisionId` | string \| null | `raiseDecision` | written when a decision names a task — the id the engine minted (`agency.js:3438`), never one the caller put in the request body — and read by `answerDecision` (`agency.js:3476`), so the effect report of an answered decision names the tasks it touched. A decision that names no task writes nothing. `createTask` seeds the field as `null` (`agency.js:2035`) |
 
 **What a patch may write.** `updateTask` reads exactly these keys:
 `estimateHours`, `projectId` (must equal the task's own, else
@@ -600,10 +600,13 @@ means `docs/design-project-pipeline.md`; a **D-number** is a decision in
     `agency.js:1058-1065`). Regression cases:
     `tools/agency_state_merge_test.js`, "another writer's lesson" and
     "another writer's agent session".
-11. **`decisionId` is read but never written.** `answerDecision` reads
-    `t.decisionId` (`agency.js:3141`) to name the tasks a decision touched, but
-    no code path sets it, so the effect report of an answered decision never
-    names a task. `defect` used to be in this list and was fixed on
+11. **`decisionId` is read and written** (fixed 2026-12-06). `answerDecision`
+    reads `t.decisionId` (`agency.js:3476`) to name the tasks a decision
+    touched, and `raiseDecision` now writes it on the task the decision names
+    (`agency.js:3438`) — the id the engine minted, so a caller cannot point a
+    task at a decision that does not exist. A decision that names no task
+    writes nothing. The harness is `tools/decision_task_test.js`.
+    `defect` used to be in this list and was fixed on
     2026-11-10: it is written when the review lane sends the work back
     (`markDefect`, `agency.js:2297-2300`), and `metrics` reports the count and
     the rate per sprint (`agency.js:2662-2672, 2688, 2728`).

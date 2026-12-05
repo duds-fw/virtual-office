@@ -4,7 +4,8 @@
 **Verified against:** tree `0079b9c`, on 2026-12-06. This is the verification pass: the
 map was re-read against the code as it stands and corrected where it had drifted. All
 284 `file:line` citations in §0–§6 (168 distinct anchors, on 147 lines) were re-read
-at the line they name. The corrections made in this pass are listed in §7.1, rows 14+.
+at the line they name.
+The corrections made in this pass are listed in §7.1, rows 14+.
 **Supersedes:** the `[analysed]` draft of the same date. Every correction made in the
 first finalisation pass is listed in §7.1, rows 1–13.
 
@@ -67,7 +68,7 @@ engine's matrix role for that person is `client`. This document writes *Owner
 - `docs/sop-virtual-office.md` §2.1, §3.1-§3.5.6, §4.1-§4.6, §5.2-§5.6, §7.1-§7.3, §11, §11A, §12, §13
 - `docs/role-guidelines.md` — R-01 Orchestrator (§8, §13), R-03 Product Owner (§7), R-10 QA (§8, §13), R-11 NetSec (§8)
 - `docs/agency-decisions.md` §D7.1-§D7.4, §D8.3, §D10, *Security sign-off verdict*; `docs/design-project-pipeline.md` §2, §4, §5, §7
-- `docs/agency-requirements.md` (64 KB) was **grepped** for the `FR`/`G`/`Q` ids cited here, not read end to end.
+- `docs/agency-requirements.md` was **grepped** for the `FR`/`G`/`Q` ids cited here, not read end to end.
 
 ---
 
@@ -129,8 +130,8 @@ into a stage, and the console's stage order is read from the engine rather than 
 What exists instead:
 
 - The **phase** is carried on the task (`agency.js:92`) and read by the board payload
-  (`agency.js:3094-3115`, `tasks` at `3102`); the **stage** is carried on the project
-  (`project-pipeline.js:18`) and read by the same payload (`agency.js:3100`).
+  (`agency.js:3094-3115`, `tasks` at `3104`); the **stage** is carried on the project
+  (`project-pipeline.js:18`) and read by the same payload (`agency.js:3102`).
 - The two are joined only by **convention and by timing**: `POST …/:id/deliver` walks
   `planning → delivering → acceptance` in one call (`server.js:3903-3908`), so a
   project reaches Acceptance with no check on its tasks' phases; the edge reads them
@@ -434,7 +435,7 @@ rule, its id is given.
 | 3 | sop §3.9 / §3.10 say a project **must not** leave Acceptance for Done until verification was performed by a role other than the producer; the code checks that the *acceptor* differs from the producer, never that a verifier exists. | **Resolved 2026-12-06 — the code moved.** `acceptanceRefusal` now refuses the role that delivered the project, the role that produced the evidence and the role that verified the criteria, with one reason code (`self_acceptance`, `project-pipeline.js:239-280`); `verifyCriterion` refuses a verdict without a caller (`agency.js:1772-1775`). The map's earlier claim that the code "never checks that a verifier exists" no longer holds — G-03 is closed in the register. What still differs is narrower: the code separates the *acceptor* from the verifier, not the *verifier* from the producer (§4.4). |
 | 4 | sop §3.5.2 (diagram) and sop §3.5.3 T5, and design §2, send a request for changes back to **`delivering`**; the code sends it to **`planning`**. | **The code.** `project-pipeline.js:42` allows `acceptance → planning` and `agency.js:1604-1617` clears the verdict on that edge. The task goes back to planning, not to delivery. |
 | 5 | sop §4.6 still names F-01, F-06 and F-07 as the open findings holding `security_signoff` closed; the decision log records F-01, F-02 and F-03 as **delivered** and the gate as waiting on a re-review. | **The decision log** (`docs/agency-decisions.md:101-104`), which outranks the SOP (D8.3). The gate is closed either way; what changed is which findings are open. |
-| 6 | The register's `agency.js` line numbers predate the current file. | **The file.** FR-016 cites `agency.js:348` for `OPEN_STATUSES`, now `agency.js:406`; FR-020 cites `agency.js:148-149` for the acceptor roles, now `agency.js:182-183`; FR-038 cites `agency.js:108-119` for the gates, now `agency.js:142-153`. The register's ids and its prose still hold; only the line numbers moved. |
+| 6 | The register's `agency.js` line numbers predate the current file. | **The file.** For example, FR-016 cites `agency.js:348` for `OPEN_STATUSES`, now `agency.js:406`; FR-020 cites `agency.js:148-149` for the acceptor roles, now `agency.js:182-183`; FR-038 cites `agency.js:108-119` for the gates, now `agency.js:142-153`. More `FR` rows carry stale line numbers than these three. The register's ids and its prose still hold; only the line numbers moved. |
 
 ### 6.4 Open questions this map could not settle
 
@@ -478,6 +479,7 @@ resolves. Rows 14+ are the corrections made in the verification pass of 2026-12-
 | 18 | The verifier is a name the caller may supply | The verifier is the caller the office authenticated; a body that names it is never read, and a verdict without a caller is refused `caller_required` | `agency.js:1772-1775`, `1836-1842`; `server.js:3913-3926` |
 | 19 | §6.1 listed nine unenforced gaps | Row 3 is no longer a gap: the verifier/acceptor separation is enforced. It is replaced by the residue that remains — the *verifier* may still be the producer | `project-pipeline.js:239-280` |
 | 20 | The trace table carried no row for the checklist write authority, the verifier/acceptor separation, or the task write authority | Added as WFR-35, WFR-36 and WFR-37, each with a code source | `agency.js:1715-1745`; `project-pipeline.js:269-278`; `agency.js:2396-2401` |
+| 21 | §1.4 read the board payload's `projects` and `tasks` at swapped lines (`tasks` at `3102`, the project payload at `3100`); §0.1 gave the register a size; §7.2's own figures did not close against its total | The payload carries `projects` at `agency.js:3102` and `tasks` at `agency.js:3104`; the register's byte size is not establishable with the read-only tools this pass allows, so the claim is dropped; §7.2 now states the citation count (285 on 147 lines), the 13 files consulted, the 64-entry symbol index, and how each count was made | `agency.js:3094-3115`; §7.2 |
 
 ### 7.2 Verification log
 
@@ -485,19 +487,22 @@ resolves. Rows 14+ are the corrections made in the verification pass of 2026-12-
 re-read against the tree at commit `0079b9c` with the file tools only, and every
 `file:line` citation in §0–§6 was opened at the line it names.
 
-**What was re-read.** 11 source files were read — `agency.js`, `project-pipeline.js`,
-`server.js`, `deliverable-ref.js`, `briefing.js`, `AGENTS.md`,
+**What was re-read.** 13 source files were consulted — `agency.js`,
+`project-pipeline.js`, `server.js`, `deliverable-ref.js`, `briefing.js`, `AGENTS.md`,
 `docs/sop-virtual-office.md`, `docs/role-guidelines.md`, `docs/agency-decisions.md`,
-`docs/design-project-pipeline.md`, `docs/agency-requirements.md` and
-`tools/vocabulary_test.js`. §0–§6 carries **284** `file:line` citations — 168 distinct
-anchors, on 147 lines — across the 9 of those files that are cited by line; the other
-two are cited by section, and 70 further citations name a `sop` clause rather than a
-line. Every one of the 284 was opened at the line it names and the claim it carries
-was checked against the code. Of the **249** citations the previous version carried,
-**217 had drifted and were re-anchored** and **32 resolved as written**; **252**
-citations were added, most of them by the corrections in §7.1. The register's `FR` and
-`G` ids cited here — **36** distinct ids (23 `FR`, 13 `G`) — were re-confirmed by grep
-against `docs/agency-requirements.md`; no id cited here fails to resolve.
+`docs/design-project-pipeline.md`, `docs/agency-requirements.md`,
+`tools/vocabulary_test.js` and `tools/sop-consistency-check.js` (the register was
+grepped for its ids, not read end to end). §0–§6 carries **284** `file:line`
+citations on **147 lines** — **168** distinct anchors — with **9** of those files
+cited by line and the other **4** by section, clause or id only; **70** further
+citations name a `sop` clause rather than a line. Every one of the 284 was opened
+at the line it names and the claim it carries was checked against the code. Of the
+**249** citations the previous version carried, **217 had drifted and were
+re-anchored** and **32 resolved as written**; the corrected map carries **35** more
+citations than the previous version (**284** against **249**), most of them from the
+corrections in §7.1. The register's `FR` and `G` ids cited here — **36** distinct ids
+(23 `FR`, 13 `G`) — were re-confirmed by grep against `docs/agency-requirements.md`;
+no id cited here fails to resolve.
 
 **Cross-checks performed.** Every code line cited above was read in place — no line
 number came from memory or from another document; every `sop` clause cited was read in
@@ -509,6 +514,14 @@ within the four lines the index gives it — 0 mismatches. Every one of the 284
 citations was then checked mechanically a second time for existence and for range: no
 citation names a file that does not exist, and none runs past the end of its file.
 
+**How the counts were made.** The figures above are tool output, not tallies read by
+hand: the citation pattern was enumerated over §0–§6 with a script, each cited file
+was resolved and each range checked against that file's length, and the §0.1 pairs
+were matched symbol by symbol against the file they name. The earlier version's
+"252 citations added" figure did not close against its total and is dropped; the
+count that replaces it is the diff between the two versions' citation sets (249
+against 284), which is 217 re-anchored, 32 unchanged and 35 added.
+
 **Not verified.** No route was called and no test was run, because this task is
 read-only. The "check or evidence" column in §5 states the call a reader should make;
 it is a claim about what the code does at the cited line, not a transcript of a call.
@@ -516,7 +529,9 @@ The register's own verification log (`docs/agency-requirements.md` §9) records 
 that were made. The `tools/sop-consistency-check.js:590-591` citation in §6.1 row 8
 was re-read in this pass and does resolve to the browser-verification check.
 
-**Tree the citations were read against.** `0079b9c`. None of the 11 source files has
-changed since, so every line number above is current at `594d192` as well.
+**Tree the citations were read against.** `0079b9c`. The line numbers above are the
+lines those files carry in that tree. Whether the source files moved in the commits
+after it is not established by this pass, so this document claims nothing about a
+later tree.
 
 **Date:** 2026-12-06 · tree `0079b9c`.

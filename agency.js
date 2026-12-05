@@ -2032,6 +2032,7 @@ function createTask({ title, projectId, sprintId, phase, role, estimateHours, ow
     status: 'backlog',
     gates: {},
     blockedReason: null,
+    decisionId: null,
     createdAt: Date.now(),
     startedAt: null,
     completedAt: null,
@@ -3427,8 +3428,14 @@ function raiseDecision({ question, context, options, taskId, projectId, sprintId
     createdAt: Date.now(),
     expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
   };
+  // The decision names the task it changes, and the task carries the decision
+  // that changed it. The id written is the one minted here — never a value the
+  // caller supplied — so the effect report of an answered decision can name
+  // the task the decision touched.
+  const named = rec.taskId ? (d.tasks || []).find((t) => t.id === rec.taskId) : null;
   decisions.unshift(rec);
   if (decisions.length > 100) decisions.length = 100;
+  if (named) named.decisionId = rec.id;
   logActivity('Orchestrator', `raised decision ${id} for the owner: ${rec.question.slice(0, 80)}`);
   save();
   return rec;

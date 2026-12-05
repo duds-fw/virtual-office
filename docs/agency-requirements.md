@@ -439,7 +439,8 @@ The code-versus-design disagreements are already enumerated in
 target, the missing delivery type, the deliverable shape, the evidence rule
 direction, the stricter P3, stage ownership for stages 1–4, delivery assembly,
 capacity scope, planning role derivation, the unmerged collections, the
-never-written `defect` and `decisionId` fields, and the seeded project's legacy
+never-written `defect` field (written since 2026-11-10), the `decisionId`
+field (written since 2026-12-06), and the seeded project's legacy
 status (`docs/agency-data-model.md:338-410`). What follows are **requirements**
 gaps that document does not already name.
 
