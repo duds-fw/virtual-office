@@ -78,9 +78,13 @@ verdict, and a rule needs an independent validation and a passing verdict before
 
 ## Defects reported this tick (not hidden, not repaired)
 
-1. **Both open positions are marked at their entry price.** `avgPriceIdr == priceIdr` and unrealised P&L is
-   exactly 0 on both legs, so the book shows no open loss on a Monero instrument whose last session fell
-   21.42%. The marks are 2026-12-04 closes, two days old. The owner brief says so in plain words.
+1. **Both open positions are marked at their entry price, and that is correct.** `avgPriceIdr == priceIdr` and
+   unrealised P&L is exactly 0 on both legs because both were entered at the 2026-12-04 close (GLD
+   6,385,572.37 IDR on a 346.91 close; XMRUSD 5,168,869.67 IDR on a 280.81 close, filled 2026-12-05
+   10:27 WIB) and no session has closed since. XMRUSD's −21.42% session fell *before* the entry, so no
+   loss is concealed and no open result is observable yet. The real limitation is that every price behind
+   the desk's decisions is two days old. An earlier version of this checkpoint called the mark a concealed
+   loss on a falling instrument; that was wrong and is corrected here and in `brief-2026-12-06.md`.
 2. **Ten data-integrity defects** are carried in `data-check-2026-12-06.md`: refusals carry no rule id, no
    threshold, no evaluated-value field and no evaluation timestamp; GC is a 7-key stub row while the other 28
    carry 22 keys; the top-level `gaps` register is empty while 22 rows report non-zero missing sessions;
