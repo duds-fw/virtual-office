@@ -2,10 +2,10 @@
 
 **Task:** "Design office board & workload panels" · Design phase · role `ux` (`ui_ux_designer`).
 **Deliverable:** this document only — no console, CSS, state or service change ships here.
-**Date:** 2026-12-05. **Bar:** WCAG 2.2 Level AA (`docs/role-guidelines.md:741`).
+**Date:** 2026-12-05; **re-read and corrected 2026-12-06 against the tree at commit `0079b9c`**. **Bar:** WCAG 2.2 Level AA (`docs/role-guidelines.md:741`).
 **Supersedes:** `docs/design-office-board-workload-panels.md` (2026-11-09). Read alongside `docs/office-board-workload-panels-spec-2026-12-05.md` (as-built record) and `docs/proj-office-build-board-workload-design.md` (build spec); neither is rewritten here.
 
-Every claim below was re-read against the code on 2026-12-05 in `/home/opencode/virtual-office`. Citations are `file:line` in that tree. Where a number the panels want does not exist in the API, §6 names the gap and the route change it needs. No browser was run for this document — it is a design; §7 states how every claim is proved later, in the implementation.
+Every claim below was re-read against the code in `/home/opencode/virtual-office`. Citations are `file:line` in that tree. The design was first read against the code on 2026-12-05; on **2026-12-06** every citation was re-read against the tree at commit **`0079b9c`**, and the ones that had drifted were corrected — §7 closes with what that pass re-read and what it could not. Where a number the panels want does not exist in the API, §6 names the gap and the route change it needs. No browser was run for this document — it is a design; §7 states how every claim is proved later, in the implementation.
 
 ---
 
@@ -33,9 +33,9 @@ The console **already renders both panels**. This is a redesign of shipped surfa
 
 Three facts the panels depend on, each easy to get wrong:
 
-- **The board's row set is "not closed", not "open".** The engine's open group is `['ready','in_progress','review']` (`agency.js:375`), so a filter on "open" silently drops every backlog and blocked task (`public/app.js:1216-1217`).
-- **The console owns no status name.** Lane membership, tones and groups come from the engine's vocabulary (`agency.js:3243-3302`; carried at `public/model.js:200-209`); the console maps a tone to a class and nothing else (`public/app.js:1110-1120`).
-- **The engine publishes the status *groups*, including a one-member `cancelled` group** (`agency.js:3273-3284`: `done: [done]`, `cancelled: [cancelled]`, `blocked: [blocked]`, `review: [review]`, `ready: [ready]`, `closed: [done, cancelled]`, `open`, `working`). The console exposes them as `m.doneStatuses`, `m.cancelledStatuses`, `m.blockedStatuses`, `m.reviewStatuses`, `m.readyStatuses`, `m.closedStatuses`, `m.openStatuses`, `m.workingStatus` (`public/model.js:202-209`, `:582-589`). **No lane may name a status the console invented.**
+- **The board's row set is "not closed", not "open".** The engine's open group is `['ready','in_progress','review']` (`agency.js:406`), so a filter on "open" silently drops every backlog and blocked task (`public/app.js:1216-1217`).
+- **The console owns no status name.** Lane membership, tones and groups come from the engine's vocabulary (`agency.js:3571-3629`; carried at `public/model.js:200-209`); the console maps a tone to a class and nothing else (`public/app.js:1110-1120`).
+- **The engine publishes the status *groups*, including a one-member `cancelled` group** (`agency.js:3601-3612`: `done: [done]`, `cancelled: [cancelled]`, `blocked: [blocked]`, `review: [review]`, `ready: [ready]`, `closed: [done, cancelled]`, `open`, `working`). The console exposes them as `m.doneStatuses`, `m.cancelledStatuses`, `m.blockedStatuses`, `m.reviewStatuses`, `m.readyStatuses`, `m.closedStatuses`, `m.openStatuses`, `m.workingStatus` (`public/model.js:202-209`, `:582-589`). **No lane may name a status the console invented.**
 
 ---
 
@@ -47,7 +47,7 @@ The board becomes a **lane track**: six lanes side by side, in the order the off
 
 | lane | membership (engine vocabulary) | heading text source |
 |---|---|---|
-| `backlog` | every status in `m.statuses` (`public/model.js:188`) in none of `m.openStatuses`, `m.workingStatus`, `m.readyStatuses`, `m.reviewStatuses`, `m.blockedStatuses`, `m.doneStatuses`, `m.cancelledStatuses` — today exactly `backlog` (`agency.js:402`) | those status names, joined |
+| `backlog` | every status in `m.statuses` (`public/model.js:188`) in none of `m.openStatuses`, `m.workingStatus`, `m.readyStatuses`, `m.reviewStatuses`, `m.blockedStatuses`, `m.doneStatuses`, `m.cancelledStatuses` — today exactly `backlog` (`agency.js:433`) | those status names, joined |
 | `ready` | `m.readyStatuses` (`public/model.js:209`) | `m.readyStatuses`, joined |
 | `in_progress` | `m.workingStatus` (`public/model.js:203`) | `m.workingStatus` |
 | `review` | `m.reviewStatuses` (`public/model.js:208`) | `m.reviewStatuses`, joined |
@@ -56,30 +56,30 @@ The board becomes a **lane track**: six lanes side by side, in the order the off
 
 A group that ever holds more than one status lists them joined by `, ` in the heading and holds the cards of all of them. The `backlog` lane is derived, not read: it is whatever is left over, so an engine that publishes a `backlog` group later moves that status out of this lane with no console change.
 
-`cancelled` is **not** a lane. The engine publishes it as its own single-status group (`agency.js:3280`), so the board renders it as a separate collapsed disclosure, `Cancelled (N)`, below the lane track, each card carrying its own status pill. Nothing is ever shown under the heading of a status it does not hold.
+`cancelled` is **not** a lane. The engine publishes it as its own single-status group (`agency.js:3608`), so the board renders it as a separate collapsed disclosure, `Cancelled (N)`, below the lane track, each card carrying its own status pill. Nothing is ever shown under the heading of a status it does not hold.
 
 Each lane is a `<section class="fd-board-lane">` whose `<h3>` carries the **engine's status name verbatim** and its count: `<h3><span class="fd-lane-name">backlog</span> <span class="fd-count">4</span></h3>`. The console renames nothing (D9); the visual capitalisation is CSS `text-transform`, so the accessible name stays the engine's word.
 
-**Order inside a lane.** One rule, `createdAt` ascending (`public/app.js:1222`), except the `done` lane, which sorts by `completedAt` descending (falling back to `createdAt`) because the newest delivery is the one the reader wants first. `completedAt` is on the task record (`agency.js:1892`, written at `agency.js:2068`).
+**Order inside a lane.** One rule, `createdAt` ascending (`public/app.js:1222`), except the `done` lane, which sorts by `completedAt` descending (falling back to `createdAt`) because the newest delivery is the one the reader wants first. `completedAt` is on the task record (`agency.js:2037`, written at `agency.js:2230`).
 
 **The lane track scrolls horizontally** on desktop and tablet: `overflow-x: auto` with `scroll-snap-type: x proximity`. The console already scrolls a row of pills this way (`.fd-pills`, `public/app.css:746`); `scroll-snap-type` is **new** — no rule in `public/app.css` sets it today. At ≤ 560 px (`public/app.css:763`) the track becomes a vertical stack of lane sections in lane order, so no lane is hidden behind a scroll on a phone.
 
 ### 3.2 The task card — fields and where each comes from
 
-Every field is read from the board payload the live poll already delivers: `GET /api/opencode/live` → `data.agency` = `agency.state(localDate())` (`server.js:3056`, `server.js:2994`, `agency.js:2810-2831`), held by the console as `state.board` (`public/app.js:350`). `GET /api/agency/state` (`server.js:3410-3413`) returns the identical payload for a direct read; **the panel does not make that second request.**
+Every field is read from the board payload the live poll already delivers: `GET /api/opencode/live` → `data.agency` = `agency.state(localDate())` (`server.js:3050-3056`, `server.js:2988`, `agency.js:3094-3115`), held by the console as `state.board` (`public/app.js:350`). `GET /api/agency/state` (`server.js:3404-3407`) returns the identical payload for a direct read; **the panel does not make that second request.**
 
 | card field | source — API path | rendering |
 |---|---|---|
 | title | `state.board.tasks[].title` | `.fd-row-title`, `esc()`d, `trimText(t.title, 64)` with the full text in the `title` attribute (`public/app.js:1178-1181`, `:1252`) |
 | phase | `state.board.tasks[].phase` | `.fd-board-phase.is-<slug>`; the slug is derived, never authored (`public/app.js:1123-1125`) |
-| status | `state.board.tasks[].status` | `.fd-pillbadge` whose tone comes from `state.vocab.taskStatusTones[status]` (`agency.js:3251`) via `m.statusTones` (`public/model.js:189`) |
+| status | `state.board.tasks[].status` | `.fd-pillbadge` whose tone comes from `state.vocab.taskStatusTones[status]` (`agency.js:3579`) via `m.statusTones` (`public/model.js:189`) |
 | project | `state.board.tasks[].projectId` → `m.projects[].name` (`public/model.js:325`) | a `.fd-row-sub` line — the office runs several projects at once and today's flat list names only the active project in its head (`public/app.js:1271-1272`) |
 | owner | `state.board.tasks[].ownerId` → `state.board.roster[].name` via `m.agentById` (`public/model.js:417`), else the literal `unassigned` | facts line (`public/app.js:1229-1230`) |
 | estimate / points | `state.board.tasks[].estimateHours`, `state.board.tasks[].points` | facts line, `Nh` / `Npt` (`public/app.js:1243-1248`) |
 | due | `state.board.tasks[].dueAt` | chip, `dateLabel()` (`public/app.js:106-110`, `:1236`) |
 | acceptance | `state.board.tasks[].acceptanceStatus` (`accepted` / `changes_requested`) | chip (`public/app.js:1237-1238`) |
 | deliverable | `state.board.tasks[].deliverable` | tick glyph; presence only, never the `ref` path (`public/app.js:1239`) |
-| gate | `state.vocab.gates[]` matched on `gate.phase === t.phase` (`agency.js:3259-3264`) plus `state.board.tasks[].gates[gate.id]`, shown while that value is not `approved` | badge with the published `label` and the shield glyph (`public/app.js:1163-1166`, `:1233-1234`) |
+| gate | `state.vocab.gates[]` matched on `gate.phase === t.phase` (`agency.js:3587-3592`) plus `state.board.tasks[].gates[gate.id]`, shown while that value is not `approved` | badge with the published `label` and the shield glyph (`public/app.js:1163-1166`, `:1233-1234`) |
 | blocked reason | `state.board.tasks[].blockedReason` | a danger line under the facts, trimmed to 72 (`public/app.js:1254`) |
 | blocked age | the open escalation (`state.board.escalations[]` with no `resolvedAt`) whose `taskId` matches, and its `blockedSince` | `.fd-board-age` chip via `ageLabel()` (`public/app.js:1134-1143`, `:1241-1242`) |
 
@@ -104,13 +104,13 @@ The stale note measures the **console's reachability**, not the board's freshnes
 
 ### 3.4 The refresh rule — what the panel does when the revision is unchanged
 
-The board is served by revision. The console names the revision it holds (`public/app.js:341-343`, `state.boardRev` at `public/app.js:139`); the office sends the board only when the revision has moved (`wantsBoard`, `server.js:2889-2893`, called at `server.js:2994`). The console then keeps the board it has (`public/app.js:349-356`). `render()` replaces `#fdContent.innerHTML` wholesale on every poll (`public/app.js:1843-1858`), which destroys the lane track's scroll offset, the disclosure state and the keyboard focus. The rules that follow:
+The board is served by revision. The console names the revision it holds (`public/app.js:341-343`, `state.boardRev` at `public/app.js:139`); the office sends the board only when the revision has moved (`wantsBoard`, `server.js:2883-2887`, called at `server.js:2988`). The console then keeps the board it has (`public/app.js:349-356`). `render()` replaces `#fdContent.innerHTML` wholesale on every poll (`public/app.js:1843-1858`), which destroys the lane track's scroll offset, the disclosure state and the keyboard focus. The rules that follow:
 
 1. **An unchanged revision must not blank the panel.** The board stays exactly as it was.
 2. **An unchanged revision must not lose the reader's place.** Three values move out of the DOM and into `state`, and are written back on every render: `state.boardCancelledOpen` (whether the `Cancelled (N)` disclosure is open); `state.boardTrackScroll` (the lane track's `scrollLeft`, read before the re-render and restored after it — restored explicitly, not assumed to survive the move); `state.boardFocusKey` (which control inside the board held focus, restored after the re-render). The panel holds no other state. Today the disclosure's state lives in a DOM attribute and collapses every seven seconds (`public/app.js:2116-2124`).
 3. **A changed revision re-renders once.** The re-render is announced by nothing: see §5.4.
 4. **The panel shows no revision badge and no "updated at" line.** Freshness is the stale note alone, and it is about the console's reachability.
-5. **The office cannot vouch for its board** when there is no board file, so the revision is empty and the board is always sent (`server.js:2890`); the panel receives it like any other board.
+5. **The office cannot vouch for its board** when there is no board file, so the revision is empty and the board is always sent (`server.js:2884`); the panel receives it like any other board.
 
 ### 3.5 Layout and the visual language
 
@@ -161,20 +161,20 @@ One row per owner. Owners are the roster's non-manager agents (`public/app.js:13
 
 | cell | value | source — API path |
 |---|---|---|
-| **owner** | name; `title · matrixRole · status` beneath; the token dot; the current task | `state.board.roster[].name`, `.title`, `.matrixRole` (`agency.js:305-315`); the console's model adds the category icon (`public/model.js:392-395`) and the status word (`public/model.js:381-389`) |
-| **committed** | `14 h of 32 h (44 %)` — committed hours, ceiling and utilisation in one phrase | `state.board.roster[].loadHours` (the engine's sum of `estimateHours` over the open group, `agency.js:1322-1323`, `:375`) and `.capacityHours` (`agency.js:1329`, values at `agency.js:305-315`; capacity is per sprint, two weeks, `agency.js:362`) |
-| **free** | `18 h free` | `state.board.roster[].freeHours` — `max(0, ceiling − committed)`, `agency.js:1330` |
+| **owner** | name; `title · matrixRole · status` beneath; the token dot; the current task | `state.board.roster[].name`, `.title`, `.matrixRole` (`agency.js:336-346`); the console's model adds the category icon (`public/model.js:392-395`) and the status word (`public/model.js:381-389`) — the icon carries no rule of its own today, which is gap **G6** |
+| **committed** | `14 h of 32 h (44 %)` — committed hours, ceiling and utilisation in one phrase | `state.board.roster[].loadHours` (the engine's sum of `estimateHours` over the open group, `agency.js:1358`, `:1364`; the open group is `agency.js:406`) and `.capacityHours` (`agency.js:342`, spread into the roster record at `agency.js:1363`; capacity is per sprint, two weeks, `agency.js:393`) |
+| **free** | `18 h free` | `state.board.roster[].freeHours` — `max(0, ceiling − committed)`, `agency.js:1365` |
 | **open work** | `3 open` | **not published by the engine** — see gap **G1** in §6. The console counts `state.board.tasks[]` by `ownerId` and `m.openStatuses` (`public/model.js:202`, `:245`) |
-| **token state** | the dot, with its tooltip `tokenToday / tokenCapacity` | `state.board.roster[].tokenToday`, `.tokenCapacity`, `.tokenUtilization`, `.tokenExhausted` (`agency.js:1332-1335`) |
-| **current task** | `now: <title>` | `state.board.roster[].activeTaskTitle` (`agency.js:1340`), carried as `m.agents[].currentTask` (`public/model.js:408`) |
+| **token state** | the dot, with its tooltip `tokenToday / tokenCapacity` | `state.board.roster[].tokenToday`, `.tokenCapacity`, `.tokenUtilization`, `.tokenExhausted` (`agency.js:1367-1370`) |
+| **current task** | `now: <title>` | `state.board.roster[].activeTaskTitle` (`agency.js:1375`), carried as `m.agents[].currentTask` (`public/model.js:408`) |
 
-**One number, one source.** Committed hours, ceiling, free hours and the raw utilisation come from the engine's roster record (`state.board.roster[]`); the console's model supplies only what the engine does not: the status word the model computes (`public/model.js:381-389`) and the current task's project (`public/model.js:408-413`). The engine's own status word (`agency.js:1338`) counts token spend as work and would say `working` for an idle agent that spent tokens; the panel shows the model's word, which also reports `blocked` and `review` verbatim — and the two are never shown in the same row.
+**One number, one source.** Committed hours, ceiling, free hours and the raw utilisation come from the engine's roster record (`state.board.roster[]`); the console's model supplies only what the engine does not: the status word the model computes (`public/model.js:381-389`) and the current task's project (`public/model.js:408-413`). The engine's own status word (`agency.js:1373`) counts token spend as work and would say `working` for an idle agent that spent tokens; the panel shows the model's word, which also reports `blocked` and `review` verbatim — and the two are never shown in the same row.
 
-**The utilisation percentage is printed from the raw ratio, not from the clamped one.** `state.board.roster[].utilization` is unclamped (`agency.js:1331`), so an over-capacity row reads `120 %`. The console's model clamps its copy to 0–1 (`public/model.js:402`), so the panel must not use `m.agents[].utilization` to detect over-capacity, and must not print `pctLabel(pct(load / cap))` — `pct()` clamps to 0–100 (`public/model.js:110-112`), which is right for the **bar fill** and wrong for the **printed number**. The fill stays clamped; the number does not.
+**The utilisation percentage is printed from the raw ratio, not from the clamped one.** `state.board.roster[].utilization` is unclamped (`agency.js:1366`), so an over-capacity row reads `120 %`. The console's model clamps its copy to 0–1 (`public/model.js:402`), so the panel must not use `m.agents[].utilization` to detect over-capacity, and must not print `pctLabel(pct(load / cap))` — `pct()` clamps to 0–100 (`public/model.js:110-112`), which is right for the **bar fill** and wrong for the **printed number**. The fill stays clamped; the number does not.
 
-**The free-hours figure is read from the roster, not derived.** `state.board.roster[].freeHours` exists (`agency.js:1330`); the console's model drops it (`public/model.js:390-415` carries a clamped `utilization` and no `freeHours`). See gap **G3** in §6.
+**The free-hours figure is read from the roster, not derived.** `state.board.roster[].freeHours` exists (`agency.js:1365`); the console's model drops it (`public/model.js:390-415` carries a clamped `utilization` and no `freeHours`). See gap **G3** in §6.
 
-The token dot and its tooltip (`public/app.js:1342-1343`) stay in the owner cell. The head total stays `L h of C h (P%)` over the rendered rows plus `N over capacity` (`public/app.js:1371`); the office-wide `m.metrics.utilization.percent` (`agency.js:2710`) is a different population — it counts every role, managers included — and is never the panel's total.
+The token dot and its tooltip (`public/app.js:1342-1343`) stay in the owner cell. The head total stays `L h of C h (P%)` over the rendered rows plus `N over capacity` (`public/app.js:1371`); the office-wide `m.metrics.utilization.percent` (`agency.js:2994`) is a different population — it counts every role, managers included — and is never the panel's total.
 
 ### 4.2 Capacity states
 
@@ -185,15 +185,15 @@ Four states, computed from the raw numbers, not from a clamped ratio. Each state
 | **free** | `committed < 0.7 × ceiling` | default fill (`public/app.css:350-353`) | — |
 | **tight** | `0.7 × ceiling ≤ committed ≤ 0.95 × ceiling` | `.fd-meter.tone-amber` | — |
 | **fully booked** | `0.95 × ceiling < committed ≤ ceiling` | `.fd-meter.tone-amber` | `fully booked`; free reads `0 h` |
-| **over capacity** | `committed > ceiling` | `.fd-meter.tone-danger` (`public/app.css:859`) | `over by N h`; free reads `0 h` (the engine clamps free hours at zero, `agency.js:1330`) |
+| **over capacity** | `committed > ceiling` | `.fd-meter.tone-danger` (`public/app.css:859`) | `over by N h`; free reads `0 h` (the engine clamps free hours at zero, `agency.js:1365`) |
 
-This **changes the shipped `capacityTone()`** (`public/app.js:1151-1160`), whose `ratio > 0.95` test paints an exactly-full row red — while its own comment says "An agent booked to exactly their capacity is fully booked, not over: the tone stays amber" (`public/app.js:1147-1149`). The code contradicts its comment; this design settles it in favour of the comment, because the engine's own definition of over-capacity is `committed > ceiling` (`agency.js:1330-1331`, and `agency.js:2711` where the engine counts the over-allocated agents).
+This **changes the shipped `capacityTone()`** (`public/app.js:1151-1160`), whose `ratio > 0.95` test paints an exactly-full row red — while its own comment says "An agent booked to exactly their capacity is fully booked, not over: the tone stays amber" (`public/app.js:1147-1149`). The code contradicts its comment; this design settles it in favour of the comment, because the engine's own definition of over-capacity is `committed > ceiling` (`agency.js:1365-1366`, and `agency.js:2995` where the engine counts the over-allocated agents).
 
 `capacityHours` of 0 or missing is not a state: there is no meter and the committed cell reads `— capacity n/a` (`public/app.js:1336-1341`).
 
 ### 4.3 Grouping and sort order
 
-Unchanged from the shipped panel: groups are the engine's departments, in the engine's order (`agency.js:3289`; `public/app.js:1312-1326`); inside a group, rows sort by utilisation descending, then name ascending (`public/app.js:1359-1363`). An over-capacity row has the highest ratio in its group, so it is already first — no extra rule is needed, and none is added.
+Unchanged from the shipped panel: groups are the engine's departments, in the engine's order (`agency.js:3617`; `public/app.js:1312-1326`); inside a group, rows sort by utilisation descending, then name ascending (`public/app.js:1359-1363`). An over-capacity row has the highest ratio in its group, so it is already first — no extra rule is needed, and none is added.
 
 ### 4.4 The states the panel must have
 
@@ -221,7 +221,7 @@ The shipped workload row carries about 364 px of fixed columns — `.fd-wl-load`
 ### 5.1 Keyboard paths and focus order
 
 - The lane track is **not** a tab stop per lane: it scrolls with the pointer, the trackpad, or the arrow keys once it has focus. The track is a focusable, labelled scroll region — `role="region"`, `aria-label="Office board lanes"`, `tabindex="0"` — because a scrollable region that cannot be reached by keyboard cannot be scrolled by keyboard (WCAG 2.1.1).
-- The **only** controls in the board panel are the `done` lane's collapse toggle and the `Cancelled (N)` disclosure: real `<button type="button">` elements with `aria-expanded` and `aria-controls` pointing at the list each shows (`public/app.js:1267` for the shipped disclosure; `:2116-2124` for the delegated handler). Enter and Space operate them. Task cards are content, not links, and take no `tabindex`.
+- The **only** controls in the board panel are the `done` lane's collapse toggle and the `Cancelled (N)` disclosure: real `<button type="button">` elements with `aria-expanded` and `aria-controls` pointing at the list each shows (`public/app.js:1266-1268` for the shipped disclosure; `:2116-2124` for the delegated handler). Enter and Space operate them. Task cards are content, not links, and take no `tabindex`.
 - Focus order is the DOM order: page head → board panel (lane track region → `done` toggle → `Cancelled (N)` disclosure) → workload panel (no controls) → Leadership → Escalations → the Orchestrator composer → Standup (`public/app.js:1438-1489`).
 - **Focus survives the poll.** The three values in §3.4 are held in `state`, so the focused control is restored after the re-render. Today the wholesale `#fdContent` replacement (`public/app.js:1843`) destroys it, and the disclosure collapses every seven seconds.
 
@@ -232,7 +232,7 @@ The shipped workload row carries about 364 px of fixed columns — `.fd-wl-load`
 | lane track scroll region | `Office board lanes` | `aria-label` |
 | `done` lane collapse toggle | `done, N tasks, collapsed` / `…, expanded` | the button's text is the engine's status name plus the count; `aria-expanded` carries the state |
 | `Cancelled (N)` disclosure | `cancelled, N tasks, collapsed` / `…, expanded` | as above, with the engine's status name (`m.cancelledStatuses`) |
-| the token dot | `tokens 412 of 800` / `tokens exhausted` | `role="img"` + `aria-label`, because a `title` on an empty `<span>` is not an accessible name (`public/app.js:1352`; the gap is recorded in `docs/office-board-workload-panels-spec-2026-12-05.md` §5) |
+| the token dot | `tokens 412 of 800` / `tokens exhausted` | `role="img"` + `aria-label`, because a `title` on an empty `<span>` is not an accessible name (`public/app.js:1352`; the gap is recorded in `docs/office-board-workload-panels-spec-2026-12-05.md` §8) |
 
 No control in either panel is named by an icon alone, and no control communicates state by colour alone. Every numeric cell in the workload panel is a phrase (`14 h of 32 h (44 %)`, `18 h free`, `3 open`), so no column header is needed and none is invented.
 
@@ -257,11 +257,17 @@ No control in either panel is named by an icon alone, and no control communicate
 
 ## 6. Named gaps between the API and what the panels want
 
-**G1 — the per-owner open-work count is not published by the office.** *(an API gap)* The panel wants "how many open items does this owner hold". The engine's roster record (`agency.workload()`, `agency.js:1318-1345`) publishes `loadHours`, `freeHours`, `utilization`, the token state, `status`, `activeTaskId`, `activeTaskTitle` and `sessionStatus` — and **no task count**. The console's model publishes none either. *Route change needed:* add `openTasks` to the roster record in `agency.workload()` (`agency.js:1327-1343`). **No new route and no new fetch are needed** — that record is already served by `GET /api/agency/workload` (`server.js:3465-3468`) and already carried in `agency.state().roster` (`agency.js:2821`, delivered by `server.js:2994`). *This design does not require it:* the console counts `state.board.tasks[]` by `ownerId` and `m.openStatuses` (`public/model.js:202`, `:245`). The count is therefore a console-side derivation, and the implementation must not claim it came from the engine.
+**G1 — the per-owner open-work count is not published by the office.** *(an API gap)* The panel wants "how many open items does this owner hold". The engine's roster record (`agency.workload()`, `agency.js:1353-1380`) publishes `loadHours`, `freeHours`, `utilization`, the token state, `status`, `activeTaskId`, `activeTaskTitle` and `sessionStatus` — and **no task count**. The console's model publishes none either. *Route change needed:* add `openTasks` to the roster record in `agency.workload()` (`agency.js:1362-1378`). **No new route and no new fetch are needed** — that record is already served by `GET /api/agency/workload` (`server.js:3459-3462`) and already carried in `agency.state().roster` (`agency.js:3105`, delivered by `server.js:2988`). *This design does not require it:* the console counts `state.board.tasks[]` by `ownerId` and `m.openStatuses` (`public/model.js:202`, `:245`). The count is therefore a console-side derivation, and the implementation must not claim it came from the engine.
 
-**G2 — `metrics.currentSprint.openTasks` is not the board's count.** *(a wrong number to avoid)* `state.board.metrics.currentSprint.openTasks` (`agency.js:2700`) counts the active sprint's tasks whose status is not `done`. It is scoped to **one sprint of the active project** and it counts `cancelled` tasks as open. The board's own count is the number of tasks whose status is not in `m.closedStatuses`. The board's `.fd-count` badge must show the board's count (`public/app.js:1280`) and never `currentSprint.openTasks`.
+**G2 — `metrics.currentSprint.openTasks` is not the board's count.** *(a wrong number to avoid)* `state.board.metrics.currentSprint.openTasks` (`agency.js:2984`) counts the active sprint's tasks whose status is not `done`. It is scoped to **one sprint of the active project** and it counts `cancelled` tasks as open. The board's own count is the number of tasks whose status is not in `m.closedStatuses`. The board's `.fd-count` badge must show the board's count (`public/app.js:1280`) and never `currentSprint.openTasks`.
 
-**G3 — free hours and the raw utilisation are in the payload but not in the model's agents.** *(a console-side join, not an API gap)* `state.board.roster[].freeHours` (`agency.js:1330`) and the unclamped `state.board.roster[].utilization` (`agency.js:1331`) exist in the payload the console already holds, but `buildModel()` drops `freeHours` and clamps `utilization` to 0–1 (`public/model.js:390-415`). *Change needed:* either carry `freeHours` and the raw ratio into `buildModel()`, or join `state.board.roster[]` by `id` in the renderer. No route change is needed either way. This design fixes the **rule** (the engine's roster record is the source for every hour figure) and leaves the join to the implementer.
+**G3 — free hours and the raw utilisation are in the payload but not in the model's agents.** *(a console-side join, not an API gap)* `state.board.roster[].freeHours` (`agency.js:1365`) and the unclamped `state.board.roster[].utilization` (`agency.js:1366`) exist in the payload the console already holds, but `buildModel()` drops `freeHours` and clamps `utilization` to 0–1 (`public/model.js:390-415`). *Change needed:* either carry `freeHours` and the raw ratio into `buildModel()`, or join `state.board.roster[]` by `id` in the renderer. No route change is needed either way. This design fixes the **rule** (the engine's roster record is the source for every hour figure) and leaves the join to the implementer.
+
+**G4 — the token dot carries no accessible name.** *(a console-side fix, not an API gap)* The token dot is an empty `<span class="fd-wl-token">` whose only name is a `title` attribute (`public/app.js:1352`), and a `title` on an empty element is not an accessible name — §5.2 already names the gap against the as-built record. *Change needed:* give the dot `role="img"` with an `aria-label` that carries `tokenToday / tokenCapacity` (or `tokens exhausted`), and keep the `title` for the pointer path. The dot's own rule (size, shape, tones) is `public/app.css:826-833`; nothing in the stylesheet needs to change for the name.
+
+**G5 — `.fd-row-sub.is-danger` has no rule.** *(a console-side fix, not an API gap)* The blocked task card prints its blocked reason in `<div class="fd-row-sub is-danger">` (`public/app.js:1254`), but the stylesheet has a rule for `.fd-row .fd-row-sub` (`public/app.css:539`) and **no** rule for `.is-danger` anywhere, so the reason is painted in the muted colour and the danger tone never applies. *Change needed:* add the `.fd-row-sub.is-danger` rule to the console's own tokens. No API change is implied.
+
+**G6 — `.fd-agent-icon` is scoped to the agent card, not to the workload row.** *(a console-side fix, not an API gap)* The workload row renders `<span class="fd-agent-icon">` (`public/app.js:1346`), but the only rule for that class is `.fd-agent .fd-agent-icon` (`public/app.css:377-384`), so the workload row's icon falls outside the rule and does not pick up the agent accent or the 30 px box. *Change needed:* either widen the rule or give the workload row's icon its own class. No API change is implied.
 
 ---
 
@@ -293,10 +299,10 @@ Each criterion is one falsifiable claim naming the panel and an observable fact,
 **Workload panel**
 
 16. The panel renders one row per non-manager agent of the roster and no row for a manager — the Leadership panel owns managers (`public/app.js:1444-1454`). *(S: `workload`, `noManagers`)*
-17. Each row shows the owner's committed hours, ceiling, free hours and open-work count, and the committed figure equals the engine's `loadHours` for that owner (`agency.js:1329`). *(S: `wlNumbers`)*
+17. Each row shows the owner's committed hours, ceiling, free hours and open-work count, and the committed figure equals the engine's `loadHours` for that owner (`agency.js:1364`). *(S: `wlNumbers`)*
 18. The utilisation printed in a row equals the **raw** `loadHours / capacityHours`, so a row at 120 % reads `120 %` and not `100 %`. *(S: `wlPercent`)*
 19. The free-hours cell of a row whose committed hours exceed its ceiling reads `0 h`, and the row carries the over-capacity treatment (`over by N h` and a danger meter). *(S: `wlOver`)*
-20. A row whose committed hours equal its ceiling exactly is labelled `fully booked` and is not given the over-capacity treatment — the state the engine means by over-capacity is `committed > ceiling` (`agency.js:1330`, `:2711`). *(S: `wlFull`)*
+20. A row whose committed hours equal its ceiling exactly is labelled `fully booked` and is not given the over-capacity treatment — the state the engine means by over-capacity is `committed > ceiling` (`agency.js:1365`, `:2995`). *(S: `wlFull`)*
 21. Rows are grouped by the engine's departments in the engine's order, and inside a group they are ordered by utilisation descending then name ascending. *(S: `wlOrder`)*
 22. The head total equals the sum of the committed hours of the rows it renders, and the `N over capacity` figure equals the number of rendered rows above their ceiling. *(S: `wlTotal`)*
 23. Every numeric cell in a workload row is a phrase that carries its own unit — hours, a percentage, a count — and no cell relies on a column heading. *(S: `wlSelfDescribing`)*
@@ -311,11 +317,13 @@ Each criterion is one falsifiable claim naming the panel and an observable fact,
 29. The sweep `node tools/ui_verify.js` passes on desktop and on phone with the `organization` screen judged by `tools/ui_screens.js:154-187`, and on the phone layout every lane is visible without the page itself scrolling horizontally. *(S: the sweep result)*
 30. Neither panel issues a request to `/api/agency/state`, `/api/agency/workload` or `/api/agency/metrics`: the browser's resource log for the Organization screen names none of them, and every figure comes from the payload the live poll already holds. *(S: `noExtraReads` — a `kind: 'js'` measure over `performance.getEntriesByType('resource')`)*
 
+**Verification pass (2026-12-06).** Every citation in §§1–8 and in the header was re-read against the tree at commit `0079b9c`: 215 citations (170 naming a file and 45 continuing the line of the citation before them), of which 43 had drifted and were corrected — the console's own panel code did not move, so every drifted citation was into `agency.js` or `server.js`, both of which grew since this spec was first written. Gaps **G4**, **G5** and **G6** were opened by this pass: three console-side defects the spec did not name before, each with the code that proves it. **No browser was run for this pass**, so this document makes no rendered, console-error, live-state or responsive claim; criteria 27–30 are the browser evidence, and the sweep `node tools/ui_verify.js` (with `tools/ui_screens.js`) is what proves them.
+
 ---
 
 ## 8. What this design does not decide
 
-- **How the console joins `state.board.roster[]` to `m.agents[]`.** The rule is fixed (the engine's roster record is the source for every hour figure, §4.1); whether `freeHours` and the raw ratio are carried into `buildModel()` or joined in the renderer is the implementer's call. `public/model.js:390-415` and `agency.js:2821` are the two places that decide it (gap **G3**).
+- **How the console joins `state.board.roster[]` to `m.agents[]`.** The rule is fixed (the engine's roster record is the source for every hour figure, §4.1); whether `freeHours` and the raw ratio are carried into `buildModel()` or joined in the renderer is the implementer's call. `public/model.js:390-415` and `agency.js:3105` are the two places that decide it (gap **G3**).
 - **Whether the engine should publish the per-owner open-task count.** This design computes it in the console and names the engine change that would make it official (gap **G1**). It is an engine task with its own gate and is not assumed here.
 - **Announcing board changes to a screen reader.** The panels do not announce them (§5.4). A single announcement per revision would need a second live region, or `#fdContent` taken over — and `#fdContent` is the whole console, not these two panels. The trade is deliberate and reversible.
 - **The exact contrast ratios.** §5.3 states the rule; criterion 27 measures it in the browser. No ratio was computed by hand for this document, and no browser was run for it.
@@ -328,4 +336,4 @@ Each criterion is one falsifiable claim naming the panel and an observable fact,
 
 ## 9. Sources read for this design
 
-`public/index.html:86`, `:104-117`, `:119` · `public/app.js:63-67`, `:82-86`, `:106-112`, `:116-140`, `:150-174`, `:220-243`, `:291-299`, `:334-376`, `:388-402`, `:469`, `:479`, `:716-727`, `:1103-1375`, `:1429-1490`, `:1796-1865`, `:2048`, `:2116-2124`, `:2225-2226` · `public/model.js:98-139`, `:180-209`, `:244-252`, `:261-371`, `:374-417`, `:460-461`, `:556-596`, `:647-680` · `public/app.css:13-53`, `:229`, `:268-297`, `:330-357`, `:377-384`, `:415-423`, `:525-564`, `:634`, `:725-769`, `:771-836`, `:859` · `server.js:1202-1209`, `:2889-2893`, `:2971-3000`, `:3056`, `:3237`, `:3346`, `:3403-3468` · `agency.js:236-269`, `:276-318`, `:362-364`, `:375-434`, `:1155`, `:1318-1345`, `:1455-1497`, `:1878-1901`, `:1944-1957`, `:2068-2082`, `:2311-2324`, `:2569-2570`, `:2624-2763`, `:2790`, `:2810-2831`, `:3243-3302` · `tools/ui_screens.js:154-187` · `tools/ui_browser.js:1-80`, `:337-344`, `:360-429` · `docs/role-guidelines.md:741` · `docs/design-escalation-panel.md:20-56` · `docs/ui-verification.md:15-16`, `:49-96` · `docs/office-board-workload-panels-spec-2026-12-05.md` (as-built record) · `docs/proj-office-build-board-workload-design.md` (build spec) · `docs/design-office-board-workload-panels.md` (2026-11-09; superseded by this document).
+`public/index.html:86`, `:104-117`, `:119` · `public/app.js:63-67`, `:82-86`, `:106-112`, `:116-140`, `:150-174`, `:220-243`, `:291-299`, `:334-376`, `:388-402`, `:469`, `:479`, `:716-727`, `:1103-1375`, `:1429-1490`, `:1796-1865`, `:2048`, `:2116-2124`, `:2225-2226` · `public/model.js:98-139`, `:180-209`, `:244-252`, `:261-371`, `:374-417`, `:460-461`, `:556-596`, `:647-680` · `public/app.css:13-53`, `:229`, `:268-297`, `:330-357`, `:377-384`, `:415-423`, `:525-564`, `:634`, `:725-769`, `:771-836`, `:859` · `server.js:1202-1209`, `:2883-2887`, `:2971-3000`, `:3056`, `:3237`, `:3346`, `:3403-3468` · `agency.js:236-269`, `:276-318`, `:362-364`, `:375-434`, `:1155`, `:1353-1380`, `:1455-1497`, `:1878-1901`, `:1944-1957`, `:2068-2082`, `:2311-2324`, `:2569-2570`, `:2624-2763`, `:2790`, `:3094-3115`, `:3243-3302` · `tools/ui_screens.js:154-187` · `tools/ui_browser.js:1-80`, `:337-344`, `:360-429` · `docs/role-guidelines.md:741` · `docs/design-escalation-panel.md:20-56` · `docs/ui-verification.md:15-16`, `:49-96` · `docs/office-board-workload-panels-spec-2026-12-05.md` (as-built record) · `docs/proj-office-build-board-workload-design.md` (build spec) · `docs/design-office-board-workload-panels.md` (2026-11-09; superseded by this document).
