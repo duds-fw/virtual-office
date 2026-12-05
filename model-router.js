@@ -76,8 +76,12 @@ const COOLDOWN_MS = 10 * 60 * 1000;
  */
 const TRANSIENT_BACKOFF_MS = 60 * 1000;
 
-/** How long a candidate's health is trusted before it is probed again. */
-const HEALTH_TTL_MS = 5 * 60 * 1000;
+/** Long cooldown for billing/subscription failures. */
+const HARD_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+
+/** How long a candidate's health is trusted before it is probed again.
+ *  Free models use this; paid/subscription use 30 min (see selectModel). */
+const HEALTH_TTL_MS = 10 * 60 * 1000;
 
 const state = {
   candidates: [],
@@ -213,7 +217,9 @@ function noteFailure(key, message) {
   const c = candidate(key);
   if (!c) return kind;
   if (kind === 'quota') {
-    const until = now() + COOLDOWN_MS;
+    const billing = /credits|subscribe|plans|billing/i.test(String(message || ''));
+    const cooldown = billing ? HARD_COOLDOWN_MS : COOLDOWN_MS;
+    const until = now() + cooldown;
     for (const x of state.candidates) {
       if (x.providerID === c.providerID && x.exhaustedUntil < until) x.exhaustedUntil = until;
     }
