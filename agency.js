@@ -1986,7 +1986,7 @@ function closeProjectSprints(d, project, toStatus, now) {
 
 // ---------------------------------------------------------------------- tasks
 
-function createTask({ title, projectId, sprintId, phase, role, estimateHours, ownerId, description }, caller = null) {
+function createTask({ title, projectId, sprintId, phase, role, estimateHours, ownerId, description, trelloCardId, trelloBoardId, slackChannel }, caller = null) {
   const d = load();
   const p = projectId || (d.projects[0] && d.projects[0].id);
   if (!p || !d.projects.some((x) => x.id === p)) return { ok: false, reason: 'unknown_project' };
@@ -2040,6 +2040,9 @@ function createTask({ title, projectId, sprintId, phase, role, estimateHours, ow
     deliverable: null,
     acceptanceStatus: 'pending',
     attachments: [],
+    trelloCardId: typeof trelloCardId === 'string' ? trelloCardId.trim() : (trelloCardId || null),
+    trelloBoardId: typeof trelloBoardId === 'string' ? trelloBoardId.trim() : (trelloBoardId || null),
+    slackChannel: typeof slackChannel === 'string' ? slackChannel.trim() : (slackChannel || null),
   };
   d.tasks.unshift(t);
   logActivity('Orchestrator', `created task "${t.title}" (${ph}, ${hours}h)`);
@@ -3298,6 +3301,9 @@ function updateTask(taskId, patch, caller) {
   if (typeof patch.description === 'string') t.description = patch.description.trim();
   if (nextDeliverable) t.deliverable = nextDeliverable;
   if (nextAttachments) t.attachments = nextAttachments;
+  if (patch.trelloCardId !== undefined) t.trelloCardId = patch.trelloCardId ? String(patch.trelloCardId).trim() : null;
+  if (patch.trelloBoardId !== undefined) t.trelloBoardId = patch.trelloBoardId ? String(patch.trelloBoardId).trim() : null;
+  if (patch.slackChannel !== undefined) t.slackChannel = patch.slackChannel ? String(patch.slackChannel).trim() : null;
   if (patchAcceptanceStatus !== null) {
     t.acceptanceStatus = patchAcceptanceStatus;
     // A verdict of changes_requested sent straight through this route is the

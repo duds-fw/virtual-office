@@ -3617,6 +3617,12 @@ async function handleRequest(req, res) {
     try {
       const body = await readJsonBody(req);
       const result = agency.setTaskStatus(statusMatch[1], body.status, body.reason, req.agencyCaller);
+      if (result.ok && result.task) {
+        try {
+          const who = (req.agencyCaller && (req.agencyCaller.name || req.agencyCaller.matrixRole)) || 'agent';
+          require('./collab-notify').notifyTaskStatus(result.task, body.status, who).catch(() => {});
+        } catch (e) { console.error('[server] collab-notify failed:', e.message); }
+      }
       const statusCode = result.ok ? 200 :
         (result.reason === 'invalid_status' ? 400 :
           (result.reason === 'task_not_found' ? 404 : 409));
