@@ -14,8 +14,18 @@
  */
 
 const { execFile } = require('child_process');
+const fs = require('fs');
+const path = require('path');
 
 const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
+
+// The office root is owned by office-paths.js: it is the only module allowed
+// to turn AGENCY_ROOT into a path. The router used to derive the root a
+// second time, by its own rule — so a change to the owner's rule (the
+// registry already has one: it follows the office tree, not the instance's)
+// could leave the router reading the owner's model policy from a different
+// tree than the office.
+const MODEL_POLICY_FILE = path.join(__dirname, 'config', 'model-policy.json');
 
 /** Free first, paid last. */
 const MODEL_POLICY = {
@@ -35,13 +45,37 @@ const MODEL_POLICY = {
     'opencode/mimo-v2.6-flash-free',
     'opencode/nemotron-3.5-lightning-free',
   ],
+  // opencode-go models are covered by the owner's OpenCode Go subscription
+  // (no per-call cost beyond the subscription), so they are the office's
+  // primary, reliable workhorses. Listed under "paid" because they are not
+  // zero-cost free-tier models; isFreeModel() returns false for them.
   paid: [
+    'opencode-go/minimax-m3.1-flash',
+    'opencode-go/mimo-v2.6-flash',
+    'opencode-go/glm-5.3-flash',
+    'opencode-go/qwen3.8-max',
+    'opencode-go/kimi-k3.1-pro',
+    'opencode-go/gemini-4-argon',
+    'opencode-go/gpt-5.6-luna',
+    'opencode-go/qwen3.7-plus',
     'minimax-coding-plan/MiniMax-M3.1-Flash',
   ],
 };
 
 /** How long a failed candidate stays marked exhausted. */
 const COOLDOWN_MS = 10 * 60 * 1000;
+
+/**
+ * How long a candidate stays out of the ladder after a TRANSIENT failure
+ * (a timeout, "no response in time", anything that is neither a refusal nor
+ * an explicit unavailability).
+ *
+ * One unlucky timeout used to park the office's only working free route for
+ * COOLDOWN_MS — ten minutes of paying for a provider the office did not
+ * need. A transient failure is not evidence that a route is dead, so it only
+ * buys a short backoff: the route is retried long before the cooldown ends.
+ */
+const TRANSIENT_BACKOFF_MS = 60 * 1000;
 
 /** How long a candidate's health is trusted before it is probed again. */
 const HEALTH_TTL_MS = 5 * 60 * 1000;
@@ -60,20 +94,50 @@ function allCandidates() {
   return [...MODEL_POLICY.free, ...MODEL_POLICY.paid];
 }
 
+/**
+ * The owner's model preference, read from config/model-policy.json (tracked in
+ * the office repo) or from OFFICE_MODEL_PREFERENCE. A preferred model is tried
+ * before the free-first ladder; the ladder still answers when it is down.
+ * An unreadable or broken policy file must never blind the office, so it
+ * falls back to the built-in free-first order.
+ */
+function loadPreference() {
+  const env = process.env.OFFICE_MODEL_PREFERENCE;
+  if (env && env.trim()) return env.split(',').map((s) => s.trim()).filter(Boolean);
+  try {
+    if (fs.existsSync(MODEL_POLICY_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(MODEL_POLICY_FILE, 'utf8'));
+      const list = raw && Array.isArray(raw.prefer) ? raw.prefer : [];
+      return list.map((s) => String(s).trim()).filter(Boolean);
+    }
+  } catch (e) {
+    console.log(`[model-router] model policy file unreadable (${e.message}); using the built-in order`);
+  }
+  return [];
+}
+
 function ensureState() {
-  if (state.candidates.length) return;
-  state.candidates = allCandidates().map((key) => {
-    const [providerID, modelID] = key.split('/');
-    return {
-      key, providerID, modelID,
-      healthy: null,          // null = unknown
-      lastChecked: 0,
-      exhaustedUntil: 0,
-      lastError: null,
-      served: 0,
-      failures: 0,
-    };
-  });
+  if (!state.candidates.length) state.candidates = allCandidates().map(newCandidate);
+  // A model named by the policy but missing from the built-in ladder is
+  // still a candidate: the owner asked for it. This holds on the first call
+  // too — a policy model that is not in the ladder used to join only after a
+  // later call, so the first tick of a fresh process ignored it.
+  for (const key of loadPreference()) {
+    if (!state.candidates.some((c) => c.key === key)) state.candidates.push(newCandidate(key));
+  }
+}
+
+function newCandidate(key) {
+  const [providerID, modelID] = key.split('/');
+  return {
+    key, providerID, modelID,
+    healthy: null,          // null = unknown
+    lastChecked: 0,
+    exhaustedUntil: 0,
+    lastError: null,
+    served: 0,
+    failures: 0,
+  };
 }
 
 function candidate(key) {
@@ -96,6 +160,94 @@ function isQuotaError(message) {
   return /usage limit|quota|credits?|subscribe|insufficient|free usage/i.test(String(message || ''));
 }
 
+/** The model or provider says it is not available to serve. */
+function isUnavailableError(message) {
+  return /\bunavailable\b|not available|no such model|model not found|does not exist/i.test(String(message || ''));
+}
+
+/**
+ * The office's own opencode CLI could not be reached, or the office's own
+ * probe budget ran out. This is a fault of this host, not of the provider:
+ * the model was never proven bad.
+ *
+ * Only the CLI being unreachable counts. A reset or a hung-up socket is a
+ * broken route to a provider, not proof that this host is down: it is a
+ * transient failure of that candidate, not a local one.
+ */
+function isLocalError(message) {
+  return /could not reach server|econnrefused|connection refused/i
+    .test(String(message || ''));
+}
+
+/**
+ * Classify a failure into the four kinds the router acts on.
+ *
+ *   quota      — the provider account refused; every model of that provider
+ *                is spent for COOLDOWN_MS.
+ *   unavailable— the model or provider is explicitly unavailable; only that
+ *                candidate is out for COOLDOWN_MS.
+ *   local      — the office's own CLI was unreachable; nothing is exhausted
+ *                and the candidate's health is left alone.
+ *   transient  — everything else, including a timeout; only that candidate is
+ *                out, for TRANSIENT_BACKOFF_MS.
+ */
+function classifyFailure(message) {
+  const m = String(message || '');
+  if (isQuotaError(m)) return 'quota';
+  if (isUnavailableError(m)) return 'unavailable';
+  if (isLocalError(m)) return 'local';
+  return 'transient';
+}
+
+/**
+ * Apply a classified failure to the ladder and report which kind it was.
+ *
+ * The effect of a kind is the only thing that decides how long a route is out
+ * of the ladder:
+ *   quota      → every model of the provider, for COOLDOWN_MS
+ *   unavailable→ that one candidate, for COOLDOWN_MS
+ *   local      → nothing at all (the office's own CLI failed)
+ *   transient  → that one candidate, for TRANSIENT_BACKOFF_MS
+ */
+function noteFailure(key, message) {
+  const kind = classifyFailure(message);
+  const c = candidate(key);
+  if (!c) return kind;
+  if (kind === 'quota') {
+    const until = now() + COOLDOWN_MS;
+    for (const x of state.candidates) {
+      if (x.providerID === c.providerID && x.exhaustedUntil < until) x.exhaustedUntil = until;
+    }
+  } else if (kind === 'unavailable') {
+    const until = now() + COOLDOWN_MS;
+    if (c.exhaustedUntil < until) c.exhaustedUntil = until;
+  } else if (kind === 'transient') {
+    const until = now() + TRANSIENT_BACKOFF_MS;
+    if (c.exhaustedUntil < until) c.exhaustedUntil = until;
+  }
+  // kind === 'local': the office's own CLI failed; no candidate is exhausted.
+  return kind;
+}
+
+/**
+ * Bookkeeping for a failed probe.
+ *
+ * Every kind of failure keeps the existing bookkeeping (lastChecked,
+ * lastError, failures++) — and marks the candidate unhealthy — except a
+ * local one. A local failure is the office's own CLI being unreachable: it
+ * says nothing about the model, so the candidate's health flag is left alone
+ * and no candidate is exhausted.
+ */
+function recordProbeFailure(c, message) {
+  const msg = String(message || '').slice(0, 200);
+  const kind = noteFailure(c.key, msg);
+  if (kind !== 'local') c.healthy = false;
+  c.lastChecked = now();
+  c.lastError = msg;
+  c.failures++;
+  return kind;
+}
+
 /** Probe one candidate end to end: create a session, ask, read the answer.
  *
  * The reply window used to be 20 seconds (8 polls of 2.5s). That is shorter
@@ -113,11 +265,7 @@ async function probeCandidate(c, { deadline = 0 } = {}) {
     title: 'router-probe', model: { providerID: c.providerID, id: c.modelID },
   })], 30000);
   if (!created.ok || !created.json || !created.json.data) {
-    c.healthy = false;
-    c.lastChecked = now();
-    c.lastError = created.error || 'session create failed';
-    c.failures++;
-    noteRefusal(c.key, created.error || '');
+    recordProbeFailure(c, created.error || 'session create failed');
     return c;
   }
   const sessionID = created.json.data.id;
@@ -127,10 +275,10 @@ async function probeCandidate(c, { deadline = 0 } = {}) {
   const polls = Math.max(1, Math.floor(PROBE_REPLY_WINDOW_MS / PROBE_POLL_MS));
   for (let i = 0; i < polls; i++) {
     if (deadline && Date.now() > deadline) {
-      c.healthy = false;
-      c.lastChecked = now();
-      c.lastError = 'probe budget exhausted';
-      c.failures++;
+      // The office's own budget ran out. It is a timeout, so it is treated
+      // like any other transient failure: one short backoff, not a long
+      // exclusion of a route that may be perfectly good.
+      recordProbeFailure(c, 'probe budget exhausted');
       return c;
     }
     await new Promise((r) => setTimeout(r, PROBE_POLL_MS));
@@ -139,12 +287,7 @@ async function probeCandidate(c, { deadline = 0 } = {}) {
     const assistant = list.filter((m) => m.type === 'assistant').pop();
     if (!assistant) continue;
     if (assistant.error) {
-      const msg = assistant.error.message || '';
-      c.healthy = false;
-      c.lastChecked = now();
-      c.lastError = msg.slice(0, 200);
-      c.failures++;
-      noteRefusal(c.key, msg);
+      recordProbeFailure(c, assistant.error.message || '');
       return c;
     }
     const text = (assistant.content || []).filter((x) => x.type === 'text').map((x) => x.text).join(' ');
@@ -156,10 +299,7 @@ async function probeCandidate(c, { deadline = 0 } = {}) {
       return c;
     }
   }
-  c.healthy = false;
-  c.lastChecked = now();
-  c.lastError = 'no response in time';
-  c.failures++;
+  recordProbeFailure(c, 'no response in time');
   return c;
 }
 
@@ -175,11 +315,8 @@ async function probeCandidate(c, { deadline = 0 } = {}) {
  */
 function noteRefusal(key, message) {
   const c = candidate(key);
-  if (!c || !isQuotaError(message)) return false;
-  const until = now() + COOLDOWN_MS;
-  for (const x of state.candidates) {
-    if (x.providerID === c.providerID && x.exhaustedUntil < until) x.exhaustedUntil = until;
-  }
+  if (!c || classifyFailure(message) !== 'quota') return false;
+  noteFailure(key, message);
   return true;
 }
 
@@ -192,10 +329,18 @@ async function selectModel({ probe = true, probeFn = null } = {}) {
   ensureState();
   const nowTs = now();
 
-  // Candidates not in cooldown, free ones first.
+  // Candidates not in cooldown, preferred first, then free, then paid.
+  const pref = loadPreference();
+  const prefRank = (key) => {
+    const i = pref.indexOf(key);
+    return i === -1 ? pref.length : i;
+  };
   const ordered = state.candidates
     .filter((c) => c.exhaustedUntil <= nowTs)
     .sort((a, b) => {
+      const prefA = prefRank(a.key);
+      const prefB = prefRank(b.key);
+      if (prefA !== prefB) return prefA - prefB;
       const freeA = MODEL_POLICY.free.includes(a.key) ? 0 : 1;
       const freeB = MODEL_POLICY.free.includes(b.key) ? 0 : 1;
       if (freeA !== freeB) return freeA - freeB;
@@ -212,14 +357,16 @@ async function selectModel({ probe = true, probeFn = null } = {}) {
     // to the same dead account, and it spends the budget the paid fallback
     // needs.
     if (c.exhaustedUntil > now()) continue;
-    if (c.healthy === false && nowTs - c.lastChecked < COOLDOWN_MS) continue;
     if (!probe && c.healthy === true) {
       state.active = c.key;
       return { ...c, degraded: !MODEL_POLICY.free.includes(c.key) };
     }
     // Health is trusted for a short window. Re-probing the whole ladder on
     // every tick is what turned one unlucky probe into a blind office.
-    if (c.healthy === true && nowTs - c.lastChecked < HEALTH_TTL_MS) {
+    // Subscription/paid models are cached longer than free ones: they are
+    // reliable, so re-probing them every 5 minutes only spends quota.
+    const healthTtl = (MODEL_POLICY.free.includes(c.key)) ? HEALTH_TTL_MS : (30 * 60 * 1000);
+    if (c.healthy === true && nowTs - c.lastChecked < healthTtl) {
       state.active = c.key;
       return { ...c, degraded: !MODEL_POLICY.free.includes(c.key), trusted: true };
     }
@@ -227,6 +374,10 @@ async function selectModel({ probe = true, probeFn = null } = {}) {
     // whole probe window; if they do, the one route that can still serve must
     // still be tried, or the office sits blind next to a working route.
     const paid = !MODEL_POLICY.free.includes(c.key);
+    // The free models share one budget. Once it is spent the remaining free
+    // candidates are skipped — they are not probed and not marked failed,
+    // because the office ran out of time, not the provider.
+    if (!paid && Date.now() > deadline) continue;
     const probeDeadline = paid ? now() + PROBE_TOTAL_BUDGET_MS : deadline;
     const r = await (probeFn || probeCandidate)(c, { deadline: probeDeadline });
     if (r.healthy) {
@@ -240,8 +391,11 @@ async function selectModel({ probe = true, probeFn = null } = {}) {
   // than blinding the office, try a candidate that has served before. If the
   // provider really is down the tick fails and is queued, so nothing is lost.
   const recent = state.candidates
-    .filter((c) => c.served > 0 && nowTs - c.lastChecked < 60 * 60 * 1000)
+    .filter((c) => c.served > 0 && c.exhaustedUntil <= nowTs && nowTs - c.lastChecked < 60 * 60 * 1000)
     .sort((a, b) => {
+      const prefA = prefRank(a.key);
+      const prefB = prefRank(b.key);
+      if (prefA !== prefB) return prefA - prefB;
       const freeA = MODEL_POLICY.free.includes(a.key) ? 0 : 1;
       const freeB = MODEL_POLICY.free.includes(b.key) ? 0 : 1;
       if (freeA !== freeB) return freeA - freeB;
@@ -270,6 +424,7 @@ function status() {
   const nowTs = now();
   return {
     policy: { free: MODEL_POLICY.free, paid: MODEL_POLICY.paid },
+    preferred: loadPreference(),
     active: state.active,
     candidates: state.candidates.map((c) => ({
       key: c.key,
@@ -297,12 +452,15 @@ function recordOutcome(key, ok, error) {
     c.healthy = true;
     c.failures = 0;
     c.served++;
-  } else {
-    c.healthy = false;
-    c.failures++;
-    c.lastError = String(error || '').slice(0, 200);
-    if (isQuotaError(error)) c.exhaustedUntil = now() + COOLDOWN_MS;
+    return;
   }
+  const msg = String(error || '').slice(0, 200);
+  const kind = noteFailure(c.key, error);
+  // A local failure is the office's own CLI failing: it says nothing about
+  // the model, so the candidate keeps its health flag.
+  if (kind !== 'local') c.healthy = false;
+  c.failures++;
+  c.lastError = msg;
 }
 
 /**
@@ -365,8 +523,11 @@ function isFreeModel(key) { return Array.isArray(MODEL_POLICY.free) && MODEL_POL
 module.exports = {
   MODEL_POLICY,
   COOLDOWN_MS,
+  TRANSIENT_BACKOFF_MS,
   HEALTH_TTL_MS,
   noteRefusal,
+  noteFailure,
+  classifyFailure,
   isFreeModel,
   PROBE_TOTAL_BUDGET_MS,
   selectModel,
