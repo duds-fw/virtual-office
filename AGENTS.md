@@ -429,6 +429,10 @@ and will overwrite your edit.
   nothing. When the caller says nothing about merging, the write merges if
   the project already carries a criterion the office has verified — a
   replacement drops the verdicts with the criteria — and replaces otherwise.
+  A `merge` that is neither absent nor a boolean is refused
+  (`invalid_request`): the office answers what it understands, and refuses
+  what it does not. One code means one status: `acceptor_not_authorised` is
+  answered with 403 on every route, because that is what the code means.
   The record is `docs/criteria-authority-2026-12-05.md` and the harness is
   `tools/criteria_authority_test.js`.
 

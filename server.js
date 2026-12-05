@@ -3770,10 +3770,23 @@ async function handleRequest(req, res) {
       const body = await readJsonBody(req);
       const actingRole = req.agencyCaller && req.agencyCaller.matrixRole;
 
+      /**
+       * A refusal, answered with the status the code means.
+       *
+       * One code means one thing. `acceptor_not_authorised` says the caller
+       * may not do this — the ratify route already answers it with 403 — so
+       * this one answers 403 as well, whatever fallback the caller passed.
+       * Every other code keeps the fallback status it was given: the status
+       * is part of the code's meaning, and a code must never mean two things
+       * at once.
+       *
+       * The body does not change: `{ ok:false, error:{ code, message }, reason }`.
+       */
       function failResult(result, fallbackStatus) {
         const code = (result && (result.reason || result.code)) || 'invalid_request';
         const message = (result && Array.isArray(result.errors) && result.errors[0]) || code;
-        res.writeHead(fallbackStatus || 400, { 'Content-Type': 'application/json; charset=utf-8' });
+        const status = code === 'acceptor_not_authorised' ? 403 : (fallbackStatus || 400);
+        res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: false, error: { code, message }, reason: result && result.reason }));
       }
 
@@ -3783,12 +3796,18 @@ async function handleRequest(req, res) {
        * `merge: true` merges, `merge: false` replaces, and a body that says
        * nothing leaves the decision to the engine: it merges when the project
        * already carries a verified criterion, and replaces otherwise (SEC-05).
+       *
+       * A `merge` that is not a boolean is NOT read as "absent". The body asked
+       * for something the office did not understand, and the office refuses what
+       * it does not understand (`invalid_request`) rather than quietly taking
+       * the default — a silent default would answer a different request than
+       * the one made. So the raw value travels to the engine and the engine
+       * decides what it means.
        */
       function mergeFlag(payload) {
         if (!payload) return undefined;
-        if (payload.merge === true) return true;
-        if (payload.merge === false) return false;
-        return undefined;
+        if (payload.merge === undefined || payload.merge === null) return undefined;
+        return payload.merge;
       }
 
       // POST /api/agency/project/:id/triage

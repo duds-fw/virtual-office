@@ -1703,6 +1703,13 @@ function carriesVerifiedCriterion(projectId) {
  * is the one that protects a verdict reached against evidence. `merge: true`
  * merges and `merge: false` replaces, whatever the project carries.
  *
+ * A `merge` that is neither absent nor a boolean is refused
+ * (`invalid_request`): the caller asked for something the office did not
+ * understand, and answering it with a default would answer a different
+ * request than the one made. The refusal comes AFTER the authority check, so
+ * a role that may not accept is still told `acceptor_not_authorised` (P8 is
+ * checked first).
+ *
  * A refusal changes nothing: the project is not touched.
  */
 function writeAcceptanceCriteria(projectId, criteria, opts = {}) {
@@ -1720,6 +1727,13 @@ function writeAcceptanceCriteria(projectId, criteria, opts = {}) {
       ok: false,
       reason: 'acceptor_not_authorised',
       errors: [`role ${actingRole || 'unknown'} may not write the acceptance checklist`],
+    };
+  }
+  if (opts.merge !== undefined && opts.merge !== null && typeof opts.merge !== 'boolean') {
+    return {
+      ok: false,
+      reason: 'invalid_request',
+      errors: [`the merge flag of the acceptance checklist of ${projectId} must be a boolean`],
     };
   }
   const merge = (opts.merge === undefined || opts.merge === null)

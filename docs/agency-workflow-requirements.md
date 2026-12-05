@@ -55,12 +55,12 @@ RACI (from `docs/design-project-pipeline.md` §2, carried over from the
 ### Triage (PO)
 
 - **Inputs** — scope goal, `budgetHours`, `dueAt`, acceptance checklist
-  (`writeAcceptanceCriteria` `agency.js:1708-1750` — the checklist is written by
+  (`writeAcceptanceCriteria` `agency.js:1715-1745` — the checklist is written by
   the roles that may accept the project, and a body that says nothing about
   merging merges when the project already carries a verified criterion;
   `mergeAcceptanceCriteria` adds without losing verified criteria,
   `agency.js:1654-1669`). The triage route also writes goal/budget/due/name
-  (`server.js:3799-3820`).
+  (`server.js:3818-3839`).
 - **Exit rule** — checklist validated (`validateChecklist`,
   `project-pipeline.js:138-154`): non-empty array, unique ids, every criterion
   falsifiable (P2). `isFalsifiableCriterion` (`project-pipeline.js:100-129`)
@@ -123,7 +123,7 @@ is `delivering`.
      `verifyCriterion` (`agency.js:1642-1715`; requires evidence when
      `met === true`, evidence length ≤ 2000, `metBy` tasks must belong to the
      same project). A met verdict is then frozen — re-pointing it at different
-     evidence is refused with `criterion_frozen` (`agency.js:1661-1667`).
+     evidence is refused with `criterion_frozen` (`agency.js:1786-1795`).
   2. **Decision** — PO accepts (`acceptance → done`) or requests changes
      (`acceptance → planning`, clearing `met`/`evidence` on criteria,
      `agency.js:1569-1577`).
@@ -439,12 +439,12 @@ The office has no separate "client feedback" object. Client input arrives
 through four surfaces, and each has its own rule:
 
 1. **New or changed acceptance criteria** — `POST
-   /api/agency/project/:id/acceptance-criteria` (`server.js:3837`). The
+   /api/agency/project/:id/acceptance-criteria` (`server.js:3856`). The
    checklist is written by the roles that may accept the project — the Product
    Owner and the client — and the caller is the one the office authenticated;
    any other caller is refused with `acceptor_not_authorised`, and a write
    with no caller with `caller_required` (`writeAcceptanceCriteria`,
-   `agency.js:1708-1750`). `merge: true` calls `mergeAcceptanceCriteria`
+   `agency.js:1715-1745`). `merge: true` calls `mergeAcceptanceCriteria`
    (`agency.js:1654-1669`): a repeat proposal adds criteria without clearing
    the verdict or the evidence of the criteria already verified. `merge:
    false` replaces (`setAcceptanceCriteria`, `agency.js:1628-1638`). A body

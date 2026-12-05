@@ -46,6 +46,19 @@ default exists because a replacement drops the verdicts with the criteria: the
 verdict belongs to the claim that was checked, so a repeat proposal that says
 nothing about merging must not take it back.
 
+**A `merge` that is not a boolean is refused.** A body that asks for something
+the office does not understand is not answered with a default: `merge` must be
+absent, `null`, `true` or `false`, and anything else is refused with
+`invalid_request`. The refusal comes after the authority check, so a role that
+may not accept is still told `acceptor_not_authorised` (P8 first), and it comes
+before any write, so the checklist is left alone.
+
+**One code means one status.** An authority refusal is answered with **HTTP
+403** on every route that writes the checklist, because that is what the
+`acceptor_not_authorised` code means — the ratify route already answered it
+that way. Every other refusal keeps the status its route gives it, and the
+response body is unchanged: `{ ok:false, error:{ code, message }, reason }`.
+
 **One write path.** `setAcceptanceCriteria` and `mergeAcceptanceCriteria`
 remain the internal writes — other modules and harnesses call them, and their
 merge semantics are untouched. The new entry point is what decides, and it
@@ -54,8 +67,9 @@ through it, each passing the authenticated caller: the acceptance-criteria
 route, the accept route and the triage route.
 
 **No new code.** `acceptor_not_authorised` is already one of the SOP's nine
-transition error codes, and `caller_required` arrived with the task write
-path. The SOP's §3.5.5 table stays at nine rows.
+transition error codes, `caller_required` arrived with the task write path, and
+`invalid_request` is the envelope's own code for a request the office cannot
+read. The SOP's §3.5.5 table stays at nine rows.
 
 ## Where it lives
 
@@ -83,13 +97,20 @@ Owner and the client allowed to write; a write that says nothing about
 merging keeping a verified criterion's `met`, `verifiedAt`, `verifiedBy` and
 its evidence while adding the new criterion; the same write replacing the
 checklist when nothing was verified; `merge: false` replacing even when a
-criterion is verified and `merge: true` merging.
+criterion is verified and `merge: true` merging; a `merge` flag that is a
+string and a `merge` flag that is a number each refused with
+`invalid_request` with the checklist left exactly as it was, and the absent
+`merge` still merging over a verified criterion; and a role that may not
+accept still told `acceptor_not_authorised` when it also sent a `merge` flag
+the office does not understand, so the authority is checked first.
 
 The corpus holds a violation, so a green run means something: the same
 unauthorised write is shown to **succeed** when it goes straight to the
 internal write, so the guard is what stops it. The harness also reads
 `server.js` and checks that all three checklist routes call the authorised
-write path and that none of them writes the checklist behind it.
+write path, that none of them writes the checklist behind it, and that the
+refusal helper answers `acceptor_not_authorised` with 403 and remaps no other
+code to 403.
 
 Every refusal is checked for what it left alone: a refused write touches
 nothing.
@@ -110,3 +131,21 @@ nothing.
   authority, and this change closes the write, not the verification.
 - The review's remaining findings (SEC-06 to SEC-08, SEC-10 to SEC-12) are
   separate work.
+
+## The review of this change
+
+A read-only review of this change found four minor faults, and all four are
+now closed. First, the refusal helper answered every refusal with the same
+fallback status, so `acceptor_not_authorised` meant 400 on the checklist
+routes and 403 on the ratify route — one code, two meanings; the helper now
+answers 403 for that code alone and leaves every other code on the status its
+route gave it, with the response body unchanged. Second, a `merge` flag that
+was not a boolean was silently read as absent, so a body asking for something
+the office did not understand got the default instead of an answer; the flag
+now travels to the engine as it was sent, and the engine refuses it with
+`invalid_request` before any write, after the authority check. Third, the
+SOP's §11A table did not name `project_not_registered` for the two routes
+that return it, so the table now names it and the nine-row transition error
+table is untouched. Fourth, the line citations across the office's documents
+named code that had moved and were false provenance; they were recomputed from
+the edited files and re-pointed at the statements they actually describe.

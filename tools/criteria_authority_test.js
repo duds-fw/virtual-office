@@ -197,6 +197,44 @@ console.log('--- the caller decides, and the default does not override it ---');
     mergedList.find((c) => c.id === 'c1').met === true, JSON.stringify(mergedList));
 }
 
+console.log('--- a merge flag that is not a boolean is refused, not ignored ---');
+{
+  const p = project('A merge flag the office does not understand');
+  agency.verifyCriterion(p.id, 'c1', true, EVIDENCE, { caller: principal(QA) });
+  const before = checklistOf(p.id);
+  for (const [label, merge] of [['a string', 'true'], ['a number', 1]]) {
+    const refused = agency.writeAcceptanceCriteria(p.id, [{ id: 'c2', text: CRIT_C }], {
+      caller: principal(PO), merge,
+    });
+    checkRefused(`a merge flag of ${label} is refused`, refused, 'invalid_request');
+    check(`the refused write (${label}) left the checklist alone`, checklistOf(p.id) === before,
+      checklistOf(p.id));
+  }
+  // The default is unchanged: a body that says nothing still merges over a
+  // verified criterion and replaces otherwise.
+  const absent = agency.writeAcceptanceCriteria(p.id, [{ id: 'c2', text: CRIT_B }], {
+    caller: principal(PO),
+  });
+  check('the write that says nothing about merging still succeeds', absent.ok === true,
+    JSON.stringify(absent.errors));
+  const merged = agency.projectDetail(p.id).project.acceptanceCriteria || [];
+  check('the default still merged over the verified criterion',
+    merged.length === 2 && merged.find((c) => c.id === 'c1').met === true, JSON.stringify(merged));
+}
+
+console.log('--- the authority is checked before the merge flag (P8 first) ---');
+{
+  const p = project('A merge flag from a role that may not accept');
+  const before = checklistOf(p.id);
+  const refused = agency.writeAcceptanceCriteria(p.id, [{ id: 'c2', text: CRIT_C }], {
+    caller: principal(QA), merge: 'true',
+  });
+  checkRefused('the role that may not accept is told it may not accept', refused,
+    'acceptor_not_authorised');
+  check('the refused write left the checklist alone', checklistOf(p.id) === before,
+    checklistOf(p.id));
+}
+
 console.log('--- the corpus holds a violation, so a green run means something ---');
 {
   // The same write the guard refuses, taken straight to the internal write.
@@ -228,6 +266,15 @@ console.log('--- every route that writes the checklist goes through the entry po
   const direct = (serverSrc.match(/agency\.setAcceptanceCriteria\(|agency\.mergeAcceptanceCriteria\(/g) || []).length;
   check('no route writes the checklist behind the authorised path', direct === 0,
     `${direct} direct calls`);
+}
+
+console.log('--- one code means one thing: the status an authority refusal carries ---');
+{
+  const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  const failSrc = (serverSrc.match(/function failResult\(result, fallbackStatus\) \{[\s\S]*?\n {6}\}/) || [''])[0];
+  check('an authority refusal is answered with 403', /acceptor_not_authorised/.test(failSrc) && /\b403\b/.test(failSrc),
+    failSrc);
+  check('no other code is remapped to 403', (failSrc.match(/403/g) || []).length === 1, failSrc);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
