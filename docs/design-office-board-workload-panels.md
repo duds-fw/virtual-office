@@ -1,12 +1,12 @@
 # Design Spec — Office Board & Workload Panels
 
-**Task:** task_k80fqb · Design phase · owner `ux` (roster id `ux`) · deliverable kind `doc`.
+**Task:** *Design office board & workload panels* · Design phase · owner `ux` (roster id `ux`) · deliverable kind `doc`.
 
 **Scope of this deliverable: a specification only.** No console code, no state file and no service change is part of it. The implementer reads this document and writes `public/app.js` / `public/app.css`.
 
 > **The panels have since shipped.** `renderBoard()` and `renderWorkload()` are live in `public/app.js` (L1195–1288, L1295–1375) and their styles are live in `public/app.css` (L771–836, L859). This document is therefore read as a spec that now has an implementation behind it: §1–§8 state what the panels must do and are re-bound to the shipped code, and the append-only log at the end records what the shipped code still does not do. The Development phase owns those gaps, not this document.
 
-**Re-verified against the code as it stands on 2026-11-09 (re-bound to `task_fz93cy`), and again on 2026-12-05 against the shipped panels (see the last section).** Every console claim below — line references, element ids and classes, endpoints, poll intervals, model helpers, engine field names — was re-checked against `public/index.html`, `public/app.js`, `public/model.js`, `public/app.css`, `agency.js`, `server.js` and `tools/ui_screens.js`. See §9 for what moved.
+**Re-verified against the code as it stands on 2026-11-09, and again on 2026-12-05 against the shipped panels (see the last section).** Every console claim below — line references, element ids and classes, endpoints, poll intervals, model helpers, engine field names — was re-checked against `public/index.html`, `public/app.js`, `public/model.js`, `public/app.css`, `agency.js`, `server.js` and `tools/ui_screens.js`. See §9 for what moved.
 
 **Revision note.** The first draft described the retired JARVIS console (`public/jarvis.js` / `public/jarvis.css` — confirmed gone from `public/`, see `docs/foundry-console.md`) and named helpers, classes, colour variables and a popup surface FOUNDRY does not have. The office board has since been re-seeded, so this revision re-binds every identifier to the code as it stands today.
 

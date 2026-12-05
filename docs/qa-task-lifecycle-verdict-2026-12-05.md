@@ -1,7 +1,7 @@
-# QA verdict — task lifecycle and resource rules (task_quaxw7)
+# QA verdict — task lifecycle and resource rules
 
 Role: QA (`qa`), Virtual Office. Date: 2026-12-05. Repo: `/home/opencode/virtual-office`.
-Task: `task_quaxw7` — "Test task lifecycle & resource rules" (Review phase, owner `qa`, 8h).
+Task: "Test task lifecycle & resource rules" (Review phase, owner `qa`, 8h).
 
 **Who wrote what.** The QA delegate (the `tester` subagent) wrote the assertions in
 `tools/agency_rules_test.js` and `tools/agency_transition_test.js`. The delegate stalled before

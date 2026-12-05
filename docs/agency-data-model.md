@@ -1,6 +1,6 @@
 # Agency Data Model — Project, Sprint and Task
 
-Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: `task_9i400e` · Re-verified 2026-12-05
+Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: *Define project & sprint data model* · Re-verified 2026-12-05
 
 Re-verification date: 2026-12-05 · Every factual claim below was re-read from
 the code today. Modules re-read on this pass: `agency.js`,

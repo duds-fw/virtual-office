@@ -1,4 +1,4 @@
-# task_cldqav — Design deliverable
+# Design deliverable — Scope B
 
 ## Scope summary
 

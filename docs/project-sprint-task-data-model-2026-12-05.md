@@ -1,6 +1,6 @@
 # Project, Sprint and Task — Data Model
 
-**Owner:** Product Owner (`po`) · **Date:** 2026-12-05 · **Board task:** `task_9i400e`
+**Owner:** Product Owner (`po`) · **Date:** 2026-12-05 · **Board task:** *Define project & sprint data model*
 
 Sources: `agency.js`, `project-pipeline.js`, `office-paths.js`, `deliverable-ref.js`, `capacity.js`, `server.js`, `docs/design-project-pipeline.md`, and `docs/agency-data-model.md` (the long-form companion, cited as such).
 

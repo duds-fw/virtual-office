@@ -1,6 +1,6 @@
 # Harbor shift check 1793731867667 — Planning Note
 
-**Task:** task_k8kc9e, title "Harbor shift check 1793731867667"
+**Task:** "Harbor shift check 1793731867667"
 
 ## Scope
 

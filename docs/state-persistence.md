@@ -1,6 +1,6 @@
 # State persistence contract
 
-Task: `task_9i12sl` (Persist agency state to disk, `de`, Development phase; the board was re-seeded
+Task: Persist agency state to disk (`de`, Development phase; the board was re-seeded
 several times, so earlier ids no longer exist) — re-verified against the code on 2026-11-09.
 
 `agency.js` is the only writer of the office's live board. The board is a single
@@ -470,7 +470,7 @@ run with the service's environment intact; the harnesses fall back to (and
 report) their scratch default automatically. The guard itself is proved by
 `node tools/test_state_test.js` (10 assertions, one child process per case).
 
-## Re-verification 2026-11-09 (task_5s57bd)
+## Re-verification 2026-11-09
 Re-checked state persistence contract against agency.js and office-paths.js (atomic save, merge-on-write, STATE_DIR resolution, migrations). No drift found.
 
 ## Re-verification 2026-11-09 (task_ulknks)

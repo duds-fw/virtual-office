@@ -1,6 +1,6 @@
 # Office Board & Workload Panels — Design Spec
 
-**Task:** task_05d45x · Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
+**Task:** Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
 **Scope:** specification only. No console, state, or service change ships here; the implementer writes `public/app.js` / `public/app.css` from this document.
 
 ---
@@ -234,7 +234,7 @@ resolving escalations, changes to Leadership/Escalations/Orchestrator/Standup.
 """
 
 Let me verify line count.
-## Task task_v32q2m verification (2026-11-09)
+## Verification (2026-11-09)
 
 Re-checked panel placement, task ordering, gate cues, workload columns and capacity thresholds against the board/workload API shape in agency.js and capacity.js. No spec drift; document remains current. Verified by frontend on 2026-11-09.
 

@@ -1,6 +1,6 @@
 # Project / Sprint / Task Engine — implemented contract
 
-Task: `task_frnyqc` (Implement project/sprint/task engine, `se`, Development phase) — re-verified
+Task: Implement project/sprint/task engine (`se`, Development phase) — re-verified
 against the code on 2026-11-09.
 
 Sources: `agency.js`, `project-pipeline.js`; HTTP wiring in `server.js`.
@@ -226,7 +226,7 @@ Repairs old state: project `active -> delivering`, unknown statuses to
 deliverable get an honest `migrated` deliverable. Runs once per process
 (`migrated` flag, `agency.js:439`).
 
-## Re-verification 2026-11-09 (task_lsf9qm)
+## Re-verification 2026-11-09
 
 - Re-checked project/sprint/task engine behavior against agency.js and project-pipeline.js; no drift found.
 - Verification commands:

@@ -1,7 +1,7 @@
 # Agency Workflow & Requirements Map — Virtual Office
 
-Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: `task_2qtv1m` ·
-**Re-verified against the code on 2026-12-05** (previous pass: 2026-11-09, task `task_q8zlrm`).
+Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: *Map agency workflow & requirements* ·
+**Re-verified against the code on 2026-12-05** (previous pass: 2026-11-09).
 
 **Modules re-read in full on 2026-12-05:** `agency.js`, `project-pipeline.js`, `capacity.js`,
 `deliverable-ref.js`, `server.js` (routes), `activity-journal.js`, `briefing.js`,

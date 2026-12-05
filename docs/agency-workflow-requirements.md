@@ -1,6 +1,6 @@
 # Virtual Office — Agency Workflow and Requirements
 
-Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: `task_2qtv1m`
+Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: *Map agency workflow & requirements*
 Re-verification date: 2026-12-05 · Modules re-read on this pass: `project-pipeline.js`,
 `agency.js`, `capacity.js`, `deliverable-ref.js`, `server.js`; consulted
 `docs/agency-requirements.md`, `docs/agency-decisions.md`,

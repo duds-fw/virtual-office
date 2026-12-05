@@ -1,6 +1,6 @@
 # Design Spec — Per-Role API Identity (agency API)
 
-**Task:** task_21zt3o · Review phase (4h) · policy contract for the Sprint 2 hardening tasks. No code, `state/` or service change is part of this deliverable.
+**Task:** *Per-Role API Identity* · Review phase (4h) · policy contract for the Sprint 2 hardening tasks. No code, `state/` or service change is part of this deliverable.
 
 **Decision carried:** owner decision `dec_owd2a` (2026-10-25 05:50) — **full per-role identities** for the agency API, not one shared token; the client review loop moves to Sprint 3 until the hardening lands. This spec replaces the "shared-secret header" of fix-list item 1 with per-principal credentials and defines what fix-list items 3, 4 and 7 must implement.
 

@@ -1,5 +1,5 @@
 # Test & Verification Report — Task Lifecycle & Resource Rules
-**Task:** `task_kjxu4t` · Review phase (8 h) · owner `quality_assurance` · delegate `tester`. 
+**Task:** *Test task lifecycle & resource rules* · Review phase (8 h) · owner `quality_assurance` · delegate `tester`. 
 **Scope:** task status vocabulary, resource management, gates, acceptance, project pipeline transitions and per-role token budget.  
 **Method:** static reading of the test suites plus the engine; no test files were modified or skipped.
 
@@ -75,7 +75,7 @@ These are execution-level; no strategic decision is raised.
 - Test evidence: `tools/agency_transition_test.js`, `tools/agency_rules_test.js`, `tools/project_pipeline_test.js`, `tools/office_paths_test.js`, `tools/queue_check.js`, `tools/sop-consistency-check.js`
 - Acceptance rule applied: this QA task produces evidence only; it does not accept its own delivery, and no deliverable is marked done until the acceptor (Orchestrator) closes the lane.
 
-## Re-verification 2026-11-09 (task_kjxu4t)
+## Re-verification 2026-11-09
 
 Lifecycle and resource rules re-checked against `agency.js` and `project-pipeline.js`: no drift found.
 - **Statuses:** backlog/ready/in_progress/review/blocked/done/cancelled; review has one way in and two ways out (D3).

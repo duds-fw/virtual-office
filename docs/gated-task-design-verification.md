@@ -1,6 +1,6 @@
-# Design Verification — Gated Task (task_pxh1z0)
+# Design Verification — Gated Task
 
-**Task:** `task_pxh1z0` · Design phase (2 h) · owner `ui_ux_designer` (`ux`).  
+**Task:** *Gated task design* · Design phase (2 h) · owner `ui_ux_designer` (`ux`).  
 **Purpose:** design-phase exercise of the `design_approval` gate for a Development-phase work item.  
 **Artifact:** this note, read as the design record reviewed and approved by the UI/UX agent before implementation closes.
 

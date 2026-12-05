@@ -1,6 +1,6 @@
 # Deployment Release Report — Agency Release
 
-**Task:** `task_ldim1i` · Deployment phase (4 h) · owner `devops_sre` (`dso`).  
+**Task:** *Deploy agency release* · Deployment phase (4 h) · owner `devops_sre` (`dso`).  
 **Subject:** deploy the current Virtual Office agency release (console + API + office assets) and verify recoverability.  
 **Scope:** deployment documentation for the single-site office; no remote push, tag or release publication is performed (owner only).
 
@@ -70,7 +70,7 @@ A failing smoke here blocks promotion. A UI change is **not** accepted without t
 - The single-site deploy cannot produce a cross-region rollback; that choice remains the owner's.
 - Deliverable of this task names the committed release document, never the state directory.
 
-## Re-verification 2026-11-09 (task_ldim1i)
+## Re-verification 2026-11-09
 
 Deployment release and recoverability notes re-checked against `office-paths.js`, state dir resolution, and runbook: no drift found.
 

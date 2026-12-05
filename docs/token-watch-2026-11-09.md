@@ -1,6 +1,6 @@
 # Token optimisation watch — 2026-11-09
 
-**Task:** `task_se9cwb` · Token optimisation watch `token-watch:2026-11-09` · owner `iti` (`it_infrastructure`) · deliverable: doc.
+**Task:** Token optimisation watch `token-watch:2026-11-09` · owner `iti` (`it_infrastructure`) · deliverable: doc.
 
 Result (one line): one new lever appeared — rtk published a **stable v1.2.0** whose git `ls-tree` directory folding cuts tree-listing tokens — and the MiniMax M Plan FAQ settles yesterday's open cached-read question; nothing is adopted today, everything is a proposal.
 
@@ -110,7 +110,7 @@ re-baselined savings counter — plus a correction to yesterday's Finding 3, tha
 price, which raises the value of the still-unadopted v2.2.6 session-warming proposal; hold the direct MiniMax route, hold caveman's
 proxy, revisit 2026-11-10.
 
-## Re-verification 2026-11-09 (task_se9cwb)
+## Re-verification 2026-11-09
 
 Token optimisation watch re-verified against the running office; lever status and proposal-only posture unchanged. What the
 re-verification added — the one measurement the watch could not take:

@@ -1,6 +1,6 @@
 # Project / Sprint / Task Engine — Contract and Verification
 
-Owner: Software Engineer delegate (`se`) · Task: `task_ff1hx6` (Development, 16h).
+Owner: Software Engineer delegate (`se`) · Task: *Implement project/sprint/task engine* (Development, 16h).
 Companion to `docs/agency-data-model.md` (data model) and `docs/design-project-pipeline.md` (design).
 Code references are `file:line`. Invariants cited are P1–P9 and D3 as enforced in code.
 
@@ -145,7 +145,7 @@ Together these prove the status vocabulary is closed, only legal edges walk, P1-
 10. **No per-project owner of the acceptance criteria text beyond `set`/`merge`** — replacing the checklist resets unverified state by design, and there is no per-criterion history.
 
 ---
-## Task task_eo1iac verification (2026-11-09)
+## Verification (2026-11-09)
 Re-checked engine ownership, state container, project/sprint/task record fields, and invariants against agency.js and project-pipeline.js. Result: no drift found; document remains accurate.
 
 ## Re-verification 2026-11-09 (task_t4vc4k)

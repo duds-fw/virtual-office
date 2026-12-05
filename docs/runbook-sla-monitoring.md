@@ -1,6 +1,6 @@
 # Runbook & SLA Monitoring
 
-**Task:** `task_wtuj87` · Operations phase (4 h) · owner `it_support_service_desk` (`sd`).  
+**Task:** *Runbook & SLA monitoring* · Operations phase (4 h) · owner `it_support_service_desk` (`sd`).  
 **Purpose:** operating notes and SLA monitoring for the single-site Virtual Office, so an operator can keep the office healthy without reading source on demand.
 
 ## 1. Daily health (operator checklist)
@@ -79,6 +79,6 @@ Thresholds above are operational defaults for a single site and sit below the ow
 
 This document is the operational source of truth for the office; changes to it should be justified and recorded in activity journal entries.
 
-## Re-verification 2026-11-09 (task_wtuj87)
+## Re-verification 2026-11-09
 
 Runbook and SLA monitoring notes re-checked against `server.js` and agency metrics; no drift found.

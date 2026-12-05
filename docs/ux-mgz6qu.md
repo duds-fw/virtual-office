@@ -1,6 +1,6 @@
-# task_mgz6qu — Design deliverable
+# Design deliverable — Scope A
 
-**Task:** task_mgz6qu · "A task" · role: ui_ux_designer · phase: Design · project: Scope A · est. 2h
+**Task:** "A task" · role: ui_ux_designer · phase: Design · project: Scope A · est. 2h
 
 ## Scope summary
 

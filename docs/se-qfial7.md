@@ -1,4 +1,4 @@
-# task_qfial7 — Development deliverable
+# Development deliverable
 
 ## Scope
 
@@ -18,4 +18,4 @@ This slice covers a generic engineering change in support of the "Self accept te
 
 ## Produced
 
-Concise technical note documenting the Development-phase engineering slice for task_qfial7; all adjustments and validation outcomes recorded above. No additional code files created in this deliverable.
+Concise technical note documenting the Development-phase engineering slice; all adjustments and validation outcomes recorded above. No additional code files created in this deliverable.

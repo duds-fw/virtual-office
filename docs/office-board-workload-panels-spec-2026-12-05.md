@@ -1,6 +1,6 @@
 # Office Board & Workload Panels — As-Built Specification (2026-12-05)
 
-**Task:** task_k80fqb · board project `proj_office_build` · sprint `sprint_1` · phase Design · owner `ux` (`ui_ux_designer`) · deliverable kind `doc`.
+**Task:** *Design office board & workload panels* · board project `proj_office_build` · sprint `sprint_1` · phase Design · owner `ux` (`ui_ux_designer`) · deliverable kind `doc`.
 
 **Scope:** a description of the two panels **as they exist in the shipped console today**, plus the delta against the 2026-11-09 design intent in `docs/design-office-board-workload-panels.md` (and its earlier sibling `docs/office-board-workload-panels-design.md`). No console code changed in this pass; this file is a record of what shipped.
 

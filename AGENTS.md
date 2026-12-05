@@ -344,6 +344,18 @@ and will overwrite your edit.
   switch's path yourself, and never remove the switch before the new process
   is proven.
 
+- **A task id is not a stable identifier.** The office's board is re-seeded, and a
+  re-seed mints new ids for the same work — ids are drawn at random at seed time
+  (`agency.js:729`) — so an id that was real in one board instance resolves to
+  nothing in the next. On 2026-12-05 a sweep of every task id the office's
+  documents cite found that 152 of 246 match no task on the live board
+  (`docs/task-id-provenance-sweep-2026-12-05.md`). So a document cites a task by
+  the work item's own words — its title, its role, its phase — never by an id,
+  and an id in a document is a claim that has to be checked against the live
+  board before it is written down. A citation the board cannot resolve is false
+  provenance, and it is worse than no citation: a reader follows it and finds
+  nothing.
+
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →
 Delivery → Acceptance → Done**. The full design is `docs/design-project-pipeline.md`

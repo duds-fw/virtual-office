@@ -1,7 +1,6 @@
 # Agency Requirements Map — Virtual Office
 
-Owner: Business Enablement (`business_enablement`, roster id `be`) · Task:
-`task_a2tuzq` (previously `task_f9tdsr`) · Companion:
+Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: *Map agency workflow & requirements* · Companion:
 `docs/agency-data-model.md` · Re-verified against the code on 2026-11-09
 
 This document states what the Virtual Office requires of itself, as a numbered
@@ -528,7 +527,7 @@ engine/UI split, the SOP ratification, the channel split) is excluded.
 
 ## 9. Verification log
 
-- **task_ii7vra — 2026-11-09.** Re-verification of the requirements map:
+- **2026-11-09.** Re-verification of the requirements map:
   sampled FR citations (F-12, F-13, F-14, F-20) against `agency.js`; no drift
   found. See the appended Re-verification 2026-11-09 (task_ii7vra) note.
 
