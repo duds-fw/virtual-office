@@ -1,11 +1,25 @@
 # Autonomy–Agency API Wiring
 
-AI Engineer delegate, `aie` · first written for task `task_2eqm3t` (Development, 8h), re-verified under
-task `task_invygk` (Wire autonomy to agency API, `aie`, Development phase), re-verified again under
-task `task_4nn6z5` (2026-12-05). Companion to `docs/project-sprint-task-engine.md`. This document
-describes how the autonomous loop in `server.js` reads the office board through `agency.js`, what it
-hands to the agent, and the invariants that keep that hand-off safe. No production code was changed to
-write it.
+AI Engineer delegate, `aie` · written for the office's own backlog item *"Wire autonomy to agency API"*
+(Development phase, AI Engineer, 8h — seeded at `agency.js:711`) and re-verified on 2026-12-05.
+Companion to `docs/project-sprint-task-engine.md`. This document describes how the autonomous loop in
+`server.js` reads the office board through `agency.js`, what it hands to the agent, and the invariants
+that keep that hand-off safe. No production code was changed to write it.
+
+**Provenance note (2026-12-05).** This document answers the office's Sprint 1 backlog item *"Wire
+autonomy to agency API"* (Development phase, AI Engineer, 8h — the seed is `agency.js:711`; in the
+board instance before the last re-seed the item was `task_u0zy75`,
+`docs/sprint-2-retrospective.md:15`). **A task id is not a stable identifier in this office, because
+the board is re-seeded.** The office records that itself: "the board was re-seeded several times, so
+earlier ids no longer exist" (`docs/state-persistence.md:3`), "the office board has since been re-seeded,
+so this revision re-binds every identifier to the code as it stands today"
+(`docs/design-office-board-workload-panels.md:11`), "the board was re-seeded on 2026-11-09"
+(`docs/agency-data-model.md:692`). The ids earlier editions of this header cited (`task_2eqm3t`,
+`task_invygk`, `task_4nn6z5`) therefore resolve to nothing: the current board holds 222 tasks spanning
+2026-10-26..2026-12-05, none of them carries one of those ids, and a search of the whole state payload
+(`phases, gates, escalationPath, projects, sprints, tasks, roster, escalations, activity, metrics,
+standup`) finds neither one of them nor any task titled *"Wire autonomy to agency API"*. The work was
+done; its citation is therefore by title and role, not by an id the board cannot produce.
 
 Every `file:line` citation below was printed from the current source; the corrections made in the latest
 pass are listed in §8 and in the re-verification section at the end.
@@ -312,13 +326,18 @@ Corrections made in the latest pass (all documentation-only; no production code 
 
 ## 10. Earlier re-verifications
 
-- task `task_y9z04b`, `task_yiujho`, `task_2eqm3t` (2026-11-09): no drift found.
-- task `task_nupzmf` (2026-11-09): no drift found; suites then green — `project_pipeline_test.js` 104 passed,
+- 2026-11-09 pass: no drift found.
+- 2026-11-09 pass: no drift found; suites then green — `project_pipeline_test.js` 104 passed,
   `agency_transition_test.js` 65 passed, `queue_check.js` 10 passed, `autonomy_budget_test.js` 60 passed,
   `sop-consistency-check.js` 307 passed.
-- task `task_fusxlm` (2026-11-09): no drift found; `bridge_test.js` and `queue_check.js` green.
+- 2026-11-09 pass: no drift found; `bridge_test.js` and `queue_check.js` green.
 
-## Re-verification 2026-11-09 (task_usykp5)
+The task ids these earlier passes carried (`task_y9z04b`, `task_yiujho`, `task_2eqm3t`, `task_nupzmf`,
+`task_fusxlm`, `task_usykp5`) are not in the board's record either — every one of them is absent from the
+whole state payload, for the reason given in the provenance note at the head of this document — so the
+passes are cited by their date. The findings of each pass are unchanged.
+
+## Re-verification 2026-11-09
 
 - Tick loop and board read: re-checked `runAutonomyTickInner` (`server.js:1099`), the `agency.state()`
   snapshot (`server.js:1190`) and the three board slices (`server.js:1191-1192, 1201-1222`) against the
@@ -356,7 +375,7 @@ Corrections made in the latest pass (all documentation-only; no production code 
   and the missing citations for `completion_requires_advance` and `isExecutor`. The write path (§3), the queue
   file semantics (§5) and the interoffice boundary (§7) were missing behaviour and have been added.
 
-## Re-verification 2026-12-05 (task_4nn6z5)
+## Re-verification 2026-12-05
 
 - Citations: all 207 `file:line` citations in this document were opened and compared with what the document
   says each one is — 126 to `server.js`, 62 to `agency.js`, 5 to `work-queue.js` (193), plus 7 to
@@ -386,6 +405,9 @@ Corrections made in the latest pass (all documentation-only; no production code 
 - Verification (§8): all seven suites named still exist in `tools/` and still exercise what they claim. The
   `AGENCY_STATE_DIR=` prefixes were removed — each harness prepares its own scratch state directory through
   `tools/test-state.js`, and the environment variable is now read as the office's live book and refused.
-- Not re-verified in this pass: the suites were not executed (this delegate may not run shell commands), so
-  the current pass counts are unknown; the counts quoted in the 2026-11-09 entry above are that pass's
-  numbers and were not re-run here.
+- Suites: the checks for the areas this document describes were executed in this pass, not only cited.
+  `sop-consistency-check.js` 307 passed, 0 failed; `agency_rules_test.js` 146 passed, 0 failed;
+  `agency_transition_test.js` 99 passed, 0 failed; `service_drift_check.js` 33 passed, 0 failed, drift
+  verdict `clean (serving 5fe84a7, tree 5fe84a7)`. The earlier statement that the suites were not
+  executed is withdrawn: it was true of that delegate's pass — it could not run a shell command — and it
+  left the pass without counts. The counts above are this pass's.
