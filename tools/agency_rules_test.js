@@ -563,6 +563,204 @@ console.log('--- escalation ladder ---');
       unownedPatch.ok === true && !!afterUnowned && afterUnowned.estimateHours === ceiling + 1,
       JSON.stringify(unownedPatch));
   }).then(() => {
+    console.log('--- estimate bounds at the edges (F-12) ---');
+    // The bounds are 0.25h and 200h. The suite above refuses the absurd
+    // values; this pins the edges themselves, because a bound that is wrong
+    // by a hundredth of an hour is a bound nobody can trust.
+    const low = agency.createTask({ title: 'Lowest estimate', phase: 'Development', role: 'software_engineer', estimateHours: 0.25 });
+    check('an estimate of exactly 0.25 hours is accepted',
+      !!low && low.ok !== false && low.estimateHours === 0.25, JSON.stringify(low && low.estimateHours));
+    const high = agency.createTask({ title: 'Highest estimate', phase: 'Development', role: 'software_engineer', estimateHours: 200 });
+    check('an estimate of exactly 200 hours is accepted',
+      !!high && high.ok !== false && high.estimateHours === 200, JSON.stringify(high && high.estimateHours));
+    const below = agency.createTask({ title: 'Just below the floor', phase: 'Development', role: 'software_engineer', estimateHours: 0.24 });
+    check('an estimate just below the floor is refused',
+      !!below && below.ok === false && below.reason === 'invalid_estimate_hours', JSON.stringify(below));
+    const above = agency.createTask({ title: 'Just above the ceiling', phase: 'Development', role: 'software_engineer', estimateHours: 200.5 });
+    check('an estimate just above the ceiling is refused',
+      !!above && above.ok === false && above.reason === 'invalid_estimate_hours', JSON.stringify(above));
+    // The same bounds hold on the patch route.
+    const patchFloor = agency.updateTask(low.id, { estimateHours: 0.25 }, CALLER);
+    check('the floor is accepted on the patch route too',
+      patchFloor.ok === true && agency.state().tasks.find((x) => x.id === low.id).estimateHours === 0.25,
+      JSON.stringify(patchFloor));
+    const patchCeiling = agency.updateTask(low.id, { estimateHours: 200 }, CALLER);
+    check('the ceiling is accepted on the patch route too',
+      patchCeiling.ok === true && agency.state().tasks.find((x) => x.id === low.id).estimateHours === 200,
+      JSON.stringify(patchCeiling));
+    const patchAbove = agency.updateTask(low.id, { estimateHours: 200.5 }, CALLER);
+    check('an estimate above the ceiling is refused on the patch route too',
+      patchAbove.ok === false && patchAbove.reason === 'invalid_estimate_hours', JSON.stringify(patchAbove));
+    const patchLeft = agency.state().tasks.find((x) => x.id === low.id);
+    check('the refused patch left the estimate alone',
+      !!patchLeft && patchLeft.estimateHours === 200, patchLeft && String(patchLeft.estimateHours));
+    check('the points follow the estimate',
+      !!patchLeft && patchLeft.points === Math.max(1, Math.round(200 / 4)), patchLeft && String(patchLeft.points));
+  }).then(() => {
+    console.log('--- the capacity refusal names the owner and the free hours ---');
+    // The service desk is staffed by one agent with 24h, so the numbers in
+    // this section are the office's own and not a coincidence of the board.
+    const deskId = 'sd';
+    const desk = () => agency.workload().find((a) => a.id === deskId);
+    const load1 = agency.createTask({ title: 'Desk load', phase: 'Operations', role: 'it_support_service_desk', estimateHours: 20 });
+    const assign1 = agency.assignTask(load1.id, deskId);
+    check('the first task fits the service desk', assign1.ok === true, JSON.stringify(assign1));
+    const over = agency.createTask({ title: 'Desk overload', phase: 'Operations', role: 'it_support_service_desk', estimateHours: 8 });
+    const assign2 = agency.assignTask(over.id, deskId);
+    check('an assignment past the ceiling is refused',
+      assign2.ok === false && assign2.reason === 'insufficient_capacity', JSON.stringify(assign2));
+    check('the refusal names the owner it will not over-commit',
+      assign2.agentId === deskId, JSON.stringify(assign2.agentId));
+    check('the refusal reports the hours the owner has free',
+      assign2.freeHours === 4 && desk().freeHours === 4,
+      JSON.stringify({ refusal: assign2.freeHours, desk: desk().freeHours }));
+    const blocked = agency.state().tasks.find((x) => x.id === over.id);
+    check('the refused task is blocked with a reason naming the owner and the hours',
+      !!blocked && blocked.status === 'blocked' && /no capacity/i.test(blocked.blockedReason || '')
+        && /4h free/.test(blocked.blockedReason || '') && /needs 8h/.test(blocked.blockedReason || ''),
+      blocked && `${blocked.status} :: ${blocked.blockedReason}`);
+    check('a blocked task holds no committed hours',
+      desk().loadHours === 20, `${desk().loadHours}`);
+  }).then(() => {
+    console.log('--- an estimate change is measured against the task\'s own owner ---');
+    const ownerId = 'de';
+    const owner = () => agency.workload().find((a) => a.id === ownerId);
+    const task = (title) => agency.createTask({ title, phase: 'Development', role: 'database_engineer', estimateHours: 4 });
+    const room = task('Estimate room');
+    const roomAssign = agency.assignTask(room.id, ownerId);
+    check('the task under test is owned', roomAssign.ok === true, JSON.stringify(roomAssign));
+    const before = owner();
+    // The ceiling that binds the change is the ceiling of the task's own
+    // owner, not of every agent on the roster: a change that would
+    // over-commit a tighter agent is allowed here, because this task's owner
+    // has the hours.
+    const tightest = Math.min(...agency.ROSTER.filter((a) => !a.manager).map((a) => a.capacityHours));
+    const aboveTightest = tightest + 1;
+    check('the fixture leaves the owner more room than the tightest ceiling on the roster',
+      before.capacityHours - before.loadHours >= aboveTightest,
+      `room=${before.capacityHours - before.loadHours} tightest=${tightest}`);
+    const overOthers = agency.updateTask(room.id, { estimateHours: aboveTightest }, CALLER);
+    check('a change that would over-commit another agent is allowed on a task whose owner has the room',
+      overOthers.ok === true, JSON.stringify(overOthers));
+    // The task's own hours are replaced, not counted twice: raising the
+    // estimate to the owner's ceiling fits only if the task's old hours are
+    // taken out of the sum first.
+    const current = owner();
+    const counted = agency.state().tasks.find((x) => x.id === room.id).estimateHours;
+    const exact = current.capacityHours - current.loadHours + counted;
+    const toCeiling = agency.updateTask(room.id, { estimateHours: exact }, CALLER);
+    const atCeiling = agency.state().tasks.find((x) => x.id === room.id);
+    check('the task\'s own hours are replaced rather than counted twice',
+      toCeiling.ok === true && !!atCeiling && atCeiling.estimateHours === exact,
+      JSON.stringify({ ok: toCeiling.ok, wanted: exact, stored: atCeiling && atCeiling.estimateHours }));
+    check('the owner is left at exactly the ceiling',
+      owner().loadHours === owner().capacityHours, `${owner().loadHours}/${owner().capacityHours}`);
+    // A lower estimate gives the hours back.
+    const freeBefore = owner().freeHours;
+    const lower = agency.updateTask(room.id, { estimateHours: 2 }, CALLER);
+    const freeAfter = owner().freeHours;
+    check('a lower estimate frees the hours it gave back',
+      lower.ok === true && freeAfter === freeBefore + (exact - 2),
+      JSON.stringify({ before: freeBefore, after: freeAfter, delta: exact - 2 }));
+    // The refused patch changes nothing at all.
+    const statusBefore = agency.state().tasks.find((x) => x.id === room.id);
+    const refused = agency.updateTask(room.id, { estimateHours: owner().capacityHours + 1 }, CALLER);
+    const statusAfter = agency.state().tasks.find((x) => x.id === room.id);
+    check('a raise past the ceiling is refused',
+      refused.ok === false && refused.reason === 'insufficient_capacity', JSON.stringify(refused));
+    check('the refusal names the owner of the task and the hours it has free',
+      refused.agentId === ownerId && refused.freeHours === owner().freeHours,
+      JSON.stringify({ agentId: refused.agentId, freeHours: refused.freeHours }));
+    check('the refused patch left the estimate, the points and the status alone',
+      !!statusAfter && statusAfter.estimateHours === statusBefore.estimateHours
+        && statusAfter.points === statusBefore.points && statusAfter.status === statusBefore.status,
+      JSON.stringify({ before: statusBefore && statusBefore.estimateHours, after: statusAfter && statusAfter.estimateHours }));
+  }).then(() => {
+    console.log('--- an owner at its ceiling is fully booked, not over capacity ---');
+    // The analysis desk is staffed by one agent with 24h and no other work.
+    const analystId = 'da';
+    const analyst = () => agency.workload().find((a) => a.id === analystId);
+    const full = agency.createTask({ title: 'Exactly the ceiling', phase: 'Analysis', role: 'data_analyst', estimateHours: 24 });
+    const fullAssign = agency.assignTask(full.id, analystId);
+    check('a task that fills its owner exactly is staffed',
+      fullAssign.ok === true, JSON.stringify(fullAssign));
+    check('the owner is at its ceiling, not over it',
+      analyst().loadHours === analyst().capacityHours && analyst().freeHours === 0 && analyst().utilization === 1,
+      JSON.stringify({ load: analyst().loadHours, capacity: analyst().capacityHours, free: analyst().freeHours }));
+    const open = agency.state().tasks.filter((t) => t.ownerId === analystId
+      && ['ready', 'in_progress', 'review'].includes(t.status));
+    check('the committed hours are the sum of the open tasks\' estimates',
+      open.length >= 1 && open.reduce((n, t) => n + t.estimateHours, 0) === analyst().loadHours,
+      JSON.stringify({ tasks: open.map((t) => `${t.title}:${t.estimateHours}`), load: analyst().loadHours }));
+    const beyond = agency.createTask({ title: 'Beyond the ceiling', phase: 'Analysis', role: 'data_analyst', estimateHours: 4 });
+    const beyondAssign = agency.assignTask(beyond.id, analystId);
+    check('the next task is refused once the owner is fully booked',
+      beyondAssign.ok === false && beyondAssign.reason === 'insufficient_capacity' && beyondAssign.freeHours === 0,
+      JSON.stringify(beyondAssign));
+    // A closed task's hours are no longer committed.
+    const CLIENT = { id: 'client', kind: 'agent', matrixRole: 'client', name: 'client', scopes: ['board', 'approve'] };
+    agency.setTaskStatus(full.id, 'in_progress', 'working', CLIENT);
+    agency.setTaskStatus(full.id, 'review', 'ready for acceptance', CLIENT);
+    agency.updateTask(full.id, { deliverable: { kind: 'doc', summary: 'The capacity fixture', ref: 'agency.js' } }, CLIENT);
+    const closed = agency.setTaskStatus(full.id, 'done', 'accepted', CLIENT);
+    check('the fully booked task reaches done through the acceptance lane',
+      closed.ok === true && closed.task.status === 'done', JSON.stringify(closed));
+    check('a closed task\'s hours leave the committed sum',
+      analyst().loadHours === 0 && analyst().freeHours === analyst().capacityHours,
+      JSON.stringify({ load: analyst().loadHours, free: analyst().freeHours }));
+  }).then(() => {
+    console.log('--- releasing an owner frees its hours ---');
+    const plannerId = 'po';
+    const planner = () => agency.workload().find((a) => a.id === plannerId);
+    const loadBefore = planner().loadHours;
+    const freeBefore = planner().freeHours;
+    const owned = agency.createTask({ title: 'Owner release', phase: 'Planning', role: 'product_owner_product_manager', estimateHours: 8 });
+    const ownedAssign = agency.assignTask(owned.id, plannerId);
+    check('the task is owned', ownedAssign.ok === true, JSON.stringify(ownedAssign));
+    check('the assignment commits the task\'s hours to the owner',
+      planner().loadHours === loadBefore + 8 && planner().freeHours === freeBefore - 8,
+      JSON.stringify({ load: planner().loadHours, free: planner().freeHours }));
+    const advanced = agency.advanceTask(owned.id, CALLER);
+    const released = agency.state().tasks.find((x) => x.id === owned.id);
+    check('the phase advance releases the owner',
+      advanced.ok === true && !!released && !released.ownerId, JSON.stringify(released || advanced));
+    check('the released task frees the hours it held',
+      planner().loadHours === loadBefore && planner().freeHours === freeBefore,
+      JSON.stringify({ load: planner().loadHours, free: planner().freeHours }));
+    check('the released task counts for nobody',
+      !!released && released.status === 'ready'
+        && agency.state().tasks.filter((t) => t.ownerId === plannerId
+          && ['ready', 'in_progress', 'review'].includes(t.status)).length === 0,
+      JSON.stringify(released && released.status));
+  }).then(() => {
+    console.log('--- the owner must hold the task\'s role ---');
+    // 'se' works the Development phase, so only the role keeps it off a
+    // database task.
+    const roleTask = agency.createTask({ title: 'Role mismatch', phase: 'Development', role: 'database_engineer', estimateHours: 4 });
+    const wrongRole = agency.assignTask(roleTask.id, 'se');
+    check('an agent that works the phase but does not hold the role is refused',
+      wrongRole.ok === false && wrongRole.reason === 'ineligible_agent', JSON.stringify(wrongRole));
+    const rightRole = agency.assignTask(roleTask.id, 'de');
+    check('the agent that holds the role is assigned',
+      rightRole.ok === true && rightRole.agentId === 'de', JSON.stringify(rightRole));
+  }).then(() => {
+    console.log('--- the dispatcher staffs a task that fills its owner exactly ---');
+    const staffed = agency.createTask({ title: 'Dispatcher fills the analyst', phase: 'Analysis', role: 'data_analyst', estimateHours: 24 });
+    const dispatch = agency.dispatchBacklog('orchestrator_lead');
+    check('the dispatcher staffs a task that fills its owner exactly',
+      dispatch.ok === true && dispatch.staffed.some((s) => s.taskId === staffed.id),
+      JSON.stringify(dispatch.staffed.map((s) => s.taskId)));
+    const analyst = agency.workload().find((a) => a.id === 'da');
+    check('the owner is fully booked after the dispatch',
+      analyst.loadHours === analyst.capacityHours && analyst.freeHours === 0,
+      JSON.stringify({ load: analyst.loadHours, capacity: analyst.capacityHours }));
+    const waiting = agency.createTask({ title: 'Dispatcher waits for capacity', phase: 'Analysis', role: 'data_analyst', estimateHours: 4 });
+    const dispatch2 = agency.dispatchBacklog('orchestrator_lead');
+    check('a task with no capacity left waits for capacity',
+      !dispatch2.staffed.some((s) => s.taskId === waiting.id)
+        && dispatch2.waiting.some((w) => w.taskId === waiting.id),
+      JSON.stringify({ staffed: dispatch2.staffed.map((s) => s.taskId), waiting: dispatch2.waiting.map((w) => w.taskId) }));
+  }).then(() => {
     console.log('--- metrics derive from real task data ---');
     const m = agency.metrics();
     check('lead time has samples', m.leadTime.samples >= 0);

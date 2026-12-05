@@ -677,5 +677,204 @@ console.log('--- P9: the Orchestrator owns the timeline and may not bypass the s
     poJump.ok === false && poJump.reason === 'illegal_project_transition', JSON.stringify(poJump.errors));
 }
 
+console.log('--- the lane has one way in: the working state ---');
+{
+  const p = rec(agency.createProject({ name: 'Lane entry' }));
+  must(p && p.id, 'the project must be created');
+  const EXECUTOR = { id: 'qa', kind: 'agent', matrixRole: 'quality_assurance', name: 'qa', scopes: ['board'] };
+  const t = rec(agency.createTask({
+    title: 'Lane entry', projectId: p.id, phase: 'Review', role: 'quality_assurance', estimateHours: 4,
+  }));
+  must(t && t.id, 'the lane task must be created');
+  const assigned = agency.assignTask(t.id, 'qa');
+  must(assigned.ok === true, `the task must be assigned: ${JSON.stringify(assigned)}`);
+  check('an assigned task waits in ready',
+    agency.state().tasks.find((x) => x.id === t.id).status === 'ready',
+    agency.state().tasks.find((x) => x.id === t.id).status);
+
+  // Work is submitted for review from the working state, not from the queue.
+  const early = agency.setTaskStatus(t.id, 'review', 'ready for acceptance', CLIENT);
+  check('a task in ready may not enter the review lane',
+    early.ok === false && early.reason === 'invalid_transition', JSON.stringify(early.errors));
+  check('the refused submission leaves the task in ready',
+    agency.state().tasks.find((x) => x.id === t.id).status === 'ready',
+    agency.state().tasks.find((x) => x.id === t.id).status);
+
+  const working = agency.setTaskStatus(t.id, 'in_progress', 'working', CLIENT);
+  must(working.ok === true, `the task must be worked: ${JSON.stringify(working.errors)}`);
+  const submitted = agency.setTaskStatus(t.id, 'review', 'ready for acceptance', EXECUTOR);
+  check('the executor submits its own work for review',
+    submitted.ok === true && submitted.task.status === 'review', JSON.stringify(submitted.errors));
+
+  // The deliverable is the condition of the acceptance, not of the entry.
+  const noDeliverable = agency.setTaskStatus(t.id, 'done', 'accepted', CLIENT);
+  check('the acceptance is where the missing deliverable is refused',
+    noDeliverable.ok === false && noDeliverable.reason === 'missing_deliverable', JSON.stringify(noDeliverable.errors));
+  check('the refused acceptance leaves the task in the lane',
+    agency.state().tasks.find((x) => x.id === t.id).status === 'review',
+    agency.state().tasks.find((x) => x.id === t.id).status);
+
+  agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'The lane artifact', ref: 'agency.js' } }, CLIENT);
+  const accepted = agency.setTaskStatus(t.id, 'done', 'accepted', CLIENT);
+  check('the acceptance records the moment the work was completed',
+    accepted.ok === true && accepted.task.status === 'done'
+      && typeof accepted.task.completedAt === 'number' && accepted.task.completedAt > 0,
+    JSON.stringify(accepted.task && accepted.task.completedAt));
+}
+
+console.log('--- the working state may not close a task ---');
+{
+  const p = rec(agency.createProject({ name: 'Working state close' }));
+  must(p && p.id, 'the project must be created');
+  const t = rec(agency.createTask({
+    title: 'Working close', projectId: p.id, phase: 'Review', role: 'quality_assurance', estimateHours: 4,
+  }));
+  must(t && t.id, 'the task must be created');
+  agency.assignTask(t.id, 'qa');
+  const working = agency.setTaskStatus(t.id, 'in_progress', 'working', CLIENT);
+  must(working.ok === true, `the task must be worked: ${JSON.stringify(working.errors)}`);
+  const closed = agency.setTaskStatus(t.id, 'done', 'finished', CLIENT);
+  check('a task in progress may not be closed by a status write',
+    closed.ok === false && closed.reason === 'completion_requires_advance', JSON.stringify(closed.errors));
+  check('the refused close leaves the task in progress',
+    agency.state().tasks.find((x) => x.id === t.id).status === 'in_progress',
+    agency.state().tasks.find((x) => x.id === t.id).status);
+}
+
+console.log('--- the working state stamps the start of the work ---');
+{
+  const p = rec(agency.createProject({ name: 'Started at' }));
+  must(p && p.id, 'the project must be created');
+  const t = rec(agency.createTask({
+    title: 'Started at', projectId: p.id, phase: 'Review', role: 'quality_assurance', estimateHours: 4,
+  }));
+  must(t && t.id, 'the task must be created');
+  agency.assignTask(t.id, 'qa');
+  check('a task that has not been worked carries no start',
+    agency.state().tasks.find((x) => x.id === t.id).startedAt === null,
+    String(agency.state().tasks.find((x) => x.id === t.id).startedAt));
+  const before = Date.now();
+  const working = agency.setTaskStatus(t.id, 'in_progress', 'working', CLIENT);
+  must(working.ok === true, `the task must be worked: ${JSON.stringify(working.errors)}`);
+  const startedAt = agency.state().tasks.find((x) => x.id === t.id).startedAt;
+  check('entering the working state stamps the start',
+    typeof startedAt === 'number' && startedAt >= before && startedAt <= Date.now(), String(startedAt));
+  // The lane sends the work back; the start of the work is not restamped.
+  agency.setTaskStatus(t.id, 'review', 'ready for acceptance', CLIENT);
+  const back = agency.setTaskStatus(t.id, 'in_progress', 'changes requested', CLIENT);
+  must(back.ok === true, `the work must come back: ${JSON.stringify(back.errors)}`);
+  check('the work keeps the start it was given',
+    agency.state().tasks.find((x) => x.id === t.id).startedAt === startedAt,
+    `${agency.state().tasks.find((x) => x.id === t.id).startedAt} != ${startedAt}`);
+}
+
+console.log('--- the phase walk advances one phase at a time ---');
+{
+  const p = rec(agency.createProject({ name: 'Phase walk' }));
+  must(p && p.id, 'the project must be created');
+  const t = rec(agency.createTask({
+    title: 'Phase walk', projectId: p.id, phase: 'Planning', role: 'product_owner_product_manager', estimateHours: 4,
+  }));
+  must(t && t.id, 'the walk task must be created');
+
+  // A patch may not jump a phase.
+  const skip = agency.updateTask(t.id, { phase: 'Deployment' }, CLIENT);
+  check('a patch may not skip a phase',
+    skip.ok === false && skip.reason === 'phase_change_requires_advance', JSON.stringify(skip.errors));
+  check('the refused phase change leaves the phase alone',
+    agency.state().tasks.find((x) => x.id === t.id).phase === 'Planning',
+    agency.state().tasks.find((x) => x.id === t.id).phase);
+
+  const seen = ['Planning'];
+  const walk = () => {
+    const step = agency.advanceTask(t.id, ORCH);
+    must(step.ok === true, `the walk must advance: ${JSON.stringify(step.errors)}`);
+    seen.push(step.phase);
+  };
+  walk(); // Planning -> Analysis
+  walk(); // Analysis -> Design
+  // Design -> Development is behind the design gate.
+  const gated = agency.advanceTask(t.id, ORCH);
+  check('the walk stops at the design gate',
+    gated.ok === false && gated.reason === 'gate_pending' && gated.gate === 'design_approval',
+    JSON.stringify(gated));
+  const signed = agency.approveGate(t.id, 'design_approval', 'ui_ux_designer');
+  must(signed.ok === true, `the design gate must be signed: ${JSON.stringify(signed.errors)}`);
+  walk(); // Design -> Development
+  walk(); // Development -> Review
+  // Review -> Deployment is behind the security sign-off.
+  const unsigned = agency.advanceTask(t.id, ORCH);
+  check('the walk stops at the security sign-off',
+    unsigned.ok === false && unsigned.reason === 'gate_pending' && unsigned.gate === 'security_signoff',
+    JSON.stringify(unsigned));
+  const soc = agency.approveGate(t.id, 'security_signoff', 'security_operations_soc');
+  must(soc.ok === true, `the security sign-off must be given: ${JSON.stringify(soc.errors)}`);
+  walk(); // Review -> Deployment
+  walk(); // Deployment -> Operations
+  check('the walk visits the phases in order',
+    JSON.stringify(seen) === JSON.stringify(['Planning', 'Analysis', 'Design', 'Development', 'Review', 'Deployment', 'Operations']),
+    JSON.stringify(seen));
+  check('every step of the walk moved exactly one phase',
+    seen.every((ph, i) => i === 0 || agency.PHASES.indexOf(ph) === agency.PHASES.indexOf(seen[i - 1]) + 1),
+    JSON.stringify(seen));
+  // The last phase closes the task.
+  const noDeliverable = agency.advanceTask(t.id, ORCH);
+  check('the last phase refuses to close a task with no deliverable',
+    noDeliverable.ok === false && noDeliverable.reason === 'missing_deliverable',
+    JSON.stringify(noDeliverable.errors));
+  agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'The phase walk artifact', ref: 'agency.js' } }, CLIENT);
+  const closed = agency.advanceTask(t.id, ORCH);
+  check('the last phase closes the task through the walk',
+    closed.ok === true && closed.task.status === 'done' && closed.phase === 'Operations',
+    JSON.stringify(closed.errors));
+}
+
+console.log('--- cancelling work lands where the code puts it ---');
+{
+  const p = rec(agency.createProject({ name: 'Cancellation' }));
+  must(p && p.id, 'the project must be created');
+  const mk = (title) => rec(agency.createTask({
+    title, projectId: p.id, phase: 'Review', role: 'quality_assurance', estimateHours: 4,
+  }));
+  const t = mk('Cancelled work');
+  must(t && t.id, 'the task must be created');
+  agency.assignTask(t.id, 'qa');
+  const cancelled = agency.cancelTask(t.id, CLIENT);
+  check('work that has not started is cancelled', cancelled.ok === true, JSON.stringify(cancelled));
+  check('a cancelled task leaves the board',
+    !agency.state().tasks.some((x) => x.id === t.id),
+    String(agency.state().tasks.filter((x) => x.id === t.id).length));
+
+  // Work that is being worked may not be pulled off the board.
+  const working = mk('Working work');
+  must(working && working.id, 'the working task must be created');
+  agency.assignTask(working.id, 'qa');
+  agency.setTaskStatus(working.id, 'in_progress', 'working', CLIENT);
+  const refused = agency.cancelTask(working.id, CLIENT);
+  check('work in progress may not be cancelled',
+    refused.ok === false && refused.reason === 'task_in_progress', JSON.stringify(refused));
+  const reviewed = mk('Reviewed work');
+  must(reviewed && reviewed.id, 'the reviewed task must be created');
+  agency.assignTask(reviewed.id, 'qa');
+  agency.setTaskStatus(reviewed.id, 'in_progress', 'working', CLIENT);
+  agency.setTaskStatus(reviewed.id, 'review', 'ready for acceptance', CLIENT);
+  const refusedReview = agency.cancelTask(reviewed.id, CLIENT);
+  check('work in review may not be cancelled',
+    refusedReview.ok === false && refusedReview.reason === 'task_in_progress', JSON.stringify(refusedReview));
+
+  // A blocked task and its escalation go together.
+  const blocked = mk('Blocked work');
+  must(blocked && blocked.id, 'the blocked task must be created');
+  agency.assignTask(blocked.id, 'qa');
+  agency.setTaskStatus(blocked.id, 'blocked', 'waiting on the vendor', CLIENT);
+  check('the blocked work carries an escalation',
+    agency.state().escalations.filter((e) => e.taskId === blocked.id).length === 1,
+    JSON.stringify(agency.state().escalations.filter((e) => e.taskId === blocked.id).map((e) => e.id)));
+  agency.cancelTask(blocked.id, CLIENT);
+  check('cancelling the blocked work takes its escalation with it',
+    !agency.state().escalations.some((e) => e.taskId === blocked.id),
+    String(agency.state().escalations.filter((e) => e.taskId === blocked.id).length));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
