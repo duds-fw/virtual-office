@@ -1,4 +1,5 @@
 # State persistence contract
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Task: Persist agency state to disk (`de`, Development phase; the board was re-seeded
 several times, so earlier ids no longer exist) — re-verified against the code on 2026-11-09.

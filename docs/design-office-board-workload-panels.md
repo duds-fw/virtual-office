@@ -1,4 +1,5 @@
 # Design Spec — Office Board & Workload Panels
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** *Design office board & workload panels* · Design phase · owner `ux` (roster id `ux`) · deliverable kind `doc`.
 

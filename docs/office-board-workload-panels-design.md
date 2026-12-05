@@ -1,4 +1,5 @@
 # Office Board & Workload Panels — Design Spec
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** Design office board & workload panels · owner `ux` (`ui_ux_designer`) · deliverable: doc.
 **Scope:** specification only. No console, state, or service change ships here; the implementer writes `public/app.js` / `public/app.css` from this document.

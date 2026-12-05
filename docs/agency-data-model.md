@@ -1,4 +1,5 @@
 # Agency Data Model — Project, Sprint and Task
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Owner: Product Owner (`product_owner_product_manager`, roster id `po`) · Task: *Define project & sprint data model* · Re-verified 2026-12-05
 

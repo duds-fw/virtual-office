@@ -355,6 +355,15 @@ and will overwrite your edit.
   board before it is written down. A citation the board cannot resolve is false
   provenance, and it is worse than no citation: a reader follows it and finds
   nothing.
+- **The office checks its own citations.** `tools/task_citation_check.js` asks
+  the live board which ids it holds and compares them with every id the
+  office's documents cite, and it runs in the office's own sweep: a document
+  that cites an id the board cannot resolve is a red row that names the
+  document. A document that keeps its ids for the record carries the marker
+  `office:board-history-record` on one line after its first heading, and three
+  owner-authority documents are exempt — with their reasons printed by the
+  check, so an exemption nobody can see is an exemption nobody can challenge.
+  The record is `docs/task-citation-check-2026-12-05.md`.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →

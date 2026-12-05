@@ -1,4 +1,5 @@
 # Security Review Delta — Agency API (November 2026)
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** *Security review of agency API* · Review phase (4 h) · owner `network_and_security` (`ns`).  
 **Method:** static reading only. No live request was sent to the office API and no server code was modified.  

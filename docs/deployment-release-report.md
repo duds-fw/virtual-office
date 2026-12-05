@@ -1,4 +1,5 @@
 # Deployment Release Report — Agency Release
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** *Deploy agency release* · Deployment phase (4 h) · owner `devops_sre` (`dso`).  
 **Subject:** deploy the current Virtual Office agency release (console + API + office assets) and verify recoverability.  

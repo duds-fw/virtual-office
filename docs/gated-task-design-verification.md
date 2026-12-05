@@ -1,4 +1,5 @@
 # Design Verification — Gated Task
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** *Gated task design* · Design phase (2 h) · owner `ui_ux_designer` (`ux`).  
 **Purpose:** design-phase exercise of the `design_approval` gate for a Development-phase work item.  

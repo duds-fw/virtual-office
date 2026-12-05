@@ -1,4 +1,5 @@
 # Project Pipeline — Registration → Delivery
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Status:** design for review · **Author:** Office · **Date:** 2026-10-25
 

@@ -1,4 +1,5 @@
 # Velocity History Across Sprints — Verification Report
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 ## Scope
 Verified that velocity history is derived per sprint rather than stored, checking `agency.js` `metrics()` around lines 1501–1512, the Sprint 2 retrospective, and the dashboard velocity line in `public/index.html` around lines 1581–1588. No state mutation was examined beyond the documented retrospective snapshot.

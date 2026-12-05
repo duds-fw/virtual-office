@@ -1,4 +1,5 @@
 # Acceptance checklist — Build the Virtual Office to work like a real agency
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Project: proj_office_build. Author: Product Owner. The bar for `done` is every criterion below met with evidence.
 

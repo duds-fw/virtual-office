@@ -1,4 +1,5 @@
 # Project / Sprint / Task Engine — implemented contract
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Task: Implement project/sprint/task engine (`se`, Development phase) — re-verified
 against the code on 2026-11-09.

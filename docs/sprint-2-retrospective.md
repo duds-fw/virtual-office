@@ -1,4 +1,5 @@
 # Sprint 2 Retrospective — Velocity, Throughput & Trend
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Source: `state/agency.json` (read 2026-10-25) plus the live `GET /api/agency/metrics`; the state file persists no `velocity`/`metrics` block — metrics are computed per request, so this snapshot is point-in-time.
 

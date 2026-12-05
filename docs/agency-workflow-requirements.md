@@ -1,4 +1,5 @@
 # Virtual Office — Agency Workflow and Requirements
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: *Map agency workflow & requirements*
 Re-verification date: 2026-12-05 · Modules re-read on this pass: `project-pipeline.js`,

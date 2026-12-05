@@ -1,4 +1,5 @@
 # Agency Requirements Map — Virtual Office
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Owner: Business Enablement (`business_enablement`, roster id `be`) · Task: *Map agency workflow & requirements* · Companion:
 `docs/agency-data-model.md` · Re-verified against the code on 2026-11-09

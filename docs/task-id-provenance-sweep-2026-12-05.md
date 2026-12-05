@@ -1,4 +1,5 @@
 # Task id provenance sweep — 2026-12-05
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Result (one line): 152 of the 246 task ids the office's documents cite match no
 task on the live board — the board is re-seeded and ids are minted at random at
@@ -40,7 +41,7 @@ One id is a special case: `task_hkq6yi` still appears in the payload's activity 
 | Measure | Before | After |
 |---|---|---|
 | Distinct absent ids cited in `docs/*.md` | 149 | 133 |
-| Documents citing at least one absent id | 34 of 138 | 21 — plus this record |
+| Documents citing at least one absent id | 34 of 138 | 22 — plus this record |
 | Absent ids carried by a live provenance header | 28 | 0 |
 | Ids that no longer resolve anywhere in the corpus | — | 16 |
 
@@ -49,7 +50,7 @@ are now cited nowhere; the other 12 are still cited elsewhere in the corpus, in
 the body of a document where they record what the board said on a date. The 133
 that remain include the 29 this record names itself, so a sweep that counts this
 record as a new defect is measuring its own shadow — which is why the guardrail
-proposed below needs a marker that skips it.
+below carries a marker that skips it.
 
 ## Why an id stops resolving
 
@@ -196,12 +197,9 @@ loads — so it is not staleness and the service is not restarted.
   citation survive a re-seed. It changes the board's identity model, needs a collision rule, and
   would leave the 222 live tasks on the ids they already have, so it is the office's own work to
   take up rather than a change to make inside a documentation sweep.
-- **No guardrail yet.** Nothing compares a document's citations with the board, so the class can
-  grow again between sweeps. The check belongs where the board and the documents meet: the
-  office's own sweep (`office-checks.js`), which `server.js` requires into the office's process
-  and which can compare the documents' cited ids with the live task list without reading
-  `state/agency.json`. A red row would name the document, the way the office's other red rows do.
-  The check needs one exclusion: a document that records this defect names the ids it measured, so
-  a sweep that counts such a record as a new defect is measuring its own shadow — the record
-  documents should carry a marker the sweep skips. This document and
-  `docs/acceptance-checklist-office-build.md` are the two that need it today.
+- **The guardrail exists now.** `tools/task_citation_check.js` compares every task id the
+  office's documents cite with the live board, on the office's own sweep, and a red row names
+  the document and the ids it could not resolve. A document that records the board's history
+  carries the marker `office:board-history-record`, which the check skips, and three
+  owner-authority documents are exempt with their reasons printed by the check. The record is
+  `docs/task-citation-check-2026-12-05.md`.

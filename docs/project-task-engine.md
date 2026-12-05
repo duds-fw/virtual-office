@@ -1,4 +1,5 @@
 # Project / Sprint / Task Engine — Contract and Verification
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Owner: Software Engineer delegate (`se`) · Task: *Implement project/sprint/task engine* (Development, 16h).
 Companion to `docs/agency-data-model.md` (data model) and `docs/design-project-pipeline.md` (design).

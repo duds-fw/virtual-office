@@ -1,4 +1,5 @@
 # D5 — Phase→role table: implementation record
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Decision:** `docs/agency-decisions.md` §D5 (ratified 2026-10-25).
 **Status:** implemented in `agency.js`, committed as `ecfd893`.

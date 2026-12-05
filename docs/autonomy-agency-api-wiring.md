@@ -1,4 +1,5 @@
 # Autonomy–Agency API Wiring
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 AI Engineer delegate, `aie` · written for the office's own backlog item *"Wire autonomy to agency API"*
 (Development phase, AI Engineer, 8h — seeded at `agency.js:711`) and re-verified on 2026-12-05.
