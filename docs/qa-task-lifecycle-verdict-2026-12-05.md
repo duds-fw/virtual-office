@@ -208,3 +208,82 @@ against the two suites: every one still names the file and the line where its as
 so no citation was corrected this time and no line number moved. The change moved no assertion in
 either suite and changed no verdict — the resource rules and the lifecycle lanes remain **met**, and
 no defect was found.
+
+## Fourth pass
+
+Role: QA (`qa`), Virtual Office. Date: 2026-12-06. Repo: `/home/opencode/virtual-office`.
+Board task: `task_quaxw7` ("Test task lifecycle & resource rules", Review phase, owner `qa`, 8h). The three
+earlier passes are left byte-for-byte as they stand; this section is additive: it maps each lane and each
+resource rule to the line that decides it, with today's line numbers.
+
+office:board-history-record
+
+### Verdict
+
+The task lifecycle lanes and the resource (capacity) rules are **met**: each lane has one decision point,
+and the code decides it as the P-rules require — the review lane has one way in and two ways out
+(`agency.js:2520-2527`, `agency.js:2499-2518`), completion outside the lane belongs to the phase walk
+(`agency.js:2444-2452`), a task closes only with a deliverable naming what it produced
+(`agency.js:2194-2237`, `agency.js:2482-2491`), the acceptor may not be the executor
+(`agency.js:2461-2463`), and the capacity ceiling is enforced in one place, the assignment
+(`agency.js:2093-2102`), with the same ceiling on the estimate-change route (`agency.js:3138-3152`) and
+the committed-hours sum in a third (`agency.js:1313-1319`). No defect was found. One finding is about
+the earlier passes, not the code: **their line citations are now stale** — `'an estimate of exactly 0.25
+hours is accepted'` now sits at `tools/agency_rules_test.js:582` where the first pass cited `:571`, and
+`'an assigned task waits in ready'` now sits at `tools/agency_transition_test.js:694` where it was cited
+at `:691`. The drift is not uniform, so no single offset repairs them; the current numbers are here.
+
+### Lanes — where each move is decided
+
+| Lane | From → To | Allowed or refused | Decided at (file:line) |
+|---|---|---|---|
+| Completion outside the acceptance lane | any status but `review` → `done` | refused — `completion_requires_advance` | agency.js:2444-2452 |
+| Acceptance | `review` → `done` | allowed — acceptor, not the executor, deliverable present, gate signed | agency.js:2454-2497 |
+| Self-acceptance | `review` → `done` by the task's executor | refused — `self_acceptance_forbidden` | agency.js:2461-2463 |
+| Acceptance behind an unsigned phase gate | `review` → `done` | refused — `gate_pending` | agency.js:2468-2477 |
+| Acceptance without a deliverable | `review` → `done` | refused — `missing_deliverable` / `missing_deliverable_ref` | agency.js:2482-2491 |
+| Changes requested | `review` → `in_progress` | allowed — acceptor only; the lane records the defect | agency.js:2508-2518 |
+| Any other exit from the lane | `review` → anything else | refused — `invalid_transition` | agency.js:2499-2506 |
+| Lane entry from outside the working state | `ready`/`backlog`/`done` → `review` | refused — `invalid_transition` | agency.js:2520-2523 |
+| Lane entry from the working state | `in_progress` → `review` | allowed — the executor or an acceptor; refused for a stranger (`not_the_executor`) | agency.js:2524-2527 |
+| Status writes outside the lane | any → `ready`/`in_progress` (work), or `backlog`/`blocked`/`cancelled` (office) | allowed — the owner, the task's role or the office; the office states alone | agency.js:2427-2433, 2532-2546 |
+| The phase walk | phase *n* → phase *n*+1 | allowed — one phase at a time; a signed gate is required | agency.js:2169, 2240-2258 |
+| Completion through the walk | last phase → `done` | allowed — with a deliverable that resolves | agency.js:2194-2237 |
+| A walk that skips a phase | phase *n* → phase *n*+2 | refused — `phase_change_requires_advance` | agency.js:3166-3176 |
+| Cancellation | `in_progress`/`review` → `cancelled` | refused — `task_in_progress`; work not started may be cancelled | agency.js:3357-3359, 3341-3365 |
+
+### Resource rules — where each rule is decided
+
+| Resource rule | Behaviour | Decided at (file:line) | Pinned by (suite) |
+|---|---|---|---|
+| Estimate bounds 0.25h–200h | refused outside the band, accepted on the edge; the points follow the estimate | agency.js:466-467, 1206-1208, 1216-1219, 2009, 3140 | /home/opencode/virtual-office/tools/agency_rules_test.js:582-609 |
+| The capacity ceiling | an assignment is refused when committed + estimate exceeds the owner's capacity; free hours are capacity minus committed, floored at zero | agency.js:2093-2102, 2159-2163 | /home/opencode/virtual-office/tools/agency_rules_test.js:621-634, 625-627 |
+| The refusal says why | it names the owner and its free hours, and the task is blocked with the reason | agency.js:2095-2101 | /home/opencode/virtual-office/tools/agency_rules_test.js:623-632 |
+| Committed hours | the sum of the open tasks' estimates (`ready`, `in_progress`, `review`); a blocked task holds none | agency.js:406, 1313-1319 | /home/opencode/virtual-office/tools/agency_rules_test.js:703-705 |
+| Fully booked is at the ceiling | load == capacity with free == 0 is allowed; the next task is refused | agency.js:2094, 1365-1366 | /home/opencode/virtual-office/tools/agency_rules_test.js:696-710 |
+| The estimate-change guard | a raise past the owner's ceiling is refused; the task's own hours are replaced, not added twice; an unowned task carries no capacity claim | agency.js:3138-3152 | /home/opencode/virtual-office/tools/agency_rules_test.js:654-688, 573-575 |
+| Role eligibility | the owner must hold the task's role, work the phase, not be a manager, and have a subagent | agency.js:1267-1275, 2084-2086 | /home/opencode/virtual-office/tools/agency_rules_test.js:753-757 |
+| The dispatcher | staffs the backlog oldest-first; a task with no free hours waits for capacity | agency.js:2129-2157 | /home/opencode/virtual-office/tools/agency_rules_test.js:762-774 |
+| The phase walk releases the owner | the owner is cleared and the hours it held are freed | agency.js:2250-2255 | /home/opencode/virtual-office/tools/agency_rules_test.js:737-746 |
+| A closed task holds no hours | `done` and `cancelled` leave the committed sum | agency.js:406, 1317 | /home/opencode/virtual-office/tools/agency_rules_test.js:718-722 |
+| The role token budget | a role that has spent its daily budget takes no more work; the task is blocked | agency.js:2061-2076 | /home/opencode/virtual-office/tools/agency_rules_test.js:143-174 |
+
+### Verification
+
+Each suite prepares its own isolated state directory through `tools/test-state.js`, so the command touches no live office state; each exits non-zero on failure.
+
+    node /home/opencode/virtual-office/tools/agency_rules_test.js && node /home/opencode/virtual-office/tools/agency_transition_test.js && node /home/opencode/virtual-office/tools/project_pipeline_test.js && node /home/opencode/virtual-office/tools/acceptance_authority_test.js
+
+Check results: the Orchestrator ran the command; its real output is recorded in the board deliverable summary for task_quaxw7.
+
+### Limits
+
+- This pass reads the code and the assertions that pin it; it does not run them. The run outcome is the
+  Orchestrator's, and the counts in the earlier passes' verification list are stale — the suites have grown.
+- The citation drift is a defect in the verdict document, not in the code: the earlier passes' line
+  numbers no longer point at the assertions they name. It is not repaired here, because this pass may
+  not edit the earlier passes; the current numbers are in the two tables above.
+- Still open, carried forward from the first pass: the capacity ceiling's period (per sprint or
+  board-wide); the phase walk is pinned against the `PHASES` order at `agency.js:92`; and the dispatcher
+  may still leave a role at exactly its ceiling — intended behaviour, not a defect.
+- The suites pin the behaviour the office **has**, not what it **ought** to do.
