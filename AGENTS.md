@@ -352,6 +352,18 @@ and will overwrite your edit.
   switch's path yourself, and never remove the switch before the new process
   is proven.
 
+- **A tick that reads `STALE` may restart the office itself.** The restart
+  stops `virtual-office.service`, and the office's own tick does not run inside
+  that service: the autopilot session runs in the shared OpenCode daemon, so
+  the process the restart stops is not the process the tick runs in. On
+  2026-12-05 the tick that read `STALE` fired the restart, waited for the boot
+  record to name the tree's commit, read the verdict again (`clean`) and closed
+  with the office's own sweep green under the new code. So the tick that reads
+  the verdict restarts the office there and then, rather than leaving the
+  tree's code unserved for another tick. The switch is removed only after the
+  new process is proven, so a cancelled delegation leaves it armed and the
+  office refusing new ticks until it is removed (`POST /api/autonomy/start`).
+
 - **A task id is derived from the work it names — and it is still not a citation.**
   Since 2026-12-05 an id is minted deterministically: `task-id.js` owns the
   shape of an id and the derivation, and it derives the id from the project's
