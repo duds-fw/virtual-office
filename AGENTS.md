@@ -381,6 +381,20 @@ and will overwrite your edit.
   owner-authority documents are exempt — with their reasons printed by the
   check, so an exemption nobody can see is an exemption nobody can challenge.
   The record is `docs/task-citation-check-2026-12-05.md`.
+- **The task write path consults its caller.** `agency.js` owns the rule: a
+  write to a task is allowed only by the principal responsible for that work —
+  the office's own principals (the client, the roles that hold `control`, the
+  Product Owner), the task's executor, the role that carries it, or the role
+  it moves into. The status lanes follow one table: `ready` and `in_progress`
+  are the work's own, `backlog`, `blocked` and `cancelled` are the office's. A
+  refusal carries its reason (`not_the_executor`, `not_authorised`,
+  `caller_required`), and a refusal changes nothing. A bare string is a
+  principal only if the roster holds it: an unknown name resolves to a caller
+  with no scopes at all, never to a fabricated approver. The scope table lives
+  in the engine and `server.js` reads it from there — two copies of one
+  vocabulary is how an office refuses a write it allows. The record is
+  `docs/task-write-authority-2026-12-05.md` and the harness is
+  `tools/task_authority_test.js`.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →

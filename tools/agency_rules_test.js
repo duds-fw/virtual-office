@@ -30,6 +30,15 @@ process.env.AGENCY_ESCALATION_MS = '1000';
 
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 const CALLER = { id:'test', kind:'agent', matrixRole:'software_engineer', name:'test', scopes:['board','approve'] };
+// The write path consults its caller: a role may write only the work that is
+// its own, so the cases below act as the office where the office is what is
+// under test, and as the role that owns the work where the work is.
+const OFFICE = { id:'owner', kind:'owner', matrixRole:'client', name:'Owner', scopes:['board','client'] };
+const CONTROL = { id:'orch', kind:'agent', matrixRole:'orchestrator_lead', name:'orch', scopes:['board','control'] };
+// The owners of the work below: a task's own owner is entitled to write it,
+// and the office's own principals may write the board wherever they please.
+const OWNER_DE = { id:'de', kind:'agent', matrixRole:'database_engineer', name:'de', scopes:['board'] };
+const OWNER_PO = { id:'po', kind:'agent', matrixRole:'product_owner_product_manager', name:'po', scopes:['board'] };
 
 let pass = 0;
 let fail = 0;
@@ -41,7 +50,7 @@ function check(label, cond, detail) {
 console.log('--- approval gates ---');
 {
   const t = agency.createTask({ title: 'Gate test', phase: 'Design', role: 'ui_ux_designer', estimateHours: 4 });
-  const blocked = agency.advanceTask(t.id);
+  const blocked = agency.advanceTask(t.id, CALLER);
   check('advance without approval is blocked', blocked.ok === false && blocked.reason === 'gate_pending', JSON.stringify(blocked));
 
   const wrong = agency.approveGate(t.id, 'design_approval', 'devops_sre');
@@ -50,14 +59,14 @@ console.log('--- approval gates ---');
   const right = agency.approveGate(t.id, 'design_approval', 'ui_ux_designer');
   check('correct role can approve', right.ok === true);
 
-  const ok = agency.advanceTask(t.id);
+  const ok = agency.advanceTask(t.id, CALLER);
   check('advance succeeds after approval', ok.ok === true && ok.phase === 'Development', JSON.stringify(ok));
 }
 
 console.log('--- deployment gate (security sign-off) ---');
 {
   const t = agency.createTask({ title: 'Deploy test', phase: 'Review', role: 'quality_assurance', estimateHours: 4 });
-  const blocked = agency.advanceTask(t.id);
+  const blocked = agency.advanceTask(t.id, CONTROL);
   check('advance into Deployment blocked without security sign-off',
     blocked.ok === false && blocked.reason === 'gate_pending' && blocked.gate === 'security_signoff',
     JSON.stringify(blocked));
@@ -65,7 +74,7 @@ console.log('--- deployment gate (security sign-off) ---');
   const soc = agency.approveGate(t.id, 'security_signoff', 'security_operations_soc');
   check('SOC may sign off', soc.ok === true);
 
-  const ok = agency.advanceTask(t.id);
+  const ok = agency.advanceTask(t.id, CONTROL);
   check('advance into Deployment after sign-off', ok.ok === true && ok.phase === 'Deployment', JSON.stringify(ok));
 }
 
@@ -92,7 +101,7 @@ console.log('--- escalation ladder ---');
 {
   const t = agency.createTask({ title: 'Escalation test', phase: 'Development', role: 'software_engineer', estimateHours: 4 });
   agency.assignTask(t.id);
-  agency.setTaskStatus(t.id, 'blocked', 'dependency missing', CALLER);
+  agency.setTaskStatus(t.id, 'blocked', 'dependency missing', OFFICE);
 
   let esc = agency.state().escalations.find((e) => e.taskId === t.id);
   check('block creates an escalation', !!esc);
@@ -172,7 +181,7 @@ console.log('--- escalation ladder ---');
       agency.DECISION_POLICY.strategic.length > 0 && agency.DECISION_POLICY.execution.length > 0);
 
     const t = agency.createTask({ title: 'Decision task', phase: 'Planning', role: 'product_owner_product_manager', estimateHours: 4 });
-    agency.setTaskStatus(t.id, 'blocked', 'awaiting a decision from the owner', CALLER);
+    agency.setTaskStatus(t.id, 'blocked', 'awaiting a decision from the owner', OFFICE);
 
     const d = agency.raiseDecision({
       question: 'Ship behind a flag, or wait for the full feedback UI?',
@@ -217,7 +226,7 @@ console.log('--- escalation ladder ---');
 
     console.log('--- decision acknowledgement ---');
     const t2 = agency.createTask({ title: 'Ack test', phase: 'Planning', role: 'product_owner_product_manager', estimateHours: 2 });
-    agency.setTaskStatus(t2.id, 'blocked', 'waiting for a decision from the owner', CALLER);
+    agency.setTaskStatus(t2.id, 'blocked', 'waiting for a decision from the owner', OFFICE);
     const d2 = agency.raiseDecision({
       question: 'Ship now or later?',
       options: [{ id: 'now', label: 'Now' }, { id: 'later', label: 'Later' }],
@@ -237,7 +246,7 @@ console.log('--- escalation ladder ---');
 
     const t = agency.createTask({ title: 'Resolve test', phase: 'Development', role: 'ai_engineer', estimateHours: 4 });
     agency.assignTask(t.id);
-    agency.setTaskStatus(t.id, 'blocked', 'waiting on the vendor', CALLER);
+    agency.setTaskStatus(t.id, 'blocked', 'waiting on the vendor', OFFICE);
     const esc = agency.state().escalations.find((e) => e.taskId === t.id);
     check('a blocked task has an open escalation', !!esc);
     const openBefore = agency.metrics().escalations.open;
@@ -283,7 +292,7 @@ console.log('--- escalation ladder ---');
     // A stale escalation whose task is no longer blocked -> 409 task_not_blocked.
     const t2 = agency.createTask({ title: 'Stale escalation test', phase: 'Development', role: 'ai_engineer', estimateHours: 4 });
     agency.assignTask(t2.id);
-    agency.setTaskStatus(t2.id, 'blocked', 'stale blocker', CALLER);
+    agency.setTaskStatus(t2.id, 'blocked', 'stale blocker', OFFICE);
     const esc2 = agency.state().escalations.find((e) => e.taskId === t2.id);
     const t2State = agency.state().tasks.find((x) => x.id === t2.id);
     // The blocker was picked up but the escalation record was left behind.
@@ -299,7 +308,7 @@ console.log('--- escalation ladder ---');
     // A failed state save must not persist resolvedAt (spec §5).
     const t3 = agency.createTask({ title: 'Save failure test', phase: 'Development', role: 'ai_engineer', estimateHours: 4 });
     agency.assignTask(t3.id);
-    agency.setTaskStatus(t3.id, 'blocked', 'save will fail', CALLER);
+    agency.setTaskStatus(t3.id, 'blocked', 'save will fail', OFFICE);
     const esc3 = agency.state().escalations.find((e) => e.taskId === t3.id);
     const openBeforeFail = agency.metrics().escalations.open;
     const realWrite = fs.writeFileSync;
@@ -351,9 +360,9 @@ console.log('--- escalation ladder ---');
     check('done is still refused without a deliverable (P3)',
       noDeliverable.ok === false && noDeliverable.reason === 'completion_requires_advance',
       JSON.stringify(noDeliverable));
-    agency.updateTask(deploy.id, { deliverable: { kind: 'code', summary: 'Deployed the release', ref: 'abc1234' } }, CALLER);
-    agency.advanceTask(deploy.id, CALLER); // Deployment -> Operations
-    const allowed = agency.advanceTask(deploy.id, CALLER);
+    agency.updateTask(deploy.id, { deliverable: { kind: 'code', summary: 'Deployed the release', ref: 'abc1234' } }, CONTROL);
+    agency.advanceTask(deploy.id, CONTROL); // Deployment -> Operations
+    const allowed = agency.advanceTask(deploy.id, CONTROL);
     check('done is accepted once the gate is approved and a deliverable exists',
       allowed.ok === true && !!allowed.task && allowed.task.status === 'done', JSON.stringify(allowed && allowed.ok));
 
@@ -463,7 +472,7 @@ console.log('--- escalation ladder ---');
     }
     const stored = agency.state().tasks.find((x) => x.id === t.id);
     if (stored && !stored.sprintId && sprint.id) {
-      agency.updateTask(t.id, { sprintId: sprint.id }, CALLER);
+      agency.updateTask(t.id, { sprintId: sprint.id }, EXECUTOR);
     }
     const assigned = agency.assignTask(t.id, 'qa');
     check('the task under review is owned by the qa agent',
@@ -486,7 +495,7 @@ console.log('--- escalation ladder ---');
     // The defect flag is sticky: a task rejected once stays a defect even when
     // the rework is later accepted.
     agency.setTaskStatus(t.id, 'review', null, EXECUTOR);
-    agency.updateTask(t.id, { deliverable: { kind:'doc', summary:'Reworked after review', ref:'tools/agency_rules_test.js' } }, CALLER);
+    agency.updateTask(t.id, { deliverable: { kind:'doc', summary:'Reworked after review', ref:'tools/agency_rules_test.js' } }, EXECUTOR);
     const accepted = agency.setTaskStatus(t.id, 'done', null, ACCEPTOR);
     check('the reworked task is accepted and reaches done',
       accepted.ok === true, JSON.stringify(accepted));
@@ -498,7 +507,7 @@ console.log('--- escalation ladder ---');
     agency.assignTask(clean.id, 'qa');
     agency.setTaskStatus(clean.id, 'in_progress', null, EXECUTOR);
     agency.setTaskStatus(clean.id, 'review', null, EXECUTOR);
-    agency.updateTask(clean.id, { deliverable: { kind:'doc', summary:'Straight through review', ref:'tools/agency_rules_test.js' } }, CALLER);
+    agency.updateTask(clean.id, { deliverable: { kind:'doc', summary:'Straight through review', ref:'tools/agency_rules_test.js' } }, EXECUTOR);
     const cleanDone = agency.setTaskStatus(clean.id, 'done', null, ACCEPTOR);
     const cleanState = agency.state().tasks.find((x) => x.id === clean.id);
     check('a task that was never rejected carries no defect flag',
@@ -524,7 +533,9 @@ console.log('--- escalation ladder ---');
     const ownedAssign = agency.assignTask(owned.id, ownerId);
     check('the task under test is owned', ownedAssign.ok === true, JSON.stringify(ownedAssign));
     const ceiling = owner().capacityHours;
-    const raised = agency.updateTask(owned.id, { estimateHours: ceiling + 1 }, CALLER);
+    // The owner of the task adjusts its own estimate: the write path refuses a
+    // role that writes another role's work.
+    const raised = agency.updateTask(owned.id, { estimateHours: ceiling + 1 }, OWNER_DE);
     check('a raise past the ceiling is refused',
       raised.ok === false && raised.reason === 'insufficient_capacity', JSON.stringify(raised));
     const afterRaise = agency.state().tasks.find((x) => x.id === owned.id);
@@ -542,7 +553,7 @@ console.log('--- escalation ladder ---');
     // (b) A raise that still fits the owner's remaining hours is applied.
     const room = owner();
     const fits = room.capacityHours - room.loadHours + 4;
-    const fitted = agency.updateTask(owned.id, { estimateHours: fits }, CALLER);
+    const fitted = agency.updateTask(owned.id, { estimateHours: fits }, OWNER_DE);
     const afterFit = agency.state().tasks.find((x) => x.id === owned.id);
     check('a raise that still fits the owner is applied',
       fitted.ok === true && !!afterFit && afterFit.estimateHours === fits &&
@@ -550,14 +561,14 @@ console.log('--- escalation ladder ---');
       JSON.stringify({ ok: fitted.ok, hours: afterFit && afterFit.estimateHours, points: afterFit && afterFit.points }));
 
     // (c) Lowering an estimate is never a capacity claim.
-    const lowered = agency.updateTask(owned.id, { estimateHours: 2 }, CALLER);
+    const lowered = agency.updateTask(owned.id, { estimateHours: 2 }, OWNER_DE);
     const afterLower = agency.state().tasks.find((x) => x.id === owned.id);
     check('lowering an estimate always succeeds',
       lowered.ok === true && !!afterLower && afterLower.estimateHours === 2, JSON.stringify(lowered));
 
     // (d) An unowned task carries no capacity claim.
     const unowned = agency.createTask({ title: 'Unowned estimate', phase: 'Development', role: 'database_engineer', estimateHours: 4 });
-    const unownedPatch = agency.updateTask(unowned.id, { estimateHours: ceiling + 1 }, CALLER);
+    const unownedPatch = agency.updateTask(unowned.id, { estimateHours: ceiling + 1 }, OWNER_DE);
     const afterUnowned = agency.state().tasks.find((x) => x.id === unowned.id);
     check('an unowned task is not blocked by the ceiling',
       unownedPatch.ok === true && !!afterUnowned && afterUnowned.estimateHours === ceiling + 1,
@@ -639,7 +650,7 @@ console.log('--- escalation ladder ---');
     check('the fixture leaves the owner more room than the tightest ceiling on the roster',
       before.capacityHours - before.loadHours >= aboveTightest,
       `room=${before.capacityHours - before.loadHours} tightest=${tightest}`);
-    const overOthers = agency.updateTask(room.id, { estimateHours: aboveTightest }, CALLER);
+    const overOthers = agency.updateTask(room.id, { estimateHours: aboveTightest }, OWNER_DE);
     check('a change that would over-commit another agent is allowed on a task whose owner has the room',
       overOthers.ok === true, JSON.stringify(overOthers));
     // The task's own hours are replaced, not counted twice: raising the
@@ -648,7 +659,7 @@ console.log('--- escalation ladder ---');
     const current = owner();
     const counted = agency.state().tasks.find((x) => x.id === room.id).estimateHours;
     const exact = current.capacityHours - current.loadHours + counted;
-    const toCeiling = agency.updateTask(room.id, { estimateHours: exact }, CALLER);
+    const toCeiling = agency.updateTask(room.id, { estimateHours: exact }, OWNER_DE);
     const atCeiling = agency.state().tasks.find((x) => x.id === room.id);
     check('the task\'s own hours are replaced rather than counted twice',
       toCeiling.ok === true && !!atCeiling && atCeiling.estimateHours === exact,
@@ -657,14 +668,14 @@ console.log('--- escalation ladder ---');
       owner().loadHours === owner().capacityHours, `${owner().loadHours}/${owner().capacityHours}`);
     // A lower estimate gives the hours back.
     const freeBefore = owner().freeHours;
-    const lower = agency.updateTask(room.id, { estimateHours: 2 }, CALLER);
+    const lower = agency.updateTask(room.id, { estimateHours: 2 }, OWNER_DE);
     const freeAfter = owner().freeHours;
     check('a lower estimate frees the hours it gave back',
       lower.ok === true && freeAfter === freeBefore + (exact - 2),
       JSON.stringify({ before: freeBefore, after: freeAfter, delta: exact - 2 }));
     // The refused patch changes nothing at all.
     const statusBefore = agency.state().tasks.find((x) => x.id === room.id);
-    const refused = agency.updateTask(room.id, { estimateHours: owner().capacityHours + 1 }, CALLER);
+    const refused = agency.updateTask(room.id, { estimateHours: owner().capacityHours + 1 }, OWNER_DE);
     const statusAfter = agency.state().tasks.find((x) => x.id === room.id);
     check('a raise past the ceiling is refused',
       refused.ok === false && refused.reason === 'insufficient_capacity', JSON.stringify(refused));
@@ -698,11 +709,12 @@ console.log('--- escalation ladder ---');
       beyondAssign.ok === false && beyondAssign.reason === 'insufficient_capacity' && beyondAssign.freeHours === 0,
       JSON.stringify(beyondAssign));
     // A closed task's hours are no longer committed.
-    const CLIENT = { id: 'client', kind: 'agent', matrixRole: 'client', name: 'client', scopes: ['board', 'approve'] };
-    agency.setTaskStatus(full.id, 'in_progress', 'working', CLIENT);
-    agency.setTaskStatus(full.id, 'review', 'ready for acceptance', CLIENT);
-    agency.updateTask(full.id, { deliverable: { kind: 'doc', summary: 'The capacity fixture', ref: 'agency.js' } }, CLIENT);
-    const closed = agency.setTaskStatus(full.id, 'done', 'accepted', CLIENT);
+    // The office closes the task through the acceptance lane: the client is
+    // the office's own principal and the lane belongs to an acceptor.
+    agency.setTaskStatus(full.id, 'in_progress', 'working', OFFICE);
+    agency.setTaskStatus(full.id, 'review', 'ready for acceptance', OFFICE);
+    agency.updateTask(full.id, { deliverable: { kind: 'doc', summary: 'The capacity fixture', ref: 'agency.js' } }, OFFICE);
+    const closed = agency.setTaskStatus(full.id, 'done', 'accepted', OFFICE);
     check('the fully booked task reaches done through the acceptance lane',
       closed.ok === true && closed.task.status === 'done', JSON.stringify(closed));
     check('a closed task\'s hours leave the committed sum',
@@ -720,7 +732,7 @@ console.log('--- escalation ladder ---');
     check('the assignment commits the task\'s hours to the owner',
       planner().loadHours === loadBefore + 8 && planner().freeHours === freeBefore - 8,
       JSON.stringify({ load: planner().loadHours, free: planner().freeHours }));
-    const advanced = agency.advanceTask(owned.id, CALLER);
+    const advanced = agency.advanceTask(owned.id, OWNER_PO);
     const released = agency.state().tasks.find((x) => x.id === owned.id);
     check('the phase advance releases the owner',
       advanced.ok === true && !!released && !released.ownerId, JSON.stringify(released || advanced));

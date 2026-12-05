@@ -111,6 +111,33 @@ const PHASE_ROLE = {
   Operations: 'it_support_service_desk',
 };
 
+/**
+ * What a matrix role may do beyond reading the board.
+ *
+ * This is the office's authority vocabulary and it has one home. The engine
+ * reads it to decide who may write to a task, and the HTTP layer reads it to
+ * decide what a credential carries — two copies of one rule is how an office
+ * ends up refusing a write it allows and allowing one it refuses.
+ */
+const SCOPE_BY_MATRIX_ROLE = {
+  ui_ux_designer: ['approve'],
+  product_owner_product_manager: ['approve'],
+  network_and_security: ['approve'],
+  security_operations_soc: ['approve'],
+  devops_sre: ['control'],
+  orchestrator_lead: ['control'],
+};
+
+/**
+ * What the client's own credential may do on the board.
+ *
+ * The client is the owner: the owner token and the owner's console session
+ * are both the client, and the client's matrix role is `client`. The owner
+ * token may also re-pair the owner channel — that belongs to the owner
+ * channel, not to the board's authority, so it is added by the HTTP layer.
+ */
+const CLIENT_SCOPES = ['board', 'client'];
+
 /** Approval gates: a task cannot enter the phase until its gate is approved. */
 const GATES = {
   Development: {
@@ -2043,11 +2070,28 @@ function advanceTask(taskId, caller = null) {
   const d = load();
   const t = taskById(taskId);
   if (!t) return { ok: false, reason: 'task_not_found' };
+  const c = _asCaller(caller);
+  if (!c) return { ok: false, reason: 'caller_required' };
   if (t.status === 'done') return { ok: false, reason: 'already_done' };
 
   const idx = PHASES.indexOf(t.phase);
   if (idx === -1) return { ok: false, reason: 'bad_phase' };
-  if (idx === PHASES.length - 1) {
+
+  // The authority check comes before every mutation. A caller that may not
+  // advance the task must not be able to trip the gate branch either: that
+  // branch blocks the task, and a stranger's advance would leave the task
+  // blocked on a gate it never earned (SEC-02).
+  const last = idx === PHASES.length - 1;
+  const targetPhase = last ? t.phase : PHASES[idx + 1];
+  if (!mayAdvanceTask(c, t, targetPhase)) {
+    return {
+      ok: false,
+      reason: 'not_the_executor',
+      errors: ['only the task owner, the office or the role the task moves into may advance it'],
+    };
+  }
+
+  if (last) {
     // P3: a task reaches done only with a deliverable naming what it produced.
     const dv = t.deliverable;
     const summary = dv && typeof dv.summary === 'string' ? dv.summary.trim() : '';
@@ -2209,6 +2253,86 @@ function isExecutor(c, t) {
 }
 
 /**
+ * Does this caller's role hold a scope?
+ *
+ * The role decides, not the scope list the caller happens to carry: the list
+ * is derived from the role everywhere it is built (the credential layer, the
+ * roster), and a principal that claims a role the roster does not have holds
+ * nothing at all.
+ */
+function roleHolds(c, scope) {
+  if (!c || !c.matrixRole) return false;
+  return (SCOPE_BY_MATRIX_ROLE[c.matrixRole] || []).includes(scope);
+}
+
+/**
+ * The office's own authority over a task.
+ *
+ * Three principals may write the office's board wherever they please: the
+ * client (the owner token and the owner's console session — both are the
+ * client, `ACCEPTOR_KINDS`), the roles that hold `control` (the Orchestrator
+ * and the DevOps/SRE) and the Product Owner. The client is the top of the
+ * escalation path and the office drives its own board with the client's
+ * credential, so the client's write is never what the rules below are for.
+ *
+ * The rules are for the roles: a principal that is none of these may write
+ * only the work that is its own.
+ */
+function isOfficeAuthority(c) {
+  if (!c) return false;
+  if (ACCEPTOR_KINDS.includes(c.kind)) return true;
+  if (c.matrixRole === 'product_owner_product_manager') return true;
+  return roleHolds(c, 'control');
+}
+
+/**
+ * May this caller write to this task?
+ *
+ * The write path asks this before it touches the task (SEC-01, SEC-02,
+ * SEC-03, SEC-13). The office's own principals may write anywhere; a role may
+ * write the work that is its own — the task it executes, or the task whose
+ * role it carries.
+ */
+function mayWriteTask(c, t) {
+  if (!c || !t) return false;
+  if (isOfficeAuthority(c)) return true;
+  if (isExecutor(c, t)) return true;
+  return !!t.role && c.matrixRole === t.role;
+}
+
+/**
+ * May this caller advance this task?
+ *
+ * Advancing walks the phases and closes the task, so it belongs to the
+ * executor, to the office, or to the role the task moves into: the role that
+ * is about to work the task is the one that decides whether it is ready
+ * (SEC-02).
+ */
+function mayAdvanceTask(c, t, targetPhase) {
+  if (!c || !t) return false;
+  if (isOfficeAuthority(c)) return true;
+  if (isExecutor(c, t)) return true;
+  const targetRole = roleForPhase(targetPhase, t.role);
+  return !!targetRole && c.matrixRole === targetRole;
+}
+
+/**
+ * Which statuses are the work's own, and which are the office's.
+ *
+ * `work` — the states a role drives while it works: the task's own executor
+ * or the role that carries it. `office` — the office's own bookkeeping:
+ * returning work to the pool, blocking it, cancelling it. A role does not
+ * cancel its own work, and a stranger does not cancel anybody's (SEC-03).
+ */
+const STATUS_AUTHORITY = {
+  ready: 'work',
+  in_progress: 'work',
+  backlog: 'office',
+  blocked: 'office',
+  cancelled: 'office',
+};
+
+/**
  * Check a status write against the transition table (D3).
  *
  * `prospectiveDeliverable` is the deliverable a patch would carry, so one
@@ -2301,6 +2425,25 @@ function checkStatusTransition(t, next, c, prospectiveDeliverable) {
       return { ok: false, reason: 'not_the_executor', errors: ['only the task owner may submit the work for review'] };
     }
     return { ok: true, move: 'executor_submits' };
+  }
+  // The catch-all that let any principal write any status is replaced by an
+  // explicit table (SEC-03): the work states belong to the work, and the
+  // office's own bookkeeping belongs to the office.
+  const table = STATUS_AUTHORITY[next] || 'office';
+  if (table === 'work') {
+    if (!isOfficeAuthority(c) && !isExecutor(c, t) && !(t.role && c.matrixRole === t.role)) {
+      return {
+        ok: false,
+        reason: 'not_the_executor',
+        errors: ['only the task owner or the role that owns it may write this status'],
+      };
+    }
+  } else if (!isOfficeAuthority(c)) {
+    return {
+      ok: false,
+      reason: 'not_authorised',
+      errors: ['only the office may set this status'],
+    };
   }
   return { ok: true, move: 'status_write' };
 }
@@ -2401,10 +2544,33 @@ function setTaskStatus(taskId, status, reason, caller) {
   return { ok: true, task: t };
 }
 
+/**
+ * The principal a caller names.
+ *
+ * A principal object is the caller's own identity and passes through. A bare
+ * string names a principal of this office — a roster id (`se`) or a matrix
+ * role (`software_engineer`) — and the scopes it gets are the scopes that
+ * role really holds: a string is never a fabricated approver (SEC-09).
+ * `client` names the client itself, which is the owner. A string that names
+ * nobody resolves to a caller with no scopes at all: an unknown name is not
+ * authority.
+ */
 function _asCaller(caller) {
   if (caller && typeof caller === 'object' && typeof caller.matrixRole === 'string') return caller;
   if (typeof caller === 'string' && caller.trim()) {
-    return { id: caller, kind: 'agent', matrixRole: caller, name: caller, scopes: ['approve', 'board'] };
+    const name = caller.trim();
+    if (name === 'client') {
+      return { id: 'owner', kind: 'owner', name: 'Owner', matrixRole: 'client', scopes: CLIENT_SCOPES.slice() };
+    }
+    const member = ROSTER.find((a) => a.id === name) || ROSTER.find((a) => a.matrixRole === name);
+    if (!member) return { id: name, kind: 'agent', matrixRole: '', name, scopes: [] };
+    return {
+      id: member.id,
+      kind: 'agent',
+      name: member.name,
+      matrixRole: member.matrixRole,
+      scopes: ['board', ...(SCOPE_BY_MATRIX_ROLE[member.matrixRole] || [])],
+    };
   }
   return null;
 }
@@ -2854,6 +3020,17 @@ function updateTask(taskId, patch, caller) {
   if (!t) return { ok: false, reason: 'task_not_found' };
   const c = _asCaller(caller);
   if (!c) return { ok: false, reason: 'caller_required' };
+  // The authority check comes before the patch is read or written: a caller
+  // that may not edit this task must not change it by any of the fields a
+  // patch carries — title, role, sprint, deliverable, attachments (SEC-13).
+  if (!mayWriteTask(c, t)) {
+    return {
+      ok: false,
+      reason: 'not_authorised',
+      errors: ['only the task owner, the role that owns it or the office may edit a task'],
+    };
+  }
+  const who = c.name || c.matrixRole || 'Orchestrator';
   const d = load();
 
   // Validate before mutating: a rejected patch must not change the task.
@@ -3007,7 +3184,16 @@ function updateTask(taskId, patch, caller) {
     patchStatus = st;
   }
 
-  if (typeof patch.title === 'string' && patch.title.trim()) t.title = patch.title.trim();
+  if (typeof patch.title === 'string' && patch.title.trim()) {
+    const previousTitle = t.title;
+    t.title = patch.title.trim();
+    // A rename is a change to the work, and the title is one of the four
+    // fields a task id is minted from: the change goes on the record
+    // (SEC-13).
+    if (t.title !== previousTitle) {
+      logActivity(who, `renamed "${previousTitle}" to "${t.title}"`);
+    }
+  }
   if (typeof patch.description === 'string') t.description = patch.description.trim();
   if (nextDeliverable) t.deliverable = nextDeliverable;
   if (nextAttachments) t.attachments = nextAttachments;
@@ -3056,12 +3242,25 @@ function cancelTask(taskId, caller = null) {
   const d = load();
   const t = taskById(taskId);
   if (!t) return { ok: false, reason: 'task_not_found' };
+  const c = _asCaller(caller);
+  if (!c) return { ok: false, reason: 'caller_required' };
+  // Deleting a task is the sharpest write the board has: the work and its
+  // escalations are gone, and the record cannot be put back. Only the task's
+  // own owner, the role that carries it, or the office may do it (SEC-01).
+  if (!mayWriteTask(c, t)) {
+    return {
+      ok: false,
+      reason: 'not_authorised',
+      errors: ['only the task owner, the role that owns it or the office may cancel a task'],
+    };
+  }
   if (t.status === 'in_progress' || t.status === 'review') {
     return { ok: false, reason: 'task_in_progress' };
   }
   d.tasks = d.tasks.filter((x) => x.id !== taskId);
   d.escalations = d.escalations.filter((e) => e.taskId !== taskId);
-  logActivity('Orchestrator', `cancelled "${t.title}"`);
+  const who = c.name || c.matrixRole || 'Orchestrator';
+  logActivity(who, `cancelled "${t.title}" by ${c.id}`);
   save();
   return { ok: true, cancelled: t.id };
 }
@@ -3333,6 +3532,8 @@ function vocabulary() {
 module.exports = {
   PHASES,
   PHASE_ROLE,
+  SCOPE_BY_MATRIX_ROLE,
+  CLIENT_SCOPES,
   STATUSES,
   GATES,
   ESCALATION_PATH,

@@ -61,8 +61,8 @@ precedent. It owns two things, and nothing else does.
 
 Every file under `tools/` is in one of exactly two states:
 
-* **swept** — the office runs it on its cadence (46 files), each with the
-  property it guards; or
+* **swept** — the office runs it on its cadence (49 files as of 2026-12-05),
+  each with the property it guards; or
 * **excluded with a reason** — the office does not run it, and says why
   (12 files).
 

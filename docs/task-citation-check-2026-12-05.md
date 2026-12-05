@@ -153,8 +153,9 @@ excluded is a defect the check reports.
 
 **Correction (2026-12-05).** The inventory grew by one file again when
 `tools/task_id_test.js` was added — the harness that proves the id derivation
-— so 48 files under `tools/` are swept now. The rest of the paragraph stands
-as it was measured.
+— and once more when `tools/task_authority_test.js` was added — the harness
+that proves the write path consults its caller — so 49 files under `tools/`
+are swept now. The rest of the paragraph stands as it was measured.
 
 ## What is not covered
 

@@ -108,19 +108,14 @@ const CONSOLE_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 h
 // invalidates every console session and the next page load mints a new one.
 const consoleSessions = new Map();
 
-// One scope table. The roster id -> matrix role mapping belongs to agency.js
+// One scope table, and it belongs to the engine: agency.js owns the office's
+// authority vocabulary (agency.SCOPE_BY_MATRIX_ROLE) because the write path
+// asks it who may act, and this layer asks it what a credential carries.
+// The roster id -> matrix role mapping belongs to agency.js as well
 // (agency.ROSTER); this table only says what a matrix role may do.
-const SCOPE_BY_MATRIX_ROLE = {
-  ui_ux_designer: ['approve'],
-  product_owner_product_manager: ['approve'],
-  network_and_security: ['approve'],
-  security_operations_soc: ['approve'],
-  devops_sre: ['control'],
-  orchestrator_lead: ['control'],
-};
 // The owner token may re-pair the channel; a console session may not.
-const OWNER_TOKEN_SCOPES = ['board', 'client', 're-pair'];
-const CONSOLE_SCOPES = ['board', 'client'];
+const OWNER_TOKEN_SCOPES = [...agency.CLIENT_SCOPES, 're-pair'];
+const CONSOLE_SCOPES = agency.CLIENT_SCOPES.slice();
 
 const ROSTER_BY_ID = new Map((agency.ROSTER || []).map((m) => [m.id, m]));
 
@@ -226,7 +221,7 @@ function resolvePrincipal(id, kind) {
   }
   const member = ROSTER_BY_ID.get(id);
   if (!member) return null;
-  const scopes = ['board', ...(SCOPE_BY_MATRIX_ROLE[member.matrixRole] || [])];
+  const scopes = ['board', ...(agency.SCOPE_BY_MATRIX_ROLE[member.matrixRole] || [])];
   return { id: member.id, kind: 'agent', name: member.name, matrixRole: member.matrixRole, scopes };
 }
 
@@ -4259,5 +4254,5 @@ module.exports = {
   hasScope,
   wantsBoard,
   CORS_ALLOW_LIST,
-  SCOPE_BY_MATRIX_ROLE,
+  SCOPE_BY_MATRIX_ROLE: agency.SCOPE_BY_MATRIX_ROLE,
 };

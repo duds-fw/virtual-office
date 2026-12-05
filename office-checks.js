@@ -124,6 +124,7 @@ const INVENTORY = [
   { file: 'stalled_delegation_test.js', guards: 'the liveness check acts once' },
   { file: 'static_files_test.js', guards: 'the console serves its own assets and nothing else' },
   { file: 'task_attachment_test.js', guards: "a task's attachment" },
+  { file: 'task_authority_test.js', guards: 'the task write path consults its caller' },
   { file: 'task_citation_check.js', guards: 'a document cites no task id the board cannot resolve' },
   { file: 'task_id_test.js', guards: 'the same work mints the same task id' },
   { file: 'test_state_test.js', guards: 'the test state' },

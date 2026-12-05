@@ -130,14 +130,20 @@ function check(label, cond, detail) {
   else { fail++; console.log(`  FAIL  ${label}${detail ? ' :: ' + detail : ''}`); }
 }
 
-const CALLER = 'software_engineer';
+// The write path consults its caller: a role may write only the work that is
+// its own, so every case below is written by the role that carries it — the
+// software engineer for the code work, the Product Owner for the planning
+// work and the service desk for the operations work.
+const CODE_CALLER = 'software_engineer';
+const DOC_ROLE = roleFor('Planning', 'product_owner_product_manager');
+const OPS_CALLER = roleFor('Operations', 'it_support_service_desk');
 
 console.log('--- deliverable.ref handling for code tasks ---');
 
 // 1. updateTask: code deliverable without a commit SHA is refused.
 {
   const t = agency.createTask({ title: 'Code ref missing', phase: 'Development', role: 'software_engineer', estimateHours: 4 });
-  const noRef = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'It works' } }, CALLER);
+  const noRef = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'It works' } }, CODE_CALLER);
   check('a code deliverable without a commit SHA is refused',
     noRef.ok === false && noRef.reason === 'missing_deliverable_ref', JSON.stringify(noRef));
 }
@@ -145,7 +151,7 @@ console.log('--- deliverable.ref handling for code tasks ---');
 // 2. updateTask: code deliverable with summary + ref is accepted.
 {
   const t = agency.createTask({ title: 'Code ref present', phase: 'Development', role: 'software_engineer', estimateHours: 4 });
-  const withRef = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'It works', ref: 'abc1234' } }, CALLER);
+  const withRef = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'It works', ref: 'abc1234' } }, CODE_CALLER);
   check('a code deliverable with a ref is accepted', withRef.ok === true, JSON.stringify(withRef));
   const stored = agency.load().tasks.find((x) => x.id === t.id);
   check('the deliverable ref is stored on the task',
@@ -155,7 +161,7 @@ console.log('--- deliverable.ref handling for code tasks ---');
 // 3. advanceTask completion without a summary is refused.
 {
   const t = agency.createTask({ title: 'Advance no summary', phase: 'Operations', role: roleFor('Operations', 'it_support_service_desk'), estimateHours: 4 });
-  const blocked = agency.advanceTask(t.id);
+  const blocked = agency.advanceTask(t.id, OPS_CALLER);
   check('completion without a deliverable summary is refused',
     blocked.ok === false && blocked.reason === 'missing_deliverable', JSON.stringify(blocked));
   check('the task is not marked done',
@@ -165,8 +171,8 @@ console.log('--- deliverable.ref handling for code tasks ---');
 // 4. advanceTask completion succeeds once a ref has been added.
 {
   const t = agency.createTask({ title: 'Advance with ref', phase: 'Operations', role: roleFor('Operations', 'it_support_service_desk'), estimateHours: 4 });
-  agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'def5678' } }, CALLER);
-  const done = agency.advanceTask(t.id);
+  agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'def5678' } }, OPS_CALLER);
+  const done = agency.advanceTask(t.id, OPS_CALLER);
   check('completion succeeds after adding a ref', done.ok === true && done.done === true, JSON.stringify(done && done.ok));
   const stored = agency.load().tasks.find((x) => x.id === t.id);
   check('the task is marked done', !!stored && stored.status === 'done');
@@ -174,7 +180,7 @@ console.log('--- deliverable.ref handling for code tasks ---');
   // Also verify the advanceTask path blocks a code deliverable that has only a
   // summary when it is in place before completion.
   const t2 = agency.createTask({ title: 'Advance code no ref', phase: 'Operations', role: roleFor('Operations', 'it_support_service_desk'), estimateHours: 4 });
-  agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Shipped' } }, CALLER);
+  agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Shipped' } }, OPS_CALLER);
   // updateTask itself refuses a refless code deliverable, so the stored
   // deliverable (if any) cannot be a refless code one. Confirm updateTask's
   // refusal is the gate, leaving no partial state behind.
@@ -186,13 +192,11 @@ console.log('--- deliverable.ref handling for code tasks ---');
 
 console.log('--- deliverable.ref must resolve to a file in the office root ---');
 
-const DOC_ROLE = roleFor('Planning', 'product_owner_product_manager');
-
 // 5. A doc deliverable whose ref names a file that does not exist is refused,
 //    and the same ref is accepted once the file appears.
 {
   const t = agency.createTask({ title: 'Doc ref resolves', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const missing = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'The artifact', ref: 'docs/artifact.md' } }, CALLER);
+  const missing = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'The artifact', ref: 'docs/artifact.md' } }, DOC_ROLE);
   check('a doc deliverable whose ref names a missing file is refused',
     missing.ok === false && missing.reason === 'unresolved_deliverable_ref', JSON.stringify(missing));
   const stored = agency.load().tasks.find((x) => x.id === t.id);
@@ -201,7 +205,7 @@ const DOC_ROLE = roleFor('Planning', 'product_owner_product_manager');
   // The office's "the file appears later" case: the same ref, the file now
   // written into the office root.
   fs.writeFileSync(path.join(SCRATCH_ROOT, 'docs', 'artifact.md'), '# the artifact\n');
-  const appears = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'The artifact', ref: 'docs/artifact.md' } }, CALLER);
+  const appears = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'The artifact', ref: 'docs/artifact.md' } }, DOC_ROLE);
   check('the same ref is accepted once the file appears in the office root',
     appears.ok === true, JSON.stringify(appears));
 }
@@ -209,7 +213,7 @@ const DOC_ROLE = roleFor('Planning', 'product_owner_product_manager');
 // 6. A ref that resolves outside the office root is refused.
 {
   const t = agency.createTask({ title: 'Doc ref outside the root', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const outside = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Elsewhere', ref: '../outside.md' } }, CALLER);
+  const outside = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Elsewhere', ref: '../outside.md' } }, DOC_ROLE);
   check('a ref outside the office root is refused',
     outside.ok === false && outside.reason === 'unresolved_deliverable_ref', JSON.stringify(outside));
 }
@@ -219,7 +223,7 @@ const DOC_ROLE = roleFor('Planning', 'product_owner_product_manager');
   const t = agency.createTask({ title: 'Doc ref absolute', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
   const absolute = agency.updateTask(t.id, {
     deliverable: { kind: 'doc', summary: 'Absolute', ref: path.join(SCRATCH_ROOT, 'docs', 'artifact.md') },
-  }, CALLER);
+  }, DOC_ROLE);
   check('an absolute ref is refused',
     absolute.ok === false && absolute.reason === 'unresolved_deliverable_ref', JSON.stringify(absolute));
 }
@@ -227,7 +231,7 @@ const DOC_ROLE = roleFor('Planning', 'product_owner_product_manager');
 // 8. A ref naming a directory is refused.
 {
   const t = agency.createTask({ title: 'Doc ref is a directory', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const dir = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'A directory', ref: 'docs' } }, CALLER);
+  const dir = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'A directory', ref: 'docs' } }, DOC_ROLE);
   check('a ref naming a directory is refused',
     dir.ok === false && dir.reason === 'unresolved_deliverable_ref', JSON.stringify(dir));
 }
@@ -236,7 +240,7 @@ const DOC_ROLE = roleFor('Planning', 'product_owner_product_manager');
 //    nothing is checked.
 {
   const t = agency.createTask({ title: 'Doc without a ref', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const noRef = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Described in words' } }, CALLER);
+  const noRef = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Described in words' } }, DOC_ROLE);
   check('a doc deliverable with no ref is still accepted', noRef.ok === true, JSON.stringify(noRef));
 }
 
@@ -244,7 +248,7 @@ const DOC_ROLE = roleFor('Planning', 'product_owner_product_manager');
 //     a path in the tree.
 {
   const t = agency.createTask({ title: 'Code ref is a commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const sha = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'abc1234' } }, CALLER);
+  const sha = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'abc1234' } }, DOC_ROLE);
   check('a code deliverable with a SHA ref is still accepted', sha.ok === true, JSON.stringify(sha));
 }
 
@@ -277,7 +281,7 @@ console.log('--- a qualified ref names the repository it lives in ---');
 //     accepted.
 {
   const t = agency.createTask({ title: 'Qualified ref resolves', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const ok = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'The artifact', ref: 'scratch:docs/artifact.md' } }, CALLER);
+  const ok = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'The artifact', ref: 'scratch:docs/artifact.md' } }, DOC_ROLE);
   check('a qualified ref naming a file in a registered repository is accepted',
     ok.ok === true, JSON.stringify(ok));
   const stored = agency.load().tasks.find((x) => x.id === t.id);
@@ -289,7 +293,7 @@ console.log('--- a qualified ref names the repository it lives in ---');
 // 13. A qualified ref naming an unknown repository is refused.
 {
   const t = agency.createTask({ title: 'Unknown repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const unknown = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Elsewhere', ref: 'nowhere:docs/artifact.md' } }, CALLER);
+  const unknown = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Elsewhere', ref: 'nowhere:docs/artifact.md' } }, DOC_ROLE);
   check('a qualified ref naming an unknown repository is refused',
     unknown.ok === false && unknown.reason === 'unresolved_deliverable_ref', JSON.stringify(unknown));
   check('the refusal names the unknown repository',
@@ -301,11 +305,11 @@ console.log('--- a qualified ref names the repository it lives in ---');
 //     is refused: the registry entry is known but not usable.
 {
   const t = agency.createTask({ title: 'Unavailable repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const gone = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Gone', ref: 'gone:docs/artifact.md' } }, CALLER);
+  const gone = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Gone', ref: 'gone:docs/artifact.md' } }, DOC_ROLE);
   check('a qualified ref naming an unavailable repository is refused',
     gone.ok === false && gone.reason === 'unresolved_deliverable_ref', JSON.stringify(gone));
   const t2 = agency.createTask({ title: 'Relative registry entry', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const relative = agency.updateTask(t2.id, { deliverable: { kind: 'doc', summary: 'Relative', ref: 'relative:docs/artifact.md' } }, CALLER);
+  const relative = agency.updateTask(t2.id, { deliverable: { kind: 'doc', summary: 'Relative', ref: 'relative:docs/artifact.md' } }, DOC_ROLE);
   check('a qualified ref naming a registry entry that is not an absolute path is refused',
     relative.ok === false && relative.reason === 'unresolved_deliverable_ref', JSON.stringify(relative));
 }
@@ -313,7 +317,7 @@ console.log('--- a qualified ref names the repository it lives in ---');
 // 15. A qualified ref cannot escape the repository it names.
 {
   const t = agency.createTask({ title: 'Qualified ref escapes', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const escape = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Outside', ref: 'scratch:../../etc/hosts' } }, CALLER);
+  const escape = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Outside', ref: 'scratch:../../etc/hosts' } }, DOC_ROLE);
   check('a qualified ref escaping the repository is refused',
     escape.ok === false && escape.reason === 'unresolved_deliverable_ref', JSON.stringify(escape));
 }
@@ -321,7 +325,7 @@ console.log('--- a qualified ref names the repository it lives in ---');
 // 16. The path part of a qualified ref is relative, like every other ref.
 {
   const t = agency.createTask({ title: 'Qualified ref is absolute', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const absolute = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Absolute', ref: `scratch:${SCRATCH_REPO}/docs/artifact.md` } }, CALLER);
+  const absolute = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Absolute', ref: `scratch:${SCRATCH_REPO}/docs/artifact.md` } }, DOC_ROLE);
   check('a qualified ref with an absolute path is refused',
     absolute.ok === false && absolute.reason === 'unresolved_deliverable_ref', JSON.stringify(absolute));
 }
@@ -329,11 +333,11 @@ console.log('--- a qualified ref names the repository it lives in ---');
 // 17. A qualified ref naming a file the repository does not hold is refused.
 {
   const t = agency.createTask({ title: 'Qualified ref missing file', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const missing = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Phantom', ref: 'scratch:docs/phantom.md' } }, CALLER);
+  const missing = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Phantom', ref: 'scratch:docs/phantom.md' } }, DOC_ROLE);
   check('a qualified ref naming a missing file is refused',
     missing.ok === false && missing.reason === 'unresolved_deliverable_ref', JSON.stringify(missing));
   const t2 = agency.createTask({ title: 'Qualified ref with no path', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const empty = agency.updateTask(t2.id, { deliverable: { kind: 'doc', summary: 'Empty', ref: 'scratch:' } }, CALLER);
+  const empty = agency.updateTask(t2.id, { deliverable: { kind: 'doc', summary: 'Empty', ref: 'scratch:' } }, DOC_ROLE);
   check('a qualified ref with no path is refused',
     empty.ok === false && empty.reason === 'unresolved_deliverable_ref', JSON.stringify(empty));
 }
@@ -343,7 +347,7 @@ console.log('--- a qualified ref names the repository it lives in ---');
 //     ref names, so the ref is a claim somebody can open.
 {
   const t = agency.createTask({ title: 'Qualified commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const commit = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT}` } }, CALLER);
+  const commit = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT}` } }, DOC_ROLE);
   check('a qualified commit held by the named repository is accepted',
     commit.ok === true, JSON.stringify(commit));
   const stored = agency.load().tasks.find((x) => x.id === t.id);
@@ -351,16 +355,16 @@ console.log('--- a qualified ref names the repository it lives in ---');
     !!stored && stored.deliverable && stored.deliverable.ref === `gitrepo:${GIT_COMMIT}`,
     JSON.stringify(stored && stored.deliverable));
   const t2 = agency.createTask({ title: 'Qualified commit, unknown repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const unknown = agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `nowhere:${GIT_COMMIT}` } }, CALLER);
+  const unknown = agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `nowhere:${GIT_COMMIT}` } }, DOC_ROLE);
   check('a qualified commit naming an unknown repository is refused',
     unknown.ok === false && unknown.reason === 'unresolved_deliverable_ref', JSON.stringify(unknown));
   const t3 = agency.createTask({ title: 'Qualified commit, unavailable repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const gone = agency.updateTask(t3.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gone:${GIT_COMMIT}` } }, CALLER);
+  const gone = agency.updateTask(t3.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gone:${GIT_COMMIT}` } }, DOC_ROLE);
   check('a qualified commit naming an unavailable repository is refused',
     gone.ok === false && gone.reason === 'unresolved_deliverable_ref', JSON.stringify(gone));
 
   const t4 = agency.createTask({ title: 'Qualified commit, no such commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const phantom = agency.updateTask(t4.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${'0'.repeat(40)}` } }, CALLER);
+  const phantom = agency.updateTask(t4.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${'0'.repeat(40)}` } }, DOC_ROLE);
   check('a qualified commit the repository does not hold is refused',
     phantom.ok === false && phantom.reason === 'unresolved_deliverable_ref', JSON.stringify(phantom));
   check('the refusal says the repository holds no such commit',
@@ -368,12 +372,12 @@ console.log('--- a qualified ref names the repository it lives in ---');
     JSON.stringify(phantom.errors));
 
   const t5 = agency.createTask({ title: 'Qualified commit, an object that is not a commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const blob = agency.updateTask(t5.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_BLOB}` } }, CALLER);
+  const blob = agency.updateTask(t5.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_BLOB}` } }, DOC_ROLE);
   check('a qualified ref naming an object that is not a commit is refused',
     blob.ok === false && blob.reason === 'unresolved_deliverable_ref', JSON.stringify(blob));
 
   const t6 = agency.createTask({ title: 'Qualified commit, not a git repository', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const notGit = agency.updateTask(t6.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'scratch:9f2c41a' } }, CALLER);
+  const notGit = agency.updateTask(t6.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: 'scratch:9f2c41a' } }, DOC_ROLE);
   check('a qualified commit in a directory that is not a git repository is refused',
     notGit.ok === false && notGit.reason === 'unresolved_deliverable_ref', JSON.stringify(notGit));
   check('the refusal names the repository that cannot hold the commit',
@@ -388,7 +392,7 @@ console.log('--- a qualified ref names the repository it lives in ---');
   process.env.PATH = path.join(os.tmpdir(), `deliverable-ref-no-git-${process.pid}`);
   try {
     const t = agency.createTask({ title: 'Qualified commit, no git', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-    const noGit = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT}` } }, CALLER);
+    const noGit = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT}` } }, DOC_ROLE);
     check('a qualified commit is refused when git cannot answer',
       noGit.ok === false && noGit.reason === 'unresolved_deliverable_ref', JSON.stringify(noGit));
     check('the refusal says the commit could not be checked',
@@ -410,11 +414,11 @@ console.log('--- a qualified ref names the repository it lives in ---');
   try {
     process.env.GIT_DIR = path.join(GIT_REPO2, '.git');
     const t = agency.createTask({ title: 'Qualified commit, GIT_DIR elsewhere', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-    const foreign = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT2}` } }, CALLER);
+    const foreign = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT2}` } }, DOC_ROLE);
     check('a commit only the repository the environment points at is refused',
       foreign.ok === false && foreign.reason === 'unresolved_deliverable_ref', JSON.stringify(foreign));
     const t2 = agency.createTask({ title: 'Qualified commit, GIT_DIR elsewhere, own commit', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-    const own = agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT}` } }, CALLER);
+    const own = agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Shipped', ref: `gitrepo:${GIT_COMMIT}` } }, DOC_ROLE);
     check('a commit the named repository holds is still accepted when GIT_DIR points elsewhere',
       own.ok === true, JSON.stringify(own));
   } finally {
@@ -430,7 +434,7 @@ console.log('--- a qualified ref names the repository it lives in ---');
 {
   fs.writeFileSync(path.join(SCRATCH_ROOT, 'docs', 'odd:name.md'), '# odd\n');
   const t = agency.createTask({ title: 'Office root ref with a colon', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const odd = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Odd name', ref: 'docs/odd:name.md' } }, CALLER);
+  const odd = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Odd name', ref: 'docs/odd:name.md' } }, DOC_ROLE);
   check('a path containing a colon is still an office-root path',
     odd.ok === true, JSON.stringify(odd));
 }
@@ -441,17 +445,17 @@ console.log('--- a qualified ref names the repository it lives in ---');
   const saved = fs.readFileSync(SCRATCH_REGISTRY, 'utf8');
   fs.writeFileSync(SCRATCH_REGISTRY, '{ not json');
   const t = agency.createTask({ title: 'Registry unreadable', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const broken = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Broken registry', ref: 'scratch:docs/artifact.md' } }, CALLER);
+  const broken = agency.updateTask(t.id, { deliverable: { kind: 'doc', summary: 'Broken registry', ref: 'scratch:docs/artifact.md' } }, DOC_ROLE);
   check('a qualified ref is refused when the registry cannot be read',
     broken.ok === false && broken.reason === 'unresolved_deliverable_ref', JSON.stringify(broken));
   const t2 = agency.createTask({ title: 'Office root ref, broken registry', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
   fs.writeFileSync(path.join(SCRATCH_ROOT, 'docs', 'plain.md'), '# plain\n');
-  const plain = agency.updateTask(t2.id, { deliverable: { kind: 'doc', summary: 'Plain', ref: 'docs/plain.md' } }, CALLER);
+  const plain = agency.updateTask(t2.id, { deliverable: { kind: 'doc', summary: 'Plain', ref: 'docs/plain.md' } }, DOC_ROLE);
   check('an office-root ref still resolves when the registry cannot be read',
     plain.ok === true, JSON.stringify(plain));
   fs.writeFileSync(SCRATCH_REGISTRY, saved);
   const t3 = agency.createTask({ title: 'Registry restored', phase: 'Planning', role: DOC_ROLE, estimateHours: 4 });
-  const restored = agency.updateTask(t3.id, { deliverable: { kind: 'doc', summary: 'Restored', ref: 'scratch:docs/artifact.md' } }, CALLER);
+  const restored = agency.updateTask(t3.id, { deliverable: { kind: 'doc', summary: 'Restored', ref: 'scratch:docs/artifact.md' } }, DOC_ROLE);
   check('a qualified ref resolves again once the registry is readable',
     restored.ok === true, JSON.stringify(restored));
 }

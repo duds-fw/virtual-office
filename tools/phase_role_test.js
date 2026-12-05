@@ -31,6 +31,10 @@ const STATE = prepareState('/tmp/agency-phase-role-test');
 
 const agency = require(path.join(ROOT, 'agency.js'));
 const CALLER = { id: 'test', kind: 'agent', matrixRole: 'software_engineer', name: 'test', scopes: ['board', 'approve'] };
+// The write path consults its caller: a task advances into the role that is
+// about to work it, so the advance below is made by that role.
+const UX_CALLER = { id: 'ux', kind: 'agent', matrixRole: 'ui_ux_designer', name: 'ux', scopes: ['board'] };
+const DE_CALLER = { id: 'de', kind: 'agent', matrixRole: 'database_engineer', name: 'de', scopes: ['board'] };
 
 let pass = 0;
 let fail = 0;
@@ -89,7 +93,7 @@ console.log('--- the role survives a phase change it can serve ---');
   // Entering Development needs the design gate signed off.
   const gate = agency.approveGate(t.id, 'design_approval', { id: 'ux', kind: 'agent', matrixRole: 'ui_ux_designer', name: 'ux', scopes: ['approve'] });
   check('the design gate is signed', gate.ok === true, JSON.stringify(gate));
-  const adv = agency.advanceTask(t.id);
+  const adv = agency.advanceTask(t.id, DE_CALLER);
   check('the task advances to Development', adv.ok === true && adv.phase === 'Development', JSON.stringify(adv));
   check('the database engineer keeps the task',
     adv.task && adv.task.role === 'database_engineer', JSON.stringify(adv.task || adv));
@@ -98,7 +102,7 @@ console.log('--- the role survives a phase change it can serve ---');
 console.log('--- a role that cannot serve the phase is re-derived ---');
 {
   const t = agency.createTask({ title: 'Re-derived', phase: 'Analysis', role: 'business_enablement', estimateHours: 4 });
-  const adv = agency.advanceTask(t.id);
+  const adv = agency.advanceTask(t.id, UX_CALLER);
   check('the task advances to Design', adv.ok === true && adv.phase === 'Design', JSON.stringify(adv));
   check('the role is re-derived from the table',
     adv.task && adv.task.role === 'ui_ux_designer', JSON.stringify(adv.task || adv));
@@ -111,7 +115,7 @@ console.log('--- a phase change re-derives the role and releases the owner ---')
   check('the designer is assigned', a.ok === true && a.agentId === 'ux', JSON.stringify(a));
   const gate = agency.approveGate(t.id, 'design_approval', { id: 'ux', kind: 'agent', matrixRole: 'ui_ux_designer', name: 'ux', scopes: ['approve'] });
   check('the design gate is signed', gate.ok === true, JSON.stringify(gate));
-  const patch = agency.updateTask(t.id, { phase: 'Development' }, CALLER);
+  const patch = agency.updateTask(t.id, { phase: 'Development' }, UX_CALLER);
   check('the phase change is accepted', patch.ok === true, JSON.stringify(patch));
   check('the role is re-derived for the new phase',
     patch.task && patch.task.role === 'software_engineer', JSON.stringify(patch.task || patch));

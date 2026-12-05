@@ -28,6 +28,9 @@ const STATE = prepareState('/tmp/pipeline-test');
 const agency = require(path.join(__dirname, '..', 'agency.js'));
 const pipeline = require(path.join(__dirname, '..', 'project-pipeline.js'));
 const CALLER = { id:'test', kind:'agent', matrixRole:'software_engineer', name:'test', scopes:['board','approve'] };
+// The write path consults its caller: a role may write only the work that is
+// its own, so the design work below is written by the designer's role.
+const UX_CALLER = { id: 'ux', kind: 'agent', matrixRole: 'ui_ux_designer', name: 'ux', scopes: ['board'] };
 
 let pass = 0;
 let fail = 0;
@@ -233,13 +236,13 @@ console.log('--- project registration and the stage machine ---');
   check('the refused status change did not land',
     agency.load().tasks.find((x) => x.id === t.id).status !== 'done');
 
-  const noRef = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'It works' } }, CALLER);
+  const noRef = agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'It works' } }, UX_CALLER);
   check('a code deliverable without a commit SHA is refused',
     noRef.ok === false && noRef.reason === 'missing_deliverable_ref', JSON.stringify(noRef));
 
   const withRef = agency.updateTask(t.id, {
     deliverable: { kind: 'code', summary: 'It works', ref: 'abc1234' },
-  }, CALLER);
+  }, UX_CALLER);
   check('a code deliverable with a ref is accepted', withRef.ok === true, JSON.stringify(withRef));
   check('the deliverable is stored on the task',
     agency.load().tasks.find((x) => x.id === t.id).deliverable.ref === 'abc1234');
