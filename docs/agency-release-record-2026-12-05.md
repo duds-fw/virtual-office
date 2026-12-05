@@ -1,4 +1,5 @@
 # Agency release record — 2026-12-05
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** *Deploy agency release* (`task_4tf8sq`) · Deployment phase · owner `devops_sre` (`dso`).
 **Subject:** release the seven commits between the serving commit `d0d4dfd` and the tree's `1ad48df`, and put the office on them.
