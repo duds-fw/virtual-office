@@ -47,7 +47,15 @@ async function resolveChannel(ref) {
   return ch.id;
 }
 
-const [cmd, ...rest] = process.argv.slice(2);
+// Parse optional --thread <ts> anywhere in args.
+const args = process.argv.slice(2);
+let threadTs = null;
+const filtered = [];
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--thread') { threadTs = args[++i]; continue; }
+  filtered.push(args[i]);
+}
+const [cmd, ...rest] = filtered;
 
 (async () => {
   if (cmd === 'channels') {
@@ -61,15 +69,25 @@ const [cmd, ...rest] = process.argv.slice(2);
     const body = await api('conversations.history', { channel: cid, limit });
     for (const m of (body.messages || []).reverse()) {
       console.log(`[${m.ts}] ${m.user || m.bot_id || '?'}: ${m.text}`);
+      if (m.reply_count) console.log(`   (${m.reply_count} replies; thread_ts=${m.ts})`);
+    }
+  } else if (cmd === 'replies') {
+    const [ref, ts] = rest;
+    const cid = await resolveChannel(ref);
+    const body = await api('conversations.replies', { channel: cid, ts });
+    for (const m of (body.messages || [])) {
+      console.log(`[${m.ts}] ${m.user || m.bot_id || '?'}: ${m.text}`);
     }
   } else if (cmd === 'post') {
     const [ref, ...textParts] = rest;
     const text = textParts.join(' ');
     const cid = await resolveChannel(ref);
-    const body = await api('chat.postMessage', { channel: cid, text });
-    console.log(`posted ts=${body.ts} channel=${body.channel}`);
+    const params = { channel: cid, text };
+    if (threadTs) params.thread_ts = threadTs;
+    const body = await api('chat.postMessage', params);
+    console.log(`posted ts=${body.ts} channel=${body.channel}${threadTs ? ' (thread)' : ''}`);
   } else {
-    console.error('usage: slack.js channels | history <channel> [limit] | post <channel> <text...>');
+    console.error('usage: slack.js channels | history <ch> [limit] | replies <ch> <ts> | post <ch> <text...> [--thread <ts>]');
     process.exit(2);
   }
 })().catch((e) => { console.error('ERROR:', e.message); process.exit(1); });
