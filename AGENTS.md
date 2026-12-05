@@ -328,6 +328,16 @@ and will overwrite your edit.
   Why it matters: on 2026-12-02 three delegates of one tick produced nothing
   for this reason, and the rule exists so the next tick does not pay for it
   again.
+- **A delegate's own command must be short** (added 2026-12-05). The stall
+  rule above measures silence, and a delegate that sits inside one long bash
+  chain is silent for the length of that chain: on 2026-12-05 three
+  consecutive delegations were lost this way — one stopped after its commit,
+  two were cancelled during the restart — and the office served code its tree
+  no longer held for three ticks. So a delegate runs ONE short command, the
+  long chain belongs in one script on disk launched detached and flock-guarded,
+  and the proof is read from that script's log afterwards with file tools,
+  never from a delegate's polling loop: a delegate that has to poll is a
+  delegate that will be interrupted.
 - **A drift verdict of `STALE` is an instruction, not a note** (added
   2026-12-02). Every tick's state block carries `service_drift`. A verdict of
   `clean` means no action, and `moved, serving code unchanged` means the tree
