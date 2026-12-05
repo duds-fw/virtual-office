@@ -112,10 +112,12 @@ backfills `delivery/dueAt/.../handoff/ratified`.
 ## 7. Acceptance verification (`verifyCriterion`, `agency.js:1251`)
 
 `verifyCriterion(projectId, criterionId, met, evidence, opts)` requires a
-non-blank evidence string (<= 2000 chars) when `met === true`; `metBy` tasks
-must exist and belong to the project; met criteria record `verifiedAt` and
-`verifiedBy`. Server route: `POST /api/agency/project/:id/verify`
-(`server.js:3140`).
+caller (`opts.caller`) and refuses without one (`caller_required`); it
+requires a non-blank evidence string (<= 2000 chars) when `met === true`;
+`metBy` tasks must exist and belong to the project; met criteria record
+`verifiedAt`, `verifiedBy` and `verifiedRole` from that caller — the verifier
+is never a name in the request body. Server route:
+`POST /api/agency/project/:id/verify` (`server.js:3871-3882`).
 
 ## 8. Task status lifecycle (`agency.js`)
 

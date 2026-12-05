@@ -3871,7 +3871,13 @@ async function handleRequest(req, res) {
       // POST /api/agency/project/:id/verify
       if (action === 'verify') {
         const metBy = Array.isArray(body.metBy) ? body.metBy : undefined;
-        const result = agency.verifyCriterion(pid, body.criterionId, body.met === true, body.evidence, { metBy, verifiedBy: Array.isArray(body.verifiedBy) ? body.verifiedBy : undefined });
+        // The verifier is the caller the office authenticated, never a name in
+        // the body (SEC-04): a body that names the verifier forges the audit
+        // trail of who stood behind a criterion.
+        const result = agency.verifyCriterion(pid, body.criterionId, body.met === true, body.evidence, {
+          metBy,
+          caller: req.agencyCaller || null,
+        });
         if (result && result.ok === false) return failResult(result, 400);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: true, project: result.project, criterion: result.criterion }));

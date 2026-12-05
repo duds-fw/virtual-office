@@ -395,6 +395,18 @@ and will overwrite your edit.
   vocabulary is how an office refuses a write it allows. The record is
   `docs/task-write-authority-2026-12-05.md` and the harness is
   `tools/task_authority_test.js`.
+- **The acceptance path names its own verifier.** `agency.js` owns the record
+  and `project-pipeline.js` owns the guard. A criterion is verified by the
+  caller the office authenticated — never by a name in the request body — and
+  the criterion records that caller's id and role. The acceptor must differ
+  from every role that delivered the project and from the role that verified
+  its criteria; the guard reads the deliveries from the board, so pointing a
+  criterion at somebody else's task cannot buy an acceptance it has no right
+  to. All three refusals carry one reason code (`self_acceptance`), and P8 is
+  checked first, so a role outside the acceptor list is told
+  `acceptor_not_authorised`. The record is
+  `docs/acceptance-authority-2026-12-05.md` and the harness is
+  `tools/acceptance_authority_test.js`.
 
 ## Project pipeline (standing rule)
 The office runs projects through six stages: **Registration → Triage → Planning →

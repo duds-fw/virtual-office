@@ -1608,6 +1608,11 @@ function transitionProject(projectId, toStatus, opts = {}) {
     for (const c of project.acceptanceCriteria) {
       c.met = false;
       c.evidence = null;
+      // The verdict belonged to the claim that was checked; reopening the
+      // claim drops the verdict and the record of who gave it.
+      c.verifiedAt = null;
+      c.verifiedBy = [];
+      c.verifiedRole = null;
     }
   }
 
@@ -1673,6 +1678,11 @@ function mergeAcceptanceCriteria(projectId, criteria) {
  * tasks must be this project's own tasks — another project's completed work is
  * not evidence for this project. A criterion, once verified, is frozen: the
  * verdict that was checked cannot later be re-pointed at different evidence.
+ *
+ * The verifier is the caller the office authenticated (SEC-04). It is never a
+ * name in the request body: a body that names the verifier forges the audit
+ * trail of who stood behind a criterion, and the office's own rule is that a
+ * read or a write records what the office did, not what the caller asked for.
  */
 function verifyCriterion(projectId, criterionId, met, evidence, opts = {}) {
   const d = load();
@@ -1680,6 +1690,13 @@ function verifyCriterion(projectId, criterionId, met, evidence, opts = {}) {
   if (!project) return { ok: false, reason: 'project_not_registered', errors: [`unknown project ${projectId}`] };
   const c = (project.acceptanceCriteria || []).find((x) => x.id === criterionId);
   if (!c) return { ok: false, reason: 'criterion_unverified', errors: [`unknown criterion ${criterionId}`] };
+
+  // A verdict with no caller behind it is not a verdict: the office would be
+  // recording who verified a criterion on behalf of whoever asked.
+  const caller = opts.caller || null;
+  if (!caller) {
+    return { ok: false, reason: 'caller_required', errors: [`criterion ${criterionId} cannot be verified without a caller`] };
+  }
 
   // A verdict cannot be changed once the project has been accepted: the
   // acceptance was granted on the evidence as it stood.
@@ -1740,10 +1757,17 @@ function verifyCriterion(projectId, criterionId, met, evidence, opts = {}) {
   c.metBy = metBy;
   if (met === true) {
     c.verifiedAt = Date.now();
-    c.verifiedBy = Array.isArray(opts.verifiedBy) ? opts.verifiedBy.filter((x) => typeof x === 'string' && x) : [];
+    // The verifier is the caller. `opts.verifiedBy` is deliberately not read:
+    // a body that names the verifier is a body that forges the trail. The
+    // role that verified is recorded beside it, because the acceptance guard
+    // needs the verifier and the acceptor to be different roles (SOP-3.2).
+    const verifierId = (typeof caller.id === 'string' && caller.id) ? caller.id : (caller.kind || null);
+    c.verifiedBy = verifierId ? [verifierId] : [];
+    c.verifiedRole = caller.matrixRole || null;
   } else {
     c.verifiedAt = null;
     c.verifiedBy = [];
+    c.verifiedRole = null;
   }
   save();
   return { ok: true, project, criterion: c };

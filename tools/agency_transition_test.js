@@ -85,6 +85,9 @@ function rec(result) {
 const ORCH = 'orchestrator_lead';
 const PO = 'product_owner_product_manager';
 const CLIENT = 'client';
+// The verifier is the caller the office authenticated (SEC-04): the role that
+// checks the criteria is not the role that accepts them.
+const QA_CALLER = { id: 'qa', kind: 'agent', matrixRole: 'quality_assurance', name: 'QA', scopes: ['board', 'approve'] };
 
 // Falsifiable criterion texts: one claim, a checkable subject, no goal or
 // qualitative language. GOAL_TEXT is the counter-example.
@@ -433,7 +436,7 @@ console.log('--- P4: a project reaches done only with every criterion met ---');
   // (a) one criterion of two is met.
   const p4a = toDelivering('P4 one criterion unmet', [CRIT_A, CRIT_B]);
   const t4a = doneTask(p4a.id, 'P4 delivered work');
-  const v4a = agency.verifyCriterion(p4a.id, 'c1', true, EVIDENCE, { metBy: [t4a.id] });
+  const v4a = agency.verifyCriterion(p4a.id, 'c1', true, EVIDENCE, { caller: QA_CALLER, metBy: [t4a.id] });
   must(v4a.ok === true, `the criterion must be verifiable: ${JSON.stringify(v4a.errors)}`);
   const accept4a = agency.transitionProject(p4a.id, 'acceptance', { actingRole: PO });
   must(accept4a.ok === true, `the PO must be able to accept: ${JSON.stringify(accept4a.errors)}`);
@@ -454,7 +457,7 @@ console.log('--- P4: a project reaches done only with every criterion met ---');
     estimateHours: 4,
   }));
   must(t4b && t4b.id, 'the cited task must be created');
-  const v4b = agency.verifyCriterion(p4b.id, 'c1', true, EVIDENCE, { metBy: [t4b.id] });
+  const v4b = agency.verifyCriterion(p4b.id, 'c1', true, EVIDENCE, { caller: QA_CALLER, metBy: [t4b.id] });
   must(v4b.ok === true, `the criterion must be verifiable: ${JSON.stringify(v4b.errors)}`);
   const accept4b = agency.transitionProject(p4b.id, 'acceptance', { actingRole: PO });
   must(accept4b.ok === true, `the PO must be able to accept: ${JSON.stringify(accept4b.errors)}`);
@@ -466,7 +469,7 @@ console.log('--- P4: a project reaches done only with every criterion met ---');
   // (c) every criterion met and every cited task done.
   const p4c = toDelivering('P4 fully met');
   const t4c = doneTask(p4c.id, 'P4 complete work');
-  const v4c = agency.verifyCriterion(p4c.id, 'c1', true, EVIDENCE, { metBy: [t4c.id] });
+  const v4c = agency.verifyCriterion(p4c.id, 'c1', true, EVIDENCE, { caller: QA_CALLER, metBy: [t4c.id] });
   must(v4c.ok === true, `the criterion must be verifiable: ${JSON.stringify(v4c.errors)}`);
   const accept4c = agency.transitionProject(p4c.id, 'acceptance', { actingRole: PO });
   must(accept4c.ok === true, `the PO must be able to accept: ${JSON.stringify(accept4c.errors)}`);
@@ -496,7 +499,7 @@ console.log('--- P4: a project that closes leaves no active sprint behind it ---
     agency.state().tasks.find((x) => x.id === t.id).sprintId === sprint.id,
     agency.state().tasks.find((x) => x.id === t.id).sprintId);
 
-  const v = agency.verifyCriterion(p.id, 'c1', true, EVIDENCE, { metBy: [t.id] });
+  const v = agency.verifyCriterion(p.id, 'c1', true, EVIDENCE, { caller: QA_CALLER, metBy: [t.id] });
   must(v.ok === true, `the criterion must be verifiable: ${JSON.stringify(v.errors)}`);
   const accept = agency.transitionProject(p.id, 'acceptance', { actingRole: PO });
   must(accept.ok === true, `the PO must be able to accept: ${JSON.stringify(accept.errors)}`);
@@ -597,7 +600,7 @@ console.log('--- P7: the role that produced the delivery may not accept it ---')
   const p = toDelivering('P7 self acceptance');
   // The Product Owner authored the work the criterion cites.
   const poWork = doneTask(p.id, 'P7 PO authored the checklist', PO, 'Planning');
-  const verified = agency.verifyCriterion(p.id, 'c1', true, EVIDENCE, { metBy: [poWork.id] });
+  const verified = agency.verifyCriterion(p.id, 'c1', true, EVIDENCE, { caller: QA_CALLER, metBy: [poWork.id] });
   check('P7 a criterion can cite the delivering role\'s own task',
     verified.ok === true, JSON.stringify(verified.errors));
 
@@ -627,7 +630,7 @@ console.log('--- P8: only the Product Owner or the client may accept ---');
   // The Product Owner accepts: the record does not claim the owner ratified it.
   const pPo = toDelivering('P8 PO acceptance');
   const tPo = doneTask(pPo.id, 'P8 delivered work');
-  agency.verifyCriterion(pPo.id, 'c1', true, EVIDENCE, { metBy: [tPo.id] });
+  agency.verifyCriterion(pPo.id, 'c1', true, EVIDENCE, { caller: QA_CALLER, metBy: [tPo.id] });
   const acceptPo = agency.transitionProject(pPo.id, 'acceptance', { actingRole: PO });
   must(acceptPo.ok === true, `the PO must be able to accept: ${JSON.stringify(acceptPo.errors)}`);
   const closePo = agency.transitionProject(pPo.id, 'done', { actingRole: PO });
@@ -640,7 +643,7 @@ console.log('--- P8: only the Product Owner or the client may accept ---');
   // The client accepts on the owner's behalf: that IS recorded as ratification.
   const pClient = toDelivering('P8 client acceptance');
   const tClient = doneTask(pClient.id, 'P8 client delivered work');
-  agency.verifyCriterion(pClient.id, 'c1', true, EVIDENCE, { metBy: [tClient.id] });
+  agency.verifyCriterion(pClient.id, 'c1', true, EVIDENCE, { caller: QA_CALLER, metBy: [tClient.id] });
   const acceptClient = agency.transitionProject(pClient.id, 'acceptance', { actingRole: CLIENT });
   must(acceptClient.ok === true, `the client must be able to accept: ${JSON.stringify(acceptClient.errors)}`);
   const closeClient = agency.transitionProject(pClient.id, 'done', { actingRole: CLIENT });

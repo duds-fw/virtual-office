@@ -169,6 +169,10 @@ function normaliseCriterion(raw, index) {
     met: false,
     metBy: [],
     evidence: null,
+    // Who verified, and in which role. `verifyCriterion` writes both from the
+    // authenticated caller; a checklist is a plan, so it may not carry them.
+    verifiedBy: [],
+    verifiedRole: null,
   };
 }
 
@@ -189,6 +193,90 @@ function wouldSelfAccept(acceptingRole, metByRoles) {
  */
 function isAcceptorAuthorised(acceptingRole) {
   return ACCEPTOR_ROLES.includes(acceptingRole);
+}
+
+/**
+ * The roles that delivered this project's work (SOP-3.2, first sentence).
+ *
+ * A role that carried a delivery for this project is a delivery role for it.
+ * The acceptor must differ from every one of them — not only from the roles a
+ * met criterion happens to cite, because a criterion that cites somebody
+ * else's task is exactly how a producer slips through the guard.
+ *
+ * The project filter mirrors `checkDoneGates`: a task that names another
+ * project is another project's work, and a task that names no project counts,
+ * because the board's own tasks are not bound to a project.
+ */
+function deliveryRoles(project, tasksById) {
+  const roles = new Set();
+  for (const t of Object.values(tasksById || {})) {
+    if (!t || !t.role) continue;
+    if (project && project.id && t.projectId && t.projectId !== project.id) continue;
+    if (t.status === 'done' || t.deliverable) roles.add(t.role);
+  }
+  return roles;
+}
+
+/**
+ * The acceptance guard: who may accept a project (P7, P8, SOP-3.2).
+ *
+ * Three refusals, one reason code (`self_acceptance`), because the SOP knows
+ * one rule and the code must not know three:
+ *
+ *   1. the accepting role produced a delivery of this project (SOP-3.2, first
+ *      sentence);
+ *   2. the accepting role produced the evidence behind a met criterion (P7);
+ *   3. the accepting role verified the met criteria itself (SOP-3.2, second
+ *      sentence — the gap the office's own security review named G-03).
+ *
+ * The metBy attestation may only make this stricter. A caller cannot point a
+ * criterion at somebody else's task to buy an acceptance it has no right to:
+ * the delivery the acceptor performed is still its own.
+ *
+ * Returns { reason, errors } when the acceptor is not entitled, null when it
+ * is.
+ */
+function acceptanceRefusal(actingRole, ctx = {}) {
+  if (!actingRole) return null;
+  const project = ctx.project || {};
+  const criteria = ctx.criteria || [];
+  const tasksById = ctx.tasksById || {};
+
+  // 1. The acceptor delivered this project.
+  if (deliveryRoles(project, tasksById).has(actingRole)) {
+    return {
+      reason: 'self_acceptance',
+      errors: [`${actingRole} produced a delivery of this project and may not accept it`],
+    };
+  }
+
+  // 2. The acceptor produced the evidence behind a met criterion (P7).
+  const metByRoles = [];
+  for (const c of criteria) {
+    if (c.met !== true) continue;
+    for (const tid of c.metBy || []) {
+      const t = tasksById[tid];
+      if (t && t.role) metByRoles.push(t.role);
+    }
+  }
+  if (wouldSelfAccept(actingRole, metByRoles)) {
+    return {
+      reason: 'self_acceptance',
+      errors: [`${actingRole} produced the evidence it is trying to accept`],
+    };
+  }
+
+  // 3. The acceptor verified the criteria it is accepting (G-03).
+  for (const c of criteria) {
+    if (c.met !== true) continue;
+    if (c.verifiedRole && c.verifiedRole === actingRole) {
+      return {
+        reason: 'self_acceptance',
+        errors: [`${actingRole} verified the criteria it is trying to accept`],
+      };
+    }
+  }
+  return null;
 }
 
 /**
@@ -281,46 +369,26 @@ function canTransition(from, to, ctx = {}) {
   if (!p1.ok) return p1;
 
   // Acceptance: only the PO or the client may accept (P8), and the accepting
-  // role must not have produced the evidence (P7).
+  // role must not have produced the delivery or verified the criteria (P7,
+  // SOP-3.2).
   if (to === 'acceptance') {
     if (!isAcceptorAuthorised(actingRole)) {
       return { ok: false, reason: 'acceptor_not_authorised', errors: [`${actingRole || 'unknown role'} may not accept a project`] };
     }
-    const criteria = ctx.criteria || [];
-    const metByRoles = [];
-    const tasksById = ctx.tasksById || {};
-    for (const c of criteria) {
-      if (c.met !== true) continue;
-      for (const tid of c.metBy || []) {
-        const t = tasksById[tid];
-        if (t && t.role) metByRoles.push(t.role);
-      }
-    }
-    if (wouldSelfAccept(actingRole, metByRoles)) {
-      return { ok: false, reason: 'self_acceptance', errors: [`${actingRole} produced the evidence it is trying to accept`] };
-    }
+    const refusal = acceptanceRefusal(actingRole, ctx);
+    if (refusal) return { ok: false, reason: refusal.reason, errors: refusal.errors };
   }
 
   // Acceptance authority also applies to closing a project: only the PO or the
-  // client may accept, and a producer may not accept its own evidence (P8/P7). 
+  // client may accept, and a producer may not accept its own evidence (P8/P7).
   if (to === 'done') {
     if (!isAcceptorAuthorised(actingRole)) {
       return { ok: false, reason: 'acceptor_not_authorised', errors: [`${actingRole || 'unknown role'} may not accept a project`] };
     }
     const criteria = ctx.criteria || project.acceptanceCriteria || [];
-    const metByRoles = [];
-    const tasksById = ctx.tasksById || {};
-    for (const c of criteria) {
-      if (c.met !== true) continue;
-      for (const tid of c.metBy || []) {
-        const t = tasksById[tid];
-        if (t && t.role) metByRoles.push(t.role);
-      }
-    }
-    if (wouldSelfAccept(actingRole, metByRoles)) {
-      return { ok: false, reason: 'self_acceptance', errors: [`${actingRole} produced the evidence it is trying to accept`] };
-    }
-    const g = checkDoneGates({ ...project, acceptanceCriteria: ctx.criteria || project.acceptanceCriteria || [] }, ctx.tasksById);
+    const refusal = acceptanceRefusal(actingRole, { ...ctx, criteria });
+    if (refusal) return { ok: false, reason: refusal.reason, errors: refusal.errors };
+    const g = checkDoneGates({ ...project, acceptanceCriteria: criteria }, ctx.tasksById);
     if (!g.ok) return { ok: false, reason: g.reason, errors: g.errors };
   }
 
@@ -461,6 +529,8 @@ module.exports = {
   normaliseCriterion,
   wouldSelfAccept,
   isAcceptorAuthorised,
+  deliveryRoles,
+  acceptanceRefusal,
   checkDoneGates,
   checkNoActiveSprintBeforePlanning,
   canTransition,

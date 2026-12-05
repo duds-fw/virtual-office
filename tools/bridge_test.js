@@ -67,6 +67,10 @@ async function api(method, route, body) {
   return { status: res.status, json };
 }
 
+// The verifier is the caller the office authenticated (SEC-04): the criteria
+// are checked by a role that did not deliver them.
+const VERIFIER = { id: 'qa', kind: 'agent', matrixRole: 'quality_assurance', name: 'QA', scopes: ['board'] };
+
 /** A task that is finished, with the deliverable that proves it. */
 function finishedTask(projectId, title, ref) {
   // The work is the Product Owner's, and the client is the one that accepts
@@ -120,9 +124,9 @@ function finishedTask(projectId, title, ref) {
   const two = finishedTask(project.id, 'Record the acceptance checklist', 'bbbbbbb');
   check('the second task is done', !two.error, two.error);
 
-  const verified = agency.verifyCriterion(project.id, 'ac_1', true, 'commit aaaaaaa', { metBy: [one.task.id] });
+  const verified = agency.verifyCriterion(project.id, 'ac_1', true, 'commit aaaaaaa', { metBy: [one.task.id], caller: VERIFIER });
   check('the first criterion is met with evidence', verified.ok === true, JSON.stringify(verified.errors || []));
-  const verifiedTwo = agency.verifyCriterion(project.id, 'ac_2', true, 'commit bbbbbbb', { metBy: [two.task.id] });
+  const verifiedTwo = agency.verifyCriterion(project.id, 'ac_2', true, 'commit bbbbbbb', { metBy: [two.task.id], caller: VERIFIER });
   check('the second criterion is met with evidence', verifiedTwo.ok === true, JSON.stringify(verifiedTwo.errors || []));
 
   for (const to of ['triaged', 'planning', 'delivering']) {

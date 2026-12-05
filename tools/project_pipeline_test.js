@@ -31,6 +31,10 @@ const CALLER = { id:'test', kind:'agent', matrixRole:'software_engineer', name:'
 // The write path consults its caller: a role may write only the work that is
 // its own, so the design work below is written by the designer's role.
 const UX_CALLER = { id: 'ux', kind: 'agent', matrixRole: 'ui_ux_designer', name: 'ux', scopes: ['board'] };
+// The verifier is the caller the office authenticated (SEC-04): the criteria
+// are checked by a role that did not deliver them, and the office records
+// that role beside the verdict.
+const QA_CALLER = { id: 'qa', kind: 'agent', matrixRole: 'quality_assurance', name: 'QA', scopes: ['board', 'approve'] };
 
 let pass = 0;
 let fail = 0;
@@ -251,12 +255,20 @@ console.log('--- project registration and the stage machine ---');
   const deliv = agency.transitionProject(p.id, 'delivering', { actingRole: PO });
   check('planning -> delivering is allowed', deliv.ok === true, JSON.stringify(deliv));
 
-  const byEng = agency.verifyCriterion(p.id, 'c1', true, null, { metBy: [t.id] });
+  const byEng = agency.verifyCriterion(p.id, 'c1', true, null, { metBy: [t.id], caller: QA_CALLER });
   check('a criterion cannot be marked met without evidence',
     byEng.ok === false && byEng.reason === 'criterion_unverified', JSON.stringify(byEng));
 
-  const verified = agency.verifyCriterion(p.id, 'c1', true, 'sha abc1234', { metBy: [t.id] });
+  const verified = agency.verifyCriterion(p.id, 'c1', true, 'sha abc1234', { metBy: [t.id], caller: QA_CALLER });
   check('a criterion with evidence is marked met', verified.ok === true, JSON.stringify(verified));
+  check('the criterion records the role that verified it',
+    !!verified.criterion && verified.criterion.verifiedRole === QA &&
+      Array.isArray(verified.criterion.verifiedBy) && verified.criterion.verifiedBy.length === 1,
+    JSON.stringify(verified.criterion && verified.criterion.verifiedRole));
+
+  const noCaller = agency.verifyCriterion(p.id, 'c1', true, 'sha abc1234', { metBy: [t.id] });
+  check('a criterion cannot be verified without a caller (SEC-04)',
+    noCaller.ok === false && noCaller.reason === 'caller_required', JSON.stringify(noCaller));
 
   const selfAccept = agency.transitionProject(p.id, 'acceptance', { actingRole: 'ui_ux_designer' });
   check('a non-acceptor role is refused (P8)',
@@ -278,7 +290,7 @@ console.log('--- project registration and the stage machine ---');
   // --- P7: self-acceptance via the transition itself ---
   const t2 = agency.createTask({ title: 'Engineered work', phase: 'Development', role: SE, estimateHours: 6 });
   agency.updateTask(t2.id, { deliverable: { kind: 'code', summary: 'Engineered', ref: 'def5678' } }, CALLER);
-  agency.verifyCriterion(p.id, 'c1', true, 'sha def5678', { metBy: [t2.id] });
+  agency.verifyCriterion(p.id, 'c1', true, 'sha def5678', { metBy: [t2.id], caller: QA_CALLER });
   // The project sits in `planning`; it must re-enter delivery before acceptance.
   agency.transitionProject(p.id, 'delivering', { actingRole: PO });
   const selfAccept2 = agency.transitionProject(p.id, 'acceptance', { actingRole: SE });
@@ -306,7 +318,7 @@ console.log('--- P7: the producer may not accept its own evidence ---');
 
   const t = agency.createTask({ title: 'SE work', phase: 'Development', role: SE, estimateHours: 5 });
   agency.updateTask(t.id, { deliverable: { kind: 'code', summary: 'SE work', ref: 'aaa1111' } }, CALLER);
-  agency.verifyCriterion(p.id, 'c1', true, 'sha aaa1111', { metBy: [t.id] });
+  agency.verifyCriterion(p.id, 'c1', true, 'sha aaa1111', { metBy: [t.id], caller: QA_CALLER });
 
   const seAccept = agency.transitionProject(p.id, 'acceptance', { actingRole: SE });
   check('the producing role is refused acceptance (P7/P8)',

@@ -86,6 +86,7 @@ function maySweep() {
  * reports.
  */
 const INVENTORY = [
+  { file: 'acceptance_authority_test.js', guards: 'the acceptance path names its own verifier' },
   { file: 'activity_journal_test.js', guards: 'the permanent journal is appended, never rewritten' },
   { file: 'agency_isolation_test.js', guards: "one office's sessions are not another's" },
   { file: 'agency_rules_test.js', guards: 'the board rules' },

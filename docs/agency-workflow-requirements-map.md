@@ -165,9 +165,11 @@ Two phase-keyed task gates: `GATES` `agency.js:111-122`.
   advance (G-02). The owner should pick (a) binding or (b) amend P9.
 - **Unenforced stage controls:** Planning/Delivery actor (G-20), Delivery exit (G-05),
   Triage metadata (G-06), Registration owner (G-07), budget overrun (G-14).
-- **Verification/acceptance blur:** one role can verify and accept the same criterion
-  (`agency.js:1708` stores `verifiedBy` unchecked); task-level acceptors exceed P8
-  (`agency.js:151-152` vs `project-pipeline.js:57-58`) — G-03, G-04.
+- **Verification/acceptance blur:** closed 2026-12-05 for the verifier: the verifier is the
+  caller the office authenticated (`agency.js:1687-1774`) and the acceptor must differ from
+  it and from every role that delivered the project (`project-pipeline.js:210-283`); what
+  remains is that a verifier may still be the role that produced the delivery (SOP-3.9).
+  Task-level acceptors exceed P8 (`agency.js:151-152` vs `project-pipeline.js:57-58`) — G-04.
 - **Recoverability:** the code `ref` is now resolved for paths and qualified commits, but a
   bare office SHA is not (`deliverable-ref.js:271-272`); the browser check is a prompt, not a
   gate; uncommitted code can be closed — G-12, G-13, G-19, G-21.
@@ -192,7 +194,7 @@ scoped `POST /api/client/decision` items before implementing heavier guard machi
 | gap | requirement(s) | status | code that would have to change | accountable role |
 |---|---|---|---|---|
 | G-02 | P9 | designed | `project-pipeline.js:canTransition()` — store a sequencing decision and check it on `planning → delivering` | owner (Q1: binding or amend P9) |
-| G-03 | FR-053, D7.2 split | partial | `agency.js:verifyCriterion()` — require `verifiedBy` to differ from the accepting role on the `→ done` edge | Product Owner |
+| G-03 | FR-053, D7.2 split | closed 2026-12-05 | closed: `agency.js:verifyCriterion()` takes the verifier from the authenticated caller, and `project-pipeline.js:acceptanceRefusal()` refuses an acceptor that delivered the project or verified its criteria; what remains is SOP-3.9's own rule — a verifier that produced the delivery | Product Owner |
 | G-04 | FR-020 vs FR-052 | partial | `agency.js:ACCEPTOR_ROLES` (`:151-152`) — narrow the task lane to P8's two roles, or record why it is wider | Product Owner |
 | G-05 | Delivery exit | designed | `project-pipeline.js:canTransition()` — refuse `delivering → acceptance` while the active sprint holds open work | Orchestrator / PO |
 | G-06 | FR-005 triage metadata | partial | `project-pipeline.js:canTransition()` — require `budgetHours`/`dueAt` on `triaged → planning` | Product Owner |
