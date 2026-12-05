@@ -39,14 +39,34 @@ const STATUS_LIST = {
   blocked: 'To Do',
 };
 
-async function slackPost(channel, text) {
+const ROLE_IDENTITY = {
+  orchestrator_lead: { name: 'Orchestrator Lead', emoji: ':robot_face:' },
+  product_owner: { name: 'Product Owner', emoji: ':clipboard:' },
+  product_owner_product_manager: { name: 'Product Owner', emoji: ':clipboard:' },
+  business_enablement: { name: 'Business Enablement', emoji: ':briefcase:' },
+  software_engineer: { name: 'Software Engineer', emoji: ':computer:' },
+  devops_sre: { name: 'DevOps SRE', emoji: ':gear:' },
+  quality_assurance: { name: 'QA', emoji: ':mag:' },
+  ui_ux: { name: 'UI/UX', emoji: ':art:' },
+  ui_ux_designer: { name: 'UI/UX', emoji: ':art:' },
+  database_engineer: { name: 'Database Engineer', emoji: ':floppy_disk:' },
+  security: { name: 'Security', emoji: ':shield:' },
+  network_and_security: { name: 'Security', emoji: ':shield:' },
+  data_analyst: { name: 'Data Analyst', emoji: ':bar_chart:' },
+  ai_engineer: { name: 'AI Engineer', emoji: ':brain:' },
+};
+
+async function slackPost(channel, text, role) {
   const { slackToken } = creds();
   if (!slackToken) return;
+  const payload = { channel, text };
+  const ident = role ? ROLE_IDENTITY[role] : null;
+  if (ident) { payload.username = ident.name; payload.icon_emoji = ident.emoji; }
   try {
     await fetch('https://slack.com/api/chat.postMessage', {
       method: 'POST',
       headers: { Authorization: `Bearer ${slackToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channel, text }),
+      body: JSON.stringify(payload),
     });
   } catch (e) { console.error('[collab-notify] slack post failed:', e.message); }
 }
@@ -85,7 +105,7 @@ async function notifyTaskStatus(task, status, who) {
   if (cid) {
     const prefix = `[${task.role || who || 'agent'}]`;
     const msg = `${prefix} "${task.title}" -> ${status}${who ? ' (by ' + who + ')' : ''}`;
-    await slackPost(cid, msg);
+    await slackPost(cid, msg, task.role);
   }
   if (task.trelloCardId && task.trelloBoardId) {
     const listName = STATUS_LIST[status] || 'To Do';
