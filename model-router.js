@@ -36,7 +36,6 @@ const MODEL_POLICY = {
     'ollama-cloud/gpt-oss:120b',
     'ollama-cloud/nemotron-3-super',
     'ollama-cloud/nemotron-3-ultra',
-    'pollinations/openai-fast',
     'opencode/big-pickle',
     'opencode/beam-free',
     'opencode/glm-5.3-flash-free',
