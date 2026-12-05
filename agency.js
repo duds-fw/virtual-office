@@ -1070,17 +1070,17 @@ function adoptUnknownKeys(parsed) {
  * instead of pretending the state was stored.
  *
  * The write stays atomic: the state goes to a temporary file which is then
- * renamed over the real one, so a reader never sees half a board.
+ * renamed over the real one, so a reader never sees half a board. It is
+ * durable too: the temporary file is fsynced before the rename, and the
+ * directory after it (best-effort), so a power cut loses neither.
  *
- * The file's size and mtime are taken from the temporary file before the
- * rename. A rename keeps the inode — and therefore its size and mtime — so
- * this is the fingerprint of what was just written, and it does not depend on
- * what another process may have written to the target in the meantime.
+ * The size and mtime are taken from the temporary file before the rename:
+ * a rename keeps the inode, so this is the fingerprint of what was written.
  */
 function save() {
   if (!db) return false;
+  const tmp = FILE + '.tmp';
   try {
-    const tmp = FILE + '.tmp';
     // Another writer may have changed the file since this process last read or
     // wrote it. Detect that and merge their work in instead of overwriting it.
     const diskStat = stateStat();
@@ -1089,18 +1089,18 @@ function save() {
       try {
         const candidate = JSON.parse(fs.readFileSync(FILE, 'utf8'));
         if (candidate && typeof candidate === 'object') mergeSavedState(candidate);
-      } catch (e) {
-        console.error('[agency] save: could not read changed state before merge:', e.message);
-      }
+      } catch (e) { console.error('[agency] save: could not read changed state before merge:', e.message); }
     }
-    fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+    // Durable write: the bytes are fsynced through a descriptor before the rename.
+    const fd = fs.openSync(tmp, 'w');
+    try { fs.writeFileSync(fd, JSON.stringify(db, null, 2)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     const st = fs.statSync(tmp);
     fs.renameSync(tmp, FILE);
+    // The rename is durable once the directory entry is on the platter; best effort,
+    // because some platforms refuse to fsync a directory handle.
+    try { const dir = fs.openSync(path.dirname(FILE), 'r'); fs.fsyncSync(dir); fs.closeSync(dir); } catch (e) {}
     loadedStat = { size: st.size, mtimeMs: st.mtimeMs };
-    // What is on disk now is what the two writers last agreed on, so it is
-    // the base the next merge compares against. Without this the base would
-    // stay at the state read before this write, and the next merge would
-    // read this process's own last write as a change by another writer.
+    // What is on disk now is the base the next merge compares against.
     baseState = snapshotBase();
     return true;
   } catch (e) {

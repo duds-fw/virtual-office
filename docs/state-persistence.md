@@ -120,53 +120,83 @@ shared file is the truth, and the cache is only trusted while the stat matches.
 
 ## 3. Save behaviour
 
-Atomic tmp+rename, external-file merge, and a fingerprint taken *before* the
-rename.
+Atomic tmp+rename, a durable write, a three-way field-level merge of the other
+writer's copy, and a fingerprint taken *before* the rename.
 
-`save()` (`agency.js:713-739`):
+`save()` (`agency.js:1080-1111`):
 
-- Returns `false` immediately if `!db` (line 714). No state object, no write.
+- Returns `false` immediately if `!db` (line 1081). No state object, no write.
 - Detects an external writer before writing: `diskStat = stateStat()`; if
   `loadedStat` and `diskStat` both exist and either `size` or `mtimeMs` differs,
   read and parse `FILE` and call `mergeSavedState(candidate)` when it is an
-  object (lines 719-728). A read/parse failure is logged
+  object (lines 1086-1092). A read/parse failure is logged
   (`[agency] save: could not read changed state before merge:`) but does *not*
-  abort the save (lines 725-726) — the in-memory state is still written.
-- Writes `JSON.stringify(db, null, 2)` to `FILE + '.tmp'` (line 729).
-- Stats the tmp file (`const st = fs.statSync(tmp)`, line 730).
-- Renames tmp over the real file: `fs.renameSync(tmp, FILE)` (line 731). The
-  rename is atomic on a single filesystem, so a reader never sees half a board
-  (comment lines 674-675).
+  abort the save — the in-memory state is still written.
+- Writes `JSON.stringify(db, null, 2)` to `FILE + '.tmp'` through an explicit
+  file descriptor and fsyncs it before the rename (lines 1094-1096): the bytes
+  are on the platter before the file becomes the live one, so a power loss
+  between the write and the rename cannot leave the renamed file with
+  unwritten content. A failure of that fsync is a real failure: it propagates
+  to the `catch`, `save()` returns `false`, and the live file is left untouched.
+- Stats the tmp file (`const st = fs.statSync(tmp)`, line 1097).
+- Renames tmp over the real file: `fs.renameSync(tmp, FILE)` (line 1098). The
+  rename is atomic on a single filesystem, so a reader never sees half a board.
+- Best-effort fsync of the containing directory (line 1101): the rename itself
+  is durable only once the directory entry is on the platter. It has its own
+  `try`/`catch` and its failure is ignored — some platforms refuse `fsync` on a
+  directory handle — so a directory-fsync failure never makes `save()` return
+  `false`.
 - Sets `loadedStat = { size: st.size, mtimeMs: st.mtimeMs }` from the *tmp*
-  stat (line 732). The fingerprint is taken from the temp file before the
+  stat (line 1102). The fingerprint is taken from the temp file before the
   rename because the rename keeps the inode — and therefore size and mtime —
   so this fingerprint describes what was just written and does not depend on
-  what another process wrote to the target in the meantime (lines 677-680).
-- Returns `true` (line 733).
+  what another process wrote to the target in the meantime.
+- Refreshes the merge base: `baseState = snapshotBase()` (line 1104). What is
+  on disk now is what the two writers last agreed on, so it is the base the
+  next merge compares against. Without the refresh the base would stay at the
+  state read before this write, and the next merge would read this process's
+  own last write as a change by another writer.
+- Returns `true` (line 1105).
 - On any thrown error: logs `[agency] save failed:`, best-effort
-  `unlinkSync(tmp)` (ignored if missing), returns `false` (lines 734-738).
+  `unlinkSync(tmp)` (ignored if missing), returns `false` (lines 1106-1110).
 
 The merge happens **before** the write and inside the same `try`: the external
 records are in `db` before the tmp file is serialised, so the file that is
 renamed over the target already carries both writers' work.
 
-`mergeSavedState(parsed)` (`agency.js:682-711`) is a *union*, not a
-deep merge:
+`mergeSavedState(parsed)` (`agency.js:903-910`) is a **three-way, field-level
+merge**, not a union:
 
-- Collections in scope: `projects`, `sprints`, `tasks`, `escalations`,
-  `decisions`, `standups`, `activity` (line 684). Every other key of the file
-  (`createdAt`) is not merged.
-- For each collection, if the on-disk array is empty, skip it — so a disk
-  that has none does not delete the in-memory additions (lines 686-687). This
-  is what gives AC1 its non-clobber guarantee.
-- An entry with an `id` (non-null) is appended if its id is not already known
-  in memory (lines 697-701).
-- An entry without an `id` is deduplicated by `JSON.stringify` (lines 703-707).
-- A non-object entry is appended unconditionally (lines 693-695).
-- Records already known by id are *not* updated. If another process changed the
-  fields of an existing record, this process keeps its (possibly stale) version
-  of that record; only newly created records are imported. This is the main
-  limitation of the merge — it preserves identity of data, not the latest value.
+- Scope is `MERGE_TARGETS` (`agency.js:775-785`) — one list, so the merge, the
+  base snapshot and the adoption of unknown keys can never disagree about what
+  they cover. It names eight collections — `projects`, `sprints`, `tasks`,
+  `escalations`, `decisions`, `standups`, `activity`, `lessons` — and one map,
+  `agentSessions`.
+- A collection is merged record by record, on `id` (`mergeCollection`,
+  `agency.js:934-990`):
+  - a record only the disk copy holds is adopted — the other writer's record
+    is kept, not overwritten by this process's silence about it;
+  - a record both sides hold is merged **field by field** against the base
+    record, so a change to one field survives a concurrent change to another
+    field of the same record;
+  - a record the base holds and one side no longer has was removed by that
+    side, and the removal wins — a cancelled task does not come back as open
+    work;
+  - a record this process added since the base is kept — the other writer
+    never saw it, so it cannot have removed it.
+- `mergeRecord` (`agency.js:852-871`) resolves every field against the base: a
+  field this process changed wins; a field this process left alone belongs to
+  the other writer, including a field the other writer removed, which stays
+  removed; and a record the base does not hold has every field treated as
+  changed by the side that has it.
+- A map is resolved key by key, the same way (`mergeMap`,
+  `agency.js:1016-1048`): `agentSessions` is keyed by the agent's own id.
+- A top-level key the disk copy carries and this process does not is adopted
+  rather than cleared (`adoptUnknownKeys`, `agency.js:1058-1065`).
+- `snapshotBase()` (`agency.js:798-809`) is taken after every read
+  (`agency.js:598`) and after every write (line 1104), and is driven by the
+  same `MERGE_TARGETS` list, so the base can never cover less than the merge
+  resolves.
 
 ## 4. Legacy migration rules
 
@@ -224,34 +254,54 @@ from backup remains the full rollback.
 ## 5. Concurrency model and AC summary (AC1-AC3)
 
 Model: optimistic, cooperative, no locks. Shared file as truth. Each process
-holds a `db` and a `loadedStat`. Change detection is stat-based (`load()`,
-lines 527-529); reconciliation on save is record-union
-(`mergeSavedState`, lines 682-711). There is no mutex, no file lock and no
+holds a `db`, a `loadedStat` and a `baseState` — the state the two writers
+last agreed on. Change detection is stat-based (`load()`, `agency.js:577-625`;
+`stateStat`, `agency.js:528-535`); reconciliation on save is a **three-way,
+field-level merge** against that base (`mergeSavedState`,
+`agency.js:903-910`). There is no mutex, no file lock and no
 compare-and-swap; two processes renaming the *same* tmp name
-(`FILE + '.tmp'`, line 716) at once can collide. The contract assumes
+(`FILE + '.tmp'`, line 1082) at once can collide. The contract assumes
 writers are the office's own instances and that their writes are brief.
+
+How the merge resolves a conflict (`mergeRecord`, `agency.js:852-871`;
+`mergeCollection`, `agency.js:934-990`; `mergeMap`, `agency.js:1016-1048`):
+
+- A record or key only the other writer has is adopted.
+- A record or key both sides hold is resolved **field by field** against the
+  base: a field this process changed keeps this process's value; a field this
+  process left alone takes the other writer's value. Two writers changing two
+  different fields of the same record both keep their change.
+- A record or key the base holds and one side no longer has was removed by
+  that side, and the removal wins — a cancelled task does not come back as
+  open work.
+- A record or key this process added since the base is kept — the other writer
+  never saw it, so it cannot have removed it.
 
 ACs enforced by `tools/agency_state_test.js` and the behaviour that satisfies
 them:
 
 - **AC1 — no clobber.** A second process writes a new task and the surviving
-  instance's own write does not remove it. Satisfied by same-size/mtime detection
-  (`load()`, lines 527-529 and `stateUnchanged`, lines 497-499) plus the merge
-  before the rename (lines 719-728), plus `mergeSavedState` skipping empty
-  collections and appending by id (lines 686-701). Test: lines 125-143,
-  asserting the external task survives both `agency.createTask` and the
-  subsequent file on disk. `tools/agency_state_merge_test.js` covers the same
-  property from the other side: a save after an external write keeps both
-  records and duplicates neither (lines 35-110).
+  instance's own write does not remove it. Satisfied by the stat-based
+  detection of the other writer's change (`load()`, `agency.js:577-625`;
+  `stateUnchanged`, `agency.js:543-545`) plus the merge *before* the rename
+  (lines 1086-1092) plus the field-level resolution of a record both sides
+  hold (`mergeRecord`, `agency.js:852-871`). Test: lines 125-143, asserting
+  the external task survives both `agency.createTask` and the subsequent file
+  on disk. `tools/agency_state_merge_test.js` covers the same property from
+  the other side: a save after an external write keeps both records and
+  duplicates neither (lines 48-123), and its cases (d)-(f) (lines 158-300)
+  cover a *changed* and a *removed* record — the two cases the old
+  union-merge dropped.
 - **AC2 — visibility.** The changed file is visible to the next `agency.state()`
   call of the long-lived instance. Satisfied by the stat mismatch forcing a
-  fresh read in `load()` (lines 527-548), refreshing `db` in place so the
+  fresh read in `load()` (lines 577-605), refreshing `db` in place so the
   same reference now carries the external record. Test: lines 115-122.
 - **AC3 — atomicity.** The file is written via a tmp file then renamed, with no
   leftover tmp and a parseable complete document. Satisfied by
-  `writeFileSync(tmp)` + `renameSync(tmp, FILE)` (lines 729-731) and by the
-  best-effort `unlinkSync(tmp)` in the error path (line 736). Test: lines 145-152
-  and the other-writer fixture at lines 53-88, which uses the same tmp+rename.
+  `writeFileSync` + `fsyncSync` on the tmp file and `renameSync(tmp, FILE)`
+  (lines 1094-1098) and by the best-effort `unlinkSync(tmp)` in the error path
+  (line 1108). Test: lines 145-152 and the other-writer fixture at lines
+  53-88, which uses the same tmp+rename.
 
 Limitations to state plainly:
 
@@ -259,11 +309,10 @@ Limitations to state plainly:
   produce the same size and an mtime equal at the filesystem's resolution
   (typically 1 ms on ext4) will be treated as unchanged. Concurrent same-millisecond
   writes can be missed.
-- The merge is additive by identity. Changed-but-same-id records are not
-  reconciled; the process whose `save()` runs last in wall time, among those
-  touching the same record, wins that field — but only because its in-memory
-  copy was never refreshed. Do not store conflicting edits to one record from
-  two processes.
+- The merge resolves the fields the base knows about. Two writers changing the
+  *same field* of the same record still conflict, and the process whose
+  `save()` runs last in wall time wins that field. Do not store conflicting
+  edits to one field from two processes.
 - Fixed tmp name; no lock; writers must be cooperative.
 
 ## 6. Test hooks and scratch isolation
@@ -317,28 +366,39 @@ own making with a logged warning rather than destroying data.
 ## 7. Failure modes
 
 - **Failed save returns false.** `save()` catches any error from stat/read/parse/
-  write/rename, logs `[agency] save failed:` and returns `false`
-  (`agency.js:734-738`). Callers that cannot tolerate a half-applied change
+  write/fsync/rename, logs `[agency] save failed:` and returns `false`
+  (`agency.js:1106-1110`). Callers that cannot tolerate a half-applied change
   (e.g. escalation resolution) are expected to undo it instead of pretending
-  success (`agency.js:1717-1725`). The in-memory `db` still holds the change even
+  success (`agency.js:2150-2158`). The in-memory `db` still holds the change even
   when the write failed, so the next `save()` retries against whatever is on
   disk.
+- **The write is durable; a failed fsync fails the save.** The tmp file is
+  written through an explicit descriptor and fsynced *before* the rename
+  (`agency.js:1094-1096`), so the bytes are on the platter before the file
+  becomes the live one: a power loss between the write and the rename cannot
+  leave the renamed file with unwritten content. If that fsync fails, the error
+  propagates to the `catch`: `save()` returns `false`, the live file is left
+  untouched and the office keeps running on its in-memory board; the next
+  `save()` retries. The fsync of the *directory* after the rename is
+  best-effort (`agency.js:1099-1101`) — some platforms refuse `fsync` on a
+  directory handle — and its failure does **not** fail the save, because the
+  bytes are already written at that point.
 - **Unreadable state file keeps the in-memory state.** If a `db` already exists,
   `load()` does not replace it and does not seed; it logs
   `[agency] load failed, keeping the loaded state:` and returns `db`
-  (`agency.js:549-553`). If no `db` exists, it logs
+  (`agency.js:607-612`). If no `db` exists, it logs
   `[agency] load failed, reseeding:` and calls `defaultDb()` + `seedSprintOne()` +
-  `save()`, which *overwrites* the unreadable file (`agency.js:555-560`). That
+  `save()`, which *overwrites* the unreadable file (`agency.js:613-624`). That
   is an intentional last-resort, not a silent recovery.
 - **No partial final file.** The write goes to `agency.json.tmp` and is renamed
-  over the target (lines 729-731). A failure leaves the previous file intact;
-  the tmp file is best-effort unlinked (line 736). A crash during
+  over the target (lines 1094-1098). A failure leaves the previous file intact;
+  the tmp file is best-effort unlinked (line 1108). A crash during
   `writeFileSync` can leave a stale `.tmp`, which the next load ignores
-  (`load()` only reads `FILE`, lines 528-539). Rename on the same filesystem is
+  (`load()` only reads `FILE`, lines 577-589). Rename on the same filesystem is
   atomic, so a reader never observes half JSON (`agency_state_test.js:145-152`).
 - **Merge parse failure does not halt the save.** If the changed file cannot be
   parsed during a save, the error is logged and the in-memory state is written
-  anyway (lines 725-728). That write can then clobber the unreadable content of
+  anyway (lines 1089-1092). That write can then clobber the unreadable content of
   the other writer, so this is a recovery path, not normal operation.
 - **An unrecognised project status is normalised, never discarded.** A status
   the stage machine does not know becomes `registered` so every consumer reads
@@ -349,24 +409,26 @@ own making with a logged warning rather than destroying data.
   `status` back to `legacyStatus` — and the value is visible in the record and
   in the `[agency] migrated …` log.
 - **A file that omits a collection leaves it undefined in memory.**
-  `refreshDb` (`agency.js:508-512`) deletes every key of the cached object and
+  `refreshDb` (`agency.js:554-558`) deletes every key of the cached object and
   then assigns the parsed file's keys, so a file that carries `tasks` but not
-  `standups` leaves `db.standups` undefined until something writes to it. Every
-  writer of this file (`defaultDb`, `agency.js:464-473`) emits all seven
-  collections, and `load()` rejects a candidate without a `tasks` array
-  (`agency.js:535`), so this only reaches the office through a foreign writer
-  that omits a collection.
-- **No fsync.** The tmp file is not fsynced before rename. A power loss or
-  kernel panic between `writeFileSync` and `renameSync` could leave the previous
-  file (acceptable) or the new file half-written on some filesystems. Not covered
-  by the existing tests.
+  `standups` leaves `db.standups` undefined until something writes to it.
+  `defaultDb` (`agency.js:482-520`) emits seven collections — `projects`,
+  `sprints`, `tasks`, `escalations`, `decisions`, `standups`, `activity` — and
+  `load()` rejects a candidate without a `tasks` array (`agency.js:585`), so
+  this only reaches the office through a foreign writer that omits a
+  collection. The two merge targets `defaultDb` does not emit — `lessons` and
+  the `agentSessions` map — are created on demand by the code that uses them
+  (`lessonStore`, `agency.js:3182-3187`), or adopted from the other writer's
+  copy by the merge (`agency.js:934-990`, `1016-1048`).
 - **Malformed file is treated as "no state".** `load()` accepts a candidate only
-  when `Array.isArray(candidate.tasks)` (line 535). A file that is valid JSON but
+  when `Array.isArray(candidate.tasks)` (line 585). A file that is valid JSON but
   lacks that field is discarded as if absent, then reseeded on the first load of
-  a fresh process (lines 555-560) — this can overwrite a novel or corrupt board.
-- **`migrated` is process-local.** A new process re-runs migration on its first
-  read (lines 543-546). The flag does not survive restarts; it only prevents
-  repeated migration *within* one process.
+  a fresh process (lines 613-624) — this can overwrite a novel or corrupt board.
+- **The migration runs on every read.** There is no process-local `migrated`
+  flag any more: `load()` calls `migrateLegacyState(db)` on every parsed read
+  (`agency.js:604`). The migration is idempotent and writes only when it
+  actually changed something (`agency.js:689-698`), so a re-read costs a
+  repair and no write.
 
 ## 8. Operational notes
 

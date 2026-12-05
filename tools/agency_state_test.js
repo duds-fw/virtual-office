@@ -151,5 +151,125 @@ console.log('--- the state file is still written atomically ---');
     JSON.parse(raw).tasks.length >= 2, `${JSON.parse(raw).tasks.length} task(s)`);
 }
 
+console.log('--- the state file round-trips the board ---');
+{
+  // `lessons` and `agentSessions` are merge targets that the seed does not
+  // emit, so the board has to carry them before the file can hold them.
+  const d = agency.load();
+  if (!Array.isArray(d.lessons)) d.lessons = [];
+  if (!d.agentSessions || typeof d.agentSessions !== 'object' || Array.isArray(d.agentSessions)) d.agentSessions = {};
+  d.agentSessions.qa = {
+    agentId: 'qa',
+    status: 'idle',
+    currentTaskId: null,
+    currentTaskTitle: 'booked by the state round-trip test',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  agency.save();
+
+  const raw = fs.readFileSync(FILE, 'utf8');
+  let parsed = null;
+  let parseError = null;
+  try { parsed = JSON.parse(raw); } catch (e) { parseError = e; }
+  check('the state file on disk parses as JSON', !!parsed && !parseError,
+    parseError ? parseError.message : 'parsed');
+
+  const board = agency.state();
+  const boardIds = board.tasks.map((t) => t && t.id).filter(Boolean);
+  const diskIds = (parsed && Array.isArray(parsed.tasks) ? parsed.tasks : []).map((t) => t && t.id).filter(Boolean);
+  const missing = boardIds.filter((id) => !diskIds.includes(id));
+  check('the state file on disk holds every task the in-memory board holds',
+    boardIds.length > 0 && missing.length === 0,
+    `board holds ${boardIds.length} task(s), missing on disk: ${missing.join(', ') || 'none'}`);
+
+  const MERGE_COLLECTIONS = ['projects', 'sprints', 'tasks', 'escalations', 'decisions', 'standups', 'activity', 'lessons'];
+  const notArrays = MERGE_COLLECTIONS.filter((key) => !parsed || !Array.isArray(parsed[key]));
+  check('every collection in MERGE_TARGETS is on disk as an array', notArrays.length === 0,
+    notArrays.length === 0 ? `${MERGE_COLLECTIONS.length} collections: ${MERGE_COLLECTIONS.join(', ')}`
+      : `not an array on disk: ${notArrays.join(', ')}`);
+
+  const sessions = parsed ? parsed.agentSessions : undefined;
+  check('the agentSessions map in MERGE_TARGETS is on disk as an object',
+    !!sessions && typeof sessions === 'object' && !Array.isArray(sessions)
+      && Object.prototype.hasOwnProperty.call(sessions, 'qa'),
+    `agentSessions on disk is ${sessions === undefined ? 'absent' : (Array.isArray(sessions) ? 'an array' : typeof sessions)}`);
+}
+
+console.log('--- a successful save writes the whole board and leaves nothing behind ---');
+{
+  const ok = agency.save();
+  check('a successful save reports success', ok === true, `save() returned ${ok}`);
+  check('a successful save leaves no tmp path behind', !fs.existsSync(TMP), TMP);
+  const raw = fs.readFileSync(FILE, 'utf8');
+  check('the state file is not empty after a successful save', raw.length > 0, `${raw.length} bytes`);
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch (e) { parsed = null; }
+  check('the state file is complete parseable JSON after a successful save', !!parsed,
+    'the file does not parse');
+  const board = agency.load();
+  check('the file on disk is the board the office holds',
+    !!parsed && JSON.stringify(parsed) === JSON.stringify(board),
+    `file ${raw.length} bytes, board ${JSON.stringify(board).length} bytes`);
+}
+
+console.log('--- a write that cannot succeed leaves the previous state file intact ---');
+{
+  // The write is forced to fail: the tmp path is a DIRECTORY, so writing the
+  // tmp file fails with EISDIR before a single byte of the board is written.
+  const before = fs.readFileSync(FILE, 'utf8');
+  const beforeIds = JSON.parse(before).tasks.map((t) => t.id);
+  fs.mkdirSync(TMP, { recursive: true });
+  let created = null;
+  try {
+    created = agency.createTask({
+      title: 'booked while the state file cannot be written',
+      phase: 'Development',
+      role: 'software_engineer',
+      estimateHours: 1,
+    });
+  } finally {
+    // A directory cannot be unlinked, so the office cannot remove this one:
+    // the harness cleans up after itself.
+    fs.rmSync(TMP, { recursive: true, force: true });
+  }
+  check('the office survives a write that cannot succeed', !!created && !!created.id,
+    JSON.stringify(created && created.id));
+
+  const after = fs.readFileSync(FILE, 'utf8');
+  check('the previous state file is intact after a failed write', after === before,
+    `file is ${after.length} bytes, was ${before.length}`);
+  let parsedAfter = null;
+  try { parsedAfter = JSON.parse(after); } catch (e) { parsedAfter = null; }
+  check('the previous state file still parses after a failed write', !!parsedAfter,
+    'the file does not parse');
+  const keptIds = parsedAfter ? parsedAfter.tasks.map((t) => t.id) : [];
+  const kept = beforeIds.filter((id) => keptIds.includes(id));
+  check('the previous state file still holds the earlier task',
+    beforeIds.length > 0 && kept.length === beforeIds.length,
+    `kept ${kept.length} of ${beforeIds.length} task(s)`);
+  check('the task from the failed write is not on disk',
+    !keptIds.includes(created && created.id),
+    `the failed task is on disk: ${keptIds.includes(created && created.id)}`);
+
+  const board = agency.state();
+  check('the board still loads after a failed write',
+    Array.isArray(board.tasks) && board.tasks.length > 0,
+    `${board.tasks.length} task(s)`);
+  check('the board still holds the earlier task after a failed write',
+    beforeIds.every((id) => board.tasks.some((t) => t.id === id)),
+    `${beforeIds.length} earlier task(s) expected`);
+
+  // The office recovers: with the tmp path free again, the next save writes
+  // the board out, including the task the failed write could not store.
+  const ok = agency.save();
+  check('the office saves again once the write can succeed', ok === true, `save() returned ${ok}`);
+  const recovered = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  check('the task from the failed write is on disk after a successful save',
+    recovered.tasks.some((t) => t.id === created.id),
+    `${recovered.tasks.length} task(s) on disk`);
+  check('a successful save after a failed one leaves no tmp path behind', !fs.existsSync(TMP), TMP);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
