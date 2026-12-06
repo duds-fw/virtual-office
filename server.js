@@ -1670,12 +1670,14 @@ function rotateAutopilotSession(error) {
  * rather than silently changing the one in flight.
  */
 async function getAutopilotSession(modelKey) {
+  let superseded = null;
   try {
     if (fs.existsSync(AUTOPILOT_SESSION_FILE)) {
       const saved = JSON.parse(fs.readFileSync(AUTOPILOT_SESSION_FILE, 'utf8'));
       if (saved && saved.sessionID) {
         if (!modelKey || saved.modelKey === modelKey) return saved.sessionID;
         console.log(`[autonomy] model changed ${saved.modelKey || 'unknown'} -> ${modelKey}; starting a new autopilot session`);
+        superseded = saved.sessionID;
       }
     }
   } catch (e) { /* fall through and create a new one */ }
@@ -1694,6 +1696,8 @@ async function getAutopilotSession(modelKey) {
     modelKey: modelKey || null,
     createdAt: Date.now(),
   }, null, 2));
+  // The autopilot session the model switch replaced is no longer used.
+  if (superseded) runOpenCode(['api', 'delete', `/api/session/${superseded}`]).catch(() => {});
   return created.sessionID;
 }
 
