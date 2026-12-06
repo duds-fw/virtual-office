@@ -52,6 +52,58 @@ const { ROOT: OFFICE_ROOT, STATE: STATE_DIR } = require('./site-paths');
 const officeContext = require('./office-context');
 const memoryStore = require('./memory-store');
 const commOrchestrator = require('./comm-orchestrator');
+const employeeRegistry = require('./employee-registry');
+const { createOpencodeBridge } = require('./opencode-bridge');
+const { createSlackBridge } = require('./slack-bridge');
+const { createEcosystem } = require('./ecosystem');
+const { createMeetings } = require('./meetings');
+const { createEcosystemRoutes } = require('./ecosystem-routes');
+const interofficeExchange = require('./interoffice');
+
+// ---- Employee communication ecosystem ----
+// One Slack bot serves both offices, so this office reads and answers only
+// its own channel; the first poll marks the channel read and answers nothing.
+const SLACK_OFFICE_CHANNEL = { id: 'C0CPDV16MAT', name: 'harbor' }; // #harbor
+const EMPLOYEE_MODEL = { providerID: process.env.OFFICE_EMPLOYEE_PROVIDER || 'kiro', id: process.env.OFFICE_EMPLOYEE_MODEL_ID || 'claude-haiku-4.5' };
+let ecosystem = null;
+const ecosystemSlack = createSlackBridge({
+  channel: SLACK_OFFICE_CHANNEL,
+  onRoot: (message) => { if (ecosystem) ecosystem.handleSlackMessage(message).catch((e) => console.error('[ecosystem] slack message failed:', e.message)); },
+  onMessage: (message) => { if (ecosystem) ecosystem.handleSlackMessage(message).catch((e) => console.error('[ecosystem] slack reply failed:', e.message)); },
+  log: (m, e) => console.error('[slack]', m, e || ''),
+});
+ecosystem = createEcosystem({
+  officeId: officeContext.OFFICE_ID,
+  officeName: officeContext.OFFICE_NAME,
+  peerOffice: (officeContext.PEER_OFFICES || [])[0],
+  registry: employeeRegistry,
+  bridge: createOpencodeBridge({ cwd: OFFICE_ROOT }),
+  memory: memoryStore,
+  comm: commOrchestrator,
+  interoffice: interofficeExchange,
+  slack: ecosystemSlack,
+  agency,
+  model: EMPLOYEE_MODEL,
+  // Cross-office memory exists only for projects really linked to the peer.
+  linkedProjects: () => (agency.load().projects || []).filter((p) => p.handoff && p.handoff.to === 'foundry' && p.handoff.partnerProjectId).map((p) => ({ id: p.id, peerProjectId: p.handoff.partnerProjectId })),
+  log: (...args) => console.error('[ecosystem]', ...args),
+});
+const meetings = createMeetings({
+  officeId: officeContext.OFFICE_ID,
+  peerOffice: (officeContext.PEER_OFFICES || [])[0],
+  registry: employeeRegistry,
+  comm: commOrchestrator,
+  interoffice: interofficeExchange,
+  agency,
+  ecosystem,
+  log: (...args) => console.error('[meetings]', ...args),
+});
+ecosystem.setMeetings(meetings);
+const ecosystemRoutes = createEcosystemRoutes({
+  ecosystem, meetings, slack: ecosystemSlack, registry: employeeRegistry, comm: commOrchestrator,
+  hasScope, sendError, readJsonBody,
+  log: (...args) => console.error('[ecosystem]', ...args),
+});
 // The evidence a task carries: evidence/<taskId>/<file>. It is served over
 // the board's own credential, never as a static file.
 const EVIDENCE_DIR = path.join(OFFICE_ROOT, 'evidence');
@@ -1742,6 +1794,11 @@ if (require.main === module) {
     }
   }
   client.startPolling(handleClientCommand);
+  // The employees' own clocks: Slack inbound, the interoffice conversation
+  // tick and the proactive board scan. The exchange needs its secret, so its
+  // tick starts only where the bridge itself starts.
+  ecosystemSlack.start();
+  ecosystem.start({ interoffice: Boolean(process.env.INTEROFFICE_BRIDGE_SECRET) });
   console.log(`[client] owner channel ${client.status().configured ? 'connected' : 'not configured — POST /api/client/setup'}`);
 }
 
@@ -2781,6 +2838,11 @@ const server = http.createServer(async (req, res) => {
     });
     return;
   }
+
+  // ---- Ecosystem: employees, discussions, meetings, controls ----
+  // The route contract lives in ecosystem-routes.js, so both offices answer
+  // the same way. Only paths no handler above claimed reach it.
+  if (await ecosystemRoutes.handle({ pathname, searchParams: parsed.searchParams, req, res, caller: req.agencyCaller })) return;
 
   if (pathname === '/api/orchestrate/goal' && req.method === 'POST') {
     // The console has a goal box, so the owner principal may set a goal

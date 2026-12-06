@@ -27,6 +27,9 @@ const path = require('path');
 const io = require('./interoffice.js');
 const agency = require('./agency.js');
 
+// Employee conversation traffic is read and marked by ecosystem.js, not here.
+const ECOSYSTEM_KINDS = new Set(['employee_message', 'meeting_turn', 'task_delegation', 'task_delegation_result']);
+
 const DAEMON = process.argv.includes('--daemon');
 const INTERVAL = Number(process.env.INTEROFFICE_DAEMON_MS) ||
   (DAEMON ? 10 * 60 * 1000 : 0);
@@ -118,6 +121,9 @@ async function once() {
   const messages = io.readAll({ from: 'foundry', to: 'harbor' });
   let handled = 0;
   for (const m of messages) {
+    // Employee conversation kinds belong to ecosystem.js, which reads and
+    // marks them itself; this inbox replies to everything it reads.
+    if (ECOSYSTEM_KINDS.has(m.kind)) continue;
     log({
       at: new Date().toISOString(),
       direction: 'harbor-received',

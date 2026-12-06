@@ -63,8 +63,10 @@ function makeId() { return `conv_${crypto.randomUUID()}`; }
 function msgId() { return `msg_${crypto.randomUUID()}`; }
 function hashText(s) { return crypto.createHash('sha1').update(String(s || '')).digest('hex'); }
 
-function createConversation({ officeId, topic, participants, crossOffice, createdBy, maxTurns }) {
-  const id = makeId();
+function createConversation({ officeId, topic, participants, crossOffice, createdBy, maxTurns, id: requestedId }) {
+  // A conversation that spans two offices keeps one id in both: the office
+  // that starts it mints the id and the peer imports that same id.
+  const id = requestedId && /^conv_[A-Za-z0-9-]+$/.test(requestedId) && !loadConv(requestedId) ? requestedId : makeId();
   const c = {
     id,
     officeId: officeId || ctx.OFFICE_ID,
@@ -113,7 +115,7 @@ function canContinue(conv) {
   return { ok: true };
 }
 
-function addMessage(convId, { from, fromOffice, text, idempotencyKey }) {
+function addMessage(convId, { from, fromOffice, text, idempotencyKey, context = false }) {
   const conv = loadConv(convId);
   if (!conv) return { ok: false, reason: 'not_found' };
   const cont = canContinue(conv);
@@ -122,30 +124,34 @@ function addMessage(convId, { from, fromOffice, text, idempotencyKey }) {
     return { ok: false, reason: cont.reason };
   }
   const office = fromOffice || ctx.OFFICE_ID;
-  // idempotency
+  // Idempotency always applies: the same message is never recorded twice.
   if (idempotencyKey && conv.messages.some((m) => m.idempotencyKey === idempotencyKey)) {
     return { ok: true, duplicate: true };
   }
-  // agent turn cap
   const agentCount = conv.agentTurnCounts[from] || 0;
-  if (agentCount >= MAX_AGENT_TURNS) {
-    audit({ type: 'message.blocked', conversationId: convId, reason: 'agent_turn_cap', agent: from });
-    return { ok: false, reason: 'agent_turn_cap' };
+  if (!context) {
+    // agent turn cap
+    if (agentCount >= MAX_AGENT_TURNS) {
+      audit({ type: 'message.blocked', conversationId: convId, reason: 'agent_turn_cap', agent: from });
+      return { ok: false, reason: 'agent_turn_cap' };
+    }
+    // cooldown
+    const last = conv.lastMessageAt[from] || 0;
+    if (Date.now() - last < COOLDOWN_MS) {
+      return { ok: false, reason: 'cooldown' };
+    }
+    // dedup by content hash within window
+    const h = hashText(`${from}:${text}`);
+    const recent = conv.messageHashes.filter((x) => Date.now() - x.at < DEDUP_WINDOW_MS);
+    if (recent.some((x) => x.hash === h)) {
+      return { ok: false, reason: 'duplicate_content' };
+    }
+    recent.push({ hash: h, at: Date.now() });
+    conv.messageHashes = recent;
   }
-  // cooldown
-  const last = conv.lastMessageAt[from] || 0;
-  if (Date.now() - last < COOLDOWN_MS) {
-    return { ok: false, reason: 'cooldown' };
-  }
-  // dedup by content hash within window
-  const h = hashText(`${from}:${text}`);
-  const recent = conv.messageHashes.filter((x) => Date.now() - x.at < DEDUP_WINDOW_MS);
-  if (recent.some((x) => x.hash === h)) {
-    return { ok: false, reason: 'duplicate_content' };
-  }
-  recent.push({ hash: h, at: Date.now() });
-  conv.messageHashes = recent;
 
+  // A context message is something a person or the other office said: it is
+  // part of the record but it is not an agent turn, so it consumes no cap.
   const m = {
     id: msgId(),
     from,
@@ -153,11 +159,14 @@ function addMessage(convId, { from, fromOffice, text, idempotencyKey }) {
     text: String(text || ''),
     createdAt: Date.now(),
     idempotencyKey: idempotencyKey || null,
+    context: context || undefined,
   };
   conv.messages.push(m);
-  conv.turns += 1;
-  conv.agentTurnCounts[from] = agentCount + 1;
-  conv.lastMessageAt[from] = Date.now();
+  if (!context) {
+    conv.turns += 1;
+    conv.agentTurnCounts[from] = agentCount + 1;
+    conv.lastMessageAt[from] = Date.now();
+  }
   conv.updatedAt = Date.now();
 
   // loop detection: if last 4 messages alternate between two agents only, pause
@@ -197,6 +206,53 @@ function selectParticipants(conv, { candidates, limit } = {}) {
   return scored.slice(0, lim).map((s) => s.candidate);
 }
 
+/**
+ * Take a peer office's copy of a shared conversation into this office.
+ *
+ * The exchanged snapshot is data from another office, so it is bounded and
+ * validated here: a known id shape, at most 10 messages, each message text
+ * capped. An existing conversation is never overwritten.
+ */
+function importConversation(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return { ok: false, reason: 'invalid_snapshot' };
+  if (typeof snapshot.id !== 'string' || !/^conv_[A-Za-z0-9-]+$/.test(snapshot.id)) return { ok: false, reason: 'invalid_snapshot' };
+  const existing = loadConv(snapshot.id);
+  if (existing) return { ok: true, existing: true, conversation: existing };
+  const conv = {
+    id: snapshot.id,
+    officeId: ctx.OFFICE_ID,
+    topic: String(snapshot.topic || '').slice(0, 200),
+    participants: Array.isArray(snapshot.participants) ? snapshot.participants.slice(0, 20) : [],
+    crossOffice: true,
+    createdBy: snapshot.createdBy || null,
+    maxTurns: Math.min(Math.max(Number(snapshot.maxTurns) || MAX_TURNS, 1), 100),
+    turns: 0,
+    messages: [],
+    agentTurnCounts: {},
+    lastMessageAt: {},
+    messageHashes: [],
+    status: 'active',
+    importedFrom: String(snapshot.importedFrom || 'peer').slice(0, 40),
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  for (const m of (Array.isArray(snapshot.messages) ? snapshot.messages.slice(-10) : [])) {
+    if (!m || typeof m.text !== 'string') continue;
+    conv.messages.push({
+      id: msgId(),
+      from: String(m.from || 'peer').slice(0, 80),
+      fromOffice: String(m.fromOffice || conv.importedFrom).slice(0, 40),
+      text: m.text.slice(0, 4000),
+      createdAt: Number(m.createdAt) || Date.now(),
+      idempotencyKey: null,
+      context: true,
+    });
+  }
+  saveConv(conv);
+  audit({ type: 'conversation.imported', conversationId: conv.id, from: conv.importedFrom, messages: conv.messages.length });
+  return { ok: true, conversation: conv };
+}
+
 function pause(convId, reason) {
   const conv = loadConv(convId);
   if (!conv) return false;
@@ -230,7 +286,7 @@ function escalate(convId, reason) {
 
 module.exports = {
   MAX_TURNS, MAX_AGENT_TURNS, COOLDOWN_MS,
-  createConversation, getConversation, listConversations,
+  createConversation, getConversation, listConversations, importConversation,
   canContinue, addMessage, selectParticipants,
   pause, complete, escalate,
   audit,
