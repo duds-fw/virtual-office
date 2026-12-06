@@ -147,6 +147,14 @@ function newConv() { return comm.createConversation({ officeId: 'foundry', topic
     const movedTurn = await eco.runEmployeeTurn({ conversationId: conv.id, employeeId: 'po', incoming: 'hi' });
     assert.strictEqual(movedTurn.ok, true);
     assert.notStrictEqual(registry.sessionOf('po').sessionId, wrong.id, 'a session outside the office tree is replaced');
+    assert.strictEqual(bridge.sessions.has(wrong.id), false, 'the superseded session of this office is removed');
+    // ... while a session tagged for another employee is replaced but never deleted
+    const foreignSession = await bridge.createSession({ employeeId: 'se', metadata: { officeId: 'foundry' } });
+    registry.bindSession('po', { sessionId: foreignSession.id, metadata: foreignSession.metadata });
+    const poAgain = await eco.runEmployeeTurn({ conversationId: conv.id, employeeId: 'po', incoming: 'hi' });
+    assert.strictEqual(poAgain.ok, true);
+    assert.notStrictEqual(registry.sessionOf('po').sessionId, foreignSession.id, 'another employee session is never reused');
+    assert.ok(bridge.sessions.has(foreignSession.id), 'another employee session is never deleted');
   }
 
   // ---- hourly cap ----
