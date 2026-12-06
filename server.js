@@ -1791,6 +1791,16 @@ if (require.main === module) {
   ecosystemSlack.start();
   ecosystem.start({ interoffice: Boolean(process.env.INTEROFFICE_BRIDGE_SECRET) });
 
+  // Trello is the office's work surface, the board is the authority: reconcile
+  // them on a cadence so a missed transition or a card moved by a role lands
+  // on both sides. Only the office speaks to the shared board (a scratch copy
+  // shares the same credentials and must not move real cards).
+  if (IS_THE_OFFICE) {
+    setInterval(() => {
+      require('./trello-sync').syncTrello().catch((e) => console.error('[trello-sync] failed:', e.message));
+    }, 5 * 60 * 1000).unref?.();
+  }
+
   if (process.env.INTEROFFICE_BRIDGE_SECRET) {
     try {
       const foundryBridge = require('./foundry-inbox');

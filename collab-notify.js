@@ -34,10 +34,11 @@ function isHarbor(task) {
 }
 
 const STATUS_LIST = {
-  ready: 'To Do', backlog: 'To Do',
+  ready: 'Ready', backlog: 'Backlog',
   in_progress: 'In Progress',
+  review: 'Review',
   done: 'Done', cancelled: 'Done',
-  blocked: 'To Do',
+  blocked: 'Blocked',
 };
 
 const ROLE_IDENTITY = {
@@ -113,7 +114,7 @@ async function notifyTaskStatus(task, status, who) {
     await slackPost(cid, msg, task.role);
   }
   if (task.trelloCardId && task.trelloBoardId) {
-    const listName = STATUS_LIST[status] || 'To Do';
+    const listName = STATUS_LIST[status] || 'Ready';
     await trelloMove(task.trelloCardId, task.trelloBoardId, listName);
   }
 }
@@ -152,4 +153,4 @@ async function notifyStandup(standup, officeId) {
   await slackPost(cid, lines.join('\n'));
 }
 
-module.exports = { notifyTaskStatus, notifyStandup };
+module.exports = { notifyTaskStatus, notifyStandup, creds };
