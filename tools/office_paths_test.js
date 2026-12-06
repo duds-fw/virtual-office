@@ -193,6 +193,8 @@ console.log('--- one owner of the office paths ---');
     ['tools/test-state.js', ['AGENCY_STATE_DIR', 'AGENCY_CREDENTIALS_FILE', 'AGENCY_OWNER_SECRET_FILE', 'AGENCY_REPOSITORIES_FILE']],
     ['tools/model_router_test.js', ['AGENCY_ROOT']],
     ['tools/deliverable_ref_check.js', ['AGENCY_ROOT', 'AGENCY_STATE_DIR']],
+    ['tools/memory_store_test.js', ['AGENCY_STATE_DIR']],
+    ['tools/comm_orchestrator_test.js', ['AGENCY_STATE_DIR']],
     ['foundry-inbox.js', ['AGENCY_STATE_DIR']],
     ['foundry-outbox.js', ['AGENCY_STATE_DIR']],
   ]);
