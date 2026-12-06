@@ -1,4 +1,5 @@
 # Live payload revision probe
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 ## Purpose
 Probe the live agency state payload shape and any revision/drift signals by reading the serving code paths (no live HTTP call).

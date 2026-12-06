@@ -1,4 +1,5 @@
 # Token Optimisation Watch — 2026-12-06
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** `task_39jj96` (Operations / it_infrastructure) · watch `token-watch:2026-12-06`  
 **Scope:** same-work-for-fewer-tokens opportunities for the Virtual Office stack.  
