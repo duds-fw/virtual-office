@@ -169,7 +169,7 @@ async function main() {
 
   // 4. No provider can serve. If one could, the harness stops here: it must
   //    never spawn a real provider session and must spend no provider token.
-  const model = await router.selectModel();
+  const model = router.selectModel();
   check('no provider can serve', model === null, model ? `the router still offers ${model.key}` : '');
 
   // 5. The credential is accepted: a control-scoped route answers, and the

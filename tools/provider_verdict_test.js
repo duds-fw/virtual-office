@@ -28,6 +28,16 @@ const server = require(path.join(__dirname, '..', 'server.js'));
 const healthy = { id: 'm2', type: 'assistant', content: [{ type: 'text', text: 'done' }] };
 const refused = { id: 'm2', type: 'assistant', error: { type: 'provider.quota', message: 'provider.quota: usage limit reached' } };
 const failedFinish = { id: 'm2', type: 'assistant', finish: 'error', content: [{ type: 'text', text: 'stopped' }] };
+// A prompt the runtime is still retrying: no content, no error of its own —
+// the provider's refusal sits under `retry.error`. Reading only `error` made
+// the office wait for the runtime to give up (about ten minutes) before it
+// learned the provider had already said no.
+const retrying = {
+  id: 'm3',
+  type: 'assistant',
+  content: [],
+  retry: { attempt: 9, at: 1700000000000, error: { type: 'provider.rate-limit', message: 'Rate limit exceeded. Please try again later.', status: 429 } },
+};
 
 (async () => {
   console.log('--- reading the failure out of a provider message ---');
@@ -69,6 +79,26 @@ const failedFinish = { id: 'm2', type: 'assistant', finish: 'error', content: [{
     const v = await server.providerVerdict('ses_x', '{}', 'm0', { messagesFn });
     check('the tick is not served', v.ok === false, JSON.stringify(v));
     check('the office waited for the answer', call >= 2, `polls ${call}`);
+  }
+
+  console.log('--- a refusal the runtime is still retrying is read at once ---');
+  {
+    check('the refusal under retry.error is read', /rate limit/i.test(String(server.errorOf(retrying))), String(server.errorOf(retrying)));
+    let call = 0;
+    const messagesFn = async () => { call++; return [retrying]; };
+    const v = await server.providerVerdict('ses_x', '{}', 'm1', { messagesFn });
+    check('the tick is not served', v.ok === false, JSON.stringify(v));
+    check('the rate limit is reported', /rate limit/i.test(String(v.error)), JSON.stringify(v));
+    check('the verdict says the runtime is still retrying', v.retrying === true, JSON.stringify(v));
+    check('it is not mistaken for a spent account', v.quotaExhausted === false, JSON.stringify(v));
+    check('the office did not wait for the runtime to give up', call === 1, `polls ${call}`);
+  }
+
+  console.log('--- a final refusal is not a retry ---');
+  {
+    const v = await server.providerVerdict('ses_x', '{}', 'm1', { messagesFn: async () => [refused] });
+    check('the tick is not served', v.ok === false, JSON.stringify(v));
+    check('the verdict says nothing is being retried', v.retrying === false, JSON.stringify(v));
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

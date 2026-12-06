@@ -2,6 +2,10 @@
 /**
  * Probe candidate models and report which ones can actually serve a prompt.
  * Usage: node tools/probe_models.js [provider/model ...]
+ *
+ * A manual diagnostic, run by hand. The office's own router does not probe —
+ * the attempt itself is the probe — and this tool removes the session it
+ * creates, so it leaves nothing behind in the host's session store.
  */
 const { execFile } = require('child_process');
 
@@ -27,6 +31,7 @@ async function probe(providerID, modelID) {
     JSON.stringify({ text: 'reply with exactly: PROBE_OK' })]);
 
   // Give it time to answer, then read the assistant message.
+  let result = { providerID, modelID, ok: false, error: 'no response in time' };
   for (let i = 0; i < 10; i++) {
     await new Promise((r) => setTimeout(r, 3000));
     const msgs = await api(['api', 'session.message.list', '--param', `sessionID=${sessionID}`, '--param', 'limit=6']);
@@ -37,11 +42,17 @@ async function probe(providerID, modelID) {
     if (assistant.error) {
       const msg = assistant.error.message || '';
       const quota = /usage limit|quota|credits|subscribe/i.test(msg);
-      return { providerID, modelID, ok: false, quota, error: msg.slice(0, 160) };
+      result = { providerID, modelID, ok: false, quota, error: msg.slice(0, 160) };
+      break;
     }
-    if (text.includes('PROBE_OK')) return { providerID, modelID, ok: true, served: assistant.model };
+    if (text.includes('PROBE_OK')) { result = { providerID, modelID, ok: true, served: assistant.model }; break; }
   }
-  return { providerID, modelID, ok: false, error: 'no response in time' };
+  // A probe session is a throwaway. Leaving it behind is how the host's
+  // session store filled with thousands of them, so this tool removes the
+  // session it created — whatever the answer was. (The office's own router no
+  // longer probes at all: the attempt itself is the probe.)
+  await api(['api', 'delete', `/api/session/${sessionID}`], 20000);
+  return result;
 }
 
 (async () => {

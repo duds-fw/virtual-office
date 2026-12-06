@@ -2,26 +2,27 @@
 /**
  * Verifies the model router's selection rules.
  *
- * The office went blind twice over:
- *   1. the probe gave a model 20 seconds to answer and declared working
- *      models dead with "no response in time"
- *   2. every tick re-probed the whole ladder, so one unlucky probe cost the
- *      office a provider it had already proved
+ * The router used to probe: a throwaway session and a real provider call per
+ * candidate, on every tick. That left 29,377 probe sessions in the host's
+ * session store and blinded the office twice — a probe that gave a model 20
+ * seconds to answer declared working models dead, and a ladder that could not
+ * be verified inside the budget fell back to a route nobody had proved.
  *
- * What must hold:
- *   1. a model whose health was checked recently is used without a probe
- *   2. the free tier is tried before the paid fallback
- *   3. a candidate in cooldown is skipped
- *   4. when the ladder cannot be verified inside the budget, a candidate that
- *      has served before is still offered rather than blinding the office
- *   5. when nothing can serve, the router says so (null) instead of guessing
+ * What must hold now:
+ *   1. selecting a route contacts no provider — the attempt itself is the probe
+ *   2. the free tier is offered before the paid fallback
+ *   3. a route in cooldown is skipped and the next one is offered at once
+ *   4. a rate limit takes only that route out, a quota refusal takes the whole
+ *      provider, an unavailable model takes only itself, a local CLI failure
+ *      takes nothing, and a transient failure parks only that route for the
+ *      short transient window
+ *   5. when every route is in cooldown the router answers null instead of
+ *      guessing at a route it has no reason to trust
  *   6. a preferred model is offered before the free ladder
- *   7. a failure is classified: a quota refusal exhausts the provider, an
- *      unavailable model exhausts only itself, a local CLI failure exhausts
- *      nothing, and a transient failure parks only that candidate for the
- *      short transient window — never for the whole cooldown
  *
- * The prober is injected, so no provider is contacted.
+ * No provider is contacted: the opencode CLI is replaced by a script that
+ * leaves a marker behind, so a probe would be caught — and one control case
+ * proves the marker does catch a call.
  *
  * The ladder cases run with no preferred model, so the free-before-paid rule
  * is the thing under test; the preference rule has its own case at the end.
@@ -31,21 +32,14 @@ const fs = require('fs');
 const os = require('os');
 const { execFileSync } = require('child_process');
 
-// The office's committed policy (config/model-policy.json) prefers the paid
-// model, and a preferred model outranks the free-first ladder: the router
-// ranks a preferred candidate above every other candidate BEFORE it applies
-// the free-before-paid tiebreak. A harness that inherits that preference
-// therefore never exercises the ladder rules it claims to test — the free
-// model is served by the preference, so "the free model is chosen" and "the
-// paid model was not reached" pass whether or not the tiebreak works.
-//
-// So the ladder cases run with NO preference at all. The router reads its
-// policy file from AGENCY_ROOT at load time, so this harness points
-// AGENCY_ROOT at a scratch policy that prefers nothing, and holds no
-// OFFICE_MODEL_PREFERENCE. Pinning the preference to the free tier would not
-// do: a preferred free model is served by the preference, not by the ladder.
-// The preference rule gets its own case at the end of this file, which sets
-// the variable for the duration of that case only.
+// The office's committed policy (config/model-policy.json) prefers a model,
+// and a preferred model outranks the free-first ladder. A harness that
+// inherits that preference never exercises the ladder rules it claims to test:
+// the free model is served by the preference, so "the free model is chosen"
+// passes whether or not the tiebreak works. So the ladder cases run with NO
+// preference at all — the router reads its policy file from AGENCY_ROOT at
+// load time, so this harness points AGENCY_ROOT at a scratch policy that
+// prefers nothing, and holds no OFFICE_MODEL_PREFERENCE.
 const SCRATCH_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'agency-model-router-'));
 fs.mkdirSync(path.join(SCRATCH_ROOT, 'config'), { recursive: true });
 fs.writeFileSync(
@@ -54,6 +48,14 @@ fs.writeFileSync(
 );
 process.env.AGENCY_ROOT = SCRATCH_ROOT;
 delete process.env.OFFICE_MODEL_PREFERENCE;
+
+// The router's only way to reach a provider is the opencode CLI. The CLI is
+// replaced by a script that leaves a marker behind, so "no provider was
+// contacted" is a measurement rather than an assumption.
+const MARKER = path.join(SCRATCH_ROOT, 'provider-called');
+const FAKE_BIN = path.join(SCRATCH_ROOT, 'fake-opencode');
+fs.writeFileSync(FAKE_BIN, `#!/bin/sh\necho called >> ${JSON.stringify(MARKER)}\nexit 1\n`, { mode: 0o755 });
+process.env.OPENCODE_BIN = FAKE_BIN;
 
 const router = require(path.join(__dirname, '..', 'model-router.js'));
 
@@ -68,324 +70,146 @@ const FREE = router.MODEL_POLICY.free;
 const PAID = router.MODEL_POLICY.paid;
 const FREE_KEY = FREE[0];
 const PAID_KEY = PAID[0];
-const MULTI_FREE_KEY = FREE.find((k) => FREE.filter((x) => x.split('/')[0] === k.split('/')[0]).length > 1) || FREE[0];
-
-/** A prober that answers from a table, and counts what it was asked. */
-function prober(table) {
-  const calls = [];
-  const fn = async (c) => {
-    calls.push(c.key);
-    const r = (table[c.key] || {});
-    if (r.healthy) {
-      router.simulateOutcome(c.key, { healthy: true, lastChecked: Date.now(), lastError: null });
-      return router.simulateOutcome(c.key, {}) ? { ...c, healthy: true } : c;
-    }
-    router.simulateOutcome(c.key, { healthy: false, lastChecked: Date.now(), lastError: r.error || 'probe failed' });
-    return { ...c, healthy: false };
-  };
-  fn.calls = calls;
-  return fn;
-}
+const ALL_KEYS = [...FREE, ...PAID];
+const providerOf = (key) => String(key).split('/')[0];
+const cand = (key) => router.status().candidates.find((c) => c.key === key);
+const RATE_LIMIT = 'Rate limit exceeded. Please try again later.';
 
 (async () => {
-  console.log('--- a healthy model is used without probing it again ---');
+  console.log('--- selecting a route contacts no provider ---');
   {
     router.resetState();
-    router.simulateOutcome(FREE_KEY, { healthy: true, lastChecked: Date.now() - 5000, served: 2 });
-    const p = prober({});
-    const m = await router.selectModel({ probeFn: p });
-    check('a recently checked healthy model is returned', !!m && m.key === FREE_KEY, JSON.stringify(m));
-    check('it was not probed', p.calls.length === 0, `probed ${p.calls.length}`);
-    check('it is marked as trusted', m && m.trusted === true);
+    const m = router.selectModel();
+    check('a route is offered', !!m && typeof m.key === 'string', JSON.stringify(m));
+    check('the answer is a route, not a promise — nothing was awaited', !!m && typeof m.then !== 'function');
+    check('no provider was contacted', !fs.existsSync(MARKER));
   }
 
-  console.log('--- health goes stale and is probed again ---');
+  console.log('--- the marker does catch a provider call (control) ---');
+  {
+    const created = await router.createSession({ title: 'control', modelKey: FREE_KEY });
+    check('the CLI was reached', fs.existsSync(MARKER), 'no marker: the no-provider checks above prove nothing');
+    check('a refused create is reported as a failure', created.ok === false, JSON.stringify(created));
+    fs.rmSync(MARKER, { force: true });
+  }
+
+  console.log('--- the free tier is offered before the paid fallback ---');
   {
     router.resetState();
-    router.simulateOutcome(FREE_KEY, { healthy: true, lastChecked: Date.now() - (router.HEALTH_TTL_MS + 1000), served: 2 });
-    const p = prober({ [FREE_KEY]: { healthy: true } });
-    const m = await router.selectModel({ probeFn: p });
-    check('a stale health is probed', p.calls.length === 1, `probed ${p.calls.length}`);
-    check('the probed model is returned', !!m && m.key === FREE_KEY, JSON.stringify(m));
-    check('a freshly probed model is not marked trusted', m && m.trusted !== true);
+    const m = router.selectModel();
+    check('the free tier is offered first', !!m && router.isFreeModel(m.key), m && m.key);
+    check('a free route is not degraded', !!m && m.degraded === false);
+    for (const k of FREE) router.simulateExhausted(k);
+    const paid = router.selectModel();
+    check('the paid fallback is offered when the free tier is out', !!paid && paid.key === PAID_KEY, paid && paid.key);
+    check('a paid route is degraded', !!paid && paid.degraded === true);
   }
 
-  console.log('--- the free tier is tried before the paid fallback ---');
+  console.log('--- a rate limit takes that route out and moves on at once ---');
   {
     router.resetState();
-    const p = prober({ [FREE_KEY]: { healthy: true } });
-    const m = await router.selectModel({ probeFn: p });
-    check('the free model is chosen', !!m && m.key === FREE_KEY, JSON.stringify(m));
-    check('the free model is the first one probed', p.calls[0] === FREE_KEY, p.calls.join(','));
-    check('the paid model was not reached', !p.calls.includes(PAID_KEY), p.calls.join(','));
-    check('the free model is not degraded', m && m.degraded === false);
+    const first = router.selectModel();
+    check('a 429 is classified as a rate limit', router.classifyFailure(RATE_LIMIT) === 'ratelimit', router.classifyFailure(RATE_LIMIT));
+    check('a rate limit is a switchable failure', router.isSwitchable('ratelimit') === true);
+    router.recordOutcome(first.key, false, RATE_LIMIT);
+    const c = cand(first.key);
+    check('the refused route is out', c.exhausted === true, JSON.stringify(c));
+    check('for the cooldown, not the short transient window',
+      c.exhaustedForMs > router.TRANSIENT_BACKOFF_MS && c.exhaustedForMs <= router.COOLDOWN_MS, String(c.exhaustedForMs));
+    const next = router.selectModel();
+    check('the next route is offered at once', !!next && next.key !== first.key, next && next.key);
+    check('another model of the same provider is still offered',
+      !!next && providerOf(next.key) === providerOf(first.key), `${first.key} -> ${next && next.key}`);
   }
 
-  console.log('--- the paid fallback is used when the free tier cannot serve ---');
+  console.log('--- a quota refusal takes the whole provider out ---');
   {
     router.resetState();
-    const p = prober({ [FREE_KEY]: { healthy: false, error: 'no response in time' }, [PAID_KEY]: { healthy: true } });
-    const m = await router.selectModel({ probeFn: p });
-    check('the paid model is chosen', !!m && m.key === PAID_KEY, JSON.stringify(m));
-    check('the paid model is marked degraded', m && m.degraded === true);
+    const first = router.selectModel();
+    const provider = providerOf(first.key);
+    const msg = 'Free usage limit reached. Connect a provider to keep going.';
+    check('a usage limit is classified as a quota refusal', router.classifyFailure(msg) === 'quota', router.classifyFailure(msg));
+    check('noteRefusal reports a quota refusal', router.noteRefusal(first.key, msg) === true);
+    const same = router.status().candidates.filter((c) => c.providerID === provider);
+    check('every model of the provider is out', same.length > 1 && same.every((c) => c.exhausted), JSON.stringify(same.map((c) => [c.key, c.exhausted])));
+    const next = router.selectModel();
+    check('the next route belongs to another provider', !!next && providerOf(next.key) !== provider, next && next.key);
+    check('noteRefusal reports nothing for a failure that is not a quota refusal', router.noteRefusal(PAID_KEY, 'no response in time') === false);
   }
 
-  console.log('--- a candidate in cooldown is skipped ---');
+  console.log('--- a billing refusal is out for the long cooldown ---');
   {
     router.resetState();
-    router.simulateOutcome(FREE_KEY, { healthy: false, exhaustedUntil: Date.now() + 5 * 60 * 1000, lastChecked: Date.now() });
-    const p = prober({ [PAID_KEY]: { healthy: true } });
-    const m = await router.selectModel({ probeFn: p });
-    check('the cooling model is not probed', !p.calls.includes(FREE_KEY), p.calls.join(','));
-    check('the next tier is used', !!m && m.key === PAID_KEY, JSON.stringify(m));
+    router.recordOutcome(PAID_KEY, false, 'You need to add credits to continue');
+    const c = cand(PAID_KEY);
+    check('a billing refusal outlasts the ordinary cooldown', c.exhaustedForMs > router.COOLDOWN_MS, String(c.exhaustedForMs));
   }
 
-  console.log('--- the office is not blinded when the ladder cannot be verified ---');
+  console.log('--- an unavailable model takes only itself out ---');
   {
     router.resetState();
-    // Nothing probes healthy, but one candidate has served before.
-    router.simulateOutcome(PAID_KEY, { healthy: false, served: 4, lastChecked: Date.now() - 60 * 1000, lastError: 'probe failed' });
-    const p = prober({});
-    const m = await router.selectModel({ probeFn: p });
-    check('a model that served before is still offered', !!m, JSON.stringify(m));
-    check('it is offered as unverified', m && m.unverified === true, JSON.stringify(m));
-    check('the office is not left with no model', m !== null);
+    const first = router.selectModel();
+    const msg = `Model unavailable: ${first.key}`;
+    check('an unavailable model is classified as unavailable', router.classifyFailure(msg) === 'unavailable', router.classifyFailure(msg));
+    check('an unavailable model is switchable', router.isSwitchable('unavailable') === true);
+    router.recordOutcome(first.key, false, msg);
+    check('that candidate is out', cand(first.key).exhausted === true);
+    check('the next candidate is not', cand(FREE[1]).exhausted === false);
   }
 
-  console.log('--- nothing can serve and nothing has served before ---');
+  console.log('--- a failure of the office\'s own CLI exhausts nothing ---');
   {
     router.resetState();
-    const p = prober({});
-    const m = await router.selectModel({ probeFn: p });
-    check('the router reports that nothing can serve', m === null, JSON.stringify(m));
+    const first = router.selectModel();
+    const msg = 'Could not reach server at http://127.0.0.1:4099';
+    check('an unreachable CLI is classified as local', router.classifyFailure(msg) === 'local', router.classifyFailure(msg));
+    check('a local failure is not switchable', router.isSwitchable('local') === false);
+    router.recordOutcome(first.key, false, msg);
+    check('no route is exhausted', router.status().candidates.every((c) => !c.exhausted));
+    // The route was never proven bad, so it stays available: with every other
+    // route out it is the one the router offers.
+    for (const k of ALL_KEYS) if (k !== first.key) router.simulateExhausted(k);
+    check('the route is still offered when nothing else is left', router.selectModel().key === first.key);
   }
 
-  console.log('--- the probe budget is bounded ---');
-  {
-    check('the total probe budget is finite', router.PROBE_TOTAL_BUDGET_MS > 0 && router.PROBE_TOTAL_BUDGET_MS <= 5 * 60 * 1000,
-      String(router.PROBE_TOTAL_BUDGET_MS));
-    check('the trust window covers a burst of calls', router.HEALTH_TTL_MS >= 60 * 1000, String(router.HEALTH_TTL_MS));
-    check('the trust window outlives one probe of the whole ladder', router.HEALTH_TTL_MS > router.PROBE_TOTAL_BUDGET_MS,
-      `${router.HEALTH_TTL_MS} vs ${router.PROBE_TOTAL_BUDGET_MS}`);
-  }
-
-  console.log('--- a quota refusal exhausts the provider, not just the model ---');
+  console.log('--- a transient failure parks one route for the short window ---');
   {
     router.resetState();
-    const provider = MULTI_FREE_KEY.split('/')[0];
-    const refused = router.noteRefusal(MULTI_FREE_KEY, 'Free usage limit reached. Connect a provider to keep going.');
-    check('a quota refusal is recognised', refused === true);
-    const st = router.status();
-    const sameProvider = st.candidates.filter((c) => c.key.split('/')[0] === provider);
-    check('every model on that provider is exhausted', sameProvider.length > 1 && sameProvider.every((c) => c.exhausted),
-      JSON.stringify(sameProvider.map((c) => c.key + ':' + c.exhausted)));
-    const other = st.candidates.filter((c) => c.key.split('/')[0] !== provider);
-    check('the other provider is not exhausted', other.every((c) => !c.exhausted),
-      JSON.stringify(other.map((c) => c.key + ':' + c.exhausted)));
-    const p = prober({ [PAID_KEY]: { healthy: true } });
-    const m = await router.selectModel({ probeFn: p });
-    check('the dead provider is not probed', !p.calls.some((k) => k.split('/')[0] === provider), p.calls.join(','));
-    check('the office falls through to the route that can serve', !!m && m.key === PAID_KEY, JSON.stringify(m));
+    const first = router.selectModel();
+    const msg = 'no response in time';
+    check('a timeout is classified as transient', router.classifyFailure(msg) === 'transient', router.classifyFailure(msg));
+    check('a transient failure is not switchable', router.isSwitchable('transient') === false);
+    router.recordOutcome(first.key, false, msg);
+    const c = cand(first.key);
+    check('that candidate is out', c.exhausted === true);
+    check('the next candidate is not', cand(FREE[1]).exhausted === false);
+    check('for the transient window, not the whole cooldown', c.exhaustedForMs <= router.TRANSIENT_BACKOFF_MS, String(c.exhaustedForMs));
   }
 
-  console.log('--- a provider that refuses mid-ladder is not probed again ---');
+  console.log('--- every route in cooldown answers null ---');
   {
     router.resetState();
-    const provider = MULTI_FREE_KEY.split('/')[0];
-    const calls = [];
-    const p = async (c) => {
-      calls.push(c.key);
-      if (c.key === MULTI_FREE_KEY) {
-        // The real prober reports a quota refusal this way.
-        router.noteRefusal(c.key, 'Free usage limit reached. Connect a provider to keep going.');
-        router.simulateOutcome(c.key, { healthy: false, lastChecked: Date.now(), lastError: 'usage limit reached' });
-        return { ...c, healthy: false };
-      }
-      if (c.key === PAID_KEY) {
-        router.simulateOutcome(c.key, { healthy: true, lastChecked: Date.now(), lastError: null });
-        return { ...c, healthy: true };
-      }
-      router.simulateOutcome(c.key, { healthy: false, lastChecked: Date.now(), lastError: 'probe failed' });
-      return { ...c, healthy: false };
-    };
-    const m = await router.selectModel({ probeFn: p });
-    check('the paid route is chosen', !!m && m.key === PAID_KEY, JSON.stringify(m));
-    check('the dead provider is not probed again',
-      !calls.some((k) => k !== MULTI_FREE_KEY && k.split('/')[0] === provider), calls.join(','));
-    check('the paid route was probed', calls.includes(PAID_KEY), calls.join(','));
+    for (const k of ALL_KEYS) router.simulateExhausted(k);
+    const m = router.selectModel();
+    check('the router answers null', m === null, JSON.stringify(m));
+    check('the office is told there is no active route', router.status().active === null);
+    // A route that served before is not a reason to guess: while it is in
+    // cooldown it is out, whatever it did earlier.
+    router.simulateOutcome(FREE_KEY, { served: 9, healthy: true, lastChecked: Date.now() });
+    check('a route that served before is not offered while it is in cooldown', router.selectModel() === null);
   }
 
-  console.log('--- a refusal that is not about quota does not exhaust the provider ---');
+  console.log('--- a route that comes back is offered again ---');
   {
     router.resetState();
-    const provider = MULTI_FREE_KEY.split('/')[0];
-    const refused = router.noteRefusal(MULTI_FREE_KEY, 'no response in time');
-    check('a non-quota refusal is not a quota refusal', refused === false);
-    const st = router.status();
-    const sameProvider = st.candidates.filter((c) => c.key.split('/')[0] === provider);
-    check('the provider is not exhausted by it', sameProvider.every((c) => !c.exhausted),
-      JSON.stringify(sameProvider.map((c) => c.key + ':' + c.exhausted)));
+    for (const k of ALL_KEYS) router.simulateExhausted(k);
+    check('null while every route is out', router.selectModel() === null);
+    router.clearExhaustion(FREE_KEY);
+    const m = router.selectModel();
+    check('the freed route is offered again', !!m && m.key === FREE_KEY, m && m.key);
   }
 
-  console.log('--- a transient failure parks only its own candidate, briefly ---');
-  {
-    router.resetState();
-    const kind = router.classifyFailure('no response in time');
-    check('a timeout is classified as transient', kind === 'transient', kind);
-    check('the transient window is far shorter than the cooldown',
-      router.TRANSIENT_BACKOFF_MS < router.COOLDOWN_MS,
-      `${router.TRANSIENT_BACKOFF_MS} vs ${router.COOLDOWN_MS}`);
-
-    router.recordOutcome(FREE_KEY, false, 'no response in time');
-    const st = router.status();
-    const free = st.candidates.find((c) => c.key === FREE_KEY);
-    check('the failed free candidate is out of the ladder', free.exhausted === true);
-    check('it is out for the short window, not the cooldown',
-      free.exhaustedForMs > 0 && free.exhaustedForMs <= router.TRANSIENT_BACKOFF_MS,
-      String(free.exhaustedForMs));
-    const others = st.candidates.filter((c) => c.key !== FREE_KEY);
-    check('no other candidate is exhausted by it', others.every((c) => !c.exhausted),
-      JSON.stringify(others.filter((c) => c.exhausted).map((c) => c.key)));
-
-    // While the window is open the free route must not be tried, so the
-    // office falls to the paid fallback for those ticks.
-    const p1 = prober({ [FREE_KEY]: { healthy: true }, [PAID_KEY]: { healthy: true } });
-    const m1 = await router.selectModel({ probeFn: p1 });
-    check('the cooling free route is not selected', !!m1 && m1.key !== FREE_KEY, JSON.stringify(m1));
-    check('the cooling free route is not even probed', !p1.calls.includes(FREE_KEY), p1.calls.join(','));
-    check('the paid fallback serves the tick', !!m1 && m1.key === PAID_KEY, JSON.stringify(m1));
-
-    // Once the window has passed the free route is tried again, ahead of the
-    // paid fallback — a transient failure must not cost the office its free
-    // route for the whole cooldown.
-    router.simulateOutcome(FREE_KEY, { exhaustedUntil: Date.now() - 1 });
-    const p2 = prober({ [FREE_KEY]: { healthy: true }, [PAID_KEY]: { healthy: true } });
-    const m2 = await router.selectModel({ probeFn: p2 });
-    check('once the window has passed the free route is served again',
-      !!m2 && m2.key === FREE_KEY, JSON.stringify(m2));
-    check('the free route is served ahead of the paid fallback',
-      !p2.calls.includes(PAID_KEY), p2.calls.join(','));
-    check('the free route is not degraded', !!m2 && m2.degraded === false);
-  }
-
-  console.log('--- an unavailable model exhausts only that model ---');
-  {
-    router.resetState();
-    // Use a real key from the active policy (the hardcoded name went stale
-    // when the policy was retargeted to the opencode-go contributor fleet).
-    const UNAVAILABLE_KEY = FREE[1] || FREE_KEY;
-    const kind = router.classifyFailure(`Model unavailable: ${UNAVAILABLE_KEY}`);
-    check('an unavailable model is classified as unavailable', kind === 'unavailable', kind);
-
-    router.recordOutcome(UNAVAILABLE_KEY, false, `Model unavailable: ${UNAVAILABLE_KEY}`);
-    const st = router.status();
-    const target = st.candidates.find((c) => c.key === UNAVAILABLE_KEY);
-    check('that model is exhausted', target && target.exhausted === true);
-    const others = st.candidates.filter((c) => c.key !== UNAVAILABLE_KEY);
-    check('no other model is exhausted — not even on the same provider',
-      others.every((c) => !c.exhausted),
-      JSON.stringify(others.filter((c) => c.exhausted).map((c) => c.key)));
-  }
-
-  console.log('--- a local CLI failure exhausts no candidate at all ---');
-  {
-    router.resetState();
-    const kind = router.classifyFailure('Could not reach server at http://127.0.0.1:4099');
-    check('an unreachable CLI is classified as local', kind === 'local', kind);
-
-    router.simulateOutcome(FREE_KEY, { healthy: true, lastChecked: Date.now() - 5000, served: 3 });
-    router.recordOutcome(FREE_KEY, false, 'Could not reach server at http://127.0.0.1:4099');
-    const st = router.status();
-    check('no candidate is exhausted by a local failure',
-      st.candidates.every((c) => !c.exhausted),
-      JSON.stringify(st.candidates.filter((c) => c.exhausted).map((c) => c.key)));
-    const free = st.candidates.find((c) => c.key === FREE_KEY);
-    check('the candidate is not marked unhealthy by a local failure',
-      free.healthy === true, String(free.healthy));
-    check('the failure is still recorded for the operator',
-      typeof free.lastError === 'string' && free.lastError.includes('Could not reach server'),
-      String(free.lastError));
-  }
-
-  console.log('--- a quota refusal exhausts the provider through the same path ---');
-  {
-    router.resetState();
-    const provider = MULTI_FREE_KEY.split('/')[0];
-    router.recordOutcome(MULTI_FREE_KEY, false, 'usage limit reached');
-    const st = router.status();
-    const sameProvider = st.candidates.filter((c) => c.key.split('/')[0] === provider);
-    check('every model on that provider is exhausted', sameProvider.length > 1 && sameProvider.every((c) => c.exhausted),
-      JSON.stringify(sameProvider.map((c) => c.key + ':' + c.exhausted)));
-    const other = st.candidates.filter((c) => c.key.split('/')[0] !== provider);
-    check('the other provider is not exhausted', other.every((c) => !c.exhausted),
-      JSON.stringify(other.map((c) => c.key + ':' + c.exhausted)));
-  }
-
-  console.log('--- an exhausted candidate is never the last resort ---');
-  {
-    router.resetState();
-    // A candidate that has served before, but whose provider quota has just
-    // been exhausted. The last resort must not pick it: the office would
-    // hammer the dead account the quota rule exists to park.
-    router.simulateOutcome(PAID_KEY, {
-      healthy: false,
-      served: 4,
-      lastChecked: Date.now() - 60 * 1000,
-      exhaustedUntil: Date.now() + 5 * 60 * 1000,
-      lastError: 'usage limit reached',
-    });
-    const p = prober({});
-    const m = await router.selectModel({ probeFn: p });
-    check('the exhausted candidate is not returned as the last resort',
-      !m || m.key !== PAID_KEY, JSON.stringify(m));
-    check('the router reports that nothing can serve', m === null, JSON.stringify(m));
-  }
-
-  console.log('--- a reset or hung-up socket is transient, not a local CLI failure ---');
-  {
-    router.resetState();
-    check('ECONNRESET is classified as transient',
-      router.classifyFailure('ECONNRESET') === 'transient', router.classifyFailure('ECONNRESET'));
-    check('a hung-up socket is classified as transient',
-      router.classifyFailure('socket hang up') === 'transient', router.classifyFailure('socket hang up'));
-    check('the office CLI being unreachable is still local',
-      router.classifyFailure('Could not reach server at http://127.0.0.1:4099') === 'local',
-      router.classifyFailure('Could not reach server at http://127.0.0.1:4099'));
-
-    router.recordOutcome(FREE_KEY, false, 'socket hang up');
-    const st = router.status();
-    const free = st.candidates.find((c) => c.key === FREE_KEY);
-    check('the candidate is out of the ladder', free.exhausted === true);
-    check('it is out for the transient window, not the cooldown',
-      free.exhaustedForMs > 0 && free.exhaustedForMs <= router.TRANSIENT_BACKOFF_MS,
-      String(free.exhaustedForMs));
-    check('the candidate is marked unhealthy', free.healthy === false, String(free.healthy));
-    const others = st.candidates.filter((c) => c.key !== FREE_KEY);
-    check('no other candidate is exhausted by it', others.every((c) => !c.exhausted),
-      JSON.stringify(others.filter((c) => c.exhausted).map((c) => c.key)));
-  }
-
-  console.log('--- noteRefusal asks the classifier about the quota rule ---');
-  {
-    router.resetState();
-    const provider = MULTI_FREE_KEY.split('/')[0];
-    check('a quota refusal is still a quota refusal',
-      router.noteRefusal(MULTI_FREE_KEY, 'Free usage limit reached. Connect a provider to keep going.') === true);
-    const st = router.status();
-    const sameProvider = st.candidates.filter((c) => c.key.split('/')[0] === provider);
-    check('every model on that provider is still exhausted',
-      sameProvider.length > 1 && sameProvider.every((c) => c.exhausted),
-      JSON.stringify(sameProvider.map((c) => c.key + ':' + c.exhausted)));
-
-    router.resetState();
-    check('a transient failure is not a quota refusal',
-      router.noteRefusal(FREE_KEY, 'no response in time') === false);
-    check('a transient failure exhausts no candidate',
-      router.status().candidates.every((c) => !c.exhausted),
-      JSON.stringify(router.status().candidates.filter((c) => c.exhausted).map((c) => c.key)));
-  }
-
-  console.log('--- the policy is the hierarchy the office documents ---');
+  console.log('--- the policy names a free tier and a paid fallback ---');
   {
     check('there is a free tier', FREE.length > 0);
     check('there is a paid fallback', PAID.length > 0);
@@ -394,32 +218,21 @@ function prober(table) {
 
   console.log('--- a preferred model is offered before the free ladder ---');
   {
-    router.resetState();
     // The owner's preference is a real rule of the router, not noise: it
     // outranks the free-first ladder. It is set here only for this case, so
     // the ladder cases above test the ladder.
-    process.env.OFFICE_MODEL_PREFERENCE = PAID_KEY;
-    const p = prober({ [PAID_KEY]: { healthy: true } });
-    const m = await router.selectModel({ probeFn: p });
-    check('the preferred model is the one offered', !!m && m.key === PAID_KEY, JSON.stringify(m));
-    check('the preferred model is offered before the free ladder', p.calls[0] === PAID_KEY, p.calls.join(','));
-    check('the free ladder was not reached first', !p.calls.includes(FREE_KEY), p.calls.join(','));
-    delete process.env.OFFICE_MODEL_PREFERENCE;
-  }
-
-  console.log('--- the ladder rules hold when no model is preferred ---');
-  {
-    // The pair above and here is the proof that the ladder cases run without
-    // a preference: the same router serves the free model when no model is
-    // preferred and the paid model when one is. If the harness left a
-    // preference behind, this case would fail.
     router.resetState();
-    const p = prober({ [FREE_KEY]: { healthy: true } });
-    const m = await router.selectModel({ probeFn: p });
+    process.env.OFFICE_MODEL_PREFERENCE = PAID_KEY;
+    const m = router.selectModel();
+    check('the preferred model is the one offered', !!m && m.key === PAID_KEY, JSON.stringify(m));
+    delete process.env.OFFICE_MODEL_PREFERENCE;
+    // The pair is the proof that the ladder cases ran without a preference: the
+    // same router offers the paid model when one is preferred and the free
+    // model when none is. A preference left behind would fail this.
+    router.resetState();
+    const f = router.selectModel();
     check('no model is preferred', !process.env.OFFICE_MODEL_PREFERENCE, String(process.env.OFFICE_MODEL_PREFERENCE));
-    check('the free model is chosen by the ladder', !!m && m.key === FREE_KEY, JSON.stringify(m));
-    check('the paid model was not reached', !p.calls.includes(PAID_KEY), p.calls.join(','));
-    check('the free model is the first one probed', p.calls[0] === FREE_KEY, p.calls.join(','));
+    check('without a preference the ladder offers the free tier', !!f && router.isFreeModel(f.key), f && f.key);
   }
 
   console.log('--- a policy model outside the ladder is a candidate on the first call ---');
@@ -450,6 +263,9 @@ console.log(JSON.stringify(r.status().candidates.map((c) => c.key)));`;
       Array.isArray(keys) && keys.includes('owner-model/only'),
       JSON.stringify(keys).slice(0, 240));
   }
+
+  console.log('--- no selection in this harness contacted a provider ---');
+  check('the marker was never written', !fs.existsSync(MARKER));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail === 0 ? 0 : 1);

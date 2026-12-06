@@ -325,7 +325,7 @@ logActivity(caller.name, `"${t.title}" — ${gate.label} approved by ${caller.na
 | `POST /api/autonomy/stop` / `start` | `control` | unchanged |
 | `POST /api/autonomy/tick` | `control` | unchanged |
 | `POST /api/orchestrate/goal` (967) | `control` (`orchestrator_lead`) | unchanged — see §6 for the injection boundary |
-| `POST /api/agency/models/probe` (1261), `/simulate-exhausted` (1267) | `control` | unchanged |
+| `POST /api/agency/models/simulate-exhausted` | `control` | unchanged (the probe route is gone: the router no longer probes — the attempt itself is the probe) |
 | `POST /api/client/*` | see §5 | — |
 | all `GET` routes | `board` | unchanged |
 
@@ -405,7 +405,7 @@ Identity reduces *who* can reach the prompt; it does not make the prompt safe. E
 | S9 | `PATCH /api/agency/task/:id`: forward `req.agencyCaller`; map `phase_change_requires_advance` → 409 | line 1188 |
 | S10 | `POST /api/client/decision/answer`: `answeredBy` = `req.agencyCaller.id`; `body.answeredBy` not read; 403 for non-owner | line 1359 |
 | S11 | `POST /api/client/setup`: require scope `re-pair` (owner **token**, not console); re-pair confirmation code (print to stdout, single use, 120 s); on a bot-token change clear `chatId`; never log the token | lines 1310–1334 |
-| S12 | scope gate per route for the `control` routes (`/api/autonomy/*`, `/api/orchestrate/goal`, `/api/agency/models/probe|simulate-exhausted`) → `403 scope_denied` | the autonomy/orchestrate route branches |
+| S12 | scope gate per route for the `control` routes (`/api/autonomy/*`, `/api/orchestrate/goal`, `/api/agency/models/simulate-exhausted`) → `403 scope_denied` | the autonomy/orchestrate route branches |
 | S13 | mutation logging: method, path, principal id, status for every mutating request (fix-list 14) | handler |
 
 ### 7.2 `agency.js` (owner: `software_engineer`, fix-list 3, 4, 11)
