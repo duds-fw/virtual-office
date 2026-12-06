@@ -2,16 +2,7 @@
 /**
  * office-context.js — single owner of this office's identity.
  */
-let officeRoot, stateDir;
-try {
-  const p = require('./office-paths');
-  officeRoot = p.OFFICE_ROOT;
-  stateDir = p.STATE_DIR;
-} catch (e) {
-  const p = require('./site-paths');
-  officeRoot = p.ROOT;
-  stateDir = p.STATE;
-}
+const { OFFICE_ROOT: officeRoot, STATE_DIR: stateDir } = require('./office-paths');
 
 const OFFICE_ID = (process.env.OFFICE_ID || '').trim().toLowerCase() ||
   (String(officeRoot).includes('stocks') ? 'harbor' : 'foundry');
