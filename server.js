@@ -1033,12 +1033,36 @@ let lastStandupDay = null;
  * from its own cadence rather than as a side effect of someone reading the
  * board.
  */
+const STANDUP_HOUR = 8;
+function standupText(s) {
+  const lines = [
+    `:clipboard: *Daily standup ${s.date}*`,
+    `done: ${s.totals.done} · in progress: ${s.totals.inProgress} · blockers: ${s.totals.blockers}`,
+  ];
+  for (const a of s.agents) {
+    const parts = [];
+    if (a.done.length) parts.push(`done: ${a.done.slice(0, 3).join('; ')}`);
+    if (a.inProgress.length) parts.push(`doing: ${a.inProgress.slice(0, 3).join('; ')}`);
+    if (a.blockers.length) parts.push(`blocked: ${a.blockers.slice(0, 3).map((b) => b.title).join('; ')}`);
+    if (!parts.length) parts.push('idle');
+    parts.push(`${a.loadHours || 0}/${a.capacityHours || 0}h`);
+    lines.push(`• *${a.name}* — ${parts.join(' | ')}`);
+  }
+  return lines.join('\n');
+}
+
 function recordDailyStandup() {
   const today = localDate();
   if (lastStandupDay === today) return;
+  // A morning report, and only the office speaks on the shared channel: a
+  // scratch copy shares the same Slack token.
+  if (new Date().getHours() < STANDUP_HOUR) return;
+  if (String(process.env.PORT) !== '9013') return;
   lastStandupDay = today;
   try {
-    agency.standup();
+    if (agency.hasStandup(today)) return;
+    const record = agency.standup();
+    ecosystemSlack.post({ text: standupText(record) }).catch(() => {});
   } catch (e) {
     console.error('[agency] standup not recorded:', e.message);
   }

@@ -2030,6 +2030,11 @@ function currentStandup() {
   return computeStandup(load());
 }
 
+/** Whether a standup for this local date was already recorded. */
+function hasStandup(date) {
+  return load().standups.some((s) => s.date === date);
+}
+
 /**
  * Persist today's standup.
  *
@@ -2692,6 +2697,7 @@ module.exports = {
   metrics,
   standup,
   currentStandup,
+  hasStandup,
   vocabulary,
   workload,
   createProject,
