@@ -452,21 +452,6 @@ const STANDING_STREAMS = [
       'Write ' + report('standing-risk-<YYYY-MM-DD-HHMM>.md') + ' with exposure by family and any limit that is close to binding, or a one-line clear report.',
   },
   {
-    id: 'standing-market-making-patrol',
-    cadence: 'standing',
-    title: 'Standing market-making patrol',
-    phase: 'Monitoring',
-    role: 'market_maker',
-    ownerId: 'mm',
-    hours: 0.25,
-    skipIfOpen: true,
-    brief:
-      TOOLS +
-      'Patrol liquidity and spreads between scheduled intakes.\n\n' +
-      'Read ' + marketFile() + ' and ' + snapshot() + '.\n\n' +
-      'Write ' + report('standing-liquidity-<YYYY-MM-DD-HHMM>.md') + ' with any spread or liquidity change that merits notice, or a one-line clear report.',
-  },
-  {
     id: 'standing-compliance-patrol',
     cadence: 'standing',
     title: 'Standing compliance patrol',
