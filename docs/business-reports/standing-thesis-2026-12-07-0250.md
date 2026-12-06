@@ -1,0 +1,3 @@
+# Standing Thesis — 2026-12-07 02:50
+
+Of the three candidates clearing every gate (AAPL-trend-fast10-slow20, IWM-mean_reversion-entry1-5-period10, GLD-momentum-lookback30-threshold0), the strongest now is **IWM-mean_reversion-entry1-5-period10**: the highest in-sample Sharpe (1.51) with the shallowest drawdown (4.4%) and 70 trades, clearing all five checks. The fact that would change the call is its out-of-sample Sharpe of only 0.74 against 1.51 in-sample — a 51% decay — combined with 114% annual turnover, so if transaction costs or further OOS degradation materialize, AAPL-trend-fast10-slow20 (OOS Sharpe 1.25, 15% turnover) becomes the better holding.
