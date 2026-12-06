@@ -54,7 +54,7 @@ Notes line as written to the verdict file: `Passes all five criteria: sharpe 1.5
 
 ## Observations that do not change the verdict
 
-1. **The out-of-sample leg is thin but above the floor.** `metrics.outOfSample.trades` is 21 against a floor of 10 — a pass with margin, but one fewer than 22 would still clear; the held-out Sharpe 0.7411262038800457 rests on 21 trades over 93 bars.
+1. **The out-of-sample leg is thin but above the floor.** `metrics.outOfSample.trades` is 21 against a floor of 10 — eleven trades of margin, so the trade-count gate is not what should worry anyone; the held-out Sharpe 0.7411262038800457 rests on 21 trades over 93 bars and clears its own floor by 0.24.
 2. **Turnover is high.** `metrics.turnoverPct` 114.04902984060551 means the rule is engaged most bars; fees and slippage are a real threat, and the office carries no bid/ask/spread/depth field anywhere, so cost is unmeasured. `metrics.profitFactor` 7.653049593592978 is gross of any such cost.
 3. **The edge is regime-dependent.** A mean-reversion rule with no trend or volatility filter has a designed failure mode in a sustained directional move; the 14.5-month record contains only one such regime.
 4. **Re-measurement drift is a live risk.** The desk re-measures at promotion and has demoted promoted rules before when the fresh measurement failed a criterion; the same could happen here. The current registry record notes a prior demotion at 1795243670044 (demotedBy null) before the present promotion at 1796541450884.
