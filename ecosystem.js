@@ -163,6 +163,8 @@ function createEcosystem(options = {}) {
   // ---- sessions --------------------------------------------------------
   async function ensureSession(employeeId) {
     const bound = registry.sessionOf(employeeId);
+    // The bound session being replaced, when it is this office's own.
+    let superseded = null;
     if (bound) {
       const live = await bridge.session(bound.sessionId);
       const meta = (live && live.metadata) || {};
@@ -176,6 +178,7 @@ function createEcosystem(options = {}) {
       if (live && sameEmployee && sameOffice && sameDirectory) { registry.touchSession(employeeId); return { ok: true, sessionId: bound.sessionId, reused: true }; }
       // The bound session is gone or belongs to somebody else: it is never
       // reused. A fresh one is created and the binding moves to it.
+      if (live && meta.employeeId === employeeId && meta.officeId && normalize(meta.officeId) === officeId) superseded = bound.sessionId;
     }
     const created = await bridge.createSession({
       employeeId,
@@ -188,6 +191,11 @@ function createEcosystem(options = {}) {
       await bridge.deleteSession(created.id);
       return { ok: false, reason: boundNow.reason };
     }
+    // The binding moved on: the previous session, when it is this office's
+    // own employee session (stale directory, say), is superseded and removed
+    // rather than left to accumulate. A session tagged for another office or
+    // employee is never touched.
+    if (superseded) await bridge.deleteSession(superseded);
     return { ok: true, sessionId: created.id, reused: false };
   }
 
