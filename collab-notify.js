@@ -118,4 +118,38 @@ async function notifyTaskStatus(task, status, who) {
   }
 }
 
-module.exports = { notifyTaskStatus };
+function shortList(items, max) {
+  const shown = items.slice(0, max).map((s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 80));
+  if (items.length > max) shown.push(`+${items.length - max} more`);
+  return shown.join('; ');
+}
+
+/**
+ * Post the day's standup summary to the office's own channel.
+ *
+ * Every role reports: done since midnight, in progress, blockers, and load
+ * against capacity. Idle roles say so, so an empty line means "reported
+ * nothing", never "did not report".
+ */
+async function notifyStandup(standup, officeId) {
+  if (!standup || !IS_THE_OFFICE) return;
+  const channelName = officeId === 'harbor' ? 'harbor' : 'foundry';
+  const cid = await resolveChannel(channelName);
+  if (!cid) return;
+  const lines = [
+    `:clipboard: *Daily standup ${standup.date}*`,
+    `done: ${standup.totals.done} · in progress: ${standup.totals.inProgress} · blockers: ${standup.totals.blockers}`,
+  ];
+  for (const a of standup.agents) {
+    const parts = [];
+    if (a.done.length) parts.push(`done: ${shortList(a.done, 3)}`);
+    if (a.inProgress.length) parts.push(`doing: ${shortList(a.inProgress, 3)}`);
+    if (a.blockers.length) parts.push(`blocked: ${shortList(a.blockers.map((b) => b.title), 3)}`);
+    if (!parts.length) parts.push('idle');
+    parts.push(`${a.loadHours || 0}/${a.capacityHours || 0}h`);
+    lines.push(`• *${a.name}* — ${parts.join(' | ')}`);
+  }
+  await slackPost(cid, lines.join('\n'));
+}
+
+module.exports = { notifyTaskStatus, notifyStandup };

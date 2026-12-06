@@ -1058,19 +1058,27 @@ async function checkTokenBudget(opts) {
 }
 
 let lastStandupDay = null;
+const STANDUP_HOUR = 8;
 /**
- * Record today's standup once a day.
+ * Record today's standup once a day and post its summary to the office's
+ * channel.
  *
  * The read path never writes (F-17), so the office records its own standup
  * from its own cadence rather than as a side effect of someone reading the
- * board.
+ * board. It is a morning report: the first tick at or after 08:00 local does
+ * the day's work, so the summary carries the day's start-of-work picture
+ * instead of a nearly empty one from just after midnight.
  */
 function recordDailyStandup() {
   const today = localDate();
   if (lastStandupDay === today) return;
+  if (new Date().getHours() < STANDUP_HOUR) return;
   lastStandupDay = today;
   try {
-    agency.standup();
+    // A restart after the report went out must not post it again.
+    if (agency.hasStandup(today)) return;
+    const record = agency.standup();
+    require('./collab-notify').notifyStandup(record, officeContext.OFFICE_ID).catch(() => {});
   } catch (e) {
     console.error('[agency] standup not recorded:', e.message);
   }
