@@ -195,6 +195,9 @@ console.log('--- one owner of the office paths ---');
     ['tools/deliverable_ref_check.js', ['AGENCY_ROOT', 'AGENCY_STATE_DIR']],
     ['tools/memory_store_test.js', ['AGENCY_STATE_DIR']],
     ['tools/comm_orchestrator_test.js', ['AGENCY_STATE_DIR']],
+    ['tools/ecosystem_test.js', ['AGENCY_STATE_DIR']],
+    ['tools/e2e_ecosystem_test.js', ['AGENCY_STATE_DIR']],
+    ['tools/meetings_test.js', ['AGENCY_STATE_DIR']],
     ['foundry-inbox.js', ['AGENCY_STATE_DIR']],
     ['foundry-outbox.js', ['AGENCY_STATE_DIR']],
   ]);

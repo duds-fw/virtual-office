@@ -732,21 +732,42 @@ check('AGENTS.md states the pipeline stage count the code defines',
 
 // --- the API contract the server actually serves --------------------------
 const apiSection = (agentsMd.match(/##\s*API contract[^\n]*\n([\s\S]*?)(?=\n##\s)/) || [])[1] || '';
-const documentedRoutes = [...apiSection.matchAll(/`?(GET|POST|PUT|PATCH|DELETE)\s+(\/[^`\s]+)`?/g)]
-  .map((m) => ({ method: m[1], path: m[2] }));
+function expandRouteAlternatives(routePath) {
+  const m = routePath.match(/^(.*)<([^>]+)>(.*)$/);
+  if (!m) return [routePath];
+  return m[2].split('|').flatMap((alt) => expandRouteAlternatives(`${m[1]}${alt.trim()}${m[3]}`));
+}
+const documentedRoutes = [...apiSection.matchAll(/`?((?:GET|POST|PUT|PATCH|DELETE)(?:\/(?:GET|POST|PUT|PATCH|DELETE))*)\s+(\/[^`\s]+)`?/g)]
+  .flatMap((m) => m[1].split('/').flatMap((method) => expandRouteAlternatives(m[2]).map((p) => ({ method, path: p }))));
 check('AGENTS.md lists its API contract routes', documentedRoutes.length > 0,
   `found ${documentedRoutes.length} documented routes`);
 
-// The routes server.js serves: literal handlers (`pathname === '/api/...'`)
-// and pattern handlers (`pathname.match(/^\/api\/agency\/task\/([^/]+)\/status$/)`).
+// The routes the office serves: literal handlers (`pathname === '/api/...'`)
+// and pattern handlers (`pathname.match(/^\/api\/...$/)`). Routes delegated
+// from server.js to a route module live in that module, so scan it too.
 const servedRoutes = new Set();
-for (const m of serverSrc.matchAll(/pathname\s*===\s*'([^']+)'/g)) servedRoutes.add(m[1]);
-for (const m of serverSrc.matchAll(/pathname\.match\(\/\^([^$]*?)\$\/\)/g)) {
-  servedRoutes.add(m[1]
-    .replace(/\\\//g, '/')
-    .replace(/\(\[\^\/\]\+\)/g, ':param')
-    .replace(/\(\?:\/[^)]*\)\?/g, '')
-    .replace(/\(\.\*\)/g, '*'));
+function collectServedRoutes(src) {
+  for (const m of src.matchAll(/pathname\s*===\s*'([^']+)'/g)) servedRoutes.add(m[1]);
+  for (const m of src.matchAll(/pathname\.match\(\/\^([^$]*?)\$\/\)/g)) {
+    const raw = m[1].replace(/\\\//g, '/');
+    const normalize = (s) => s
+      .replace(/\(\[\^\/\]\+\)/g, ':param')
+      .replace(/\(\?:\/:[^)]*\)\?/g, '')
+      .replace(/\(\?:\/[^)]*\)\?/g, '')
+      .replace(/\(\.\*\)/g, '*');
+    // Normalize params first so optional-group detection sees simple :param.
+    const withParams = raw.replace(/\(\[\^\/\]\+\)/g, ':param');
+    servedRoutes.add(normalize(raw));
+    // An optional trailing segment like (?:/:param)? serves both forms.
+    if (/\(\?:\/:param\)\?/.test(withParams)) {
+      servedRoutes.add(normalize(withParams.replace(/\(\?:\/(:param)\)\?/g, '/$1')));
+    }
+  }
+}
+collectServedRoutes(serverSrc);
+for (const mod of ['ecosystem-routes.js']) {
+  const p = path.join(ROOT, mod);
+  if (fs.existsSync(p)) collectServedRoutes(fs.readFileSync(p, 'utf8'));
 }
 
 function routeIsServed(docPath) {
@@ -757,8 +778,8 @@ function routeIsServed(docPath) {
     const matches = tplSegs.every((t, i) => {
       const d = docSegs[i];
       if (t === d || t === '*' || d === '*') return true;
-      // A parameter slot on both sides is the same slot.
-      return t.startsWith(':') && d.startsWith(':');
+      // A parameter slot matches any concrete value or a differently named slot.
+      return t.startsWith(':') || d.startsWith(':');
     });
     if (matches) return true;
   }

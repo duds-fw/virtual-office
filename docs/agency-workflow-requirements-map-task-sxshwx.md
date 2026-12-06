@@ -1,4 +1,5 @@
 # Agency Workflow & Requirements — Map (task_sxshwx)
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Concise mapping derived from `docs/agency-workflow-requirements.md`, `docs/design-project-pipeline.md`, and `agency.js` (skim). `active` is a derived alias (never stored); `done`/`cancelled` are terminal. Cancels allowed from live stages.
 

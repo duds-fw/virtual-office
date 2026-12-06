@@ -1,4 +1,5 @@
 # Deliverable: Agency state persistence to disk (task_ytc1db)
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 ## Scope / files read
 - `virtual-office/agency.js` (persistence, load/save, path constants)

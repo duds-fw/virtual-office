@@ -1,4 +1,5 @@
 # Live Payload Revision Probe
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** `task_qt02i7` (Planning, PO)  
 **Date:** 2026-12-06  
