@@ -1,0 +1,14 @@
+{
+  "id": "QQQ-mean_reversion-entry2-period30",
+  "name": "QQQ mean reversion 30/2",
+  "market": "etfs",
+  "symbols": [
+    "QQQ"
+  ],
+  "type": "mean_reversion",
+  "params": {
+    "period": 30,
+    "entry": 2
+  },
+  "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-12-06-0415.md"
+}
