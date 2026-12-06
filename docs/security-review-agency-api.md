@@ -1,4 +1,5 @@
 # Security review — agency API
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** task_01a50o (Review / Network & Security)  
 **Date:** 2026-12-06  

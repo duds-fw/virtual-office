@@ -1,4 +1,5 @@
 # Task lifecycle & resource rules — test report
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** task_l3e55b (Review / QA)  
 **Date:** 2026-12-06  
