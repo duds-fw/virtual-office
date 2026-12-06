@@ -30,8 +30,10 @@ Key fields (see `agency.js#createProject`, `transitionProject`, `project-pipelin
 - `handoff` (object|null): interoffice handoff record when used.
 - Optional `cancelReason` (set by cancel flow), `legacyStatus` may appear transiently during migration.
 
+Transitions (enforced by `project-pipeline.js`): `registered→triaged|cancelled`, `triaged→planning|cancelled`, `planning→delivering|cancelled`, `delivering→acceptance|cancelled`, `acceptance→done|planning|cancelled`; `done`/`cancelled` terminal.
+
 Core invariants (enforced):
-- Stage transitions follow `project-pipeline.js` transition table; `cancelled` allowed from any live stage; `done`/`cancelled` terminal.
+- `cancelled` allowed from any live stage; `done`/`cancelled` terminal.
 - Leaving `triaged → planning` requires a non-empty, falsifiable acceptance checklist (P2).
 - Reaching `done` requires all criteria met and all referenced tasks done/belonging to project (P4) (via `canTransition` checks).
 - A project in `registered|triaged` must not have an active sprint (P1).
@@ -59,10 +61,11 @@ Key fields (see `agency.js#createTask`, `updateTask`, `setTaskStatus`, `advanceT
 - Flow timestamps: `createdAt`, `startedAt?`, `completedAt?`, `dueAt?`
 - Outputs: `deliverable` (object|null, with `kind/summary/ref/url/at`; code deliverables require resolvable `ref` to close in normal paths), `attachments[]`
 - Acceptance/review: `acceptanceStatus` (`pending|accepted|changes_requested`), `blockedReason?`, `defect?`, `defectAt?`
+- Links: `decisionId` (nullable; set when a decision names the task), optional integration refs (`trelloCardId`, `trelloBoardId`, `slackChannel`).
 
 Key rules:
 - Task must belong to an existing project; if `sprintId` set, sprint must exist and belong to same project.
-- Status transitions enforced by transition table + authority rules (`STATUS_AUTHORITY`); completion outside review lane requires `advanceTask` rules (see code).
+- Status transitions are enforced by authority rules (`STATUS_AUTHORITY`); named lane transitions are `in_progress→review` (executor submits), `review→done` (acceptor accepts), `review→in_progress` (changes requested). Completion outside the review lane goes through `advanceTask` (phase/gate rules).
 - Phase advancement is stepwise via `advanceTask`; gating applies (e.g. `design_approval` before entering Development context per gate rules, `security_signoff` before Deployment). Owner cleared on advance.
 - Assignment respects role eligibility, phase eligibility, manager/subagent constraints, and capacity/token budget rules.
 
