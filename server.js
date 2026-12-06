@@ -1784,65 +1784,6 @@ function startDispatcher() {
   console.log(`[dispatch] started: every ${DISPATCH_INTERVAL_MS/1000}s`);
 }
 
-// The office runs its timers only when it is the process being run. A tool
-// that loads this module to exercise the budget must not start the loop, the
-// queue drain or the owner channel.
-if (require.main === module) {
-  loadState();
-  // The office records the commit it booted with, so every tick can say
-  // whether the office is still serving the code in its tree. An office that
-  // does not know this served a guard that was not running for eight days.
-  const bootCommit = serviceDrift.record();
-  console.log(`[service] serving commit ${bootCommit.sha ? bootCommit.sha.slice(0, 7) : 'unknown'}`);
-  // The office completes its own restart protocol here: a switch armed
-  // before this boot belongs to the restart that brought this process up, and
-  // this process has proven it serves the tree's commit by writing its boot
-  // record. A switch armed after this boot is a deliberate parking and is
-  // left alone.
-  const killSwitch = clearRestartKillSwitch({ switchFile: AUTONOMY_KILL_FILE, bootAt: bootCommit.at, isOffice: IS_THE_OFFICE });
-  if (killSwitch.removed) console.log(`[autonomy] the restart's kill switch (${AUTONOMY_KILL_FILE}) was armed before this boot and has been removed`);
-  void reapStaleGoalRuns();
-  startAutonomy();
-  startDispatcher();
-  setTimeout(() => { runAutonomyTick().catch((e) => console.error('[autonomy] startup tick failed:', e.message)); }, 3000);
-  startQueueDrain();
-  dailyWatch.startDailyWatch({ agency, autonomyStopped: isAutonomyStopped });
-  client.startPolling(handleClientCommand);
-  // The employees' own clocks: Slack inbound, the interoffice conversation
-  // tick and the proactive board scan. The exchange needs its secret, so its
-  // tick starts only where the bridge itself starts.
-  ecosystemSlack.start();
-  ecosystem.start({ interoffice: Boolean(process.env.INTEROFFICE_BRIDGE_SECRET) });
-
-  // Trello is the office's work surface, the board is the authority: reconcile
-  // them on a cadence so a missed transition or a card moved by a role lands
-  // on both sides. Only the office speaks to the shared board (a scratch copy
-  // shares the same credentials and must not move real cards).
-  if (IS_THE_OFFICE) {
-    setInterval(() => {
-      require('./trello-sync').syncTrello().catch((e) => console.error('[trello-sync] failed:', e.message));
-    }, 5 * 60 * 1000).unref?.();
-  }
-
-  if (process.env.INTEROFFICE_BRIDGE_SECRET) {
-    try {
-      const foundryBridge = require('./foundry-inbox');
-      const foundryOutbox = require('./foundry-outbox');
-      // The inbox answers what arrives, the outbox sends what is owed. The
-      // outbox runs after the inbox so a delivery that arrived tonight is
-      // answered in the same pass.
-      const syncBridge = () => Promise.resolve()
-        .then(() => foundryBridge.once())
-        .then(() => foundryOutbox.once())
-        .catch((e) => console.error('[interoffice] foundry sync failed:', e.message));
-      setTimeout(syncBridge, 8000);
-      setInterval(syncBridge, 10 * 60 * 1000).unref?.();
-    } catch (e) {
-      console.error('[interoffice] failed to load foundry bridge:', e.message);
-    }
-  }
-  console.log(`[client] owner channel ${client.status().configured ? 'connected' : 'not configured — POST /api/client/setup'}`);
-}
 
 function runOpenCode(args, cwd = '/home/opencode') {
   return new Promise((resolve, reject) => {
@@ -4476,6 +4417,69 @@ async function handleRequest(req, res) {
   });
 }
 
+
+// The office starts its timers only after every module-level declaration
+// above has been evaluated: a timer that reads state declared later in the
+// file hits the temporal dead zone and fails on every boot.
+// The office runs its timers only when it is the process being run. A tool
+// that loads this module to exercise the budget must not start the loop, the
+// queue drain or the owner channel.
+if (require.main === module) {
+  loadState();
+  // The office records the commit it booted with, so every tick can say
+  // whether the office is still serving the code in its tree. An office that
+  // does not know this served a guard that was not running for eight days.
+  const bootCommit = serviceDrift.record();
+  console.log(`[service] serving commit ${bootCommit.sha ? bootCommit.sha.slice(0, 7) : 'unknown'}`);
+  // The office completes its own restart protocol here: a switch armed
+  // before this boot belongs to the restart that brought this process up, and
+  // this process has proven it serves the tree's commit by writing its boot
+  // record. A switch armed after this boot is a deliberate parking and is
+  // left alone.
+  const killSwitch = clearRestartKillSwitch({ switchFile: AUTONOMY_KILL_FILE, bootAt: bootCommit.at, isOffice: IS_THE_OFFICE });
+  if (killSwitch.removed) console.log(`[autonomy] the restart's kill switch (${AUTONOMY_KILL_FILE}) was armed before this boot and has been removed`);
+  void reapStaleGoalRuns();
+  startAutonomy();
+  startDispatcher();
+  setTimeout(() => { runAutonomyTick().catch((e) => console.error('[autonomy] startup tick failed:', e.message)); }, 3000);
+  startQueueDrain();
+  dailyWatch.startDailyWatch({ agency, autonomyStopped: isAutonomyStopped });
+  client.startPolling(handleClientCommand);
+  // The employees' own clocks: Slack inbound, the interoffice conversation
+  // tick and the proactive board scan. The exchange needs its secret, so its
+  // tick starts only where the bridge itself starts.
+  ecosystemSlack.start();
+  ecosystem.start({ interoffice: Boolean(process.env.INTEROFFICE_BRIDGE_SECRET) });
+
+  // Trello is the office's work surface, the board is the authority: reconcile
+  // them on a cadence so a missed transition or a card moved by a role lands
+  // on both sides. Only the office speaks to the shared board (a scratch copy
+  // shares the same credentials and must not move real cards).
+  if (IS_THE_OFFICE) {
+    setInterval(() => {
+      require('./trello-sync').syncTrello().catch((e) => console.error('[trello-sync] failed:', e.message));
+    }, 5 * 60 * 1000).unref?.();
+  }
+
+  if (process.env.INTEROFFICE_BRIDGE_SECRET) {
+    try {
+      const foundryBridge = require('./foundry-inbox');
+      const foundryOutbox = require('./foundry-outbox');
+      // The inbox answers what arrives, the outbox sends what is owed. The
+      // outbox runs after the inbox so a delivery that arrived tonight is
+      // answered in the same pass.
+      const syncBridge = () => Promise.resolve()
+        .then(() => foundryBridge.once())
+        .then(() => foundryOutbox.once())
+        .catch((e) => console.error('[interoffice] foundry sync failed:', e.message));
+      setTimeout(syncBridge, 8000);
+      setInterval(syncBridge, 10 * 60 * 1000).unref?.();
+    } catch (e) {
+      console.error('[interoffice] failed to load foundry bridge:', e.message);
+    }
+  }
+  console.log(`[client] owner channel ${client.status().configured ? 'connected' : 'not configured — POST /api/client/setup'}`);
+}
 if (require.main === module) {
   // The credential store is the startup gate: a missing file is a first
   // start, a malformed or world-readable file is fatal.
