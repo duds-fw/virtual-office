@@ -772,14 +772,28 @@ function createEcosystem(options = {}) {
     return lead || { employee_id: 'orchestrator', name: 'Orchestrator', call_name: 'Orchestrator', slack: { identity: 'Orchestrator', emoji: ':briefcase:' }, communication_policy: {} };
   }
 
-  function resolveEmployeeFromText(text) {
+  /**
+   * Who answers a Slack message. A mention names the respondents. Without
+   * one, an existing thread keeps its cast (a follow-up does not summon the
+   * whole office again) and a new thread goes to everyone: the owner asked
+   * for every relevant role to report, and a general message has no narrower
+   * relevance than the roster itself.
+   */
+  function resolveEmployeesFromText(text, conversation = null) {
     const mentions = String(text || '').match(/@([A-Za-z][A-Za-z0-9_-]*)/g) || [];
+    const named = [];
     for (const m of mentions) {
       const name = m.slice(1);
       const hit = registry.list().find((e) => normalize(e.call_name) === normalize(name) || normalize(e.name) === normalize(name) || normalize(e.employee_id) === normalize(name));
-      if (hit) return hit;
+      if (hit && !named.some((e) => e.employee_id === hit.employee_id)) named.push(hit);
     }
-    return null;
+    if (named.length) return named;
+    const participants = ((conversation && conversation.participants) || [])
+      .map((p) => (typeof p === 'string' ? p : p.employeeId))
+      .filter(Boolean);
+    const inThread = participants.map((id) => registry.get(id)).filter(Boolean);
+    if (inThread.length) return inThread;
+    return registry.list();
   }
 
   async function handleSlackMessage({ channel, ts, threadTs = null, userId = null, userName = null, text }) {
@@ -788,30 +802,37 @@ function createEcosystem(options = {}) {
     markSeen(key);
     stats.slackIn += 1;
     const root = threadTs || ts;
-    const employee = resolveEmployeeFromText(text) || defaultResponder();
-    const conv = conversationFor(`slack:${channel && channel.id}:${root}`, () => comm.createConversation({
+    const threadKey = `slack:${channel && channel.id}:${root}`;
+    const known = state.index[threadKey] ? comm.getConversation(state.index[threadKey]) : null;
+    const employees = resolveEmployeesFromText(text, known);
+    const conv = conversationFor(threadKey, () => comm.createConversation({
       officeId,
       topic: String(text || 'Slack conversation').slice(0, 200),
-      participants: [{ officeId, employeeId: employee.employee_id }],
+      participants: employees.map((e) => ({ officeId, employeeId: e.employee_id })),
       createdBy: `slack:${userName || userId || 'person'}`,
       maxTurns: 500,
     }));
     await recordContext(conv.id, { from: `person:${userName || userId || 'slack'}`, fromOffice: officeId, text: String(text || '').slice(0, 4000) });
-    const turn = await runEmployeeTurn({
-      conversationId: conv.id,
-      employeeId: employee.employee_id,
-      incoming: `${userName || 'A person'} wrote in Slack: ${text}`,
-      surface: 'Slack',
-      thread: { channelId: channel && channel.id, threadTs: root },
-    });
-    const emp = registry.get(employee.employee_id) || employee;
-    if (turn.ok && turn.reply) {
-      const posted = slack ? await slack.post({ text: turn.reply, threadTs: root, identity: emp.slack }) : { ok: false };
-      if (posted.ok) stats.slackOut += 1;
-    } else if (!turn.ok && slack) {
-      await slack.post({ text: `${emp.name} could not answer right now (${turn.reason}). The office has logged it.`, threadTs: root });
+    const turns = [];
+    for (const employee of employees) {
+      const turn = await runEmployeeTurn({
+        conversationId: conv.id,
+        employeeId: employee.employee_id,
+        incoming: `${userName || 'A person'} wrote in Slack: ${text}`,
+        surface: 'Slack',
+        thread: { channelId: channel && channel.id, threadTs: root },
+      });
+      const emp = registry.get(employee.employee_id) || employee;
+      if (turn.ok && turn.reply) {
+        const posted = slack ? await slack.post({ text: turn.reply, threadTs: root, identity: emp.slack }) : { ok: false };
+        if (posted.ok) stats.slackOut += 1;
+      } else if (!turn.ok && slack) {
+        await slack.post({ text: `${emp.name} could not answer right now (${turn.reason}). The office has logged it.`, threadTs: root });
+      }
+      turns.push(turn);
     }
-    return turn;
+    if (turns.length === 1) return turns[0];
+    return { ok: turns.some((t) => t.ok), turns: turns.map((t) => ({ employeeId: t.employeeId, ok: t.ok, reason: t.reason || null })) };
   }
 
   // ---- permissions -----------------------------------------------------
