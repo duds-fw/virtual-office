@@ -50,6 +50,8 @@ const MODEL_POLICY = {
   // primary, reliable workhorses. Listed under "paid" because they are not
   // zero-cost free-tier models; isFreeModel() returns false for them.
   paid: [
+    'kiro/claude-haiku-4.5',
+    'kiro/claude-sonnet-4.5',
     'opencode-go/minimax-m3.1-flash',
     'opencode-go/mimo-v2.6-flash',
     'opencode-go/glm-5.3-flash',

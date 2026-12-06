@@ -2,10 +2,10 @@
 
 **Task:** "Design office board & workload panels" · Design phase · role `ux` (`ui_ux_designer`).
 **Deliverable:** this document only — no console, CSS, state or service change ships here.
-**Date:** 2026-12-05; **re-read and corrected 2026-12-06 against the tree at commit `0079b9c`**. **Bar:** WCAG 2.2 Level AA (`docs/role-guidelines.md:741`).
+**Date:** 2026-12-05; **re-read and corrected 2026-12-06 against the tree at commit `cf72096`**. **Bar:** WCAG 2.2 Level AA (`docs/role-guidelines.md:741`).
 **Supersedes:** `docs/design-office-board-workload-panels.md` (2026-11-09). Read alongside `docs/office-board-workload-panels-spec-2026-12-05.md` (as-built record) and `docs/proj-office-build-board-workload-design.md` (build spec); neither is rewritten here.
 
-Every claim below was re-read against the code in `/home/opencode/virtual-office`. Citations are `file:line` in that tree. The design was first read against the code on 2026-12-05; on **2026-12-06** every citation was re-read against the tree at commit **`0079b9c`**, and the ones that had drifted were corrected — §7 closes with what that pass re-read and what it could not. Where a number the panels want does not exist in the API, §6 names the gap and the route change it needs. No browser was run for this document — it is a design; §7 states how every claim is proved later, in the implementation.
+Every claim below was re-read against the code in `/home/opencode/virtual-office`. Citations are `file:line` in that tree. The design was first read against the code on 2026-12-05; on **2026-12-06** every citation was re-read against the tree at commit **`cf72096`**, and the ones that had drifted were corrected — §7 closes with what that pass re-read and what it could not. Where a number the panels want does not exist in the API, §6 names the gap and the route change it needs. **No browser check was possible for this pass:** the playwright MCP server is not exposed to this session, so every claim below is verified **from source only**; §7 states which claims that leaves to the implementation, and the sweep `node tools/ui_verify.js` is what proves them.
 
 ---
 
