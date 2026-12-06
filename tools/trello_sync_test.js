@@ -54,6 +54,7 @@ async function fakeFetch(url, opts = {}) {
   } else if (method === 'PUT' && /^\/cards\/[^/]+$/.test(p)) {
     const c = board.cards.find((x) => x.id === p.split('/')[2]);
     if (c && q.get('idList')) c.idList = q.get('idList');
+    if (c && q.get('desc') !== null) c.desc = q.get('desc');
     body = c;
   } else if (method === 'POST' && /^\/cards\/[^/]+\/actions\/comments$/.test(p)) {
     body = { ok: true };
@@ -109,6 +110,31 @@ function listName(id) { return (board.lists.find((l) => l.id === id) || {}).name
   const after = agency.state().tasks.find((t) => t.id === task.id);
   check(after.status !== 'done', 'Done on the card never accepts the work');
   check(listName(card.idList) === 'Review', 'the card is put back to Review, not left in Done');
+
+  // A card the office did not write is a request: an epic card registers a
+  // project, a Ready card becomes a task, and each card gets its header back
+  // so the next run does not create the work twice.
+  const epicList = board.lists.find((l) => l.name === 'Epics').id;
+  const readyList = board.lists.find((l) => l.name === 'Ready').id;
+  board.cards.push({ id: 'owner-epic', name: '[EPIC] Owner epic', desc: 'Ship the owner thing', idList: epicList, closed: false });
+  board.cards.push({ id: 'owner-task', name: 'Owner task', desc: 'do the thing', idList: readyList, closed: false });
+
+  const projectsBefore = agency.state().projects.length;
+  const tasksBefore = agency.state().tasks.length;
+  await syncTrello({ boardId: 'B', fetchImpl: fakeFetch, snapshotPath: snap, log: () => {} });
+  const ownerEpic = board.cards.find((c) => c.id === 'owner-epic');
+  const ownerTask = board.cards.find((c) => c.id === 'owner-task');
+  const createdProject = agency.state().projects.find((p) => p.name === 'Owner epic');
+  const createdTask = agency.state().tasks.find((t) => t.title === 'Owner task');
+  check(Boolean(createdProject), 'an epic card registers a project');
+  check((ownerEpic.desc || '').startsWith('Project: ' + (createdProject || {}).id), 'the epic card names its project');
+  check(Boolean(createdTask) && createdTask.status === 'ready', 'a Ready card becomes a ready task');
+  check(createdTask && createdTask.trelloCardId === 'owner-task', 'the new task is linked to its card');
+  check((ownerTask.desc || '').includes('Task: ' + (createdTask || {}).id), 'the task card names its task');
+
+  await syncTrello({ boardId: 'B', fetchImpl: fakeFetch, snapshotPath: snap, log: () => {} });
+  check(agency.state().projects.length === projectsBefore + 1, 'a second sync registers no project twice');
+  check(agency.state().tasks.length === tasksBefore + 1, 'a second sync creates no task twice');
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

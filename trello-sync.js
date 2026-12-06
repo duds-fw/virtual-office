@@ -78,7 +78,18 @@ function saveSnapshot(snap) {
 }
 
 function callerFor(task) {
-  return task.ownerId || 'orchestrator_lead';
+  return task.ownerId || task.role || 'orchestrator_lead';
+}
+
+/**
+ * Run a board write as the task's own principal, and as the office's lead when
+ * that principal cannot write (an owner id the roster no longer holds).
+ */
+function writeAs(agency, task, attempt) {
+  const first = callerFor(task);
+  let res = attempt(first);
+  if ((!res || !res.ok) && first !== 'orchestrator_lead') res = attempt('orchestrator_lead');
+  return res;
 }
 
 function tick(ok, label) {
@@ -228,7 +239,7 @@ async function ensureTaskCard(api, boardId, lists, task, project, cards, agency,
   }
 
   if (!task.trelloCardId || task.trelloBoardId !== boardId) {
-    const res = agency.updateTask(task.id, { trelloCardId: card.id, trelloBoardId: boardId }, callerFor(task));
+    const res = writeAs(agency, task, (caller) => agency.updateTask(task.id, { trelloCardId: card.id, trelloBoardId: boardId }, caller));
     if (res && res.ok) {
       task.trelloCardId = card.id;
       task.trelloBoardId = boardId;
@@ -237,6 +248,90 @@ async function ensureTaskCard(api, boardId, lists, task, project, cards, agency,
     }
   }
   return card;
+}
+
+function withoutHeader(desc, key) {
+  return (desc || '')
+    .split('\n')
+    .filter((line) => !new RegExp(`^${key}: `).test(line))
+    .join('\n')
+    .trim();
+}
+
+function withHeader(desc, key, id) {
+  const rest = withoutHeader(desc, key);
+  return [`${key}: ${id}`, rest].filter(Boolean).join('\n');
+}
+
+/**
+ * Turn cards the office did not write into work: an epic card with no
+ * `Project:` header registers a project, and a Backlog/Ready card with no
+ * `Task:` header becomes a task. The header is written back to the card, so a
+ * card is only ever turned into work once. A card is a request, so a card the
+ * office refuses is left alone for the next run rather than guessed at.
+ */
+async function createFromCards(api, boardId, lists, cards, agency, log) {
+  const listName = {};
+  for (const [name, id] of Object.entries(lists)) listName[id] = name;
+  const board = agency.state();
+  const projects = new Map(board.projects.map((p) => [p.id, p]));
+  const activeProject = () =>
+    board.projects.find((p) => !['done', 'closed', 'cancelled'].includes(p.status));
+
+  for (const card of cards) {
+    const list = listName[card.idList];
+    if (!list) continue;
+
+    if (list === 'Epics') {
+      if (cardProjectId(card)) continue;
+      const name = (card.name || '').replace(/^\[EPIC\]\s*/i, '').trim() || 'Untitled project';
+      const known = board.projects.find((p) => p.name === name && !['closed', 'cancelled'].includes(p.status));
+      let project = known;
+      if (!project) {
+        project = agency.createProject({ name, goal: withoutHeader(card.desc, 'Project') });
+        projects.set(project.id, project);
+        log(`registered project ${project.id} from card ${card.id}`);
+      }
+      const desc = withHeader(card.desc, 'Project', project.id);
+      if (desc !== (card.desc || '')) {
+        await api('PUT', `/cards/${card.id}`, { desc });
+        card.desc = desc;
+      }
+      continue;
+    }
+
+    if (list !== 'Backlog' && list !== 'Ready') continue;
+    if (cardTaskId(card)) continue;
+
+    const named = cardProjectId(card);
+    const projectId = named && projects.has(named) ? named : (activeProject() || {}).id;
+    const res = agency.createTask(
+      {
+        title: card.name || 'Untitled task',
+        projectId,
+        description: withoutHeader(withoutHeader(card.desc, 'Task'), 'Project'),
+        trelloCardId: card.id,
+        trelloBoardId: boardId,
+      },
+      'orchestrator_lead',
+    );
+    if (!res || res.ok === false || !res.id) {
+      log(`could not create work from card ${card.id}: ${res && res.reason}`);
+      continue;
+    }
+    const task = res;
+    const wanted = LIST_STATUS[list];
+    if (wanted && task.status !== wanted) {
+      const moved = agency.setTaskStatus(task.id, wanted, `Trello: card in ${list}`, 'orchestrator_lead');
+      if (!moved || !moved.ok) log(`created ${task.id} but could not set ${wanted}: ${moved && moved.reason}`);
+    }
+    const desc = withHeader(card.desc, 'Task', task.id);
+    if (desc !== (card.desc || '')) {
+      await api('PUT', `/cards/${card.id}`, { desc });
+      card.desc = desc;
+    }
+    log(`created task ${task.id} from card ${card.id} (${list})`);
+  }
 }
 
 async function pull(api, lists, tasks, cards, snap, agency, log) {
@@ -255,7 +350,7 @@ async function pull(api, lists, tasks, cards, snap, agency, log) {
     const name = listName[card.idList];
     const wanted = LIST_STATUS[name];
     if (!wanted || wanted === task.status) continue;
-    const res = agency.setTaskStatus(task.id, wanted, `Trello: card moved to ${name}`, callerFor(task));
+    const res = writeAs(agency, task, (caller) => agency.setTaskStatus(task.id, wanted, `Trello: card moved to ${name}`, caller));
     if (res && res.ok) {
       log(`card moved ${task.id} to ${wanted}`);
       await api('POST', `/cards/${card.id}/actions/comments`, { text: `office applied ${wanted} (card -> ${name})` });
@@ -287,6 +382,10 @@ async function syncTrello(options = {}) {
   const projects = new Map(board.projects.map((p) => [p.id, p]));
 
   await pull(api, lists, board.tasks, cards, before, agency, log);
+
+  // Cards the office did not write are requests too: turn them into work
+  // before the push reconciles the board.
+  await createFromCards(api, boardId, lists, cards, agency, log);
 
   // The pull may have moved tasks; the push must see the board as it is now.
   const current = agency.state();
