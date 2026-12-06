@@ -1799,6 +1799,18 @@ if (require.main === module) {
   // tick starts only where the bridge itself starts.
   ecosystemSlack.start();
   ecosystem.start({ interoffice: Boolean(process.env.INTEROFFICE_BRIDGE_SECRET) });
+
+  // Trello is the office's work surface, the board is the authority: reconcile
+  // them on a cadence so a missed transition or a card moved by a role lands
+  // on both sides. A scratch copy shares the same credentials and must not
+  // move real cards, so only the office (the process listening on the
+  // office's own port) syncs.
+  if (String(process.env.PORT) === '9013') {
+    setInterval(() => {
+      require('./trello-sync').syncTrello().catch((e) => console.error('[trello-sync] failed:', e.message));
+    }, 5 * 60 * 1000).unref?.();
+  }
+
   console.log(`[client] owner channel ${client.status().configured ? 'connected' : 'not configured — POST /api/client/setup'}`);
 }
 
