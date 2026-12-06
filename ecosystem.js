@@ -485,7 +485,8 @@ function createEcosystem(options = {}) {
     return conv;
   }
 
-  async function startDiscussion({ fromEmployee, topic, participants = [], opening = null, crossOffice = false, maxTurns = null }) {
+  /** Create a discussion and record its opening; running it is a separate step. */
+  function openDiscussion({ fromEmployee, topic, participants = [], opening = null, crossOffice = false, maxTurns = null }) {
     const from = registry.get(fromEmployee);
     if (!from) return { ok: false, reason: 'unknown_employee' };
     const chosen = [];
@@ -507,6 +508,13 @@ function createEcosystem(options = {}) {
     });
     stats.discussions += 1;
     save();
+    return { ok: true, conversation: conv };
+  }
+
+  async function startDiscussion({ fromEmployee, topic, participants = [], opening = null, crossOffice = false, maxTurns = null }) {
+    const opened = openDiscussion({ fromEmployee, topic, participants, opening, crossOffice, maxTurns });
+    if (!opened.ok) return opened;
+    const conv = opened.conversation;
     const openText = String(opening || topic || '').slice(0, 4000);
     await recordMessage(conv.id, { from: fromEmployee, fromOffice: officeId, text: openText, idempotencyKey: `open:${conv.id}` });
     const result = await runDiscussion(conv.id, { maxTurns: maxTurns || config.maxDiscussionTurns });
@@ -814,12 +822,12 @@ function createEcosystem(options = {}) {
   // ---- wiring ----------------------------------------------------------
   function setMeetings(m) { meetings = m; }
 
-  function start() {
-    if (interoffice && !timers.interoffice) {
+  function start({ interoffice: startInteroffice = true, proactive = true } = {}) {
+    if (interoffice && peer && startInteroffice && !timers.interoffice) {
       timers.interoffice = setInterval(() => { interofficeTick().catch((e) => log('interoffice tick crashed', errorText(e))); }, config.interofficePollMs);
       if (timers.interoffice.unref) timers.interoffice.unref();
     }
-    if (agency && config.proactiveEnabled && !timers.proactive) {
+    if (agency && config.proactiveEnabled && proactive && !timers.proactive) {
       timers.proactive = setInterval(() => { proactiveTick().catch((e) => log('proactive tick crashed', errorText(e))); }, config.proactivePollMs);
       if (timers.proactive.unref) timers.proactive.unref();
     }
@@ -849,6 +857,7 @@ function createEcosystem(options = {}) {
     officeId, peer, config,
     ensureSession,
     runEmployeeTurn,
+    openDiscussion,
     startDiscussion,
     runDiscussion,
     interofficeTick,
