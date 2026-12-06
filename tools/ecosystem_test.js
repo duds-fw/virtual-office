@@ -138,6 +138,15 @@ function newConv() { return comm.createConversation({ officeId: 'foundry', topic
     const poTurn = await eco.runEmployeeTurn({ conversationId: conv.id, employeeId: 'po', incoming: 'hi' });
     assert.strictEqual(poTurn.ok, true);
     assert.strictEqual(registry.sessionOf('po').sessionId, foreign.id);
+    // a live session filed under another office's tree is never reused,
+    // even when its office and employee tags are right
+    bridge.directory = '/home/stocks/virtual-office';
+    const wrong = await bridge.createSession({ employeeId: 'po', metadata: { officeId: 'foundry' } });
+    wrong.location = { directory: '/root' };
+    registry.bindSession('po', { sessionId: wrong.id, metadata: wrong.metadata });
+    const movedTurn = await eco.runEmployeeTurn({ conversationId: conv.id, employeeId: 'po', incoming: 'hi' });
+    assert.strictEqual(movedTurn.ok, true);
+    assert.notStrictEqual(registry.sessionOf('po').sessionId, wrong.id, 'a session outside the office tree is replaced');
   }
 
   // ---- hourly cap ----
