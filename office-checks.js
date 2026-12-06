@@ -118,6 +118,7 @@ const INVENTORY = [
   { file: 'office_checks_test.js', guards: 'the inventory accounts for every file under tools/' },
   { file: 'office_context_test.js', guards: 'the office context names this office and its peers' },
   { file: 'office_paths_test.js', guards: 'the office has one owner of its paths' },
+  { file: 'opencode_bridge_test.js', guards: "a new employee session is filed in the office's own tree" },
   { file: 'owner_message_test.js', guards: "the owner's message reaches the office" },
   { file: 'own_session_tree_test.js', guards: 'the office observes only its own tree' },
   { file: 'phase_role_test.js', guards: 'the phase roles' },

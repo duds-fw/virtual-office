@@ -198,7 +198,7 @@ async function scenario(n, name, fn) {
     const after = registry.sessionOf('dba');
     assert.notStrictEqual(after.sessionId, before.sessionId);
     assert.strictEqual(after.recoveries, before.recoveries + 1);
-    assert.strictEqual(after.lastRecoveryReason, 'session_missing_or_foreign');
+    assert.strictEqual(after.lastRecoveryReason, 'session_missing_foreign_or_outside_office');
   });
 
   // 6. A session bound to one employee is never assigned to another.
