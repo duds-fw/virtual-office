@@ -20,6 +20,11 @@ const MESSAGE_KINDS = new Set([
   'delivery_ready',
   'accepted',
   'rejected',
+  // Employee conversation traffic (ecosystem.js owns these; the inboxes skip them).
+  'employee_message',
+  'meeting_turn',
+  'task_delegation',
+  'task_delegation_result',
 ]);
 
 function dir(...parts) {

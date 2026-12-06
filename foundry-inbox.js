@@ -27,6 +27,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const io = require('./interoffice.js');
+
+// Employee conversation traffic is read and marked by ecosystem.js, not here.
+const ECOSYSTEM_KINDS = new Set(['employee_message', 'meeting_turn', 'task_delegation', 'task_delegation_result']);
 // This office's own credential: the path belongs to office-paths.js, the
 // office's single owner of its paths. The inbox used to keep a rule of its
 // own — a hardcoded /root path — so a deployment that does not run as
@@ -251,6 +254,9 @@ async function once() {
   for (const m of messages) {
     if (seen.has(m.id)) continue;
     seen.add(m.id);
+    // Employee conversation kinds belong to ecosystem.js, which reads and
+    // marks them itself; this inbox replies to everything it reads.
+    if (ECOSYSTEM_KINDS.has(m.kind)) continue;
     let foundryProjectId = null;
     let foundryTaskId = null;
     let state = m.kind === 'project_proposal' ? 'triaged' : 'received';

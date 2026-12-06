@@ -46,4 +46,26 @@ const sel = co.selectParticipants(conv, { candidates: [
 ], limit: 1 });
 assert(sel.length === 1 && sel[0].id === 'ux');
 
+// context messages are part of the record but are not agent turns
+const c4 = co.createConversation({ topic: 'ctx', participants: ['a'], maxTurns: 2 });
+co.addMessage(c4.id, { from: 'a', text: 'one' });
+co.addMessage(c4.id, { from: 'human', text: 'two', context: true });
+co.addMessage(c4.id, { from: 'human', text: 'three', context: true });
+const c4after = co.getConversation(c4.id);
+assert(c4after.turns === 1 && c4after.messages.length === 3, 'context messages consume no cap');
+
+// a peer office's conversation is imported under the same id, once
+const snap = { id: 'conv_imported-1', topic: 'from peer', messages: [{ from: 'x', fromOffice: 'harbor', text: 'hello' }] };
+const imp = co.importConversation(snap);
+assert(imp.ok === true && co.getConversation('conv_imported-1').messages.length === 1);
+const imp2 = co.importConversation(snap);
+assert(imp2.ok === true && imp2.existing === true, 'an existing conversation is never overwritten');
+assert(co.importConversation({ id: 'bad id' }).ok === false, 'a snapshot is validated');
+
+// an explicit id is kept when it is free, and refused when it is taken
+const c5 = co.createConversation({ topic: 'shared', id: 'conv_shared-1' });
+assert(c5.id === 'conv_shared-1');
+const c6 = co.createConversation({ topic: 'clash', id: 'conv_shared-1' });
+assert(c6.id !== 'conv_shared-1', 'an id already in use is never reused');
+
 console.log('comm_orchestrator tests pass');
