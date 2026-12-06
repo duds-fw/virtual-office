@@ -14,12 +14,14 @@
  * the sha256 digest of a secret is ever stored — the plaintext is printed once
  * and never written to the store. `list` never prints a digest.
  *
- * The owner principal keeps a second copy of its plaintext at
- * ~/.config/virtual-office/owner.secret (0600) so local automation (the
- * tools, the auth probe) can authenticate without a human pasting it.
+ * The owner principal keeps a second copy of its plaintext beside the store
+ * it belongs to (<state dir>/owner.secret, 0600; AGENCY_OWNER_SECRET_FILE
+ * overrides the path) so local automation (the tools, the auth probe) can
+ * authenticate without a human pasting it. The default follows the instance:
+ * a scratch instance that makes its own store must never write the file the
+ * running office reads, nor the home file of the other office on this host.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -29,7 +31,7 @@ const CREDENTIALS_FILE = process.env.AGENCY_CREDENTIALS_FILE
   : path.join(STATE_DIR, 'credentials.json');
 const OWNER_SECRET_FILE = process.env.AGENCY_OWNER_SECRET_FILE
   ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
-  : path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
+  : path.join(STATE_DIR, 'owner.secret');
 
 function sha256Hex(value) {
   return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');

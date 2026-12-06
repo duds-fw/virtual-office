@@ -1,6 +1,5 @@
 const http = require('http');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { execFile, execFileSync } = require('child_process');
 const crypto = require('crypto');
@@ -140,9 +139,16 @@ const CREDENTIALS_FILE = process.env.AGENCY_CREDENTIALS_FILE
 
 // The owner secret is also written here so local automation (the tools under
 // tools/, the auth probe) can authenticate without a human pasting it.
+//
+// An instance that keeps its book somewhere else keeps its own copy beside
+// that book: a scratch instance that boots on an empty store makes a new owner
+// secret, and it must never write the file the running office reads — nor the
+// home file of the other office on this host. The live deployment names the
+// file outright (AGENCY_OWNER_SECRET_FILE), so this default is never the live
+// office's.
 const OWNER_SECRET_FILE = process.env.AGENCY_OWNER_SECRET_FILE
   ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
-  : path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
+  : path.join(STATE_DIR, 'owner.secret');
 
 const CONSOLE_COOKIE_NAME = 'agency_console';
 const CONSOLE_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 h
