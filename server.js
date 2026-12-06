@@ -1329,6 +1329,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         ...(agency.lessonGuidance(m.currentSprint ? m.currentSprint.id : null)
           ? [agency.lessonGuidance(m.currentSprint ? m.currentSprint.id : null), '']
           : []),
+        'When posting to Slack (node tools/slack.js ...), write like a human: casual, warm, concise, not stiff or systemic. No robotic phrasing.',
         'Finish with a one-line checkpoint: what you delegated, to whom, and what remains blocked.',
         '',
         '=== BEGIN UNTRUSTED DATA ===',
