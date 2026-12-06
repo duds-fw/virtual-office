@@ -12,8 +12,38 @@ const { IS_THE_OFFICE } = require('./office-paths');
 
 const CONFIG = process.env.OPENCODE_CONFIG || '/home/opencode/.config/opencode/opencode.jsonc';
 
+function stripJsonComments(text) {
+  let out = '';
+  let i = 0;
+  let inString = false;
+  while (i < text.length) {
+    const ch = text[i];
+    if (inString) {
+      out += ch;
+      if (ch === '\\') { out += text[i + 1] || ''; i += 2; continue; }
+      if (ch === '"') inString = false;
+      i++;
+      continue;
+    }
+    if (ch === '"') { inString = true; out += ch; i++; continue; }
+    if (ch === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
 function loadConfig() {
-  try { return JSON.parse(fs.readFileSync(CONFIG, 'utf8')); } catch (e) { return null; }
+  try { return JSON.parse(stripJsonComments(fs.readFileSync(CONFIG, 'utf8'))); } catch (e) { return null; }
 }
 
 function creds() {

@@ -37,7 +37,21 @@ function botToken() {
   // configuration; there is one bot and this is where it lives.
   const file = process.env.OPENCODE_CONFIG || '/home/opencode/.config/opencode/opencode.jsonc';
   try {
-    const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const raw = fs.readFileSync(file, 'utf8');
+    let config;
+    try { config = JSON.parse(raw); }
+    catch (e) {
+      let out = ''; let i = 0; let inString = false;
+      while (i < raw.length) {
+        const ch = raw[i];
+        if (inString) { out += ch; if (ch === '\\') { out += raw[i+1] || ''; i += 2; continue; } if (ch === '"') inString = false; i++; continue; }
+        if (ch === '"') { inString = true; out += ch; i++; continue; }
+        if (ch === '/' && raw[i+1] === '/') { while (i < raw.length && raw[i] !== '\n') i++; continue; }
+        if (ch === '/' && raw[i+1] === '*') { i += 2; while (i < raw.length && !(raw[i] === '*' && raw[i+1] === '/')) i++; i += 2; continue; }
+        out += ch; i++;
+      }
+      config = JSON.parse(out);
+    }
     const env = ((config.mcp || {}).servers || {}).slack?.environment || {};
     return env.SLACK_MCP_XOXB_TOKEN || env.SLACK_MCP_XOXP_TOKEN || null;
   } catch (e) { return null; }

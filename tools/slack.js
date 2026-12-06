@@ -20,7 +20,21 @@ const path = require('path');
 
 const CONFIG = process.env.OPENCODE_CONFIG || '/home/opencode/.config/opencode/opencode.jsonc';
 function loadToken() {
-  const d = JSON.parse(fs.readFileSync(CONFIG, 'utf8'));
+  const raw = fs.readFileSync(CONFIG, 'utf8');
+  let d;
+  try { d = JSON.parse(raw); }
+  catch (e) {
+    let out = ''; let i = 0; let inString = false;
+    while (i < raw.length) {
+      const ch = raw[i];
+      if (inString) { out += ch; if (ch === '\\') { out += raw[i+1] || ''; i += 2; continue; } if (ch === '"') inString = false; i++; continue; }
+      if (ch === '"') { inString = true; out += ch; i++; continue; }
+      if (ch === '/' && raw[i+1] === '/') { while (i < raw.length && raw[i] !== '\n') i++; continue; }
+      if (ch === '/' && raw[i+1] === '*') { i += 2; while (i < raw.length && !(raw[i] === '*' && raw[i+1] === '/')) i++; i += 2; continue; }
+      out += ch; i++;
+    }
+    d = JSON.parse(out);
+  }
   const env = (d.mcp && d.mcp.servers && d.mcp.servers.slack && d.mcp.servers.slack.environment) || {};
   const tok = env.SLACK_MCP_XOXB_TOKEN || env.SLACK_MCP_XOXP_TOKEN;
   if (!tok) throw new Error('no slack token in config');
