@@ -36,13 +36,14 @@ const MODEL_POLICY = {
     'ollama-cloud/gpt-oss:120b',
     'ollama-cloud/nemotron-3-super',
     'ollama-cloud/nemotron-3-ultra',
-    'opencode/big-pickle',
-    'opencode/beam-free',
-    'opencode/glm-5.3-flash-free',
-    'opencode/deepseek-v4.1-flash-free',
-    'opencode/flint-40b-free',
-    'opencode/mimo-v2.6-flash-free',
-    'opencode/nemotron-3.5-lightning-free',
+    'opencode-go/iceman-contributor-free',
+    'opencode-go/beam-contributor',
+    'opencode-go/muse-spark-1.2-contributor',
+    'opencode-go/muse-spark-1.3-contributor',
+    'opencode-go/deepseek-v4.1-flash',
+    'opencode-go/glm-5.3-flash',
+    'opencode-go/mimo-v2.6-flash',
+    'opencode-go/qwen3.8-flash',
   ],
   // opencode-go models are covered by the owner's OpenCode Go subscription
   // (no per-call cost beyond the subscription), so they are the office's
@@ -50,8 +51,6 @@ const MODEL_POLICY = {
   // zero-cost free-tier models; isFreeModel() returns false for them.
   paid: [
     'opencode-go/minimax-m3.1-flash',
-    'opencode-go/mimo-v2.6-flash',
-    'opencode-go/glm-5.3-flash',
     'opencode-go/qwen3.8-max',
     'opencode-go/kimi-k3.1-pro',
     'opencode-go/gemini-4-argon',
