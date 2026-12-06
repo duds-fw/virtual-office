@@ -19,16 +19,16 @@ const RETRIES = 3;
 const RETRY_DELAY_MS = 400;
 
 /**
- * What an employee session may do. An allow-list: everything is refused and
- * reading is allowed back in, so a tool the runtime gains later — a new MCP
- * server, Code Mode, a subagent — is refused without anybody having to name
- * it. The same list is in agents/office-employee.md; a change goes to both.
+ * What a Foundry employee session may do. The owner gave Foundry's employees
+ * the host: they work on every project on this machine and manage its server,
+ * so the session allows every tool. This is Foundry's own bridge copy; Harbor
+ * keeps the read-only allow-list in its copy, and the shared
+ * agents/office-employee.md stays the restrictive baseline for it. The host
+ * agent (agents/office-employee-host.md) carries the matching permission block
+ * and the instructions that fit it.
  */
 const EMPLOYEE_PERMISSIONS = [
-  { action: '*', resource: '*', effect: 'deny' },
-  { action: 'read', resource: '*', effect: 'allow' },
-  { action: 'glob', resource: '*', effect: 'allow' },
-  { action: 'grep', resource: '*', effect: 'allow' },
+  { action: '*', resource: '*', effect: 'allow' },
 ];
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
@@ -99,7 +99,7 @@ function createOpencodeBridge(options = {}) {
     }
   }
 
-  async function createSession({ employeeId, title, model, agent = 'office-employee', metadata = {}, permissions = EMPLOYEE_PERMISSIONS }) {
+  async function createSession({ employeeId, title, model, agent = 'office-employee-host', metadata = {}, permissions = EMPLOYEE_PERMISSIONS }) {
     const body = {
       title,
       agent,
