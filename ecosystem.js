@@ -773,13 +773,12 @@ function createEcosystem(options = {}) {
   }
 
   /**
-   * Who answers a Slack message. A mention names the respondents. Without
-   * one, an existing thread keeps its cast (a follow-up does not summon the
-   * whole office again) and a new thread goes to everyone: the owner asked
-   * for every relevant role to report, and a general message has no narrower
-   * relevance than the roster itself.
+   * Who answers a Slack message. A mention names the respondents; without
+   * one the whole roster answers. The owner asked for every relevant role to
+   * report, and a general message has no narrower relevance than the roster
+   * itself. Mention a role to narrow it.
    */
-  function resolveEmployeesFromText(text, conversation = null) {
+  function resolveEmployeesFromText(text) {
     const mentions = String(text || '').match(/@([A-Za-z][A-Za-z0-9_-]*)/g) || [];
     const named = [];
     for (const m of mentions) {
@@ -788,11 +787,6 @@ function createEcosystem(options = {}) {
       if (hit && !named.some((e) => e.employee_id === hit.employee_id)) named.push(hit);
     }
     if (named.length) return named;
-    const participants = ((conversation && conversation.participants) || [])
-      .map((p) => (typeof p === 'string' ? p : p.employeeId))
-      .filter(Boolean);
-    const inThread = participants.map((id) => registry.get(id)).filter(Boolean);
-    if (inThread.length) return inThread;
     return registry.list();
   }
 
@@ -803,8 +797,7 @@ function createEcosystem(options = {}) {
     stats.slackIn += 1;
     const root = threadTs || ts;
     const threadKey = `slack:${channel && channel.id}:${root}`;
-    const known = state.index[threadKey] ? comm.getConversation(state.index[threadKey]) : null;
-    const employees = resolveEmployeesFromText(text, known);
+    const employees = resolveEmployeesFromText(text);
     const conv = conversationFor(threadKey, () => comm.createConversation({
       officeId,
       topic: String(text || 'Slack conversation').slice(0, 200),
