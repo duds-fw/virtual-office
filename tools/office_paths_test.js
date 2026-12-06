@@ -198,6 +198,7 @@ console.log('--- one owner of the office paths ---');
     ['tools/ecosystem_test.js', ['AGENCY_STATE_DIR']],
     ['tools/e2e_ecosystem_test.js', ['AGENCY_STATE_DIR']],
     ['tools/meetings_test.js', ['AGENCY_STATE_DIR']],
+    ['tools/trello_sync_test.js', ['AGENCY_STATE_DIR']],
     ['foundry-inbox.js', ['AGENCY_STATE_DIR']],
     ['foundry-outbox.js', ['AGENCY_STATE_DIR']],
   ]);

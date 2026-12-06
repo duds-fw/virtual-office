@@ -17,11 +17,9 @@
 
 const fs = require('fs');
 const path = require('path');
+const { STATE_DIR, OFFICE_ROOT } = require('./office-paths');
 
-const ROOT = path.join(__dirname);
-const STATE_DIR = process.env.AGENCY_STATE_DIR
-  ? path.resolve(process.env.AGENCY_STATE_DIR)
-  : path.join(ROOT, 'state');
+const ROOT = OFFICE_ROOT;
 
 // The boards are named by the office that owns them, not by the host they
 // happen to run on: the state directory already says which office this is.
@@ -57,8 +55,7 @@ const LIST_STATUS = {
 const CARD_STATUSES = new Set(['ready', 'in_progress', 'review', 'blocked']);
 
 function officeId() {
-  const root = process.env.AGENCY_ROOT || ROOT;
-  return /stocks/i.test(root) ? 'harbor' : 'foundry';
+  return /stocks/i.test(OFFICE_ROOT) ? 'harbor' : 'foundry';
 }
 
 function snapshotPath() {
