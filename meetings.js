@@ -45,7 +45,7 @@ function createMeetings(options = {}) {
     return m;
   }
 
-  function createMeeting({ title, agenda = [], participants = [], crossOffice = false, projectId = null, createdBy = null, originOffice = officeId, originMeetingId = null }) {
+  function createMeeting({ title, agenda = [], participants = [], crossOffice = false, projectId = null, createdBy = null, originOffice = officeId, originMeetingId = null, maxTurns = 6 }) {
     const m = {
       id: originMeetingId || makeId(),
       officeId: originOffice,
@@ -53,6 +53,7 @@ function createMeetings(options = {}) {
       agenda: (Array.isArray(agenda) ? agenda : []).slice(0, maxAgenda).map((a, i) => ({ id: `ag_${i + 1}`, text: String(a).slice(0, 500), status: 'open' })),
       participants: (Array.isArray(participants) ? participants : []).slice(0, 20).map((p) => (typeof p === 'string' ? { officeId, employeeId: p } : { officeId: p.officeId || officeId, employeeId: p.employeeId })),
       crossOffice: Boolean(crossOffice),
+      maxTurns: Number(maxTurns) || 6,
       projectId: projectId || null,
       status: 'open', // open | in_session | awaiting_peer | closed
       conversationId: null,
@@ -201,6 +202,7 @@ function createMeetings(options = {}) {
       agenda: m.agenda.slice(0, maxAgenda),
       participants: m.participants.slice(0, 20),
       crossOffice: m.crossOffice,
+      maxTurns: m.maxTurns || 6,
       projectId: m.projectId,
       status: m.status,
       conversationId: m.conversationId,
@@ -222,6 +224,7 @@ function createMeetings(options = {}) {
       agenda: Array.isArray(snapshot.agenda) ? snapshot.agenda.slice(0, maxAgenda) : [],
       participants: Array.isArray(snapshot.participants) ? snapshot.participants.slice(0, 20) : [],
       crossOffice: true,
+      maxTurns: Number(snapshot.maxTurns) || 6,
       projectId: snapshot.projectId || null,
       status: 'awaiting_peer',
       conversationId: snapshot.conversationId || null,
@@ -237,81 +240,105 @@ function createMeetings(options = {}) {
     return write(m);
   }
 
-  function nextRemote(m, lastSpeaker) {
-    return m.participants.find((p) => p.officeId && p.officeId !== officeId && p.employeeId !== lastSpeaker);
+  // The same employee id can exist in both offices ('orch' is Orion at
+  // Foundry and the Executive Office Lead at Harbor), so a speaker is only
+  // the same person when the office matches too.
+  function speakerIs(last, p) {
+    if (!last) return false;
+    if (p.employeeId !== last.from) return false;
+    if (!p.officeId || !last.fromOffice) return true;
+    return p.officeId === last.fromOffice;
   }
+
+  // One session per meeting at a time: the HTTP route and a resumed
+  // cross-office turn must not run the same record twice.
+  const inFlight = new Set();
 
   /**
    * Run the meeting's discussion. Each turn is a real employee turn; a turn
    * that belongs to the other office is sent over the exchange and the
-   * meeting waits for the answer (status awaiting_peer).
+   * meeting waits for the answer (status awaiting_peer). `maxTurns` is the
+   * whole meeting's budget, counted over both offices' turns, so a
+   * cross-office meeting always terminates.
    */
-  async function runSession(meetingId, { maxTurns = 6 } = {}) {
+  async function runSession(meetingId, { maxTurns } = {}) {
     if (!ecosystem) return { ok: false, reason: 'no_ecosystem' };
-    let m = read(meetingId);
-    if (!m) return { ok: false, reason: 'not_found' };
-    if (m.status === 'closed') return { ok: false, reason: 'closed' };
-    m.status = 'in_session';
-    write(m);
-    const conv = conversationForMeeting(m);
-    let rounds = 0;
-    while (rounds < maxTurns) {
-      const fresh = read(meetingId);
-      const cont = comm.canContinue(comm.getConversation(fresh.conversationId));
-      if (!cont.ok) break;
-      const openItem = fresh.agenda.find((a) => a.status === 'open');
-      const last = comm.getConversation(fresh.conversationId).messages.slice(-1)[0];
-      const lastSpeaker = last ? last.from : null;
-      const local = fresh.participants.find((p) => (!p.officeId || p.officeId === officeId) && p.employeeId !== lastSpeaker);
-      const remote = nextRemote(fresh, lastSpeaker);
-      if (!local && !remote) break;
-      if (!local && remote) {
-        const sent = interoffice ? interoffice.send({
-          from: officeId,
-          to: remote.officeId,
-          kind: 'meeting_turn',
-          contact: (registry.liaison() || {}).contact || officeId,
-          payload: {
-            meeting: meetingSnapshot(fresh, comm.getConversation(fresh.conversationId)),
-            conversationId: fresh.conversationId,
-            fromEmployee: lastSpeaker,
-            toEmployee: remote.employeeId,
-            agendaItem: openItem ? openItem.text : null,
-            hopsLeft: 1,
-          },
-        }) : null;
-        fresh.status = 'awaiting_peer';
-        fresh.updatedAt = Date.now();
-        write(fresh);
-        return { ok: Boolean(sent), status: 'awaiting_peer', meetingId, envelopeId: sent ? sent.id : null };
-      }
-      const incoming = openItem
-        ? `We are in the meeting "${fresh.title}". Agenda item: ${openItem.text}. Continue the discussion as your role requires.`
-        : `We are in the meeting "${fresh.title}". Continue the discussion.`;
-      const turn = await ecosystem.runEmployeeTurn({ conversationId: fresh.conversationId, employeeId: local.employeeId, incoming, surface: 'a meeting' });
-      rounds += 1;
-      const after = read(meetingId);
-      after.turns.push({ employeeId: local.employeeId, officeId, ok: turn.ok, reply: turn.ok ? clip(turn.reply, 1000) : null, action: turn.action || null, at: new Date().toISOString() });
-      after.updatedAt = Date.now();
-      write(after);
-      if (!turn.ok) continue;
-      if (turn.status === 'done' && openItem) {
-        const item = after.agenda.find((a) => a.id === openItem.id);
-        if (item) item.status = 'discussed';
+    if (inFlight.has(meetingId)) return { ok: false, reason: 'already_running', meetingId };
+    inFlight.add(meetingId);
+    try {
+      let m = read(meetingId);
+      if (!m) return { ok: false, reason: 'not_found' };
+      if (m.status === 'closed') return { ok: false, reason: 'closed' };
+      const budget = Number(maxTurns) || m.maxTurns || 6;
+      m.status = 'in_session';
+      m.updatedAt = Date.now();
+      write(m);
+      conversationForMeeting(m);
+      while (true) {
+        const fresh = read(meetingId);
+        if (!fresh || fresh.status === 'closed') break;
+        if ((fresh.turns || []).length >= budget) break;
+        const conv = comm.getConversation(fresh.conversationId);
+        const cont = comm.canContinue(conv);
+        if (!cont.ok) break;
+        const openItem = fresh.agenda.find((a) => a.status === 'open');
+        const last = conv.messages.slice(-1)[0] || null;
+        const local = fresh.participants.find((p) => (!p.officeId || p.officeId === officeId) && !speakerIs(last, p));
+        const remote = fresh.participants.find((p) => p.officeId && p.officeId !== officeId && !speakerIs(last, p));
+        if (!local && !remote) break;
+        if (!local && remote) {
+          const sent = interoffice ? interoffice.send({
+            from: officeId,
+            to: remote.officeId,
+            kind: 'meeting_turn',
+            contact: (registry.liaison() || {}).contact || officeId,
+            payload: {
+              meeting: meetingSnapshot(fresh, conv),
+              conversationId: fresh.conversationId,
+              fromEmployee: last ? last.from : null,
+              toEmployee: remote.employeeId,
+              agendaItem: openItem ? openItem.text : null,
+              agendaItemId: openItem ? openItem.id : null,
+              maxTurns: budget,
+              hopsLeft: 1,
+            },
+          }) : null;
+          fresh.status = 'awaiting_peer';
+          fresh.updatedAt = Date.now();
+          write(fresh);
+          return { ok: Boolean(sent), status: 'awaiting_peer', meetingId, envelopeId: sent ? sent.id : null };
+        }
+        const incoming = openItem
+          ? `We are in the meeting "${fresh.title}". Agenda item: ${openItem.text}. Continue the discussion as your role requires.`
+          : `We are in the meeting "${fresh.title}". Continue the discussion.`;
+        const turn = await ecosystem.runEmployeeTurn({ conversationId: fresh.conversationId, employeeId: local.employeeId, incoming, surface: 'a meeting' });
+        const after = read(meetingId);
+        after.turns.push({ employeeId: local.employeeId, officeId, ok: turn.ok, reply: turn.ok ? clip(turn.reply, 1000) : null, action: turn.action || null, at: new Date().toISOString() });
+        after.updatedAt = Date.now();
         write(after);
+        if (!turn.ok) continue;
+        if (turn.status === 'done' && openItem) {
+          const item = after.agenda.find((a) => a.id === openItem.id);
+          if (item) item.status = 'discussed';
+          write(after);
+        }
+        if (turn.status === 'done' && !after.agenda.some((a) => a.status === 'open')) break;
       }
-      if (turn.status === 'done' && !after.agenda.some((a) => a.status === 'open')) break;
+      const done = read(meetingId);
+      done.status = 'in_session';
+      done.updatedAt = Date.now();
+      write(done);
+      return { ok: true, status: 'paused', meetingId };
+    } finally {
+      inFlight.delete(meetingId);
     }
-    const done = read(meetingId);
-    done.status = 'in_session';
-    done.updatedAt = Date.now();
-    write(done);
-    return { ok: true, status: 'paused', meetingId };
   }
 
   /**
    * A `meeting_turn` envelope: run the named employee's turn locally and,
-   * when the origin expects an answer, send the continuation back.
+   * when the origin expects an answer, send the continuation back. A
+   * `resume` envelope carries the peer's answer: record it and continue the
+   * meeting's own session under the shared budget.
    */
   async function handleTurn(envelope) {
     if (!ecosystem) return { ok: false, reason: 'no_ecosystem' };
@@ -325,6 +352,18 @@ function createMeetings(options = {}) {
     const convId = payload.conversationId || m.conversationId;
     const conv = convId ? comm.getConversation(convId) : null;
     if (conv && payload.text) comm.addMessage(conv.id, { from: payload.fromEmployee || 'peer', fromOffice: envelope.from, text: String(payload.text).slice(0, 4000), context: true });
+    if (payload.resume) {
+      if (m.status === 'closed') return { ok: true, status: 'closed' };
+      m.turns = (m.turns || []).concat({ employeeId: payload.fromEmployee || 'peer', officeId: envelope.from, ok: true, reply: clip(payload.text, 1000), at: new Date().toISOString() });
+      if (payload.done && payload.agendaItemId) {
+        const item = m.agenda.find((a) => a.id === payload.agendaItemId && a.status === 'open');
+        if (item) item.status = 'discussed';
+      }
+      m.status = 'in_session';
+      m.updatedAt = Date.now();
+      write(m);
+      return runSession(m.id, { maxTurns: Number(payload.maxTurns) || m.maxTurns });
+    }
     const target = m.participants.find((p) => p.employeeId === payload.toEmployee && (!p.officeId || p.officeId === officeId)) || (payload.toEmployee && registry.get(payload.toEmployee) ? { officeId, employeeId: payload.toEmployee } : null);
     if (!target) return { ok: false, reason: 'unknown_target' };
     if (!conv) return { ok: false, reason: 'no_conversation' };
@@ -345,7 +384,12 @@ function createMeetings(options = {}) {
           conversationId: conv.id,
           resume: true,
           fromEmployee: target.employeeId,
+          toEmployee: payload.fromEmployee || null,
+          agendaItem: payload.agendaItem || null,
+          agendaItemId: payload.agendaItemId || null,
+          done: turn.status === 'done',
           text: turn.reply,
+          maxTurns: Number(payload.maxTurns) || m.maxTurns || 6,
           hopsLeft: 0,
         },
       });

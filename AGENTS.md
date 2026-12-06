@@ -85,6 +85,15 @@ and will overwrite your edit.
 - `POST /api/client/decision` — raise a strategic decision for the owner
 - `POST /api/client/notify` — send a plain-text message to the owner channel (Telegram); body `{ "text": "..." }` (max 4000 chars). Used to report completed work or status to the owner.
 
+Employee ecosystem (reference: `docs/unified-office-ecosystem.md`):
+- `GET /api/comm/employees`, `GET /api/comm/employees/:id` — the unified employee record and its OpenCode session binding
+- `GET /api/comm/permissions`, `POST /api/comm/permission/reply` — surface and resolve a pending approval; a pending request is never auto-approved
+- `POST /api/comm/discussion`, `GET /api/comm/discussion/:id` — a multi-employee discussion; the POST answers 202 with its id
+- `POST /api/comm/message` — one synchronous employee turn `{ "employeeId": "...", "text": "...", "conversationId": "..." }`
+- `GET/POST /api/meetings`, `GET /api/meetings/:id`, `POST /api/meetings/:id/<agenda|participant|decision|action-item|follow-up|summary|close|session>`
+- `GET /api/ecosystem/status`, `POST /api/ecosystem/<slack/poll|proactive|interoffice/tick>`
+- `GET/POST /api/memory/<employee|office|cross>` — scoped memory; cross-office memory exists only for linked projects and is readable only by listed participant offices
+
 ## Rules for the work itself
 - **Do not restart OpenCode.** A restart aborts every running subagent and
   drops the caller's in-flight command. If a service must be restarted, say so
