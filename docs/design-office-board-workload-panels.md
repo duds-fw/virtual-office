@@ -111,6 +111,14 @@ All data is consumed via the existing console data path (no direct file reads fr
 - Stale: warning note when sync age exceeds threshold.
 - Offline/simulation/locked: handled by page-level banners; panels still follow “no invented numbers” rule.
 
+## Acceptance notes
+
+- **Placement/render:** Organization screen (`#/organization`, `screenOrganization()`) renders Office Board, then Workload & Resources, then Escalations (plus existing Leadership/Orchestrator/Standup context) from the same model/poll; no new fetch or dependency.
+- **Board:** shows open tasks only by default, sorted by engine status rank (working → ready → review → blocked → others) then `createdAt` asc; each row shows phase, title, status/estimate/points/owner facts, gate warning when unapproved, due/acceptance/deliverable chips as applicable, blocked reason + blocked-age when escalated; closed-tasks toggle reveals closed rows with count.
+- **Workload:** shows non-manager roster rows grouped by `state.vocab.departments` order (unknown last), sorted by utilization desc then name; each row shows name/title/status, load-vs-capacity bar + hours/% (or “capacity n/a”), token-health dot with tooltip, and current task/“no task”; summary shows total load/capacity/% and over-capacity count.
+- **Data truth:** all values come from existing live/model sources (`/api/opencode/live` → agency board, vocab, optional capacity merge); no invented numbers; gate/phase/status labels follow engine vocab.
+- **States:** loading (`aria-busy`/empty copy) when no model; explicit unavailable note when board tasks or roster payload is malformed; empty states for no open tasks / no agents / no escalations; stale-data note shown when sync is old. Panels remain read-only (no status/gate/assignment mutations).
+
 ## Out of scope (for this note)
 
 - Exact API route implementation details beyond the listed endpoints.
