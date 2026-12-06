@@ -152,6 +152,7 @@ const EXCLUDED = [
   { file: 'agency_credentials.js', reason: 'the credential CLI; an operator runs it, and it writes the credential store' },
   { file: 'chat_compression_test.js', reason: 'a probe that measures the compression path; it has no verdict to read' },
   { file: 'mcp_acceptance.js', reason: 'the MCP path of the browser acceptance; it needs the playwright MCP server, so it is not a background check' },
+  { file: 'slack.js', reason: 'a Slack helper for office agents; it posts messages and reads channel history, but it is not a check' },
   { file: 'task_evidence.js', reason: 'the tool that attaches evidence to a task; an operator runs it, and it writes to the office' },
   { file: 'probe_models.js', reason: 'a probe of the model ladder; it has no verdict to read' },
   { file: 'restart_service.js', reason: 'the restart tool; it restarts the office, so the office does not run it against itself' },
