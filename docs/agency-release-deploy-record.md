@@ -1,4 +1,5 @@
 # Agency release / deployment readiness record
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 - **Task:** `task_i9ehbs` "Deploy agency release" (owner: `dso`, phase: Deployment)
 - **Record type:** local release-readiness record (documentation only)

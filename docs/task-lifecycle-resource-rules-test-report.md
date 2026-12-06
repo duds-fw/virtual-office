@@ -1,4 +1,5 @@
 # Task Lifecycle & Resource Rules — Test Verification Report
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 ## Scope
 - Task: `task_l3e55b` "Test task lifecycle & resource rules" (owner: qa, lane: Review).
