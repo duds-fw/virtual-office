@@ -282,6 +282,27 @@ function resolveStateDir(requested, liveDirs) {
 }
 
 /**
+ * What office-paths.js answers for the owner secret with the environment as
+ * it is right now.
+ *
+ * The answer is read from a throwaway load of the module and the module
+ * cache is put back as it was, so asking does not change what the office's
+ * modules resolve when the harness requires them after the state directory
+ * has moved.
+ */
+function ownerSecretFileNow() {
+  const modulePath = require.resolve(path.join(__dirname, '..', 'office-paths'));
+  const cached = require.cache[modulePath];
+  delete require.cache[modulePath];
+  try {
+    return require(modulePath).OWNER_SECRET_FILE;
+  } finally {
+    if (cached) require.cache[modulePath] = cached;
+    else delete require.cache[modulePath];
+  }
+}
+
+/**
  * Prepare the harness's state directory and point the office's modules at it.
  *
  * The directory that gets emptied is the harness's own: the one it claimed
@@ -308,15 +329,22 @@ function resolveStateDir(requested, liveDirs) {
  *   - a harness that talks to the running office must use the credential
  *     the running office holds, so AGENCY_OWNER_SECRET_FILE is left exactly
  *     as the environment has it — and when the environment has none, the
- *     variable stays unset and office-paths.js falls back to
- *     ~/.config/virtual-office/owner.secret, which is the file the running
- *     office itself wrote.
+ *     office's own file is named here. It has to be named: the state
+ *     directory is about to move, and office-paths.js answers the owner
+ *     secret of an instance that keeps its book elsewhere from that book,
+ *     not from the office's home.
  *
  * Nothing else changes either way: the state directory is still emptied and
  * recreated in scratch, and AGENCY_CREDENTIALS_FILE still points at scratch.
  */
 function prepareState(defaultDir, liveDirs, options = {}) {
   const live = liveDirs || liveStateDirs();
+  // Asked before the state directory moves, and asked without letting the
+  // answer stay in the module cache: the office's modules must resolve the
+  // moved paths when they load.
+  const officeOwnerSecret = options.keepLiveOwnerSecret && !process.env.AGENCY_OWNER_SECRET_FILE
+    ? ownerSecretFileNow()
+    : null;
   // The harness's own directory is the only candidate: what it claimed
   // through `useStateDir()`, or what it passed in. The environment's
   // directory is never a candidate — that one is the office's live book, and
@@ -364,6 +392,8 @@ function prepareState(defaultDir, liveDirs, options = {}) {
   // file, because the credential it needs is the one the office holds.
   if (!options.keepLiveOwnerSecret) {
     process.env.AGENCY_OWNER_SECRET_FILE = path.join(dir, 'owner.secret');
+  } else if (officeOwnerSecret) {
+    process.env.AGENCY_OWNER_SECRET_FILE = officeOwnerSecret;
   }
   return dir;
 }

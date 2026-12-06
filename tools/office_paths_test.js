@@ -31,12 +31,16 @@
  *      the writer applies the mode instead of asking for it, writes through
  *      a name only it knows, leaves no plaintext behind when it fails, and
  *      the CLI refuses to read a store the office would refuse
+ *  11. the owner secret follows the instance: the office keeps it in the home
+ *      of the user it runs as, an instance with a state directory of its own
+ *      keeps it beside its own book and never resolves the office's file
  *
  * office-paths.js reads the environment once, when it loads, so every
  * environment case is evaluated in a child process. Nothing here touches the
  * live office state: the scratch paths are under /tmp.
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
@@ -133,6 +137,28 @@ console.log('--- the resolution rule ---');
     baseEnv({ AGENCY_REPOSITORIES_FILE: namedRegistry }), 'REPOSITORIES_FILE');
   check('AGENCY_REPOSITORIES_FILE names the registry outright',
     explicitRegistry === namedRegistry, explicitRegistry);
+
+  // The owner's plaintext credential. The office keeps it in the home of the
+  // user it runs as; an instance that keeps its book somewhere else makes its
+  // own credential on a first start, so its copy belongs beside its own book.
+  // It used to write the office's file, which locked the owner out of the
+  // running office on 2026-12-07.
+  const homeSecret = path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
+  const officeSecret = resolveInChild(baseEnv(), 'OWNER_SECRET_FILE');
+  check('the office keeps its owner secret in the home of the user it runs as',
+    officeSecret === homeSecret, officeSecret);
+
+  const scratchSecret = resolveInChild(baseEnv({ AGENCY_STATE_DIR: SCRATCH }), 'OWNER_SECRET_FILE');
+  check('an instance with a state directory of its own keeps its own owner secret',
+    scratchSecret === path.join(SCRATCH, 'owner.secret'), scratchSecret);
+  check('a scratch instance never resolves the office\'s owner secret file',
+    scratchSecret !== homeSecret, scratchSecret);
+
+  const namedSecret = path.join(SCRATCH, 'named-owner.secret');
+  const explicitSecret = resolveInChild(
+    baseEnv({ AGENCY_STATE_DIR: SCRATCH, AGENCY_OWNER_SECRET_FILE: namedSecret }), 'OWNER_SECRET_FILE');
+  check('AGENCY_OWNER_SECRET_FILE names the owner secret outright, instance or not',
+    explicitSecret === namedSecret, explicitSecret);
 }
 
 console.log('--- the CLI writes to, and prints, the resolved store ---');

@@ -26,7 +26,9 @@
  *   STATE_DIR          = AGENCY_STATE_DIR ? resolve(AGENCY_STATE_DIR) : <root>/state
  *   OFFICE_ROOT        = AGENCY_ROOT      ? resolve(AGENCY_ROOT)      : <root>
  *   CREDENTIALS_FILE   = AGENCY_CREDENTIALS_FILE ? resolve(...) : <state dir>/credentials.json
- *   OWNER_SECRET_FILE  = AGENCY_OWNER_SECRET_FILE  ? resolve(...) : ~/.config/virtual-office/owner.secret
+ *   OWNER_SECRET_FILE  = AGENCY_OWNER_SECRET_FILE  ? resolve(...)
+ *                       : the office itself  -> ~/.config/virtual-office/owner.secret
+ *                       : any other instance -> <state dir>/owner.secret
  *   REPOSITORIES_FILE  = AGENCY_REPOSITORIES_FILE ? resolve(...) : <root>/config/repositories.json
  *
  * The repository registry sits with the office's own configuration rather than
@@ -78,10 +80,25 @@ const CREDENTIALS_FILE = process.env.AGENCY_CREDENTIALS_FILE
   ? path.resolve(process.env.AGENCY_CREDENTIALS_FILE)
   : path.join(STATE_DIR, 'credentials.json');
 
-/** The owner's plaintext credential, kept for local automation. */
+/**
+ * The owner's plaintext credential, kept for local automation.
+ *
+ * The office itself keeps it in the home of the user it runs as, so a human
+ * — and the tools that run beside the office — can read it without knowing
+ * where the office keeps its book.
+ *
+ * An instance that was given a state directory of its own is not the office
+ * (see IS_THE_OFFICE above), so it keeps its own credential beside its own
+ * book. It used to write the office's file: every scratch instance that
+ * booted on an empty store made a new owner secret and wrote it over the
+ * live one, and on 2026-12-07 that locked the owner out of the running
+ * office until the old value was restored.
+ */
 const OWNER_SECRET_FILE = process.env.AGENCY_OWNER_SECRET_FILE
   ? path.resolve(process.env.AGENCY_OWNER_SECRET_FILE)
-  : path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret');
+  : IS_THE_OFFICE
+    ? path.join(os.homedir(), '.config', 'virtual-office', 'owner.secret')
+    : path.join(STATE_DIR, 'owner.secret');
 
 /**
  * The registry of repositories a deliverable may live in, outside the office
