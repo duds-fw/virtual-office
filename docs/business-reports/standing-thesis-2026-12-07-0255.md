@@ -1,0 +1,3 @@
+# Standing Thesis — 2026-12-07
+
+The strongest passing candidate is **IWM mean-reversion (entry 1.5, period 10)**: Sharpe 1.51, Sortino 2.14, max drawdown only 4.4%, 70 trades, profit factor 7.65 — the best risk-adjusted profile of the three that clear every gate (AAPL trend and GLD momentum are the others). The call rests on two thin margins: its out-of-sample Sharpe is 0.74 versus 1.51 in-sample, just 0.24 above the 0.5 gate, and turnover is 114%, so the edge may not survive transaction costs. If net-of-cost OOS performance dropped below 0.5 Sharpe — or if costs were applied at all — IWM would fail and AAPL (OOS Sharpe 1.25, 15% turnover) would become the preferred standing position.
