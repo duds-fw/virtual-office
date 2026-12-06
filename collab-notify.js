@@ -8,6 +8,7 @@
  */
 
 const fs = require('fs');
+const { IS_THE_OFFICE } = require('./office-paths');
 
 const CONFIG = process.env.OPENCODE_CONFIG || '/home/opencode/.config/opencode/opencode.jsonc';
 
@@ -100,6 +101,11 @@ async function trelloMove(cardId, boardId, listName) {
 
 async function notifyTaskStatus(task, status, who) {
   if (!task) return;
+  // Speaking on the office's shared surfaces (Slack, Trello) is the office's
+  // alone. A scratch copy or a test harness reads the same global credentials
+  // file, so without this guard every ephemeral office would post to the real
+  // channels and move the real cards (the "Harbor shift journal" spam).
+  if (!IS_THE_OFFICE) return;
   const channelName = status === 'blocked' ? 'alerts' : (task.slackChannel || (isHarbor(task) ? 'harbor' : 'foundry'));
   const cid = await resolveChannel(channelName);
   if (cid) {
