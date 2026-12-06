@@ -168,7 +168,12 @@ function createEcosystem(options = {}) {
       const meta = (live && live.metadata) || {};
       const sameEmployee = !meta.employeeId || meta.employeeId === employeeId;
       const sameOffice = !meta.officeId || normalize(meta.officeId) === officeId;
-      if (live && sameEmployee && sameOffice) { registry.touchSession(employeeId); return { ok: true, sessionId: bound.sessionId, reused: true }; }
+      // The session's directory is where the employee reads and writes. A
+      // session filed under another directory is never reused, even when its
+      // tags are right: it would answer with that office's tree in view.
+      const liveDir = live && live.location && live.location.directory;
+      const sameDirectory = !liveDir || !bridge.directory || path.resolve(liveDir) === path.resolve(bridge.directory);
+      if (live && sameEmployee && sameOffice && sameDirectory) { registry.touchSession(employeeId); return { ok: true, sessionId: bound.sessionId, reused: true }; }
       // The bound session is gone or belongs to somebody else: it is never
       // reused. A fresh one is created and the binding moves to it.
     }
@@ -178,7 +183,7 @@ function createEcosystem(options = {}) {
       model: config.model,
       metadata: { officeId },
     });
-    const boundNow = registry.bindSession(employeeId, { sessionId: created.id, metadata: created.metadata || { officeId, employeeId } }, { recovered: Boolean(bound), reason: bound ? 'session_missing_or_foreign' : null });
+    const boundNow = registry.bindSession(employeeId, { sessionId: created.id, metadata: created.metadata || { officeId, employeeId } }, { recovered: Boolean(bound), reason: bound ? 'session_missing_foreign_or_outside_office' : null });
     if (!boundNow.ok) {
       await bridge.deleteSession(created.id);
       return { ok: false, reason: boundNow.reason };

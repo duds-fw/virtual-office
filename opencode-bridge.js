@@ -103,6 +103,10 @@ function createOpencodeBridge(options = {}) {
     const body = {
       title,
       agent,
+      // The session's project is the office's own tree. The runtime's cwd
+      // does not decide it: without this the shared server files the session
+      // under its default directory, and the employee reads another office.
+      location: { directory: cwd },
       metadata: { ...metadata, officeId: metadata.officeId, employeeId },
     };
     if (model) body.model = model;
@@ -219,7 +223,7 @@ function createOpencodeBridge(options = {}) {
     return { ok: false, reason: 'timeout' };
   }
 
-  return { call, session, createSession, messages, permissions, replyPermission, interrupt, deleteSession, prompt, ask };
+  return { call, session, createSession, messages, permissions, replyPermission, interrupt, deleteSession, prompt, ask, directory: cwd };
 }
 
 module.exports = { createOpencodeBridge, textOf, EMPLOYEE_PERMISSIONS };
