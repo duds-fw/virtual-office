@@ -138,6 +138,23 @@ function epicDesc(project) {
   ].filter(Boolean).join('\n');
 }
 
+function trelloCreds() {
+  // Foundry owns the one credential reader; Harbor's older tree has no
+  // collab-notify, so it reads the same config directly.
+  try {
+    const c = require('./collab-notify').creds();
+    if (c.trelloKey && c.trelloToken) return c;
+  } catch (e) { /* not this tree */ }
+  try {
+    const file = process.env.OPENCODE_CONFIG || '/home/opencode/.config/opencode/opencode.jsonc';
+    const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const env = ((cfg.mcp || {}).servers || {}).trello?.environment || {};
+    return { trelloKey: env.TRELLO_API_KEY || null, trelloToken: env.TRELLO_API_TOKEN || null };
+  } catch (e) {
+    return {};
+  }
+}
+
 function makeApi(fetchImpl, creds) {
   return async function api(method, endpoint, params = {}) {
     const qs = new URLSearchParams({ key: creds.trelloKey, token: creds.trelloToken, ...params });
@@ -260,7 +277,7 @@ async function pull(api, lists, tasks, cards, snap, agency, log) {
 async function syncTrello(options = {}) {
   const log = options.log || ((m) => console.log('[trello-sync] ' + m));
   const boardId = options.boardId || BOARDS[officeId()];
-  const { trelloKey, trelloToken } = require('./collab-notify').creds();
+  const { trelloKey, trelloToken } = trelloCreds();
   if (!trelloKey || !trelloToken) return { ok: false, reason: 'no_credentials' };
   const fetchImpl = options.fetchImpl || fetch;
   const api = makeApi(fetchImpl, { trelloKey, trelloToken });
