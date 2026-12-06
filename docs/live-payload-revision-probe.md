@@ -1,4 +1,5 @@
 # Live Payload Revision Probe
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Task: `task_qt02i7` (Sprint 1 — Agency Foundation, Planning, PO)
 
