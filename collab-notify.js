@@ -103,8 +103,7 @@ async function notifyTaskStatus(task, status, who) {
   const channelName = status === 'blocked' ? 'alerts' : (task.slackChannel || (isHarbor(task) ? 'harbor' : 'foundry'));
   const cid = await resolveChannel(channelName);
   if (cid) {
-    const prefix = `[${task.role || who || 'agent'}]`;
-    const msg = `${prefix} "${task.title}" -> ${status}${who ? ' (by ' + who + ')' : ''}`;
+    const msg = `"${task.title}" -> ${status}${who ? ' (by ' + who + ')' : ''}`;
     await slackPost(cid, msg, task.role);
   }
   if (task.trelloCardId && task.trelloBoardId) {
