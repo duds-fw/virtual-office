@@ -102,7 +102,7 @@ function fakeEcosystem(turns = []) {
     const ec = fakeEcosystem([{ ok: true, reply: 'From Harbor: looks good.', status: 'continue' }]);
     const io = fakeInteroffice();
     const mt = createMeetings({ officeId: 'foundry', peerOffice: 'harbor', registry, comm, interoffice: io, agency: null, ecosystem: ec, log: () => {} });
-    const cross = mt.createMeeting({ title: 'Joint review', agenda: ['Findings'], participants: [{ officeId: 'foundry', employeeId: 'se' }, { officeId: 'harbor', employeeId: 'ella' }], crossOffice: true, createdBy: 'orch' });
+    const cross = mt.createMeeting({ title: 'Joint review', agenda: ['Findings'], participants: [{ officeId: 'foundry', employeeId: 'se' }, { officeId: 'harbor', employeeId: 'ella' }], crossOffice: true, createdBy: 'orch', maxTurns: 2 });
     const run = await mt.runSession(cross.id, { maxTurns: 2 });
     assert.strictEqual(run.status, 'awaiting_peer');
     assert.strictEqual(mt.getMeeting(cross.id).status, 'awaiting_peer');
@@ -114,13 +114,21 @@ function fakeEcosystem(turns = []) {
     const peerRegistry = { get: (id) => (id === 'se' ? registry.get('se') : null), liaison: () => null };
     const peerEco = fakeEcosystem([{ ok: true, reply: 'Peer answer', status: 'done' }]);
     const peerIo = fakeInteroffice();
-    const peerMeetings = createMeetings({ officeId: 'harbor', peerOffice: 'foundry', registry: peerRegistry, comm, interoffice: peerIo, agency: null, ecosystem: peerEco, log: () => {} });
+    const peerMeetings = createMeetings({ officeId: 'harbor', peerOffice: 'foundry', registry: peerRegistry, comm, interoffice: peerIo, agency: null, ecosystem: peerEco, log: () => {}, dir: path.join(tmp, 'peer-meetings') });
     const handled = await peerMeetings.handleTurn({ from: 'foundry', to: 'harbor', kind: 'meeting_turn', payload: { meeting: env.payload.meeting, conversationId: env.payload.conversationId, fromEmployee: 'se', toEmployee: 'se', agendaItem: 'Findings', hopsLeft: 1 } });
     assert.strictEqual(handled.ok, true);
     assert.ok(peerMeetings.getMeeting(cross.id), 'the peer keeps its own copy of the meeting');
     const resume = peerIo.box.find((e) => e.kind === 'meeting_turn' && e.payload.resume);
     assert.ok(resume, 'the peer sends the continuation back');
     assert.strictEqual(resume.to, 'foundry');
+
+    // the origin records the peer's answer and continues under the shared budget
+    const resumed = await mt.handleTurn({ from: 'harbor', to: 'foundry', kind: 'meeting_turn', payload: resume.payload });
+    assert.strictEqual(resumed.ok, true);
+    const after = mt.getMeeting(cross.id);
+    assert.strictEqual(after.turns.length, 2, 'both offices\' turns are on the origin record');
+    assert.strictEqual(after.turns[1].officeId, 'harbor');
+    assert.strictEqual(after.status, 'in_session');
   }
 
   // ---- a malformed meeting snapshot is refused ----

@@ -303,6 +303,9 @@ function createEcosystem(options = {}) {
         log(`turn failed for ${employeeId}: ${answer.reason} ${answer.error || ''}`);
         return { ok: false, reason: answer.reason, error: answer.error || null, pending: answer.pending || null, employeeId };
       }
+      // A turn that answered is a session that was used, first turn included:
+      // lastUsedAt means "last time this session did work", not "last reuse".
+      registry.touchSession(employeeId);
       const parsed = parseAnswer(answer.text);
       const recorded = await recordMessage(conversationId, {
         from: employeeId,
