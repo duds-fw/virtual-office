@@ -52,6 +52,9 @@ const { createAvailability } = require('./provider-availability');
 // domain model and the credential CLI can never disagree about where the
 // credential store or the state directory lives.
 const { STATE_DIR, OFFICE_ROOT, CREDENTIALS_FILE, OWNER_SECRET_FILE, IS_THE_OFFICE } = require('./office-paths');
+const officeContext = require('./office-context');
+const memoryStore = require('./memory-store');
+const commOrchestrator = require('./comm-orchestrator');
 // The console serves its own assets and nothing else. The rule that decides
 // which request names one of them lives in one module, so it can be tested
 // without a listening socket.
@@ -3073,6 +3076,136 @@ async function handleRequest(req, res) {
     const data = await fetchLiveData(parsed.searchParams.get('board'));
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(JSON.stringify(data));
+  }
+
+  // ---- Unified office ecosystem: identity ----
+  if (pathname === '/api/office/identity' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ ok: true, officeId: officeContext.OFFICE_ID, officeName: officeContext.OFFICE_NAME, peerOffices: officeContext.PEER_OFFICES, officeRoot: officeContext.OFFICE_ROOT, stateDir: officeContext.STATE_DIR }));
+  }
+
+  // ---- Memory: employee private ----
+  if (pathname === '/api/memory/employee' && req.method === 'GET') {
+    const officeId = parsed.searchParams.get('officeId') || officeContext.OFFICE_ID;
+    const empId = parsed.searchParams.get('employeeId');
+    const requester = { officeId: (req.agencyCaller && (req.agencyCaller.officeId || officeContext.OFFICE_ID)) || officeContext.OFFICE_ID, employeeId: (req.agencyCaller && (req.agencyCaller.employeeId || req.agencyCaller.id)) || 'anonymous', owner: req.agencyCaller && req.agencyCaller.kind === 'owner' };
+    if (requester.owner) requester.employeeId = 'owner';
+    const v = memoryStore.readEmployeePrivate(officeId, empId, requester);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ ok: true, data: v }));
+  }
+  if (pathname === '/api/memory/employee' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      let parsedBody = {};
+      try { parsedBody = JSON.parse(body || '{}'); } catch (e) { parsedBody = {}; }
+      const officeId = parsedBody.officeId || officeContext.OFFICE_ID;
+      const empId = parsedBody.employeeId;
+      const requester = { officeId: (req.agencyCaller && (req.agencyCaller.officeId || officeContext.OFFICE_ID)) || officeContext.OFFICE_ID, employeeId: (req.agencyCaller && (req.agencyCaller.employeeId || req.agencyCaller.id)) || 'anonymous', owner: req.agencyCaller && req.agencyCaller.kind === 'owner' };
+      if (requester.owner) requester.employeeId = 'owner';
+      const ok = memoryStore.writeEmployeePrivate(officeId, empId, requester, parsedBody.value);
+      res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok }));
+    });
+    return;
+  }
+
+  // ---- Memory: office shared ----
+  if (pathname === '/api/memory/office' && req.method === 'GET') {
+    const officeId = parsed.searchParams.get('officeId') || officeContext.OFFICE_ID;
+    const requester = { officeId: (req.agencyCaller && (req.agencyCaller.officeId || officeContext.OFFICE_ID)) || officeContext.OFFICE_ID, employeeId: (req.agencyCaller && (req.agencyCaller.employeeId || req.agencyCaller.id)) || 'anonymous', owner: req.agencyCaller && req.agencyCaller.kind === 'owner' };
+    if (requester.owner) requester.employeeId = 'owner';
+    const v = memoryStore.readOfficeShared(officeId, requester);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ ok: true, data: v }));
+  }
+  if (pathname === '/api/memory/office' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      let parsedBody = {};
+      try { parsedBody = JSON.parse(body || '{}'); } catch (e) { parsedBody = {}; }
+      const officeId = parsedBody.officeId || officeContext.OFFICE_ID;
+      const requester = { officeId: (req.agencyCaller && (req.agencyCaller.officeId || officeContext.OFFICE_ID)) || officeContext.OFFICE_ID, employeeId: (req.agencyCaller && (req.agencyCaller.employeeId || req.agencyCaller.id)) || 'anonymous', owner: req.agencyCaller && req.agencyCaller.kind === 'owner' };
+      if (requester.owner) requester.employeeId = 'owner';
+      const ok = memoryStore.writeOfficeShared(officeId, requester, parsedBody.value);
+      res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok }));
+    });
+    return;
+  }
+
+  // ---- Memory: cross-office shared ----
+  if (pathname === '/api/memory/cross' && req.method === 'GET') {
+    const projectId = parsed.searchParams.get('projectId');
+    const requester = { officeId: (req.agencyCaller && (req.agencyCaller.officeId || officeContext.OFFICE_ID)) || officeContext.OFFICE_ID, employeeId: (req.agencyCaller && (req.agencyCaller.employeeId || req.agencyCaller.id)) || 'anonymous', owner: req.agencyCaller && req.agencyCaller.kind === 'owner' };
+    if (requester.owner) requester.employeeId = 'owner';
+    const v = memoryStore.readCrossShared(projectId, requester);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ ok: true, data: v }));
+  }
+  if (pathname === '/api/memory/cross' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      let parsedBody = {};
+      try { parsedBody = JSON.parse(body || '{}'); } catch (e) { parsedBody = {}; }
+      const projectId = parsedBody.projectId;
+      const requester = { officeId: (req.agencyCaller && (req.agencyCaller.officeId || officeContext.OFFICE_ID)) || officeContext.OFFICE_ID, employeeId: (req.agencyCaller && (req.agencyCaller.employeeId || req.agencyCaller.id)) || 'anonymous', owner: req.agencyCaller && req.agencyCaller.kind === 'owner' };
+      if (requester.owner) requester.employeeId = 'owner';
+      const ok = memoryStore.writeCrossShared(projectId, requester, parsedBody.value);
+      res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok }));
+    });
+    return;
+  }
+
+  // ---- Comm orchestrator ----
+  if (pathname === '/api/comm/conversation' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      let parsedBody = {};
+      try { parsedBody = JSON.parse(body || '{}'); } catch (e) { parsedBody = {}; }
+      const c = commOrchestrator.createConversation({
+        officeId: parsedBody.officeId || officeContext.OFFICE_ID,
+        topic: parsedBody.topic,
+        participants: parsedBody.participants,
+        crossOffice: parsedBody.crossOffice,
+        createdBy: (req.agencyCaller && (req.agencyCaller.employeeId || req.agencyCaller.id)) || 'anonymous',
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: true, conversation: c }));
+    });
+    return;
+  }
+  if (pathname === '/api/comm/conversations' && req.method === 'GET') {
+    const officeId = parsed.searchParams.get('officeId') || officeContext.OFFICE_ID;
+    const status = parsed.searchParams.get('status');
+    const limit = Number(parsed.searchParams.get('limit') || 0) || undefined;
+    const list = commOrchestrator.listConversations({ officeId, status, limit });
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ ok: true, conversations: list }));
+  }
+  const commMsgMatch = pathname.match(/^\/api\/comm\/conversation\/([^/]+)\/message$/);
+  if (commMsgMatch && req.method === 'POST') {
+    const convId = decodeURIComponent(commMsgMatch[1]);
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      let parsedBody = {};
+      try { parsedBody = JSON.parse(body || '{}'); } catch (e) { parsedBody = {}; }
+      const r = commOrchestrator.addMessage(convId, {
+        from: parsedBody.from || (req.agencyCaller && (req.agencyCaller.employeeId || req.agencyCaller.id)) || 'anonymous',
+        fromOffice: parsedBody.fromOffice || officeContext.OFFICE_ID,
+        text: parsedBody.text,
+        idempotencyKey: parsedBody.idempotencyKey,
+      });
+      res.writeHead(r.ok ? 200 : 409, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify(r));
+    });
+    return;
   }
 
   if (pathname === '/api/orchestrate/goal' && req.method === 'POST') {
