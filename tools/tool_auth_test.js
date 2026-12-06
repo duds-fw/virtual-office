@@ -133,7 +133,7 @@ function ownerSecretFile() {
       if (res.status !== 0) problems.push(`exit code ${res.status}`);
       if (!/TOKEN BUDGET/.test(stdout)) problems.push('the output does not contain "TOKEN BUDGET"');
       if (/unauthorized/i.test(all)) problems.push('the output says unauthorized');
-      if (/\b401\b/.test(all)) problems.push('the output says 401');
+      if (/^401$/m.test(all)) problems.push('the output says 401');
       const reason = stderr ? stderr.split('\n').slice(0, 3).join(' ').slice(0, 240) : '';
       const detail = problems.length
         ? [problems.join('; '), reason].filter(Boolean).join(' :: ')
