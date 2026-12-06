@@ -1459,6 +1459,7 @@ async function promptAutopilot({ sessionID, model, args }) {
     console.error('[autonomy] tick error:', msg);
     noteDelegation('closed', { sessionID, outcome: 'failed', detail: msg.slice(0, 120) });
     router.recordOutcome(model.key, false, msg);
+    rotateAutopilotSession(msg);
     if (router.isQuotaError(msg)) {
       await notifyOwnerOfProviderState('blind', `The model provider refused the tick: ${msg.slice(0, 140)}`);
     }
@@ -1472,6 +1473,7 @@ async function promptAutopilot({ sessionID, model, args }) {
     router.recordOutcome(model.key, false, verdict.quotaExhausted
       ? 'provider.quota: usage limit reached'
       : String(verdict.error).slice(0, 120));
+    rotateAutopilotSession(verdict.error);
     await notifyOwnerOfProviderState('blind', verdict.quotaExhausted
       ? 'The model provider hit its usage limit. Queued work waits and resumes automatically when it frees up.'
       : `The model provider failed the tick: ${String(verdict.error).slice(0, 140)}`);
@@ -1596,6 +1598,23 @@ const availability = createAvailability({
 
 function notifyOwnerOfProviderState(state, reason) {
   return availability.report(state, { reason, queued: workQueue.pending().length });
+}
+
+/**
+ * A session the provider rejects as an invalid request is not a provider
+ * outage: the pinned conversation itself is unusable (an old session after a
+ * model or tool change). Drop the pin so the next tick starts clean instead
+ * of retrying a dead conversation forever.
+ */
+function rotateAutopilotSession(error) {
+  if (!/invalid_request|invalid request/i.test(String(error || ''))) return false;
+  try {
+    fs.unlinkSync(AUTOPILOT_SESSION_FILE);
+    console.log('[autonomy] autopilot session rotated after an invalid request');
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 /**
