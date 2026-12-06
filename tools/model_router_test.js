@@ -271,14 +271,16 @@ function prober(table) {
   console.log('--- an unavailable model exhausts only that model ---');
   {
     router.resetState();
-    const UNAVAILABLE_KEY = 'opencode/glm-5.3-flash-free';
+    // Use a real key from the active policy (the hardcoded name went stale
+    // when the policy was retargeted to the opencode-go contributor fleet).
+    const UNAVAILABLE_KEY = FREE[1] || FREE_KEY;
     const kind = router.classifyFailure(`Model unavailable: ${UNAVAILABLE_KEY}`);
     check('an unavailable model is classified as unavailable', kind === 'unavailable', kind);
 
     router.recordOutcome(UNAVAILABLE_KEY, false, `Model unavailable: ${UNAVAILABLE_KEY}`);
     const st = router.status();
     const target = st.candidates.find((c) => c.key === UNAVAILABLE_KEY);
-    check('that model is exhausted', target.exhausted === true);
+    check('that model is exhausted', target && target.exhausted === true);
     const others = st.candidates.filter((c) => c.key !== UNAVAILABLE_KEY);
     check('no other model is exhausted — not even on the same provider',
       others.every((c) => !c.exhausted),
