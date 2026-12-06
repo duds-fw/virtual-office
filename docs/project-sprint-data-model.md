@@ -1,4 +1,5 @@
 # Project & Sprint Data Model (concise)
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 Source of truth: `agency.js`, `project-pipeline.js`, `docs/design-project-pipeline.md`, `docs/agency-decisions.md`, `docs/sop-virtual-office.md`. This doc defines the core entities used by the Virtual Office board/engine.
 

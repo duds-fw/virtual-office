@@ -1,4 +1,5 @@
 # Agency workflow & requirements map (task_sxshwx)
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 > Source of truth: `agency.js`, `project-pipeline.js`, `docs/design-project-pipeline.md`, `docs/sop-virtual-office.md`, `docs/agency-decisions.md`. This is a concise map (workflow, roles/gates, key requirements/invariants), not the full code/spec.
 
