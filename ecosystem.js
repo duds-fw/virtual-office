@@ -161,12 +161,32 @@ function createEcosystem(options = {}) {
   }
 
   // ---- sessions --------------------------------------------------------
+  // One role, one session. A second caller for the same employee while the
+  // first is still working shares its answer: two concurrent turns used to
+  // mint two sessions for one role, and the loser stayed unbound forever.
+  const inFlight = new Map();
+
   async function ensureSession(employeeId) {
+    const pending = inFlight.get(employeeId);
+    if (pending) return pending;
+    const started = bindOneSession(employeeId);
+    inFlight.set(employeeId, started);
+    try { return await started; } finally { inFlight.delete(employeeId); }
+  }
+
+  async function bindOneSession(employeeId) {
     const bound = registry.sessionOf(employeeId);
     // The bound session being replaced, when it is this office's own.
     let superseded = null;
     if (bound) {
-      const live = await bridge.session(bound.sessionId);
+      let live = null;
+      try { live = await bridge.session(bound.sessionId); }
+      catch (e) {
+        // A read that failed proves nothing about the session: the binding
+        // stays and this turn mints nothing. Acting on a failed read is how a
+        // runtime hiccup left one role holding two sessions.
+        return { ok: false, reason: 'session_unreadable', error: String(e && e.message || e).slice(0, 160) };
+      }
       const meta = (live && live.metadata) || {};
       const sameEmployee = !meta.employeeId || meta.employeeId === employeeId;
       const sameOffice = !meta.officeId || normalize(meta.officeId) === officeId;

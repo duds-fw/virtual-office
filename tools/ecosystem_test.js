@@ -157,6 +157,32 @@ function newConv() { return comm.createConversation({ officeId: 'foundry', topic
     assert.ok(bridge.sessions.has(foreignSession.id), 'another employee session is never deleted');
   }
 
+  // ---- one role, one session: concurrent turns share the one session ----
+  {
+    const { eco, bridge } = makeEcosystem();
+    const [a, b] = await Promise.all([eco.ensureSession('qa'), eco.ensureSession('qa')]);
+    assert.strictEqual(a.ok, true);
+    assert.strictEqual(b.ok, true);
+    assert.strictEqual(a.sessionId, b.sessionId, 'two concurrent turns share one session');
+    assert.strictEqual(registry.sessionOf('qa').sessionId, a.sessionId, 'the binding names that session');
+    assert.strictEqual(bridge.sessions.size, 1, 'one role, one session: no second session was minted');
+  }
+
+  // ---- a read that failed is not a missing session ----
+  {
+    const { eco, bridge } = makeEcosystem();
+    const first = await eco.ensureSession('ns');
+    assert.strictEqual(first.ok, true);
+    const failing = makeEcosystem({
+      bridge: { ...bridge, async session() { throw new Error('Could not reach server at http://127.0.0.1:4099'); } },
+    }).eco;
+    const second = await failing.ensureSession('ns');
+    assert.strictEqual(second.ok, false, 'a failed read does not become a new session');
+    assert.strictEqual(second.reason, 'session_unreadable');
+    assert.strictEqual(registry.sessionOf('ns').sessionId, first.sessionId, 'the binding is untouched');
+    assert.strictEqual(bridge.sessions.size, 1, 'no session was minted on the strength of a failed read');
+  }
+
   // ---- hourly cap ----
   {
     const { eco } = makeEcosystem({ maxTurnsPerHour: 2 });
