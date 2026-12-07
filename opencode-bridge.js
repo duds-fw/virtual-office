@@ -67,7 +67,7 @@ function createOpencodeBridge(options = {}) {
   const pollMs = options.pollMs || 1500;
   const run = options.run || ((args, opts = {}) => new Promise((resolve, reject) => {
     execFile(bin, ['api', ...args], { cwd, timeout: commandTimeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) return reject(Object.assign(new Error(errorText({ stderr: stderr || stdout || err.message })), { code: 'opencode_call_failed' }));
+      if (err) return reject(Object.assign(new Error(errorText({ stderr: stderr || stdout || err.message })), { code: 'opencode_call_failed', stdout, stderr }));
       // A call that answers with nothing is a call that succeeded: a delete
       // answers with an empty body, and a caller that parses it as JSON reads
       // every successful delete as a failure.
@@ -94,12 +94,22 @@ function createOpencodeBridge(options = {}) {
   }
   const data = (answer) => (answer && answer.data !== undefined ? answer.data : answer);
 
+  /**
+   * One session as the runtime reports it, or null when it does not know it.
+   *
+   * Absence is an answer the office may act on. A failure is not: a runtime
+   * that could not be reached says nothing about the session, so it is thrown
+   * instead of swallowed. Swallowing it made the office believe a healthy
+   * session was gone and mint a second one for the same role.
+   */
   async function session(sessionId) {
     try {
       const s = data(await call(['session.get', '--param', `sessionID=${sessionId}`]));
       return s && typeof s === 'object' && s.id ? s : null;
     } catch (e) {
-      return null;
+      const text = `${e && e.stdout ? e.stdout : ''} ${e && e.stderr ? e.stderr : ''} ${e && e.message ? e.message : ''}`;
+      if (/SessionNotFoundError|\b404\b/.test(text)) return null;
+      throw e;
     }
   }
 
