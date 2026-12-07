@@ -65,9 +65,13 @@ function createOpencodeBridge(options = {}) {
   const commandTimeoutMs = options.commandTimeoutMs || 60000;
   const answerTimeoutMs = options.answerTimeoutMs || 120000;
   const pollMs = options.pollMs || 1500;
-  const run = options.run || ((args) => new Promise((resolve, reject) => {
+  const run = options.run || ((args, opts = {}) => new Promise((resolve, reject) => {
     execFile(bin, ['api', ...args], { cwd, timeout: commandTimeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) return reject(Object.assign(new Error(errorText({ stderr: stderr || stdout || err.message })), { code: 'opencode_call_failed' }));
+      // A call that answers with nothing is a call that succeeded: a delete
+      // answers with an empty body, and a caller that parses it as JSON reads
+      // every successful delete as a failure.
+      if (opts.raw) return resolve(stdout);
       try {
         resolve(JSON.parse(stdout));
       } catch (e) {
@@ -76,11 +80,11 @@ function createOpencodeBridge(options = {}) {
     });
   }));
 
-  async function call(args, { retry = true } = {}) {
+  async function call(args, { retry = true, raw = false } = {}) {
     let last;
     for (let attempt = 0; attempt <= (retry ? RETRIES : 0); attempt += 1) {
       try {
-        return await run(args);
+        return await run(args, { raw });
       } catch (e) {
         last = e;
         if (attempt < (retry ? RETRIES : 0)) await sleep(RETRY_DELAY_MS * (attempt + 1));
@@ -144,7 +148,11 @@ function createOpencodeBridge(options = {}) {
 
   async function deleteSession(sessionId) {
     try {
-      await call(['delete', `/api/session/${sessionId}`], { retry: false });
+      // A delete answers with an empty body; only a non-zero exit is a
+      // failure. Parsing the answer as JSON made every successful delete look
+      // like a failed one, so the office kept sessions it believed it had
+      // removed.
+      await call(['delete', `/api/session/${sessionId}`], { retry: false, raw: true });
       return true;
     } catch (e) {
       return false;

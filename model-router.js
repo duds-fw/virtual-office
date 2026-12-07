@@ -9,8 +9,11 @@
  *   3. If every candidate is exhausted, queue the work and resume when a
  *      provider comes back — never silently drop it, never spin.
  *
- * The router probes by creating a throwaway session on a candidate and asking
- * it for a fixed token. A candidate that answers is known-good.
+ * The router does not probe. A probe was a throwaway session and a real model
+ * call, and the office left 29,377 of them in the host's session store. The
+ * work itself is the probe: the first candidate that is not in cooldown is
+ * used, a refusal moves the office to the next one at once, and only when
+ * every candidate is in cooldown is the work queued.
  */
 
 const { execFile } = require('child_process');
@@ -19,12 +22,8 @@ const path = require('path');
 
 const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
 
-// The office root is owned by office-paths.js: it is the only module allowed
-// to turn AGENCY_ROOT into a path. The router used to derive the root a
-// second time, by its own rule — so a change to the owner's rule (the
-// registry already has one: it follows the office tree, not the instance's)
-// could leave the router reading the owner's model policy from a different
-// tree than the office.
+// Harbor has no office-paths.js: this office's root is its own directory, so
+// the policy file is read from beside this module.
 const MODEL_POLICY_FILE = path.join(__dirname, 'config', 'model-policy.json');
 
 /** Free first, paid last. */
@@ -75,17 +74,13 @@ const COOLDOWN_MS = 10 * 60 * 1000;
  */
 const TRANSIENT_BACKOFF_MS = 60 * 1000;
 
-/** Long cooldown for billing/subscription failures. */
+/** Long cooldown for billing/subscription failures ("add credits", "subscribe").
+ *  These need human action, so retrying every 10 min just wastes probes. */
 const HARD_COOLDOWN_MS = 6 * 60 * 60 * 1000;
-
-/** How long a candidate's health is trusted before it is probed again.
- *  Free models use this; paid/subscription use 30 min (see selectModel). */
-const HEALTH_TTL_MS = 10 * 60 * 1000;
 
 const state = {
   candidates: [],
   active: null,
-  lastProbe: 0,
   lastError: null,
   consecutiveFailures: 0,
 };
@@ -162,6 +157,18 @@ function isQuotaError(message) {
   return /usage limit|quota|credits?|subscribe|insufficient|free usage/i.test(String(message || ''));
 }
 
+/**
+ * The provider is refusing to serve right now because too much was asked of
+ * it — a rate limit, not a spent account.
+ *
+ * It is a refusal, not a hiccup: the office stops the attempt at once and
+ * moves to the next model instead of letting the runtime retry the same
+ * refused prompt.
+ */
+function isRateLimitError(message) {
+  return /rate.?limit|too many requests|\b429\b/i.test(String(message || ''));
+}
+
 /** The model or provider says it is not available to serve. */
 function isUnavailableError(message) {
   return /\bunavailable\b|not available|no such model|model not found|does not exist/i.test(String(message || ''));
@@ -182,8 +189,10 @@ function isLocalError(message) {
 }
 
 /**
- * Classify a failure into the four kinds the router acts on.
+ * Classify a failure into the five kinds the router acts on.
  *
+ *   ratelimit  — the provider refused because too much was asked of it right
+ *                now; that one candidate is out for COOLDOWN_MS.
  *   quota      — the provider account refused; every model of that provider
  *                is spent for COOLDOWN_MS.
  *   unavailable— the model or provider is explicitly unavailable; only that
@@ -195,10 +204,21 @@ function isLocalError(message) {
  */
 function classifyFailure(message) {
   const m = String(message || '');
+  if (isRateLimitError(m)) return 'ratelimit';
   if (isQuotaError(m)) return 'quota';
   if (isUnavailableError(m)) return 'unavailable';
   if (isLocalError(m)) return 'local';
   return 'transient';
+}
+
+/**
+ * The kinds of failure that take a route out of the ladder: the office stops
+ * that attempt at once and asks the next model. Everything else — a timeout, a
+ * hiccup — is not evidence that the route is gone, so the work waits in the
+ * queue on the route it was on instead of walking the ladder.
+ */
+function isSwitchable(kind) {
+  return kind === 'ratelimit' || kind === 'quota' || kind === 'unavailable';
 }
 
 /**
@@ -207,6 +227,7 @@ function classifyFailure(message) {
  * The effect of a kind is the only thing that decides how long a route is out
  * of the ladder:
  *   quota      → every model of the provider, for COOLDOWN_MS
+ *   ratelimit  → that one candidate, for COOLDOWN_MS
  *   unavailable→ that one candidate, for COOLDOWN_MS
  *   local      → nothing at all (the office's own CLI failed)
  *   transient  → that one candidate, for TRANSIENT_BACKOFF_MS
@@ -222,7 +243,7 @@ function noteFailure(key, message) {
     for (const x of state.candidates) {
       if (x.providerID === c.providerID && x.exhaustedUntil < until) x.exhaustedUntil = until;
     }
-  } else if (kind === 'unavailable') {
+  } else if (kind === 'ratelimit' || kind === 'unavailable') {
     const until = now() + COOLDOWN_MS;
     if (c.exhaustedUntil < until) c.exhaustedUntil = until;
   } else if (kind === 'transient') {
@@ -231,80 +252,6 @@ function noteFailure(key, message) {
   }
   // kind === 'local': the office's own CLI failed; no candidate is exhausted.
   return kind;
-}
-
-/**
- * Bookkeeping for a failed probe.
- *
- * Every kind of failure keeps the existing bookkeeping (lastChecked,
- * lastError, failures++) — and marks the candidate unhealthy — except a
- * local one. A local failure is the office's own CLI being unreachable: it
- * says nothing about the model, so the candidate's health flag is left alone
- * and no candidate is exhausted.
- */
-function recordProbeFailure(c, message) {
-  const msg = String(message || '').slice(0, 200);
-  const kind = noteFailure(c.key, msg);
-  if (kind !== 'local') c.healthy = false;
-  c.lastChecked = now();
-  c.lastError = msg;
-  c.failures++;
-  return kind;
-}
-
-/** Probe one candidate end to end: create a session, ask, read the answer.
- *
- * The reply window used to be 20 seconds (8 polls of 2.5s). That is shorter
- * than a busy model takes to answer, so working models were declared dead
- * with "no response in time" and the office fell back to a paid provider it
- * did not need. The window is now a minute, and the whole ladder is probed
- * inside a total budget so one slow candidate cannot hold the tick.
- */
-const PROBE_REPLY_WINDOW_MS = 60000;
-const PROBE_POLL_MS = 2500;
-const PROBE_TOTAL_BUDGET_MS = 120000;
-
-async function probeCandidate(c, { deadline = 0 } = {}) {
-  const created = await runApi(['api', 'session.create', '--data', JSON.stringify({
-    title: 'router-probe', model: { providerID: c.providerID, id: c.modelID },
-  })], 30000);
-  if (!created.ok || !created.json || !created.json.data) {
-    recordProbeFailure(c, created.error || 'session create failed');
-    return c;
-  }
-  const sessionID = created.json.data.id;
-  await runApi(['api', 'session.prompt', '--param', `sessionID=${sessionID}`, '--data',
-    JSON.stringify({ text: 'reply with exactly: ROUTER_OK' })], 60000);
-
-  const polls = Math.max(1, Math.floor(PROBE_REPLY_WINDOW_MS / PROBE_POLL_MS));
-  for (let i = 0; i < polls; i++) {
-    if (deadline && Date.now() > deadline) {
-      // The office's own budget ran out. It is a timeout, so it is treated
-      // like any other transient failure: one short backoff, not a long
-      // exclusion of a route that may be perfectly good.
-      recordProbeFailure(c, 'probe budget exhausted');
-      return c;
-    }
-    await new Promise((r) => setTimeout(r, PROBE_POLL_MS));
-    const msgs = await runApi(['api', 'session.message.list', '--param', `sessionID=${sessionID}`, '--param', 'limit=6'], 20000);
-    const list = (msgs.json && (msgs.json.data || msgs.json.messages)) || [];
-    const assistant = list.filter((m) => m.type === 'assistant').pop();
-    if (!assistant) continue;
-    if (assistant.error) {
-      recordProbeFailure(c, assistant.error.message || '');
-      return c;
-    }
-    const text = (assistant.content || []).filter((x) => x.type === 'text').map((x) => x.text).join(' ');
-    if (text.includes('ROUTER_OK')) {
-      c.healthy = true;
-      c.lastChecked = now();
-      c.lastError = null;
-      c.served++;
-      return c;
-    }
-  }
-  recordProbeFailure(c, 'no response in time');
-  return c;
 }
 
 /**
@@ -325,101 +272,46 @@ function noteRefusal(key, message) {
 }
 
 /**
- * Find a model that can serve right now.
- * Returns { model, key, providerID, modelID, degraded } or null when every
- * candidate is exhausted.
+ * The model the office should try next.
+ *
+ * The router does not probe. The attempt itself is the probe: this returns
+ * the first candidate that is not in cooldown — the owner's preference first,
+ * then free, then the route that has failed least — and the caller tries it.
+ * A refusal takes that route out of the ladder, so the next call answers the
+ * next route; null means every candidate is in cooldown, which is the office's
+ * signal to park the work until one frees up.
+ *
+ * Returns { key, providerID, modelID, degraded } or null.
  */
-async function selectModel({ probe = true, probeFn = null } = {}) {
+function selectModel() {
   ensureState();
   const nowTs = now();
-
-  // Candidates not in cooldown, preferred first, then free, then paid.
   const pref = loadPreference();
   const prefRank = (key) => {
     const i = pref.indexOf(key);
     return i === -1 ? pref.length : i;
   };
-  const ordered = state.candidates
+  const next = state.candidates
     .filter((c) => c.exhaustedUntil <= nowTs)
     .sort((a, b) => {
       const prefA = prefRank(a.key);
       const prefB = prefRank(b.key);
       if (prefA !== prefB) return prefA - prefB;
-      const freeA = MODEL_POLICY.free.includes(a.key) ? 0 : 1;
-      const freeB = MODEL_POLICY.free.includes(b.key) ? 0 : 1;
-      if (freeA !== freeB) return freeA - freeB;
-      return a.failures - b.failures;
-    });
-
-  // One budget for the whole ladder. A tick must reach the paid fallback in
-  // time to do anything, so probing cannot run away.
-  const deadline = nowTs + PROBE_TOTAL_BUDGET_MS;
-
-  for (const c of ordered) {
-    // A provider that refused mid-ladder takes its other models with it:
-    // the quota belongs to the account. Probing them again is the same call
-    // to the same dead account, and it spends the budget the paid fallback
-    // needs.
-    if (c.exhaustedUntil > now()) continue;
-    if (!probe && c.healthy === true) {
-      state.active = c.key;
-      return { ...c, degraded: !MODEL_POLICY.free.includes(c.key) };
-    }
-    // Health is trusted for a short window. Re-probing the whole ladder on
-    // every tick is what turned one unlucky probe into a blind office.
-    // Subscription/paid models are cached longer than free ones: they are
-    // reliable, so re-probing them every 5 minutes only spends quota.
-    const healthTtl = (MODEL_POLICY.free.includes(c.key)) ? HEALTH_TTL_MS : (30 * 60 * 1000);
-    if (c.healthy === true && nowTs - c.lastChecked < healthTtl) {
-      state.active = c.key;
-      return { ...c, degraded: !MODEL_POLICY.free.includes(c.key), trusted: true };
-    }
-    // The paid fallback gets its own budget. The free models may spend the
-    // whole probe window; if they do, the one route that can still serve must
-    // still be tried, or the office sits blind next to a working route.
-    const paid = !MODEL_POLICY.free.includes(c.key);
-    // The free models share one budget. Once it is spent the remaining free
-    // candidates are skipped — they are not probed and not marked failed,
-    // because the office ran out of time, not the provider.
-    if (!paid && Date.now() > deadline) continue;
-    const probeDeadline = paid ? now() + PROBE_TOTAL_BUDGET_MS : deadline;
-    const r = await (probeFn || probeCandidate)(c, { deadline: probeDeadline });
-    if (r.healthy) {
-      state.active = r.key;
-      return { ...r, degraded: !MODEL_POLICY.free.includes(r.key) };
-    }
-    if (Date.now() > deadline && !paid) break;
-  }
-
-  // Last resort: the ladder could not be verified inside the budget. Rather
-  // than blinding the office, try a candidate that has served before. If the
-  // provider really is down the tick fails and is queued, so nothing is lost.
-  const recent = state.candidates
-    .filter((c) => c.served > 0 && c.exhaustedUntil <= nowTs && nowTs - c.lastChecked < 60 * 60 * 1000)
-    .sort((a, b) => {
-      const prefA = prefRank(a.key);
-      const prefB = prefRank(b.key);
-      if (prefA !== prefB) return prefA - prefB;
-      const freeA = MODEL_POLICY.free.includes(a.key) ? 0 : 1;
-      const freeB = MODEL_POLICY.free.includes(b.key) ? 0 : 1;
+      const freeA = isFreeModel(a.key) ? 0 : 1;
+      const freeB = isFreeModel(b.key) ? 0 : 1;
       if (freeA !== freeB) return freeA - freeB;
       return a.failures - b.failures;
     })[0];
-  if (recent) {
-    state.active = recent.key;
-    return { ...recent, degraded: !MODEL_POLICY.free.includes(recent.key), unverified: true };
-  }
-
-  state.active = null;
-  return null;
+  state.active = next ? next.key : null;
+  return next ? { ...next, degraded: !isFreeModel(next.key) } : null;
 }
 
-/** The model the office should use right now, without probing. */
+/** The route the office is on right now, or null when every route is out. */
 function currentModel() {
   ensureState();
   const c = state.active ? candidate(state.active) : null;
-  if (c && c.healthy) return { ...c, degraded: !MODEL_POLICY.free.includes(c.key) };
-  return null;
+  if (!c || c.exhaustedUntil > now()) return null;
+  return { ...c, degraded: !isFreeModel(c.key) };
 }
 
 /** Snapshot for the office UI / API. */
@@ -495,8 +387,8 @@ function simulateExhausted(key, ms = COOLDOWN_MS) {
 
 /**
  * Record a candidate's state without talking to a provider.
- * Used to verify the selection rules — the trust window, the cooldown, the
- * fallback — without waiting on a live model.
+ * Used to verify the selection rules — the cooldown and the ladder order —
+ * without waiting on a live model.
  */
 function simulateOutcome(key, patch = {}) {
   const c = candidate(key);
@@ -517,7 +409,7 @@ function resetState() {
 function clearExhaustion(key) {  const c = candidate(key);
   if (!c) return false;
   c.exhaustedUntil = 0;
-  c.healthy = null;       // unknown again — the next probe decides
+  c.healthy = null;       // unknown again — the next attempt decides
   c.lastError = null;
   return true;
 }
@@ -528,19 +420,16 @@ module.exports = {
   MODEL_POLICY,
   COOLDOWN_MS,
   TRANSIENT_BACKOFF_MS,
-  HEALTH_TTL_MS,
   noteRefusal,
   noteFailure,
   classifyFailure,
+  isSwitchable,
   isFreeModel,
-  PROBE_TOTAL_BUDGET_MS,
   selectModel,
   currentModel,
   status,
   recordOutcome,
   createSession,
-  probeCandidate,
-  isQuotaError,
   simulateExhausted,
   clearExhaustion,
   simulateOutcome,

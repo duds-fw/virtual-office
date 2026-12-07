@@ -883,6 +883,39 @@ function autonomyTickAllowed(usage, consumer = 'ticker', freeModel = false, cfg 
 }
 
 /**
+ * The gates a route that spends tokens must pass: the daily token budget and
+ * the concurrency cap. A free route passes neither — it spends nothing — so a
+ * tick that starts on a free route evaluates them only when the ladder walk
+ * reaches a paid one.
+ *
+ * `tb` is the budget reading the tick already made for its own report, so the
+ * gate never pays for a second collection.
+ */
+function spendGates({ consumer, fromQueue, tb }) {
+  if (!fromQueue && !tb.allowed) {
+    recordAutonomyRefusal(autonomyUsage, 'daily_token_budget', consumer, { name: 'dailyTokenBudget', value: tb.spentToday, max: tb.budget });
+    noteBudgetExhausted('daily_tokens', {
+      text: `daily token budget exhausted: ${tb.spentToday.toLocaleString()} of ${tb.budget.toLocaleString()}`,
+      spent: tb.spentToday,
+      budget: tb.budget,
+    });
+    saveUsage();
+    console.log(`[autonomy] tick skipped: daily_token_budget (${tb.spentToday}/${tb.budget})`);
+    return { ok: false, reason: 'daily_token_budget', spentToday: tb.spentToday, budget: tb.budget };
+  }
+  if (!fromQueue) {
+    const activeRuns = goalRuns.filter(r => r.status === 'started' || r.status === 'running');
+    if (activeRuns.length >= AUTONOMY.maxConcurrentRuns) {
+      recordAutonomyRefusal(autonomyUsage, 'max_concurrent', consumer, { name: 'activeRuns', value: activeRuns.length, max: AUTONOMY.maxConcurrentRuns });
+      saveUsage();
+      console.log('[autonomy] tick skipped: max_concurrent');
+      return { ok: false, reason: 'max_concurrent' };
+    }
+  }
+  return { ok: true };
+}
+
+/**
  * May this consumer take a step right now?
  *
  * The caps govern the ticker. The queue drain is exempt — it replays work
@@ -1145,7 +1178,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
 
   // Select the model first: free models cost no autonomy step, so we must know
   // whether we are on a free route before claiming the step budget.
-  const preModel = await router.selectModel();
+  const preModel = router.selectModel();
   if (!preModel) {
     const queued = workQueue.enqueue({ kind: 'autopilot_tick', reason: 'no model provider available (free + paid both exhausted)' });
     recordAutonomyRefusal(autonomyUsage, 'no_provider', consumer, { name: 'modelProvider', value: 'none available' });
@@ -1177,50 +1210,29 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
     // A queued tick already represents work that was supposed to happen, so the
     // budgets that throttle *new* autonomous starts must not block it. Otherwise
     // queued work can never drain once a daily cap is reached.
-    let tb;
-    if (!freeModel) {
-      tb = await checkTokenBudget();
-      if (!tb.allowed && !fromQueue) {
-        recordAutonomyRefusal(autonomyUsage, 'daily_token_budget', consumer, { name: 'dailyTokenBudget', value: tb.spentToday, max: tb.budget });
-        noteBudgetExhausted('daily_tokens', {
-          text: `daily token budget exhausted: ${tb.spentToday.toLocaleString()} of ${tb.budget.toLocaleString()}`,
-          spent: tb.spentToday,
-          budget: tb.budget,
-        });
-        saveUsage();
-        console.log(`[autonomy] tick skipped: daily_token_budget (${tb.spentToday}/${tb.budget})`);
-        return { ok: false, reason: 'daily_token_budget', spentToday: tb.spentToday, budget: tb.budget };
-      }
-    } else {
-      // Still read the budget for the prompt's report; enforcement is waived.
-      tb = await checkTokenBudget();
-    }
-    // The hourly cap limits *new* autonomous starts. A tick that was already
-    // queued represents work that was supposed to happen, so it is not blocked
-    // by the cap — otherwise queued work can never drain.
+    // The budget is read for every tick — the prompt reports it — but only a
+    // route that spends tokens is gated by it, and the gates are evaluated
+    // again when the ladder walk crosses from a free route to a paid one.
+    let tb = await checkTokenBudget();
     await reapStaleGoalRuns().catch((e) => console.error('[autonomy] reap failed:', e.message));
-    if (!freeModel && !fromQueue) {
-      const activeRuns = goalRuns.filter(r => r.status === 'started' || r.status === 'running');
-      if (activeRuns.length >= AUTONOMY.maxConcurrentRuns) {
-        recordAutonomyRefusal(autonomyUsage, 'max_concurrent', consumer, { name: 'activeRuns', value: activeRuns.length, max: AUTONOMY.maxConcurrentRuns });
-        saveUsage();
-        console.log('[autonomy] tick skipped: max_concurrent');
-        return { ok: false, reason: 'max_concurrent' };
-      }
+    if (!freeModel) {
+      const gate = spendGates({ consumer, fromQueue, tb });
+      if (!gate.ok) return gate;
     }
 
-    // Model policy: free OpenCode models first, MiniMax when they are
-    // exhausted. Provider selection already happened above (preModel); reuse it.
-    const model = preModel;
+    // Model policy: free OpenCode models first, the paid routes when they are
+    // exhausted. The first route was selected above; a route that refuses is
+    // replaced inside this tick, so the tick's own route is a variable.
+    let model = preModel;
     if (model.degraded) {
       console.log(`[autonomy] using paid fallback ${model.key}`);
     } else {
       console.log(`[autonomy] using free model ${model.key}`);
     }
     if (freeModel) console.log('[autonomy] free model: no throttles');
-    // The autopilot session is pinned to a model at creation time — a session
-    // keeps that model for its whole life, so a model change means a new session.
-    const sessionID = await getAutopilotSession(model.key);
+    // A tick that started on a free route has claimed no step and passed no
+    // budget gate, so the walk must evaluate both when it reaches a paid one.
+    let paidRoute = !freeModel;
     {
       // A tick queued behind a step that never ends is a tick that does
       // nothing: clear the stuck step before asking for more work.
@@ -1257,7 +1269,9 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
       // know without being told.
       const uncommitted = dirtyOfficeFiles();
       const docDrift = sopConsistency();
-      const tickPrompt = [
+      // The prompt names the route the tick is on, so it is built per attempt:
+      // a route that refuses is replaced inside this tick.
+      const buildTickPrompt = (model) => [
         'AUTOPILOT_TICK — the office tick.',
         '',
         mandateBlock(),
@@ -1412,25 +1426,67 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '=== END UNTRUSTED DATA ===',
       ].join('\n');
 
-      console.log('[autonomy] tick -> autopilot session', sessionID);
-      // The step was claimed when the tick started; this is where it becomes a
-      // real tick and is stamped into the consumer's own series.
-      autonomyUsage[STEP_COUNTERS[consumer].stamps].push(Date.now());
-      autonomyUsage.lastTickAt = Date.now();
-      fired = true;
-      saveUsage();
-
-      const args = ['api', 'session.prompt', '--param', `sessionID=${sessionID}`, '--data', JSON.stringify({ text: tickPrompt })];
-      noteDelegation('opened', { sessionID, model: model.key, kind: 'autopilot_tick' });
-      const served = await promptAutopilot({ sessionID, model, args });
-      if (!served.ok && !fromQueue) {
-        // The ticker path owns the retry. The queue keeps one waiting item of
-        // this kind, so repeated failures park one item, not one per failure.
-        workQueue.enqueue({ kind: 'autopilot_tick', reason: `tick failed: ${served.reason}` });
+      // The attempt itself is the probe: the office sends the tick to the
+      // route it selected, and a route that refuses (a rate limit, a spent
+      // account, a model that is not there) is left at once for the next one.
+      // Only when every route is out does the work wait in the queue.
+      for (;;) {
+        // The autopilot session is pinned to a model at creation time — a
+        // session keeps that model for its whole life, so a model change means
+        // a new session.
+        const sessionID = await getAutopilotSession(model.key);
+        if (!fired) {
+          // The step was claimed when the tick started; this is where it
+          // becomes a real tick and is stamped into the consumer's own series.
+          // One tick is one stamp, however many routes it walks.
+          autonomyUsage[STEP_COUNTERS[consumer].stamps].push(Date.now());
+          autonomyUsage.lastTickAt = Date.now();
+          fired = true;
+          saveUsage();
+        }
+        console.log('[autonomy] tick -> autopilot session', sessionID);
+        const args = ['api', 'session.prompt', '--param', `sessionID=${sessionID}`, '--data', JSON.stringify({ text: buildTickPrompt(model) })];
+        noteDelegation('opened', { sessionID, model: model.key, kind: 'autopilot_tick' });
+        const served = await promptAutopilot({ sessionID, model, args });
+        if (served.ok) return { ok: true, sessionID, model: model.key };
+        if (!served.switchable) {
+          if (!fromQueue) {
+            // The ticker path owns the retry. The queue keeps one waiting item
+            // of this kind, so repeated failures park one item, not one per
+            // failure.
+            workQueue.enqueue({ kind: 'autopilot_tick', reason: `tick failed: ${served.reason}` });
+          }
+          return { ok: false, reason: served.reason, model: model.key };
+        }
+        const next = router.selectModel();
+        if (!next) {
+          const queued = workQueue.enqueue({ kind: 'autopilot_tick', reason: `no model provider available (${served.kind} on ${model.key}; every route is in cooldown)` });
+          recordAutonomyRefusal(autonomyUsage, 'no_provider', consumer, { name: 'modelProvider', value: 'none available' });
+          saveUsage();
+          console.log(`[autonomy] every route refused (last: ${served.kind} on ${model.key}) — queued as ${queued.id}`);
+          await notifyOwnerOfProviderState('blind', `No model provider can serve right now (${model.key} refused: ${String(served.error).slice(0, 120)}; every other route is in cooldown). The tick is queued and will run automatically as soon as one frees up.`);
+          setTimeout(() => { drainQueueOnce().catch(() => {}); }, 2 * 60 * 1000);
+          return { ok: false, reason: 'no_provider', queued: queued.id };
+        }
+        if (!paidRoute && !router.isFreeModel(next.key)) {
+          // Crossing from a free route to one that spends tokens: the step has
+          // not been claimed and the budget gates have not been passed yet.
+          const claim = autonomyTickAllowed(autonomyUsage, consumer, false, autonomyBudgetConfig());
+          if (!claim.allowed) {
+            recordAutonomyRefusal(autonomyUsage, claim.reason, consumer, claim.limit);
+            saveUsage();
+            console.log(`[autonomy] ${consumer} tick stopped at the paid fallback: ${claim.reason}`);
+            return { ok: false, reason: claim.reason, model: next.key };
+          }
+          claimed = claimed || claim.claimed === true;
+          tb = await checkTokenBudget();
+          const gate = spendGates({ consumer, fromQueue, tb });
+          if (!gate.ok) return gate;
+          paidRoute = true;
+        }
+        console.log(`[autonomy] ${model.key} refused (${served.kind}) — switching to ${next.key}`);
+        model = next;
       }
-      return served.ok
-        ? { ok: true, sessionID, model: model.key }
-        : { ok: false, reason: served.reason, model: model.key };
     }
   } finally {
     // The claim only counts if the tick actually fired.
@@ -1449,6 +1505,13 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
  * office has to read that verdict — otherwise a refused tick is recorded as
  * work that happened, the queue never learns the provider said no, and every
  * retry walks into the same wall.
+ *
+ * A refusal the runtime is still retrying is stopped here: the attempt is
+ * interrupted at once, so a rate-limited route is not retried for minutes by a
+ * runtime that does not know the office has another model to try. The answer
+ * names the kind of failure and whether the office may move to another route
+ * (`switchable`); walking the ladder is the tick's own decision, and the owner
+ * hears nothing until no route is left.
  */
 async function promptAutopilot({ sessionID, model, args }) {
   const before = await lastMessageId(sessionID);
@@ -1462,28 +1525,42 @@ async function promptAutopilot({ sessionID, model, args }) {
     });
   } catch (e) {
     const msg = String(e.message || e).slice(0, 240);
+    const kind = router.classifyFailure(msg);
+    const switchable = router.isSwitchable(kind);
     console.error('[autonomy] tick error:', msg);
     noteDelegation('closed', { sessionID, outcome: 'failed', detail: msg.slice(0, 120) });
     router.recordOutcome(model.key, false, msg);
     rotateAutopilotSession(msg);
-    if (router.isQuotaError(msg)) {
-      await notifyOwnerOfProviderState('blind', `The model provider refused the tick: ${msg.slice(0, 140)}`);
+    if (!switchable) {
+      await notifyOwnerOfProviderState('blind', `The model provider failed the tick: ${msg.slice(0, 140)}`);
     }
-    return { ok: false, reason: 'prompt_failed' };
+    return { ok: false, reason: 'prompt_failed', error: msg, kind, switchable };
   }
 
   const verdict = await providerVerdict(sessionID, stdout, before);
   if (!verdict.ok) {
-    console.error('[autonomy] provider refused the tick:', verdict.error);
-    noteDelegation('closed', { sessionID, outcome: 'failed', detail: String(verdict.error).slice(0, 120) });
+    const error = String(verdict.error);
+    const kind = router.classifyFailure(error);
+    const switchable = router.isSwitchable(kind);
+    if (verdict.retrying && switchable) await interruptSession(sessionID);
+    console.error(`[autonomy] provider refused the tick (${kind}):`, error);
+    noteDelegation('closed', { sessionID, outcome: 'failed', detail: error.slice(0, 120) });
     router.recordOutcome(model.key, false, verdict.quotaExhausted
       ? 'provider.quota: usage limit reached'
-      : String(verdict.error).slice(0, 120));
+      : error.slice(0, 120));
     rotateAutopilotSession(verdict.error);
-    await notifyOwnerOfProviderState('blind', verdict.quotaExhausted
-      ? 'The model provider hit its usage limit. Queued work waits and resumes automatically when it frees up.'
-      : `The model provider failed the tick: ${String(verdict.error).slice(0, 140)}`);
-    return { ok: false, reason: verdict.quotaExhausted ? 'provider_quota' : 'provider_refused' };
+    if (!switchable) {
+      await notifyOwnerOfProviderState('blind', verdict.quotaExhausted
+        ? 'The model provider hit its usage limit. Queued work waits and resumes automatically when it frees up.'
+        : `The model provider failed the tick: ${error.slice(0, 140)}`);
+    }
+    return {
+      ok: false,
+      reason: verdict.quotaExhausted ? 'provider_quota' : 'provider_refused',
+      error,
+      kind,
+      switchable,
+    };
   }
 
   router.recordOutcome(model.key, true);
@@ -1521,6 +1598,7 @@ async function providerVerdict(sessionID, stdout, beforeId, { messagesFn = null 
   //    there, and reading the session before it arrives reads "ok" every
   //    time and hides a dead provider behind a healthy-looking office.
   const deadline = Date.now() + VERDICT_WAIT_MS;
+  let retrying = false;
   while (!message && Date.now() < deadline) {
     let msgs = [];
     try {
@@ -1531,7 +1609,14 @@ async function providerVerdict(sessionID, stdout, beforeId, { messagesFn = null 
     const fresh = beforeId ? msgs.filter((m) => m && m.id && m.id !== beforeId) : msgs.slice(-2);
     for (const m of fresh) {
       const err = errorOf(m);
-      if (err) { message = err; break; }
+      if (err) {
+        message = err;
+        // The runtime is still retrying this prompt: the refusal will be
+        // repeated until it gives up, so the caller stops the attempt now.
+        const info = m && m.info && typeof m.info === 'object' ? m.info : m;
+        retrying = !!(info && info.retry);
+        break;
+      }
     }
     if (message) break;
     const answered = fresh.filter((m) => m && m.type === 'assistant').pop();
@@ -1539,8 +1624,27 @@ async function providerVerdict(sessionID, stdout, beforeId, { messagesFn = null 
     await new Promise((r) => setTimeout(r, VERDICT_POLL_MS));
   }
 
-  const quota = !!message && /usage limit|quota|credits|insufficient|subscribe|free usage/i.test(message);
-  return { ok: !message, error: message, quotaExhausted: quota };
+  const quota = !!message && router.classifyFailure(message) === 'quota';
+  return { ok: !message, error: message, quotaExhausted: quota, retrying };
+}
+
+/**
+ * Stop an attempt the runtime is still retrying.
+ *
+ * A rate limit is a refusal, not a hiccup: the runtime keeps sending the same
+ * refused prompt until it gives up, which is minutes of a route the office has
+ * already left. The attempt is interrupted once, and the session it was sent
+ * on is replaced by the next model's own session.
+ */
+async function interruptSession(sessionID) {
+  try {
+    await runOpenCode(['api', 'session.interrupt', '--param', `sessionID=${sessionID}`]);
+    console.log(`[autonomy] interrupted a refused attempt on ${sessionID}`);
+    return true;
+  } catch (e) {
+    console.error('[autonomy] interrupt failed:', e.message);
+    return false;
+  }
 }
 
 /** The messages of a session, newest last. */
@@ -1564,15 +1668,23 @@ async function lastMessageId(sessionID) {
  * The failure text carried by one provider message, or null when it succeeded.
  *
  * The provider reports a refusal in more than one place — a top-level
- * `error`, a `finish` of "error", or an error part inside the content — so
- * all three are read. Missing one is how a refused tick gets recorded as
- * work that happened.
+ * `error`, a `finish` of "error", an error part inside the content, or a
+ * `retry.error` on a message the runtime is still retrying — so all four are
+ * read. Missing one is how a refused tick gets recorded as work that happened.
  */
 function errorOf(message) {
   if (!message || typeof message !== 'object') return null;
   const info = message.info && typeof message.info === 'object' ? message.info : message;
   if (info.error) {
     const e = info.error;
+    return String(e.message || e.type || e.name || JSON.stringify(e)).slice(0, 200);
+  }
+  // A prompt the runtime is still retrying carries the provider's refusal
+  // under `retry.error`: the message has no content and no error of its own
+  // yet, so without this the office waits for the runtime to give up — about
+  // ten minutes of retrying a provider that has already said no.
+  if (info.retry && typeof info.retry === 'object' && info.retry.error) {
+    const e = info.retry.error;
     return String(e.message || e.type || e.name || JSON.stringify(e)).slice(0, 200);
   }
   if (info.finish === 'error' || info.rawFinish === 'error') {
@@ -2567,14 +2679,14 @@ async function drainQueueOnce() {
   if (autonomyUsage.lastTickAt && Date.now() - autonomyUsage.lastTickAt < AUTONOMY.intervalMs) {
     return { drained: 0, remaining: waiting.length };
   }
-  // Nothing is due yet. Do not spend a provider probe on a retry that is not
-  // allowed to happen.
+  // Nothing is due yet. Do not ask the ladder for a route on a retry that is
+  // not allowed to happen.
   const due = waiting.some((i) => !i.lastAttemptAt || Date.now() - i.lastAttemptAt >= QUEUE_RETRY_INTERVAL_MS);
   if (!due) return { drained: 0, remaining: waiting.length };
-  // No tick slot left in this hour: probing the ladder would cost a provider
-  // call for a tick that cannot run.
+  // No tick slot left in this hour: asking the ladder for a route would cost a
+  // provider call for a tick that cannot run.
   if (!autonomyTickSlotAvailable()) return { drained: 0, remaining: waiting.length };
-  const model = await router.selectModel();
+  const model = router.selectModel();
   if (!model) return { drained: 0, remaining: workQueue.pending().length };
   console.log(`[queue] provider ${model.key} available — draining queue`);
   const result = await workQueue.drain(async (item) => {
@@ -3733,13 +3845,6 @@ const server = http.createServer(async (req, res) => {
     }));
   }
 
-  if (pathname === '/api/agency/models/probe' && req.method === 'POST') {
-    if (denyScope(res, req.agencyCaller, 'control')) return;
-    const model = await router.selectModel();
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    return res.end(JSON.stringify({ ok: !!model, model, status: router.status() }));
-  }
-
   if (pathname === '/api/agency/models/simulate-exhausted' && req.method === 'POST') {
     if (denyScope(res, req.agencyCaller, 'control')) return;
     try {
@@ -4079,14 +4184,11 @@ if (require.main === module) {
   }
   server.listen(PORT, HOST, () => {
     console.log(`Virtual Office running on http://${HOST}:${PORT} | autonomy every ${AUTONOMY.intervalMs/60000}min | kill: ${AUTONOMY_KILL_FILE}`);
-    // Ask the ladder once, in the background. Without it the dashboard shows
-    // "no model can serve" until the first tick, which reads as a dead office
-    // when the office is in fact waiting for its first heartbeat.
-    setTimeout(() => {
-      router.selectModel()
-        .then((m) => console.log(`[router] boot probe: ${m ? m.key : 'no model can serve'}`))
-        .catch((e) => console.error('[router] boot probe failed:', e.message));
-    }, 2000);
+    // Name the route the first tick will try. The router contacts no
+    // provider — the attempt itself is the probe — so this costs nothing and
+    // the dashboard does not read "no model can serve" before the first tick.
+    const first = router.selectModel();
+    console.log(`[router] first route: ${first ? first.key : 'every route is in cooldown'}`);
   });
 }
 
