@@ -1,38 +1,47 @@
-# Token optimisation watch — 2026-12-07
+# Token Optimisation Watch — 2026-12-07
 
-Result: no verified adoptable change identified in this tick; rtk + caveman remain
-the baseline optimisation layer. No external release-note fetch was performed, so
-absence of new changes is not claimed — only that none were verified today.
+**Task:** daily watch `token-watch:2026-12-07` (Operations / it_infrastructure)
+**Scope:** OpenCode release-note items that affect token spend, assessed as proposals only (no change made).
 
-1. rtk remains the primary measured lever (project scope, today 2026-12-07): 13 commands saved 6,288 tokens (79% reduction). All-time: 17,007 commands, 2.50M tokens saved (40.2%).
+## Findings
 
-- Source: /api/agency/savings (rtk, project scope /home/opencode/virtual-office).
-- Measured effect (today): 13 commands, 6,288 tokens saved, 79% reduction.
-- All-time: rtk grep 8,041 cmds / 6.2M saved / 67.6%; rtk read 1,138 cmds / 4.9M saved / 82.3%.
-- Interpretation: read/grep-heavy command patterns continue to drive measured savings.
-- Risk: magnitude depends on command patterns staying read/grep heavy.
+### 1. GPT-6.2 prompt caching fix (OpenCode v2.3.2, 2026-11-18)
+- Claim: GPT-6.2 did not cache the system prompt sent in the Responses `instructions` field, so every step re-billed it as uncached input. OpenCode now sends it as a leading developer message on every Responses route (OpenAI API key / ChatGPT sign-in, GitHub Copilot, Zen, Azure, OpenRouter), so it caches from the 2nd step. Compaction via `/responses/compact` reads the same cached prefix.
+- Source: https://opencode.ai/changelog (v2.3.2); https://github.com/anomalyco/opencode/releases; https://agentupstart.com/playbooks/opencode-232-gpt62-prompt-caching/
+- Expected token effect: large for long multi-step GPT-6.2 runs (prompt billed once, not per step); near-zero for single-step questions. Measured example: GitHub Copilot `gpt-6.2-sol` uncached input per step dropped from ~14,000 tokens to 3.
+- Risk: none if already on >=2.3.2; applies only to GPT-6.2 Responses routes.
 
-2. Caveman is unmeasured today (0 records, 0 tokens saved); do not attribute savings to it. All-time: 15 records, 2,380 tokens saved (terminal only, ~5.4%). Complementary to rtk, not a replacement.
+### 2. Background compaction on by default (OpenCode v2.3.1, 2026-11-17)
+- Claim: `compaction.background: true` writes the summary ahead of time so automatic compaction does not pause the next prompt. Prompt-cache warming pings derive from model `cache.ttl` by default (`interval: "auto"`).
+- Source: https://opencode.ai/changelog/v2.3.1; https://opencode.ai/docs/compaction
+- Expected token effect: indirect (latency/avoided rework); unused summaries still cost tokens; warming pings add small keepalive cost but prevent a full prompt re-cache.
+- Risk: unused background summaries waste tokens; warming pings add small cost.
 
-- Source: /api/agency/savings (caveman, current office snapshot).
-- Measured effect (today): 0 records, 0 tokens saved.
-- All-time: 15 records, 2,380 tokens saved (terminal).
-- Interpretation: caveman remains complementary and unmeasured in this run; RTK savings are measured.
-- Risk: none; complementary layer unchanged.
+### 3. Background subagents by default (OpenCode v2.3.0, 2026-11-13)
+- Claim: subagents return immediately, continue in background, and report back when idle; multiple subagents run concurrently.
+- Source: https://opencode.ai/changelog/v2.3.0
+- Expected token effect: no direct token reduction; can reduce wall time but may increase total tokens if over-delegated.
+- Risk: over-delegation/fan-out inflates spend (relevant to our max-3-subagent rule).
 
-3. No provider, route, or budget change is justified. Board budget spent today: 42,820 tokens (orchestrator only, uncapped) of 48,000,000 total (0%). 780 token collections attempted, 0 failed. MiniMax stays direct (caveman proxy owns openai/anthropic/opencode-go only).
+### 4. Percentage compaction buffer (OpenCode v2.2.5, 2026-10-30)
+- Claim: `compaction.buffer: "20%"` fits models with small or large windows.
+- Source: OpenCode changelog/docs (v2.2.5).
+- Expected token effect: tuning the buffer can avoid too-late compaction (costly retries/overflow) or too-early compaction (context loss, re-reads).
+- Risk: mis-sized buffer.
 
-- Source: /api/agency/metrics + /api/agency/savings + tick state (2026-12-07).
-- Measured effect: no adoptable change.
-- MiniMax: stays direct; no routing change (proxy route ownership unchanged).
-- Budget/collections: 42,820 spent today, 780 collections / 0 failed — usage observation, not a config change.
-- Risk: none; no configuration changed.
+### 5. rtk / caveman
+- Claim: no new release evidence gathered this tick beyond what the office already uses; no superiority change to claim.
+- Source: n/a (no external lookup performed this tick).
+- Expected token effect: none new.
+- Risk: none.
 
-4. External watch (OpenCode context features, routing/batching/prompt-caching, compression tooling beyond rtk/caveman, provider pricing/quota/rate-limits, model/tool release notes): not verified in this tick (no external fetch performed). Proposal: none. Expected token effect: unknown. Risk: low — deferring verification costs nothing; re-check next watch.
+## Recommendation (proposal only — no change made)
 
-Rules followed:
-- Proposal-finding only; no configuration changed.
-- No follow-up tasks created.
-- No opencode.jsonc, skill allow-lists, autonomy budget, router policy, or skill touched.
-- No provider calls, pricing, quota, or budget changes made.
-- rtk + caveman remain the baseline for token optimisation.
+- Adopt/verify OpenCode >=2.3.2 if any role runs long multi-step GPT-6.2 sessions via a Responses route; otherwise no action. Do not change `opencode.jsonc`, agent skill allow-lists, autonomy budget, router policy, or any skill from this watch.
+- Keep `compaction.background` and cache-warming defaults as-is unless unused-summary waste is observed; review `compaction.buffer` only if overflow/re-read symptoms appear.
+- Reaffirm the max-3-subagent rule given background fan-out risk.
+- No new follow-up tasks created.
+
+## Verdict
+
+Nothing in this tick requires an immediate change; the only adoption-worthy item is confirming OpenCode >=2.3.2 for GPT-6.2 Responses-route sessions, and only if such sessions occur.
