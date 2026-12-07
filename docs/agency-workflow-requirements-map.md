@@ -18,11 +18,11 @@
 ## Key requirements / invariants (must-hold)
 From `project-pipeline.js` + `design-project-pipeline.md` (+ code guards):
 - **P1/P1b**: No active sprint before a project is plannable in the enforced sense; a sprint belongs to one project; when a project ends (`done`/`cancelled`) active sprints are closed (engine behavior in `agency.js`/pipeline checks).
-- **P2**: Leaving `triaged → planning` requires a non-empty acceptance checklist with every `text` non-empty and falsifiable (validated by `project-pipeline.validateChecklist` / `verifyCriterion` inputs).
-- **P3**: A task reaches `done` only if `deliverable.summary` is set (engine enforces); code deliverables additionally require a resolvable `ref` per `deliverable-ref` rules (and the team standard expects a commit SHA in `ref` for code).
+- **P2**: Leaving `triaged → planning` requires a non-empty acceptance checklist with every `text` non-empty and falsifiable (validated by `project-pipeline.validateChecklist`; `verifyCriterion` later requires evidence to mark a criterion met).
+- **P3**: A task reaches `done` only if `deliverable.summary` is set (engine enforces); a `code` deliverable must carry a commit SHA in `ref` (`missing_deliverable_ref`), and any other `ref` must resolve to an existing file (or qualified repo path/commit) per `deliverable-ref` rules.
 - **P4**: Project reaches `done` only if every criterion `met === true`, each has ≥1 `metBy`, and every referenced task is `done` in that project (`checkDoneGates`).
 - **P5**: Task `projectId` matches its sprint’s `projectId` (enforced on create/assign).
-- **P6**: Metrics are project-scoped in intent (`metrics(projectId)`), but current HTTP route wiring is a known gap (see `docs/agency-requirements.md` G-01).
+- **P6**: Metrics are project-scoped (`metrics(projectId)`); the HTTP route passes `projectId` and refuses an unknown project with 404 (G-01 closed). A request with no `projectId` keeps the default active project.
 - **P7**: Acceptor/decider must not be the same role as those who performed delivery/evidence/verification in the acceptance path (enforced in pipeline/acceptance logic).
 - **P8**: Only PO or client may accept a project.
 - **P9**: Orchestrator owns cross-project delivery timeline/sequencing; `GET /api/agency/timeline` is advisory/read model today (gap noted in `docs/agency-requirements.md` G-02).
