@@ -784,3 +784,21 @@ be delivered is a lost message, not a failed tick: `client.js` returns a
 verdict, retries a transient failure once, and the tick that sent it still
 completes. The channel is a means of telling the owner things, not a step the
 office's own work depends on.
+
+## D11 — IT operations of this server are served by Foundry (2026-12-09)
+
+Owner decision, 2026-12-09: Foundry serves the IT operational needs of this
+server, the apps on it, and the Virtual Office on it. This work is not done
+manually in the owner chat; it is dispatched to Foundry.
+
+Constraints that apply to this work:
+- Never kill or restart opencode server pid 771209 (owner session live on
+  127.0.0.1:4099).
+- Keep changes reversible.
+- Evidence before action.
+- Permissions are auto-allow now; no approval prompt is expected.
+
+### Standing rule
+
+IT operations of this server are Foundry's responsibility; the owner chat is
+not the execution channel for them.
