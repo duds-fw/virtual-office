@@ -265,6 +265,26 @@ function freshUsage() {
     check('a single exhausted role does not freeze the office', single.allowed === true, JSON.stringify(single));
   }
 
+  console.log('--- a liveness check measures silence, not age ---');
+  {
+    const NOW = 1_700_000_000_000;
+    const DEADLINE = 5 * 60 * 1000;
+    const lastActivityAt = office.lastActivityAt;
+    const isSilentSince = office.isSilentSince;
+    const ownsRule = typeof lastActivityAt === 'function' && typeof isSilentSince === 'function';
+    check('the office owns the silence rule', ownsRule);
+    if (ownsRule) {
+      const moving = lastActivityAt({ time: { created: NOW - 3_600_000, updated: NOW - 1000 } });
+      const stopped = lastActivityAt({ time: { created: NOW - 3_600_000, updated: NOW - 3_600_000 } });
+      check('activity wins over age', moving === NOW - 1000, String(moving));
+      check('an old run that is still moving is not silent', isSilentSince(moving, NOW, DEADLINE) === false);
+      check('a run that stopped moving is silent', isSilentSince(stopped, NOW, DEADLINE) === true);
+      check('a row with no activity falls back to its creation time', lastActivityAt({ time: { created: 42 } }) === 42);
+      check('a flat row is read too', lastActivityAt({ updated: 7, created: 1 }) === 7);
+      check('a run that could not be read is never interrupted', isSilentSince(lastActivityAt(null), NOW, DEADLINE) === false);
+    }
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail === 0 ? 0 : 1);
 })();

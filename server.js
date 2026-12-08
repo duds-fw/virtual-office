@@ -2854,23 +2854,25 @@ async function recoverStuckAutopilot() {
   if (!sessionID) return { interrupted: false };
   try {
     const msgs = await sessionMessages(sessionID, 6);
+    const waiting = msgs.some((m) => (Array.isArray(m.content) ? m.content : [])
+      .some((p) => p && p.type === 'tool' && p.state && p.state.status === 'running'));
+    if (!waiting) return { interrupted: false };
     const now = Date.now();
     const idleMs = (AUTONOMY.staleSessionMinutes || 10) * 60 * 1000;
-    for (const m of msgs) {
-      const parts = Array.isArray(m.content) ? m.content : [];
-      const waiting = parts.some((p) => p && p.type === 'tool' && p.state && p.state.status === 'running');
-      if (!waiting) continue;
-      const created = (m.time && m.time.created) || 0;
-      if (!created || now - created <= idleMs) continue;
-      await runOpenCode(['api', 'session.interrupt', '--param', `sessionID=${sessionID}`]);
-      console.log('[autonomy] interrupted a stuck autopilot step');
-      journal.append(journal.EVENT.SESSION_INTERRUPTED, {
-        who: 'Orchestrator',
-        text: 'interrupted a stuck autopilot step — the session was waiting on a result that never came',
-        sessionID,
-      });
-      return { interrupted: true };
+    // The deadline is measured against the session's last activity, not against
+    // the age of the step that is waiting: an autopilot session that is still
+    // moving has not stuck, and interrupting it kills the tick's own work.
+    if (!isSilentSince(lastActivityAt(await sessionRow(sessionID)), now, idleMs)) {
+      return { interrupted: false };
     }
+    await runOpenCode(['api', 'session.interrupt', '--param', `sessionID=${sessionID}`]);
+    console.log('[autonomy] interrupted a stuck autopilot step');
+    journal.append(journal.EVENT.SESSION_INTERRUPTED, {
+      who: 'Orchestrator',
+      text: 'interrupted a stuck autopilot step — the session was waiting on a result that never came',
+      sessionID,
+    });
+    return { interrupted: true };
   } catch (e) {
     console.error('[autonomy] stuck-step check failed:', e.message);
   }
@@ -2905,6 +2907,24 @@ function lastActivityAt(session) {
   return Math.max(updated, created);
 }
 
+/**
+ * The one question both recoveries ask: has this stopped moving?
+ *
+ * A run whose last activity cannot be read is never interrupted: a read that
+ * failed says nothing about the run, and an interruption nobody can justify
+ * costs a delivery.
+ */
+function isSilentSince(lastActivity, now, deadlineMs) {
+  return Boolean(lastActivity) && now - lastActivity > deadlineMs;
+}
+
+/** One session as the runtime reports it. A failed read throws, so no caller acts on it. */
+async function sessionRow(sessionID) {
+  const parsed = JSON.parse(await runOpenCode(['api', 'session.get', '--param', `sessionID=${sessionID}`]));
+  const row = parsed && parsed.data ? parsed.data : (parsed && parsed.id ? parsed : null);
+  return row && row.id ? row : null;
+}
+
 async function recoverStalledDelegations() {
   const parentID = autopilotSessionID();
   if (!parentID) return { interrupted: 0 };
@@ -2925,8 +2945,7 @@ async function recoverStalledDelegations() {
       // The deadline is measured against the delegation's last activity, not
       // against its creation: a delegate that is still working when the
       // deadline passes has not stalled, and interrupting it kills live work.
-      const lastActivity = lastActivityAt(s);
-      if (!lastActivity || now - lastActivity <= deadline) continue;
+      if (!isSilentSince(lastActivityAt(s), now, deadline)) continue;
       await runOpenCode(['api', 'session.interrupt', '--param', `sessionID=${s.id}`]);
       interruptedDelegations.add(s.id);
       interrupted += 1;
@@ -4668,6 +4687,8 @@ module.exports = {
   stuckSubagents,
   reapStaleGoalRuns,
   recoverStalledDelegations,
+  lastActivityAt,
+  isSilentSince,
   loadState,
   providerVerdict,
   errorOf,
