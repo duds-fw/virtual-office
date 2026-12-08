@@ -16,7 +16,7 @@ Cancelled: reachable from registered/triaged/planning/delivering/acceptance; ter
 
 ## Key roles involved per stage (from ROSTER / PHASE_ROLE / design)
 
-ROSTER is built from CAPABILITIES (tech office staffs 17 roles + 2 managers); managers (`orchestrator_lead`, `hermes_dispatcher`) are not staffable for task ownership. Phase/role eligibility follows roster phases + matrix role.
+ROSTER is built from CAPABILITIES (tech office staffs 15 roles + 2 managers: `orchestrator_lead`, `hermes_dispatcher`); managers are not staffable for task ownership. Phase/role eligibility follows roster phases + matrix role.
 
 RACI (design §2 summary): Registration R/A Owner (C PO, I Orchestrator). Triage R/A PO (C Orchestrator, QA, I Owner). Planning R Orchestrator, A PO (C delivery roles, I Owner). Delivery R phase-matched, A PO (C QA, NetSec, DevOps/SRE, I Orchestrator). Acceptance verify: R QA, A PO (C NetSec, DevOps/SRE). Acceptance ratify: R PO, A Owner. Done R/A Orchestrator (C PO, I Owner). Cross-project timeline: A/R Orchestrator (C POs, I Owner).
 
@@ -39,7 +39,5 @@ Approval gates (enforced on advance/accept/phase patch): `design_approval` guard
 
 ## Gaps/notes (reviewed by researcher)
 
-- Roster count is overstated: `DEFAULT_ROSTER` has 17 capabilities total (15 staffable + 2 managers: `orchestrator_lead`, `hermes_dispatcher`), not "17 roles + 2 managers" (`agency.js:275-296`, `:337-340`).
-- Task status vocabulary is seven (`backlog, ready, in_progress, review, blocked, done, cancelled`; `agency.js:402`); only three review-lane edges are guarded (`STATUS_TRANSITIONS`, `agency.js:428-432`), and all other status writes are accepted from any authenticated caller (`agency.js:2287`).
-- The `verify` route (`server.js:3808-3814`) checks no acting role, so the same role may verify a criterion and accept the project — a documented "not enforced" gap.
-- The `security_signoff` gate carries no recoverability attestation in code (`approveGate`, `agency.js:2394-2454`); the DevOps/SRE recoverability check exists only as a standing rule in `AGENTS.md`.
+- Task status vocabulary is seven (`backlog, ready, in_progress, review, blocked, done, cancelled`; `agency.js:433`); only three review-lane edges are guarded (`STATUS_TRANSITIONS`, `agency.js:459-463`), and writes to the remaining statuses are governed by the `STATUS_AUTHORITY` table (`agency.js:2431-2437`) rather than being open to any caller.
+- The `security_signoff` gate carries no recoverability attestation in code (`approveGate`, `agency.js:2682-2742`); the DevOps/SRE recoverability check exists only as a standing rule in `AGENTS.md`.
