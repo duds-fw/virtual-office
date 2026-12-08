@@ -36,3 +36,10 @@ Approval gates (enforced on advance/accept/phase patch): `design_approval` guard
 8. **Capacity & resourcing constraints:** Tasks need valid role/phase eligibility and estimate; assignment respects capacity (role/token/budget rules apply). Orchestrator owns cross-project sequencing (P9).
 9. **Gated delivery phases:** Design approval before Development; security sign-off before Deployment; unsigned gates block advance/accept paths as enforced.
 10. **Traceability & integrity:** Project↔sprint↔task links enforced (P5 context), metrics scoped to project (P6), and status/transition rules prevent bypassing acceptance/closure rules (e.g. cannot close done from outside allowed paths).
+
+## Gaps/notes (reviewed by researcher)
+
+- Roster count is overstated: `DEFAULT_ROSTER` has 17 capabilities total (15 staffable + 2 managers: `orchestrator_lead`, `hermes_dispatcher`), not "17 roles + 2 managers" (`agency.js:275-296`, `:337-340`).
+- Task status vocabulary is seven (`backlog, ready, in_progress, review, blocked, done, cancelled`; `agency.js:402`); only three review-lane edges are guarded (`STATUS_TRANSITIONS`, `agency.js:428-432`), and all other status writes are accepted from any authenticated caller (`agency.js:2287`).
+- The `verify` route (`server.js:3808-3814`) checks no acting role, so the same role may verify a criterion and accept the project — a documented "not enforced" gap.
+- The `security_signoff` gate carries no recoverability attestation in code (`approveGate`, `agency.js:2394-2454`); the DevOps/SRE recoverability check exists only as a standing rule in `AGENTS.md`.
