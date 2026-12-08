@@ -2586,28 +2586,65 @@ async function reapStuckSubagents() {
  * result, and every later tick is accepted and does nothing. A stuck session
  * is recoverable — interrupt it and the next tick works again.
  */
+/**
+ * When a session last showed life.
+ *
+ * A liveness check measures silence, not age: a run that is still moving when
+ * the deadline passes has not stalled, and interrupting it kills live work —
+ * the office lost a delegate's board writes that way. The run reaper reads the
+ * same signal (`time.updated`); the creation time is the fallback for a row
+ * that carries no activity at all.
+ */
+function lastActivityAt(session) {
+  if (!session) return 0;
+  const time = session.time || {};
+  const updated = Number(time.updated || session.updated || 0) || 0;
+  const created = Number(time.created || session.created || 0) || 0;
+  return Math.max(updated, created);
+}
+
+/**
+ * The one question both recoveries ask: has this stopped moving?
+ *
+ * A run whose last activity cannot be read is never interrupted: a read that
+ * failed says nothing about the run, and an interruption nobody can justify
+ * costs a delivery.
+ */
+function isSilentSince(lastActivity, now, deadlineMs) {
+  return Boolean(lastActivity) && now - lastActivity > deadlineMs;
+}
+
+/** One session as the runtime reports it. A failed read throws, so no caller acts on it. */
+async function sessionRow(sessionID) {
+  const parsed = JSON.parse(await runOpenCode(['api', 'session.get', '--param', `sessionID=${sessionID}`]));
+  const row = parsed && parsed.data ? parsed.data : (parsed && parsed.id ? parsed : null);
+  return row && row.id ? row : null;
+}
+
 async function recoverStuckAutopilot() {
   const sessionID = autopilotSessionID();
   if (!sessionID) return { interrupted: false };
   try {
     const msgs = await sessionMessages(sessionID, 6);
+    const waiting = msgs.some((m) => (Array.isArray(m.content) ? m.content : [])
+      .some((p) => p && p.type === 'tool' && p.state && p.state.status === 'running'));
+    if (!waiting) return { interrupted: false };
     const now = Date.now();
     const idleMs = (AUTONOMY.staleSessionMinutes || 10) * 60 * 1000;
-    for (const m of msgs) {
-      const parts = Array.isArray(m.content) ? m.content : [];
-      const waiting = parts.some((p) => p && p.type === 'tool' && p.state && p.state.status === 'running');
-      if (!waiting) continue;
-      const created = (m.time && m.time.created) || 0;
-      if (!created || now - created <= idleMs) continue;
-      await runOpenCode(['api', 'session.interrupt', '--param', `sessionID=${sessionID}`]);
-      console.log('[autonomy] interrupted a stuck autopilot step');
-      journal.append(journal.EVENT.SESSION_INTERRUPTED, {
-        who: 'Orchestrator',
-        text: 'interrupted a stuck autopilot step — the session was waiting on a result that never came',
-        sessionID,
-      });
-      return { interrupted: true };
+    // The deadline is measured against the session's last activity, not against
+    // the age of the step that is waiting: an autopilot session that is still
+    // moving has not stuck, and interrupting it kills the tick's own work.
+    if (!isSilentSince(lastActivityAt(await sessionRow(sessionID)), now, idleMs)) {
+      return { interrupted: false };
     }
+    await runOpenCode(['api', 'session.interrupt', '--param', `sessionID=${sessionID}`]);
+    console.log('[autonomy] interrupted a stuck autopilot step');
+    journal.append(journal.EVENT.SESSION_INTERRUPTED, {
+      who: 'Orchestrator',
+      text: 'interrupted a stuck autopilot step — the session was waiting on a result that never came',
+      sessionID,
+    });
+    return { interrupted: true };
   } catch (e) {
     console.error('[autonomy] stuck-step check failed:', e.message);
   }
@@ -2638,8 +2675,10 @@ async function recoverStalledDelegations() {
       if (s.parentID !== parentID) continue;   // this office's delegations only
       if (s.outcome) continue;                 // it reported back
       if (interruptedDelegations.has(s.id)) continue;  // already released once
-      const created = (s.time && s.time.created) || 0;
-      if (!created || now - created <= deadline) continue;
+      // The deadline is measured against the delegation's last activity, not
+      // against its creation: a delegate that is still working when the
+      // deadline passes has not stalled, and interrupting it kills live work.
+      if (!isSilentSince(lastActivityAt(s), now, deadline)) continue;
       await runOpenCode(['api', 'session.interrupt', '--param', `sessionID=${s.id}`]);
       interruptedDelegations.add(s.id);
       interrupted += 1;
@@ -4215,6 +4254,8 @@ module.exports = {
   noteBudgetExhausted,
   noteProviderHealth,
   noteSubagents,
+  lastActivityAt,
+  isSilentSince,
   providerVerdict,
   errorOf,
   authenticateRequest,
