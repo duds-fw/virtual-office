@@ -90,7 +90,7 @@ function main() {
     candidates: 0,
     orphans: 0,
     reaped: 0,
-    skipped: 0,
+    kept: 0,
     errors: 0,
     mode: MODE,
   };
@@ -170,22 +170,22 @@ function main() {
 
     // self guard
     if (pid === process.pid) {
-      summary.skipped++;
-      log(`SKIP pid ${pid}: self`);
+      summary.kept++;
+      log(`KEEP pid ${pid}: self`);
       continue;
     }
 
     // protected pid guard
     if (pid === PROTECTED_PID) {
-      summary.skipped++;
-      log(`SKIP pid ${pid}: protected pid ${PROTECTED_PID}`);
+      summary.kept++;
+      log(`KEEP pid ${pid}: protected pid ${PROTECTED_PID}`);
       continue;
     }
 
     // ancestor / live-session protection
     if (protectedByAncestor(pid)) {
-      summary.skipped++;
-      log(`SKIP pid ${pid}: protected (ancestor is live opencode/771209) cmdline=${v.args.join(' ')}`);
+      summary.kept++;
+      log(`KEEP pid ${pid}: protected (ancestor is live opencode/771209) cmdline=${v.args.join(' ')}`);
       continue;
     }
 
@@ -197,20 +197,20 @@ function main() {
     if (ppid !== null && ppid !== undefined) {
       const pv = info.get(ppid);
       if (pv && pv.args && isOpencodeProcess(pv.args)) {
-        summary.skipped++;
-        log(`SKIP pid ${pid}: parent is live opencode process (ppid ${ppid})`);
+        summary.kept++;
+        log(`KEEP pid ${pid}: parent is live opencode process (ppid ${ppid})`);
         continue;
       }
       if (opencodeServerPids.has(ppid)) {
-        summary.skipped++;
-        log(`SKIP pid ${pid}: parent is live opencode server (ppid ${ppid})`);
+        summary.kept++;
+        log(`KEEP pid ${pid}: parent is live opencode server (ppid ${ppid})`);
         continue;
       }
     }
 
     if (!orphan) {
-      summary.skipped++;
-      log(`SKIP pid ${pid}: not orphan (parent alive, ppid ${ppid})`);
+      summary.kept++;
+      log(`KEEP pid ${pid}: not orphan (parent alive, ppid ${ppid})`);
       continue;
     }
 
