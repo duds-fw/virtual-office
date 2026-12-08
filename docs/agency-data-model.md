@@ -26,6 +26,8 @@ Created via `createProject` (defaults: `name="Untitled project"`, `client="inter
 - `budgetHours` (number, default 480), `dueAt` (number|null, ms)
 - `triagedAt`, `acceptedAt`, `closedAt`, `createdAt` (number|null, ms)
 - `acceptedBy` (matrixRole|null), `ratified` (boolean) — set on `done` (`ratified` true if accepted by `client`)
+- `cancelReason` (string|null) — absent until the project is cancelled via the cancel route; records the reason given.
+- `legacyStatus` (string) — absent unless repaired by `migrateProject`; holds the status a record carried before migration (never discarded).
 - `handoff` (object|null, optional interoffice). If present: `{to, state, partnerProjectId, proposalMessageId, sentAt, deliveryMessageId, deliveredAt, decision, decidedAt, decidedBy, note, evidence, verdictSentAt, createdAt}`. `to ∈ {harbor}`. `state ∈ {requested,proposed,delivered,accepted,rework_requested,rejected}`.
 
 **`acceptanceCriteria[]` entry shape** (normalized by `project-pipeline.normaliseCriterion`; verdict fields written by `verifyCriterion`):
@@ -42,7 +44,7 @@ Created via `createProject` (defaults: `name="Untitled project"`, `client="inter
 }
 ```
 Notes:
-- `normaliseCriterion` resets verdict fields; caller-supplied `met` is ignored (checklist is a plan, verdict is separate).
+- `normaliseCriterion` resets verdict fields; caller-supplied `met` is ignored (checklist is a plan, verdict is separate). `verifiedAt` is not part of the normalised shape — it is absent until `verifyCriterion` writes it.
 - Checklist writes: `setAcceptanceCriteria` replaces after validation; `mergeAcceptanceCriteria` keeps verified entries and appends new ids; `writeAcceptanceCriteria` allowed only to acceptor roles (`product_owner_product_manager`, `client`, `orchestrator_lead`) else `acceptor_not_authorised`. Merge behavior: if caller omits `merge`, merges when any criterion already has `verifiedAt`, else replaces (replacement clears verdicts).
 - `verifyCriterion(projectId, criterionId, met, evidence, opts)`: requires authenticated `opts.caller`; cannot verify after project `done`; if `met===true` requires non-empty `evidence` (≤2000 chars); optional `opts.metBy` must reference only this project’s tasks. On verify sets `met`, `evidence`, `metBy`, `verifiedAt`, `verifiedBy` (from caller id/kind), `verifiedRole`. Re-verifying a met+verified criterion as met again is frozen (`criterion_frozen`). Clearing to unmet resets verification fields.
 - Leaving `acceptance` back to `planning` clears verdicts (`met=false`, `evidence=null`, `verifiedAt/By/Role` cleared). (`agency.js`)
@@ -55,7 +57,7 @@ Created via `createSprint({projectId, name, goal, days})`. Defaults: `name="Spri
 - `name`, `goal` (string)
 - `startDate`, `endDate` (number, ms)
 - `status`: `active | completed`
-- `createdAt` (ms), `completedAt` (ms|null), `closedReason` (string|null, set on explicit/auto close)
+- `createdAt` (ms), `completedAt` (ms|null, absent until closed), `closedReason` (string|null, absent until closed; set on explicit/auto close)
 
 Rules (P1/P1b): cannot create a sprint for a project in `registered`/`triaged` or for `done`/`cancelled` projects (`illegal_project_transition`). Opening a new sprint for the same project completes any prior active sprint. `closeSprint` sets `completed` (requires `active`). When a project moves to `done`/`cancelled`, active sprints are closed with reason referencing the project. (`agency.js`)
 
@@ -75,12 +77,12 @@ Created via `createTask(...)` (engine). Key behaviors: project must exist; `phas
 - `acceptanceStatus` (enum): `pending | accepted | changes_requested`
 - `attachments[]` (object[]): `{ kind, name, summary, at }`, max 8; `kind ∈ {screenshot,file}`; `name` matches `^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$`; `summary` ≤ 280 chars.
 - `createdAt`, `startedAt`, `completedAt`, `dueAt` (number|null, ms). `dueAt` set from sprint end when created with a sprint.
-- `defect` (boolean), `defectAt` (ms) — set when sent back via changes-request flow.
+- `defect` (boolean), `defectAt` (ms) — absent until written; set when the review lane sends the work back (sticky; not cleared by later acceptance).
 - `decisionId` (string|null) — set if a decision is raised for the task.
 - `trelloCardId`, `trelloBoardId`, `slackChannel` (optional integration fields).
 
 **Deliverable (`task.deliverable`)**
-- Set via `updateTask` patch (validated). `kind` required (non-empty string). `summary` required before closing done in final phase (P3). If `kind === 'code'`, `ref` (commit SHA or resolvable ref) is required and must resolve. Stored as `{kind, summary, ref|null, url|null, at}` (timestamp set on write).
+- Set via `updateTask` patch (validated). `kind` required (non-empty string). `summary` required before closing done in final phase (P3). If `kind === 'code'`, `ref` (commit SHA or resolvable ref) is required and must resolve. Stored as `{kind, summary, ref|null, url|null, at}` (timestamp set on write). A deliverable backfilled by `migrateTask` for a task closed before the field existed additionally carries `migrated: true`.
 - `advanceTask` (to final `Operations` phase): requires deliverable with non-empty `summary`; for `code` requires non-empty `ref` and resolvable ref; then sets `status='done'`, `completedAt`, backfills `startedAt` if missing, clears `blockedReason`, resolves escalations.
 
 **Gates/approval (relevant fields)**
