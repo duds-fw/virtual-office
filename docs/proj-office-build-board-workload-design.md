@@ -63,6 +63,7 @@
 ## 3. Workload panel specifics
 
 - **Which rows:** every `m.agents` entry with `manager === false` (L1311). Managers stay in the Leadership panel (app.js L1436).
+- **Within a department group:** rows sort by `loadHours / capacityHours` descending, then `name` ascending (app.js L1359–1363). The group order itself follows `state.vocab.departments` (§2.2).
 - **Per-role load and capacity:** `a.loadHours` / `a.capacityHours` come from the engine's roster row (`agency.js` L2821 → `workload(today)`) and are carried by the model (model.js L400–401). `m.agents[].utilization` is clamped to 0–1 (model.js L402), so over-capacity is detected from the raw numbers (`loadHours > capacityHours`), never from `utilization`.
 - **Units:** hours as whole numbers (`num(v, 0)`), the percentage as a whole number (`pctLabel` = `Math.round`, app.js L112), tokens as whole numbers. No decimal point on any of them.
 - **Tone rule** — `capacityTone(load, cap)` (L1151–1160): `cap === 0` → no tone and no bar; `load > cap` → `tone-danger`; `ratio > 0.95` → `tone-danger`; `ratio >= 0.7` → `tone-amber`; below → the default cyan→green fill (app.css L350–353). Because `ratio > 0.95` includes `1.0`, a row loaded to **exactly** its capacity renders danger, not amber — the comment inside the function (L1148–1149) says the opposite (§7 D2).
