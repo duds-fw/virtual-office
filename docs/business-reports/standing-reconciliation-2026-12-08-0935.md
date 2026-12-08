@@ -1,0 +1,3 @@
+Standing reconciliation 2026-12-08 09:35 (snapshot facts):
+
+Cash 1,049,229.42 + net -139,200.70 = NAV 910,028.72, consistent with capital 1,000,000 + realized PnL -80,532.42 - fees 9,438.86. Open positions 1 matches positions[] (GLD short 0.021799 @6,385,572.37 = 139,200.70 = gross/committedNotional). Orders: 30, all filled; 30 fills; order ids match fills. Mismatch: within the snapshot window GLD orders net +0.000664 units (long) vs reported GLD short 0.021799 units; XOM nets -0.045813 units with no open XOM position (likely earlier orders outside window).
