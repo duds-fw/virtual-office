@@ -1190,19 +1190,20 @@ async function postStandupThread(record) {
 
   const results = [];
   for (const a of active) {
-    const identity = STANDUP_ROLE_IDENTITY[a.role] || { identity: a.name || a.role, emoji: ':bust_in_silhouette:' };
-    if (already.has(identity.identity)) { results.push({ role: a.role, skipped: 'already_posted' }); continue; }
+    const roleKey = a.role || a.matrixRole || a.agentId || '';
+    const identity = STANDUP_ROLE_IDENTITY[roleKey] || STANDUP_ROLE_IDENTITY[a.agentId] || { identity: a.name || roleKey || 'Role', emoji: ':bust_in_silhouette:' };
+    if (already.has(identity.identity)) { results.push({ role: roleKey, name: identity.identity, skipped: 'already_posted' }); continue; }
     try {
       const res = await ecosystemSlack.post({ text: `*${identity.identity}* — ${standupRoleText(a)}`, threadTs, identity });
       if (!res || !res.ok) {
-        console.error('[agency] standup reply failed:', a.role, res && (res.error || res.code));
-        results.push({ role: a.role, ok: false, error: res && (res.error || res.code) });
+        console.error('[agency] standup reply failed:', identity.identity, res && (res.error || res.code));
+        results.push({ role: roleKey, name: identity.identity, ok: false, error: res && (res.error || res.code) });
       } else {
-        results.push({ role: a.role, ok: true, ts: res.ts });
+        results.push({ role: roleKey, name: identity.identity, ok: true, ts: res.ts });
       }
     } catch (e) {
-      console.error('[agency] standup reply failed:', a.role, e.message);
-      results.push({ role: a.role, ok: false, error: e.message });
+      console.error('[agency] standup reply failed:', identity.identity, e.message);
+      results.push({ role: roleKey, name: identity.identity, ok: false, error: e.message });
     }
   }
   return { ok: true, threadTs, openerPosted, replies: results };
