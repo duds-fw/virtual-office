@@ -289,6 +289,12 @@ const CAPABILITIES = {
   iti:    { matrixRole: 'it_infrastructure',             name: 'IT Infra',       title: 'IT Infrastructure',    subagent: 'devops',          capacityHours: 24, phases: ['Deployment', 'Operations'] },
   dba:    { matrixRole: 'database_administrator',        name: 'DBA',            title: 'Database Admin',       subagent: 'devops',          capacityHours: 20, phases: ['Deployment', 'Operations'] },
   sd:     { matrixRole: 'it_support_service_desk',       name: 'Service Desk',   title: 'IT Support',           subagent: 'researcher',      capacityHours: 24, phases: ['Operations'] },
+  // Governance / portfolio roles (Foundry). Owner-approved 2026-12-10 (D11).
+  // They do not approve gates and do not accept delivered work.
+  cp:     { matrixRole: 'corporate_planning',             name: 'Corp Planning',  title: 'Corporate Planning',    subagent: 'researcher',      capacityHours: 24, phases: ['Planning', 'Analysis'] },
+  ea:     { matrixRole: 'enterprise_architecture',       name: 'Enterprise Arch', title: 'Enterprise Architecture', subagent: 'researcher',   capacityHours: 24, phases: ['Planning', 'Analysis', 'Design', 'Review'] },
+  ga:     { matrixRole: 'governance_audit',               name: 'Governance & Audit', title: 'Governance & Audit', subagent: 'tester',          capacityHours: 24, phases: ['Review', 'Operations'] },
+  pmo:    { matrixRole: 'product_owner_myoo_rnd',         name: 'PO Myoo (R&D)',  title: 'Product Owner — Myoo (R&D)', subagent: 'researcher', capacityHours: 24, phases: ['Planning', 'Analysis'] },
   // Capabilities a trading company staffs. The tech office does not.
   // The order here is the order the roster is built in, so a company reads
   // the same way in the engine, in its org chart and in its guidelines:
@@ -305,7 +311,7 @@ const CAPABILITIES = {
  * A site without a profile staffs exactly these.
  */
 const DEFAULT_ROSTER = [
-  'orch', 'hermes', 'po', 'be', 'da', 'ux', 'se', 'de', 'aie', 'qa',
+  'orch', 'hermes', 'po', 'cp', 'ea', 'ga', 'pmo', 'be', 'da', 'ux', 'se', 'de', 'aie', 'qa',
   'ns', 'soc', 'dso', 'ce', 'iti', 'dba', 'sd',
 ];
 

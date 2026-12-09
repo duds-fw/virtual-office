@@ -802,3 +802,16 @@ Constraints that apply to this work:
 
 IT operations of this server are Foundry's responsibility; the owner chat is
 not the execution channel for them.
+
+## D14 — Foundry adds four governance/portfolio roles (2026-12-10) → **Add roles; no gate/acceptance authority.**
+
+**Owner decision (2026-12-10).** Foundry adds four roster roles to own planning, architecture, governance/audit, and Myoo R&D:
+
+1. **Corporate Planning** (`corporate_planning`, `cp`) — vision/mission, business projection per product line (Foundry, Harbor IT service, Myoo R&D), portfolio prioritisation, accept/refuse project recommendations. Phases: Planning, Analysis. Subagent: `researcher`. Capacity 24h/sprint.
+2. **Enterprise Architecture** (`enterprise_architecture`, `ea`) — current/target architecture, ADR register, standards catalogue (ISO/IEC 25010, TOGAF ADM, ISO/IEC 42010), consolidation roadmap, conformance review. Phases: Planning, Analysis, Design, Review. Subagent: `researcher`. Capacity 24h/sprint.
+3. **Governance & Audit** (`governance_audit`, `ga`) — policy register, gate evidence, SOP audit cycle, drift control (D8.2), independent from delivery. Phases: Review, Operations. Subagent: `tester`. Capacity 24h/sprint.
+4. **Product Owner — Myoo (R&D)** (`product_owner_myoo_rnd`, `pmo`) — Myoo R&D charter/roadmap/experiment registry/stage gates; aligns with existing `/home/myoo/project-cnl` artefacts; read-only to Myoo data. Phases: Planning, Analysis. Subagent: `researcher`. Capacity 24h/sprint.
+
+**Authority boundaries (binding):** none may approve existing gates (`design_approval`, `security_signoff`); none may accept delivered work (PO accepts, owner ratifies per D7.2/D10); Enterprise Architecture may refuse non-conforming design but does not own delivery; Governance & Audit may block on missing evidence but does not direct operations; Corporate Planning prepares ratification, owner ratifies.
+
+**Implementation evidence:** `agency.js` CAPABILITIES/DEFAULT_ROSTER updated; `docs/role-guidelines.md` charters added; artefacts `docs/vision-mission-foundry.md`, `docs/architecture-current-and-target.md`, `docs/adr-register.md`, `docs/standards-catalogue.md`, `docs/policy-register.md`, `docs/myoo-rnd-stage-gates.md`. Foundry restart required for roster load; Harbor/opencode/Myoo data untouched.
