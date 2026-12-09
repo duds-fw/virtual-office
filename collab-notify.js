@@ -88,19 +88,26 @@ const ROLE_IDENTITY = {
   ai_engineer: { name: 'AI Engineer', emoji: ':brain:' },
 };
 
-async function slackPost(channel, text, role) {
+async function slackPost(channel, text, identity, threadTs) {
   const { slackToken } = creds();
-  if (!slackToken) return;
+  if (!slackToken) return { ok: false, error: 'no_slack_token' };
   const payload = { channel, text };
-  const ident = role ? ROLE_IDENTITY[role] : null;
+  const ident = identity && typeof identity === 'object' ? identity : (identity ? ROLE_IDENTITY[identity] : null);
   if (ident) { payload.username = ident.name; payload.icon_emoji = ident.emoji; }
+  if (threadTs) payload.thread_ts = threadTs;
   try {
-    await fetch('https://slack.com/api/chat.postMessage', {
+    const r = await fetch('https://slack.com/api/chat.postMessage', {
       method: 'POST',
       headers: { Authorization: `Bearer ${slackToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-  } catch (e) { console.error('[collab-notify] slack post failed:', e.message); }
+    const body = await r.json().catch(() => ({}));
+    if (!body.ok) {
+      console.error('[collab-notify] slack post failed:', body.error || 'unknown');
+      return { ok: false, error: body.error || 'unknown' };
+    }
+    return { ok: true, ts: body.ts };
+  } catch (e) { console.error('[collab-notify] slack post failed:', e.message); return { ok: false, error: e.message }; }
 }
 
 async function resolveChannel(name) {
@@ -162,25 +169,127 @@ function shortList(items, max) {
  * against capacity. Idle roles say so, so an empty line means "reported
  * nothing", never "did not report".
  */
+function activeStandupAgents(standup) {
+  return (standup.agents || []).filter((a) => (a.done && a.done.length) || (a.inProgress && a.inProgress.length) || (a.blockers && a.blockers.length));
+}
+
+function standupRoleText(a) {
+  const parts = [];
+  if (a.done.length) parts.push(`done: ${shortList(a.done, 3)}`);
+  if (a.inProgress.length) parts.push(`doing: ${shortList(a.inProgress, 3)}`);
+  if (a.blockers.length) parts.push(`blocked: ${shortList(a.blockers.map((b) => b.title), 3)}`);
+  parts.push(`${a.loadHours || 0}/${a.capacityHours || 0}h`);
+  return parts.join(' | ');
+}
+
+function standupOpenerText(standup, activeCount, idleCount) {
+  return [
+    `:clipboard: *Daily standup ${standup.date}* (led by Orchestrator)`,
+    `done: ${standup.totals.done} · in progress: ${standup.totals.inProgress} · blockers: ${standup.totals.blockers}`,
+    `Reporting: ${activeCount} role(s) with updates. Idle (no report): ${idleCount}.`,
+    `Please post your update in this thread.`,
+  ].join('\n');
+}
+
+async function findStandupThread(channel, date, slackToken) {
+  // Look back through recent channel history for today's opener so a restart
+  // does not duplicate the thread. The opener is the bot-authored root message
+  // carrying the standup marker for this date.
+  const marker = `Daily standup ${date}`;
+  let cursor = null;
+  for (let page = 0; page < 5; page += 1) {
+    const url = new URL('https://slack.com/api/conversations.history');
+    url.searchParams.set('channel', channel);
+    url.searchParams.set('limit', '200');
+    if (cursor) url.searchParams.set('cursor', cursor);
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${slackToken}` } });
+    const body = await r.json().catch(() => ({}));
+    if (!body.ok) return { ok: false, error: body.error || 'history_failed' };
+    const hit = (body.messages || []).find((m) => !m.thread_ts && typeof m.text === 'string' && m.text.includes(marker));
+    if (hit) return { ok: true, ts: hit.ts };
+    if (!body.has_more || !body.response_metadata?.next_cursor) break;
+    cursor = body.response_metadata.next_cursor;
+  }
+  return { ok: true, ts: null };
+}
+
+async function threadReplyUsers(channel, threadTs, slackToken) {
+  const users = new Set();
+  let cursor = null;
+  for (let page = 0; page < 10; page += 1) {
+    const url = new URL('https://slack.com/api/conversations.replies');
+    url.searchParams.set('channel', channel);
+    url.searchParams.set('ts', threadTs);
+    url.searchParams.set('limit', '200');
+    if (cursor) url.searchParams.set('cursor', cursor);
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${slackToken}` } });
+    const body = await r.json().catch(() => ({}));
+    if (!body.ok) return { ok: false, error: body.error || 'replies_failed', users };
+    for (const m of (body.messages || [])) {
+      if (m.ts === threadTs) continue; // opener
+      if (m.username) users.add(String(m.username));
+    }
+    if (!body.has_more || !body.response_metadata?.next_cursor) break;
+    cursor = body.response_metadata.next_cursor;
+  }
+  return { ok: true, users };
+}
+
+/**
+ * Post the day's standup as a thread led by the office lead.
+ *
+ * One opener per day per office (lead identity) with totals + idle count, then
+ * one reply per role that has entries, each posted as that role's identity.
+ * Idempotent: re-running for the same date (including after restart) adds
+ * nothing. A reply failure is logged but never blocks the opener/other replies.
+ */
 async function notifyStandup(standup, officeId) {
-  if (!standup || !IS_THE_OFFICE) return;
+  if (!standup || !IS_THE_OFFICE) return { ok: false, reason: 'not_office_or_no_standup' };
+  const { slackToken } = creds();
+  if (!slackToken) return { ok: false, reason: 'no_slack_token' };
   const channelName = officeId === 'harbor' ? 'harbor' : 'foundry';
   const cid = await resolveChannel(channelName);
-  if (!cid) return;
-  const lines = [
-    `:clipboard: *Daily standup ${standup.date}*`,
-    `done: ${standup.totals.done} · in progress: ${standup.totals.inProgress} · blockers: ${standup.totals.blockers}`,
-  ];
-  for (const a of standup.agents) {
-    const parts = [];
-    if (a.done.length) parts.push(`done: ${shortList(a.done, 3)}`);
-    if (a.inProgress.length) parts.push(`doing: ${shortList(a.inProgress, 3)}`);
-    if (a.blockers.length) parts.push(`blocked: ${shortList(a.blockers.map((b) => b.title), 3)}`);
-    if (!parts.length) parts.push('idle');
-    parts.push(`${a.loadHours || 0}/${a.capacityHours || 0}h`);
-    lines.push(`• *${a.name}* — ${parts.join(' | ')}`);
+  if (!cid) return { ok: false, reason: 'channel_not_found' };
+
+  const active = activeStandupAgents(standup);
+  const idleCount = (standup.agents || []).length - active.length;
+  const lead = ROLE_IDENTITY.orchestrator_lead;
+
+  let threadTs = null;
+  const existing = await findStandupThread(cid, standup.date, slackToken);
+  if (!existing.ok) {
+    console.error('[collab-notify] standup thread lookup failed:', existing.error);
+  } else {
+    threadTs = existing.ts;
   }
-  await slackPost(cid, lines.join('\n'));
+
+  let openerPosted = false;
+  if (!threadTs) {
+    const opener = await slackPost(cid, standupOpenerText(standup, active.length, idleCount), lead);
+    if (!opener.ok) return { ok: false, reason: 'opener_failed', error: opener.error };
+    threadTs = opener.ts;
+    openerPosted = true;
+  }
+
+  // Determine which role identities already replied (restart/idempotency guard).
+  let already = new Set();
+  const replied = await threadReplyUsers(cid, threadTs, slackToken);
+  if (replied.ok) already = replied.users;
+  else console.error('[collab-notify] standup reply lookup failed:', replied.error);
+
+  const results = [];
+  for (const a of active) {
+    const ident = ROLE_IDENTITY[a.role] || { name: a.name || a.role, emoji: ':bust_in_silhouette:' };
+    if (already.has(ident.name)) { results.push({ role: a.role, skipped: 'already_posted' }); continue; }
+    const res = await slackPost(cid, `*${ident.name}* — ${standupRoleText(a)}`, ident, threadTs);
+    if (!res.ok) {
+      console.error('[collab-notify] standup reply failed:', a.role, res.error);
+      results.push({ role: a.role, ok: false, error: res.error });
+    } else {
+      results.push({ role: a.role, ok: true, ts: res.ts });
+    }
+  }
+  return { ok: true, date: standup.date, channel: channelName, threadTs, openerPosted, active: active.length, idle: idleCount, replies: results };
 }
 
 module.exports = { notifyTaskStatus, notifyStandup, creds };
