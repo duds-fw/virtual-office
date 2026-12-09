@@ -1,9 +1,7 @@
-# Standing thesis refresh — 2026-12-10 12:00
+# Standing Thesis Refresh — 2026-12-10 12:00
 
-Source: `/home/stocks/state/business-candidates.json` (2026-12-10, 1148 evaluated, 4 pass).
+**Scope:** `business-candidates.json` (40 candidates, 4 promoted / 0 validated / 18 research / 0 retired).
 
-## Strongest candidate now
-**IWM-mean_reversion-entry1-5-period10** (etfs, IWM, mean reversion, period=10/entry=1.5) is the strongest on risk-adjusted evidence: highest in-sample Sharpe 1.50 (Sortino 2.12) with the lowest max drawdown among passers (4.37%) and solid sample size (70 trades, 21 OOS). It passes every gate (OOS Sharpe 0.74, OOS trades 21). Runners-up: GLD-momentum-lookback30-threshold0 (Sharpe 1.24, 45% return but 13.9% DD) and XMRUSD-mean_reversion-entry2-period30 (Sharpe 1.09, 124% return but 23.6% DD, near the 25% DD ceiling). AAPL-trend-fast10-slow20 passes but is the weakest passer (Sharpe 1.07, 42 trades).
+**Strongest candidate now:** `IWM-mean_reversion-entry1-5-period10` (IWM, ETFs, mean reversion, period 10 / entry 1.5) is the best risk-adjusted candidate on the measured set: Sharpe 1.50, Sortino 2.12, total return 20.3% with max drawdown only 4.4% (lowest among top performers), 70 trades, hit rate 57%, profit factor 7.65 over 311 bars (2025-09-15 to 2026-12-08, OOS present). It offers the cleanest drawdown/return profile versus peers (AAPL-trend Sharpe 1.07/DD 12.4%, GLD-momentum Sharpe 1.24/DD 13.9%, XMRUSD-mean_reversion Sharpe 1.09/DD 23.6%).
 
-## Fact that would change the call
-If IWM OOS Sharpe decays below the 0.5 gate or its live/daily drawdown breaches ~5% (its historical max is 4.4%, leaving little room), demote it and promote GLD-momentum as the lead (higher return, still passes all gates) — or halt the mean-reversion sleeve if equity-ETF breadth mean-reversion fails across SPY/QQQ/IWM together.
+**Fact that would change the call:** A regime shift to persistent trending in small caps (IWM) that breaks mean-reversion entries — evidenced by a rising rolling drawdown above the ~5% historical max or a sustained hit-rate collapse below ~45% on out-of-sample bars — would invalidate the edge and favour the trend/momentum candidates (AAPL-trend or GLD-momentum) instead.

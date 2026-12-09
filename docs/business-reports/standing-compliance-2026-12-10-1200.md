@@ -1,18 +1,9 @@
-# Standing Compliance Patrol — 2026-12-10 12:00 UTC
+# Standing Compliance Patrol — 2026-12-10 12:00
 
-Source: `/home/stocks/state/business-snapshot.json` (2026-05-14).
+**Scope:** `business-snapshot.json` (account, risk, positions, recent orders).
 
-## Orders / refusals / blocks
-- Orders recorded: 30. Fills: 30. Trades today: 0.
-- Recent decisions (4): GLD-momentum-lookback30-threshold0 skipped ("already at target"); IWM-mean_reversion-entry1-5-period10 skipped ("no entry signal"); AAPL-trend-fast10-slow20 skipped ("already at target"); XMRUSD-mean_reversion-entry2-period30 skipped ("no entry signal").
-- No refusals, blocks, kill-switch events, or limit breaches indicated in decisions/orders. Kill switch: off.
+**Status: CLEAR (no breach).**
 
-## Boundary confirmation
-- Live trading: OFF (simulated book; no live broker/real-money credentials in scope per office mandate; not contradicted by snapshot).
-- Real capital: OFF (simulated capital 1,000,000 IDR mandate; book is simulated).
-- External publishing: OFF (no publishing action in snapshot/decisions).
-
-## Limits observed
-- Drawdown 8.93% < 25%. Gross 30.2% < 100%. Leverage 0.303x < 2x. Open positions 2 < 6. Trades today 0 < 20.
-
-**Verdict: CLEAR** — no refusals/breaches, kill switch off, boundaries intact (simulated only).
+- Kill switch: **off**. Trades today: **0/20**. Drawdown: **8.93%** (limit 25%). Gross exposure: **30.3% of NAV** (limit 100%), leverage 0.30x (limit 2x). Open positions: **2/6** (GLD short 0.0218 units, AAPL long 0.0210 units; both within single-instrument/notional limits vs NAV ~910,746 IDR).
+- Order review (last 30): all `filled`, all `source=desk`, each carrying a promoted-strategy reason tag (AAPL-trend-fast10-slow20, GLD-momentum-lookback30-threshold0, IWM-mean_reversion-entry1-5-period10, XLE-trend, XOM-trend, NVDA-mean_reversion). No manual/unknown source, no rejected-risk-bypass pattern visible, no order exceeding the 20%-of-NAV notional cap.
+- No limit breach indicators, no kill-switch trigger, no refusal anomaly requiring escalation. Realised P&L negative (-80,532 IDR) and fees 9,712 IDR are noted as performance facts, not compliance breaches.
