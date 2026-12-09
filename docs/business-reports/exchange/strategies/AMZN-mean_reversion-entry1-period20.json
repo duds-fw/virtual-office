@@ -1,0 +1,1 @@
+{"id": "AMZN-mean_reversion-entry1-period20", "name": "AMZN Mean Reversion 20/1", "market": "equities", "symbols": ["AMZN"], "type": "mean_reversion", "params": {"period": 20, "entry": 1}, "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-12-08.md"}
