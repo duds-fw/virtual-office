@@ -1,0 +1,3 @@
+# Standing thesis refresh — 2026-12-09 20:02
+
+The strongest candidate now is `IWM-mean_reversion-entry1-5-period10` (IWM ETF, mean-reversion, period 10, entry 1.5): it is one of four strategies passing all five gates (in-sample Sharpe 1.5026 against the 1.0 floor, max drawdown 0.0437 against the 0.25 ceiling, 70 trades with 21 out-of-sample, out-of-sample Sharpe 0.7372 against the 0.5 floor), and it leads the passers on in-sample Sharpe; the single fact that would change the call is its out-of-sample Sharpe printing below the 0.5 floor on a future refresh, since 0.7372 on 21 OOS trades is its thinnest margin among the checks. Simulated capital only — no live broker, no real money.
