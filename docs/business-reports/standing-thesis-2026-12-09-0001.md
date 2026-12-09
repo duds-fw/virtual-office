@@ -1,0 +1,9 @@
+# Standing thesis refresh (2026-12-09 00:01)
+
+Source: `/home/stocks/state/business-candidates.json` (generatedAt 1796830979116, evaluated 1148, menu 41).
+
+## Strongest candidate now (one paragraph)
+The clearest current candidate is **AAPL-trend-fast10-slow20** (equities, Nasdaq, trend fast10/slow20). It passes all criteria (`passes: true`): full-sample Sharpe 1.07 (>=1), max drawdown 0.124 (<=0.25), 42 trades (>=30), OOS Sharpe 1.39 (>=0.5), OOS trades 13 (>=10), with strong OOS return profile (OOS return ~9.47%, OOS max DD ~4.88%). It is already promoted and actively backing the open AAPL long in the book (snapshot shows `AAPL-trend-fast10-slow20` promoted). Among other passing candidates, **XMRUSD-mean_reversion-entry2-period30** also passes (Sharpe 1.09, DD ~0.236, OOS Sharpe 1.18, 84/31 trades) but carries higher turnover and prior demotion history in snapshots (remains promoted now); **IWM-mean_reversion-entry1-5-period10** passes but has weaker OOS Sharpe (0.737) and very high turnover; **GLD-momentum-lookback30-threshold0** passes with OOS Sharpe 0.70 and also prior demotion history on a variant. On balance, AAPL-trend-fast10-slow20 is the strongest, most stable-looking passing thesis right now given criteria strength and current live backing.
+
+## Fact that would change the call
+The call would change if a fresh remeasurement shows AAPL-trend-fast10-slow20 **fails any promotion gate** on updated data — specifically if **OOS Sharpe falls below 0.5**, **max drawdown exceeds 0.25**, **OOS trades drop below 10** (or total trades below 30), or if desk/risk evidence shows regime break (e.g. repeated refusals/orphan handling pressure, or a corroborated market-data anomaly affecting AAPL inputs) such that the strategy should be demoted/replaced by a better passing candidate (e.g. a refreshed XMRUSD/GLD/IWM recheck clearing all criteria with stronger risk-adjusted OOS) or by staying flat when signals degrade.
