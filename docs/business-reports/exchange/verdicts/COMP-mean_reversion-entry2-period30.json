@@ -1,0 +1,1 @@
+{"id": "COMP-mean_reversion-entry2-period30", "result": "fail", "validatedBy": "quality_assurance", "evidence": "/home/stocks/virtual-office/docs/business-reports/validation-2026-12-09.md", "notes": "In-sample Sharpe 0.8038 is below the 1.0 floor; fails promotion gate despite passing drawdown, trade count, and out-of-sample criteria."}
