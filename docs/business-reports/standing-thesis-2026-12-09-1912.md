@@ -1,0 +1,3 @@
+# Standing Thesis — 2026-12-09 19:12
+
+Strongest candidate now is **AAPL-trend-fast10-slow20** (trend, fast 10 / slow 20): it clears every gate with the highest out-of-sample Sharpe among passing candidates (1.39 on 13 OOS trades) and the tightest OOS drawdown (4.9%), against 1.07 in-sample Sharpe, 25.1% total return and 42 trades on 311 bars (2025-09-15 → 2026-12-08). The call flips on sample depth: its OOS edge rests on only 13 trades, so if the next intake's OOS window shrinks those trades below the 10-trade floor or drags OOS Sharpe under 0.5, XMRUSD-mean_reversion-entry2-period30 (OOS Sharpe 1.18 on 31 trades, 37.9% OOS return) becomes the strongest, trading AAPL's cleaner drawdown for XMRUSD's deeper, higher-return evidence.
