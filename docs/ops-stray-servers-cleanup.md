@@ -2,48 +2,40 @@
 
 ## Evidence
 
-- Frozen/stray office server pids listed by task: 6041/6045, 12215/12217,
-  55372/55375, 559942/559943, 566194. Verified GONE this tick (no running
-  process).
-- Harbor office: 127.0.0.1:9013, pid 575692, `/home/stocks/virtual-office/server.js`,
-  state Tsl (frozen). Still frozen; not killed or resumed this tick.
-- Harness server: pids 799594/799597, port 38021, `/tmp/agency-harness-r3gyGF`,
-  `/home/opencode/virtual-office/server.js`, state S/Sl (running). Left running.
+- Frozen/stray office server pids 6041/6045, 12215/12217, 55372/55375,
+  559942/559943, 566194: verified GONE this tick (no running process).
+- Harbor office: 127.0.0.1:9013, pid 575692, `/home/stocks/virtual-office/server.js`.
+  Verified 2026-12-09: process running, HTTP 200 on `/`, 401 on `/api/health`
+  (credential required, same as Foundry). **RESUMED, not retired** per owner
+  decision (task_kptsri). Harbor stays up.
+- Harness server: pid 799597 on 127.0.0.1:38021, `/home/opencode/virtual-office/server.js`.
+  Retired by owner order in task_nw1zg7 (see ops-harness-38021-retirement.md).
 - Manifest with relaunch commands: `/var/lib/opencode-watch/strays-manifest.txt` (1.6K).
-- Prior task (task_no6ya2): 11 frozen test office servers killed; manifest written;
-  Harbor 9013 (pid 575692) kept frozen.
 - Live owner server pid 771209 left untouched (no signal sent).
 
 ## Decisions
 
 - Retired/confirmed gone: frozen test office servers 6041/6045, 12215/12217,
   55372/55375, 559942/559943, 566194. No action needed; already absent.
-- Harbor 9013 (pid 575692, /home/stocks/virtual-office/server.js): KEPT FROZEN
-  pending owner decision. It is a different app's office; do not kill or resume
-  without owner confirmation.
-- Harness 799594/799597 on port 38021: left running for now (test harness);
-  schedule cleanup when safe.
+- Harbor 9013 (pid 575692, /home/stocks/virtual-office/server.js): RESUMED.
+  Owner decision 2026-12-09 overrides prior "kept frozen pending owner decision".
+  Harbor stays up; no signals sent.
+- Harness 799597 on port 38021: retired under task_nw1zg7.
 
 ## What was not done
 
-- No signal sent to any process this tick.
+- No signal sent to any process this tick (incl. 771209/575689/575692).
 - No restart of pid 771209 or any server.
-- Harbor 9013 not resumed or terminated.
-- Harness server not terminated.
+- No config changes applied.
 
 ## Reversibility
 
-- Harbor 9013 (575692): reversible via SIGCONT (resume) or SIGTERM (stop) using
-  manifest/known command; only after owner confirmation.
-- Harness (799594/799597): stop when test harness no longer needed; relaunch
-  command in manifest.
+- Harbor 9013 (575692): reversible via SIGCONT/SIGTERM using manifest/known
+  command; only after owner confirmation.
 - Relaunch commands for retired servers: `/var/lib/opencode-watch/strays-manifest.txt`.
 
 ## Next action
 
-- Owner decides Harbor 9013 disposition (resume vs terminate). Until then it
-  stays frozen.
-- Clean up harness server 799594/799597 when test window closes.
-- No further action on retired pids.
-
-No process signals sent this tick. No changes to pid 771209.
+- Harbor 9013 stays up per owner decision; no further disposition needed.
+- No further action on retired pids or harness 38021.
+- No signals sent. No config changes. Manifest retained.
