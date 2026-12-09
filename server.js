@@ -1073,21 +1073,139 @@ let lastStandupDay = null;
  * board.
  */
 const STANDUP_HOUR = 8;
-function standupText(s) {
-  const lines = [
-    `:clipboard: *Daily standup ${s.date}*`,
-    `done: ${s.totals.done} · in progress: ${s.totals.inProgress} · blockers: ${s.totals.blockers}`,
-  ];
-  for (const a of s.agents) {
-    const parts = [];
-    if (a.done.length) parts.push(`done: ${a.done.slice(0, 3).join('; ')}`);
-    if (a.inProgress.length) parts.push(`doing: ${a.inProgress.slice(0, 3).join('; ')}`);
-    if (a.blockers.length) parts.push(`blocked: ${a.blockers.slice(0, 3).map((b) => b.title).join('; ')}`);
-    if (!parts.length) parts.push('idle');
-    parts.push(`${a.loadHours || 0}/${a.capacityHours || 0}h`);
-    lines.push(`• *${a.name}* — ${parts.join(' | ')}`);
+const STANDUP_ROLE_IDENTITY = {
+  orchestrator_lead: { identity: 'Orchestrator', emoji: ':compass:' },
+  product_owner: { identity: 'Product Owner', emoji: ':clipboard:' },
+  business_enablement: { identity: 'Business Enablement', emoji: ':briefcase:' },
+  software_engineer: { identity: 'Software Engineer', emoji: ':hammer_and_wrench:' },
+  devops_sre: { identity: 'DevOps / SRE', emoji: ':gear:' },
+  quality_assurance: { identity: 'Quality Assurance', emoji: ':mag:' },
+  ui_ux_designer: { identity: 'UI/UX Designer', emoji: ':art:' },
+  database_engineer: { identity: 'Database Engineer', emoji: ':card_file_box:' },
+  network_and_security: { identity: 'Network & Security', emoji: ':shield:' },
+  data_analyst: { identity: 'Data Analyst', emoji: ':bar_chart:' },
+  ai_engineer: { identity: 'AI Engineer', emoji: ':robot_face:' },
+};
+
+function standupRoleText(a) {
+  const parts = [];
+  if (a.done.length) parts.push(`done: ${a.done.slice(0, 3).join('; ')}`);
+  if (a.inProgress.length) parts.push(`doing: ${a.inProgress.slice(0, 3).join('; ')}`);
+  if (a.blockers.length) parts.push(`blocked: ${a.blockers.slice(0, 3).map((b) => b.title).join('; ')}`);
+  parts.push(`${a.loadHours || 0}/${a.capacityHours || 0}h`);
+  return parts.join(' | ');
+}
+
+function standupOpenerText(record, activeCount, idleCount) {
+  return [
+    `:clipboard: *Daily standup ${record.date}* (led by Orchestrator)`,
+    `done: ${record.totals.done} · in progress: ${record.totals.inProgress} · blockers: ${record.totals.blockers}`,
+    `Reporting: ${activeCount} role(s) with updates. Idle (no report): ${idleCount}.`,
+    `Please post your update in this thread.`,
+  ].join('\n');
+}
+
+function slackBotToken() {
+  if (process.env.SLACK_BOT_TOKEN) return process.env.SLACK_BOT_TOKEN;
+  try {
+    const file = process.env.OPENCODE_CONFIG || '/home/opencode/.config/opencode/opencode.jsonc';
+    const raw = fs.readFileSync(file, 'utf8');
+    // minimal JSONC strip (comments) then parse
+    let out = '', i = 0, inS = false;
+    while (i < raw.length) { const ch = raw[i]; if (inS) { out += ch; if (ch === '\\') { out += raw[i+1]||''; i+=2; continue; } if (ch === '"') inS=false; i++; continue; } if (ch === '"') { inS=true; out+=ch; i++; continue; } if (ch==='/'&&raw[i+1]==='/'){ while(i<raw.length&&raw[i]!=='\n') i++; continue;} if(ch==='/'&&raw[i+1]==='*'){ i+=2; while(i<raw.length&&!(raw[i]==='*'&&raw[i+1]==='/')) i++; i+=2; continue;} out+=ch; i++; }
+    const config = JSON.parse(out);
+    const env = ((config.mcp || {}).servers || {}).slack?.environment || {};
+    return env.SLACK_MCP_XOXB_TOKEN || env.SLACK_MCP_XOXP_TOKEN || null;
+  } catch (e) { return null; }
+}
+
+async function findStandupThread(date) {
+  // Idempotency across restarts: look for today's opener in channel history.
+  const token = slackBotToken();
+  if (!token) return { ok: true, ts: null };
+  const marker = `Daily standup ${date}`;
+  let cursor = null;
+  for (let page = 0; page < 5; page += 1) {
+    const url = new URL('https://slack.com/api/conversations.history');
+    url.searchParams.set('channel', SLACK_OFFICE_CHANNEL.id);
+    url.searchParams.set('limit', '200');
+    if (cursor) url.searchParams.set('cursor', cursor);
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const body = await r.json().catch(() => ({}));
+    if (!body.ok) return { ok: false, error: body.error || 'history_failed' };
+    const hit = (body.messages || []).find((m) => !m.thread_ts && typeof m.text === 'string' && m.text.includes(marker));
+    if (hit) return { ok: true, ts: hit.ts };
+    if (!body.has_more || !body.response_metadata?.next_cursor) break;
+    cursor = body.response_metadata.next_cursor;
   }
-  return lines.join('\n');
+  return { ok: true, ts: null };
+}
+
+async function threadReplyUsers(threadTs) {
+  const token = slackBotToken();
+  const users = new Set();
+  if (!token || !threadTs) return { ok: true, users };
+  let cursor = null;
+  for (let page = 0; page < 10; page += 1) {
+    const url = new URL('https://slack.com/api/conversations.replies');
+    url.searchParams.set('channel', SLACK_OFFICE_CHANNEL.id);
+    url.searchParams.set('ts', threadTs);
+    url.searchParams.set('limit', '200');
+    if (cursor) url.searchParams.set('cursor', cursor);
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const body = await r.json().catch(() => ({}));
+    if (!body.ok) return { ok: false, error: body.error || 'replies_failed', users };
+    for (const m of (body.messages || [])) { if (m.ts !== threadTs && m.username) users.add(String(m.username)); }
+    if (!body.has_more || !body.response_metadata?.next_cursor) break;
+    cursor = body.response_metadata.next_cursor;
+  }
+  return { ok: true, users };
+}
+
+async function postStandupThread(record) {
+  const active = (record.agents || []).filter((a) => (a.done && a.done.length) || (a.inProgress && a.inProgress.length) || (a.blockers && a.blockers.length));
+  const idleCount = (record.agents || []).length - active.length;
+  const lead = STANDUP_ROLE_IDENTITY.orchestrator_lead;
+
+  let threadTs = null;
+  const existing = await findStandupThread(record.date);
+  if (existing.ok) threadTs = existing.ts;
+  else console.error('[agency] standup thread lookup failed:', existing.error);
+
+  let openerPosted = false;
+  if (!threadTs) {
+    const opener = await ecosystemSlack.post({ text: standupOpenerText(record, active.length, idleCount), identity: lead });
+    if (!opener || !opener.ok) {
+      console.error('[agency] standup opener not posted:', opener && (opener.error || opener.code));
+      return { ok: false, error: (opener && (opener.error || opener.code)) || 'opener_failed' };
+    }
+    threadTs = opener.ts;
+    openerPosted = true;
+  }
+
+  let already = new Set();
+  const replied = await threadReplyUsers(threadTs);
+  if (replied.ok) already = replied.users;
+  else console.error('[agency] standup reply lookup failed:', replied.error);
+
+  const results = [];
+  for (const a of active) {
+    const identity = STANDUP_ROLE_IDENTITY[a.role] || { identity: a.name || a.role, emoji: ':bust_in_silhouette:' };
+    if (already.has(identity.identity)) { results.push({ role: a.role, skipped: 'already_posted' }); continue; }
+    try {
+      const res = await ecosystemSlack.post({ text: `*${identity.identity}* — ${standupRoleText(a)}`, threadTs, identity });
+      if (!res || !res.ok) {
+        console.error('[agency] standup reply failed:', a.role, res && (res.error || res.code));
+        results.push({ role: a.role, ok: false, error: res && (res.error || res.code) });
+      } else {
+        results.push({ role: a.role, ok: true, ts: res.ts });
+      }
+    } catch (e) {
+      console.error('[agency] standup reply failed:', a.role, e.message);
+      results.push({ role: a.role, ok: false, error: e.message });
+    }
+  }
+  return { ok: true, threadTs, openerPosted, replies: results };
 }
 
 function recordDailyStandup() {
@@ -1101,7 +1219,7 @@ function recordDailyStandup() {
   try {
     if (agency.hasStandup(today)) return;
     const record = agency.standup();
-    ecosystemSlack.post({ text: standupText(record) }).catch(() => {});
+    postStandupThread(record).catch((e) => console.error('[agency] standup post failed:', e.message));
   } catch (e) {
     console.error('[agency] standup not recorded:', e.message);
   }
