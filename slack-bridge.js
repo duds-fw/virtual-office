@@ -31,13 +31,43 @@ function decode(text) {
   return String(text || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 }
 
+function stripJsonComments(text) {
+  let out = '';
+  let i = 0;
+  let inString = false;
+  while (i < text.length) {
+    const ch = text[i];
+    if (inString) {
+      out += ch;
+      if (ch === '\\') { out += text[i + 1] || ''; i += 2; continue; }
+      if (ch === '"') inString = false;
+      i++;
+      continue;
+    }
+    if (ch === '"') { inString = true; out += ch; i++; continue; }
+    if (ch === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
 function botToken() {
   if (process.env.SLACK_BOT_TOKEN) return process.env.SLACK_BOT_TOKEN;
   // The office already keeps its Slack bot credential with the OpenCode
   // configuration; there is one bot and this is where it lives.
   const file = process.env.OPENCODE_CONFIG || '/home/opencode/.config/opencode/opencode.jsonc';
   try {
-    const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const config = JSON.parse(stripJsonComments(fs.readFileSync(file, 'utf8')));
     const env = ((config.mcp || {}).servers || {}).slack?.environment || {};
     return env.SLACK_MCP_XOXB_TOKEN || env.SLACK_MCP_XOXP_TOKEN || null;
   } catch (e) { return null; }
