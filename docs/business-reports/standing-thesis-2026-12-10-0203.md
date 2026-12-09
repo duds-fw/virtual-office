@@ -1,0 +1,5 @@
+# Standing thesis refresh (2026-12-10 02:03 UTC)
+
+Strongest candidate now: **AAPL-trend-fast10-slow20** (equities, Nasdaq, passes all checks) — Sharpe 1.07 (OOS 1.39), total return +25.1% (OOS +9.5%), max drawdown 12.4%, 42 trades (OOS 13), hit rate 76.2%, profit factor 11.67, turnover 16.7% over 311 bars (2025-09-15→2026-12-08). It is also already promoted and currently backing the open AAPL long, so the live book and the top-ranked passing candidate are aligned. Close peers (both passing): XMRUSD-mean_reversion-entry2-period30 (Sharpe 1.09, OOS 1.18, return +124%, but 23.6% drawdown and 137% turnover) and IWM-mean_reversion-entry1-5-period10 (Sharpe 1.50, OOS 0.74 — weaker OOS edge).
+
+**Fact that would change the call:** a confirmed breakdown of AAPL trend structure (fast10 crossing below slow20 on the next refreshed bars) or OOS Sharpe degrading below 0.5 on re-evaluation would demote AAPL-trend-fast10-slow20 in favor of the next passing candidate (IWM mean reversion or GLD momentum, both already promoted).
