@@ -86,6 +86,20 @@ const ROLE_IDENTITY = {
   network_and_security: { name: 'Security', emoji: ':shield:' },
   data_analyst: { name: 'Data Analyst', emoji: ':bar_chart:' },
   ai_engineer: { name: 'AI Engineer', emoji: ':brain:' },
+  // agent ids (Foundry roster)
+  po: { name: 'Product Owner', emoji: ':clipboard:' },
+  pm: { name: 'Product Owner', emoji: ':clipboard:' },
+  bdr: { name: 'Business Enablement', emoji: ':briefcase:' },
+  be: { name: 'Business Enablement', emoji: ':briefcase:' },
+  se: { name: 'Software Engineer', emoji: ':computer:' },
+  dso: { name: 'DevOps SRE', emoji: ':gear:' },
+  qa: { name: 'QA', emoji: ':mag:' },
+  ux: { name: 'UI/UX', emoji: ':art:' },
+  dba: { name: 'Database Engineer', emoji: ':floppy_disk:' },
+  nse: { name: 'Security', emoji: ':shield:' },
+  da: { name: 'Data Analyst', emoji: ':bar_chart:' },
+  ai: { name: 'AI Engineer', emoji: ':brain:' },
+  l6: { name: 'Orchestrator Lead', emoji: ':robot_face:' },
 };
 
 async function slackPost(channel, text, identity, threadTs) {
@@ -279,14 +293,15 @@ async function notifyStandup(standup, officeId) {
 
   const results = [];
   for (const a of active) {
-    const ident = ROLE_IDENTITY[a.role] || { name: a.name || a.role, emoji: ':bust_in_silhouette:' };
-    if (already.has(ident.name)) { results.push({ role: a.role, skipped: 'already_posted' }); continue; }
+    const roleKey = a.role || a.matrixRole || a.agentId || '';
+    const ident = ROLE_IDENTITY[roleKey] || ROLE_IDENTITY[a.agentId] || { name: a.name || roleKey || 'Role', emoji: ':bust_in_silhouette:' };
+    if (already.has(ident.name)) { results.push({ role: roleKey, name: ident.name, skipped: 'already_posted' }); continue; }
     const res = await slackPost(cid, `*${ident.name}* — ${standupRoleText(a)}`, ident, threadTs);
     if (!res.ok) {
-      console.error('[collab-notify] standup reply failed:', a.role, res.error);
-      results.push({ role: a.role, ok: false, error: res.error });
+      console.error('[collab-notify] standup reply failed:', ident.name, res.error);
+      results.push({ role: roleKey, name: ident.name, ok: false, error: res.error });
     } else {
-      results.push({ role: a.role, ok: true, ts: res.ts });
+      results.push({ role: roleKey, name: ident.name, ok: true, ts: res.ts });
     }
   }
   return { ok: true, date: standup.date, channel: channelName, threadTs, openerPosted, active: active.length, idle: idleCount, replies: results };
