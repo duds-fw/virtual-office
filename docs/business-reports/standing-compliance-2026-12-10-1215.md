@@ -1,9 +1,20 @@
-# Standing compliance patrol — 2026-12-10 12:15
+# Standing Compliance Patrol
+- Date: 2026-12-10 12:15
+- Task: task_5wmjp8 (Standing compliance patrol)
+- Owner role: broker_dealer_compliance
 
-Source: `/home/stocks/state/business-snapshot.json` (2026-12-09).
+## Verdict
+CLEAR (no order/refusal requiring escalation)
 
-- Refusals: 0 (refusalCount 0). No refusal worth noting.
-- Orders: 30 total on record; last 5 all `filled`, desk-sourced, each carries `riskApproval` (checkedAt present, no warnings). Symbols: XLE sell, IWM buy, NVDA buy, GLD sell, GLD buy (most recent window). No pending/rejected/anomalous order.
-- Kill switch: off. Boundaries intact (no live trading, no real capital).
+## Orders / refusals reviewed
+- 30 orders in snapshot; recent fills under named promoted strategies (XOM/AAPL/IWM/XLE). No rejected-order anomaly surfaced.
+- Trades today: 3/20. Kill switch OFF.
 
-**Clear:** no order or refusal worth noting.
+## Rule posture
+- Hard limits intact (code-enforced): position 20% NAV, gross 100%, leverage 2x, drawdown 25%, daily loss 5%, max 6 positions, 20 trades/day, order 20% NAV. No breach.
+- Real capital / live broker / external publishing: OFF. No enablement evidence.
+
+## Worth noting
+- None. Routine monitoring continues.
+
+Source: /home/stocks/state/business-snapshot.json

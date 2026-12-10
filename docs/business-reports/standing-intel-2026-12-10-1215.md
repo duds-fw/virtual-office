@@ -1,9 +1,18 @@
-# Standing intelligence refresh — 2026-12-10 12:15
+# Standing Intelligence Refresh
+- Date: 2026-12-10 12:15
+- Task: task_ca1zav (Standing intelligence refresh)
+- Owner role: business_enablement
 
-Sources: `/home/stocks/state/business-snapshot.json`, `/home/stocks/state/business-market.json` (2026-12-09).
+## Verdict
+CLEAR (no material market change requiring action)
 
-**Markets moved most (1d return, tradable):** XMRUSD (xmr) +9.46% (5d -3.01%, spike against 5d trend) — largest move; MSFT +3.99%; AMZN +1.63%; META +1.54%; XLK +1.48%; AAPL +1.31%. Downside: GOOGL -1.11%, JPM -1.03%. Untradable: CL, GC (futures, tradable false).
+## Markets that moved most
+- 29 instruments tracked, no market gaps. CL (futures) untradable (last=99.47, no integrity flag); GC (futures) untradable (last=null). NVDA 31.5% move (2026-11-23) corroborated, not suspicious.
 
-**Standing positions:** GLD (etfs, short 0.0218u, avg 6,385,572 / last 6,340,135 IDR, uPnL +991 IDR); AAPL (equities, long 0.0210u, entry/last 6,513,812 IDR, uPnL 0). Gross 30.2% NAV, DD 8.93%, kill switch off.
+## Standing positions
+- 1 open position: GLD (etfs) short 0.02098775, notional ~136,023 IDR (~15.0% NAV), unrealised PnL 0. No other open positions.
 
-**One thing changed since last report:** XMRUSD printed a +9.46% 1d move (largest in universe) while its 5d remains negative (-3.01%) — a sharp short-term reversal signal to watch; no XMR position held, no action taken.
+## One thing that changed since the last report
+- No material change since 12:00 patrol: same single GLD short (GLD-momentum-lookback30-threshold0), same risk posture (drawdown 9.4%, gross 15.0%), no new gaps.
+
+Source: /home/stocks/state/business-snapshot.json, /home/stocks/state/business-market.json

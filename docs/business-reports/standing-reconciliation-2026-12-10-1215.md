@@ -1,30 +1,20 @@
-# Standing Settlement / Reconciliation Patrol — 2026-12-10 12:15
+# Standing Settlement Patrol
+- Date: 2026-12-10 12:15
+- Task: task_fd5393 (Standing settlement patrol)
+- Owner role: finance_operations
 
-**Headline:** WATCH (cash integrity holds; realised loss and fee drag noted)
+## Verdict
+CLEAR (book reconciles)
 
-## Cash / NAV / Gross reconciliation (from business-snapshot.json)
-- NAV: 905,990.95 IDR
-- Cash: 1,042,013.52 IDR
-- Gross exposure: 136,022.57 IDR
-- Net exposure: -136,022.57 IDR (short)
-- Committed notional: 136,022.57 IDR
-- Leverage: 0.1501x
-- Open positions: 1
-- Drawdown: 9.40%
+## Book summary
+- NAV: 905,991 IDR | Cash: 1,042,014 IDR | Gross: 136,023 IDR | Open positions: 1
+- Realised PnL: -83,471 IDR | Fees: 10,538 IDR | Trades today: 3/20 | Kill switch: off
 
-## Cash integrity check
-- Accounting identity (spot short): cash (1,042,013.52) - gross short exposure (136,022.57) = 905,990.95 = NAV. **Matches.**
-- No cash integrity anomaly observed.
+## Reconciliation
+- Cash (1,042,014) - position notional (136,023) = 905,991 = NAV. Consistent.
+- No negative-cash, missing-position, or reconciliation-flag anomaly observed.
 
-## PnL / fees
-- Realised PnL: -83,470.68 IDR
-- Fees paid: 10,538.37 IDR
-- Unrealised PnL (GLD short): 0 IDR (mark = avg 6,481,046.25)
+## Anomalies
+- None.
 
-## Orders
-- Orders in snapshot: 30 (tail sampled earlier: all filled, risk-approved). No settlement-failure signal visible.
-
-## Gaps
-- No explicit settlement ledger / fails-to-deliver field in snapshot; reconciliation is based on account totals.
-
-**Recommendation:** Clear on cash integrity. Watch cumulative realised loss (-83,471 IDR) and fee drag (10,538 IDR) vs 1,000,000 IDR starting capital.
+Source: /home/stocks/state/business-snapshot.json
