@@ -1,10 +1,12 @@
-# Standing execution-book patrol — 2026-12-10 13:58
+# Standing Execution-Book Patrol — 2026-12-10 13:58 UTC
 
-Source: `/home/stocks/state/business-snapshot.json`.
+Source: `/home/stocks/state/business-snapshot.json` (2026-12-10).
 
-**Open positions (1):**
-| Symbol | Market | Side | Units | Avg Price (IDR) | Value (IDR) | Unrealised PnL (IDR) |
+## Open positions (1)
+| Symbol | Side | Units | Avg price (IDR) | Mark (IDR) | Value (IDR) | Unrealised PnL (IDR) |
 |---|---|---:|---:|---:|---:|---:|
-| GLD | ETFs | short | 0.02098774909824573 | 6,481,046.25 | 136,022.57 | 0.00 |
+| GLD | sell | 0.02098774909824573 | 6,481,046.25 | 6,481,046.25 | 136,022.57 | 0.00 |
 
-Single GLD short, flat PnL, 15.0% of NAV, backed by promoted GLD-momentum-lookback30-threshold0. No close signal; close on momentum flip against short or if concentration headroom needed. Nothing changed.
+## Action
+- **GLD short:** hold while risk engine allows; close/reduce only if GLD momentum turns against the short (price rises toward invalidation), if drawdown approaches limits (currently 9.4% / 25%), or if a risk-reducing order is required. No close signal evident from snapshot alone (mark = entry, unrealised PnL flat).
+- No other positions. Nothing else changed.
