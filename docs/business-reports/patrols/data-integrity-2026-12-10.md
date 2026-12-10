@@ -1,6 +1,6 @@
 # Data-Integrity Patrol — 2026-12-10
 
-**Task:** task_q734oa (Standing data-integrity patrol) | **Owner:** da | **Produced by:** orchestrator (direct; subagent budget exhausted)
+**Task:** task_vcdmze (Standing data-integrity patrol) | **Owner:** da | **Produced by:** orchestrator (direct; delegation cost>value)
 
 ## Market data snapshot
 - Snapshot date: 2026-12-10 (generatedAt 1796915319497)

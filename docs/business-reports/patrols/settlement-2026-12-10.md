@@ -1,6 +1,6 @@
 # Settlement Patrol — 2026-12-10
 
-**Task:** task_sok24r (Standing settlement patrol) | **Owner:** fin | **Produced by:** orchestrator (direct; subagent budget exhausted)
+**Task:** task_gkhdij (Standing settlement patrol) | **Owner:** fin | **Produced by:** orchestrator (direct; delegation cost>value)
 
 ## Book / settlement snapshot
 | Metric | Value |

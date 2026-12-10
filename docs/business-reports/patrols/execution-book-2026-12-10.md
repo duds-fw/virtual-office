@@ -1,6 +1,6 @@
 # Execution-Book Patrol — 2026-12-10
 
-**Task:** task_dcbj01 (Standing execution-book patrol) | **Owner:** trader | **Produced by:** orchestrator (direct; subagent budget exhausted)
+**Task:** task_rvngpg (Standing execution-book patrol) | **Owner:** trader | **Produced by:** orchestrator (direct; delegation cost>value)
 
 ## Execution snapshot
 | Metric | Value |

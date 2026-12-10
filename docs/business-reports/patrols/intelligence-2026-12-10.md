@@ -1,6 +1,6 @@
 # Intelligence Refresh — 2026-12-10
 
-**Task:** task_1g6et5 (Standing intelligence refresh) | **Owner:** be | **Produced by:** orchestrator (delegation cancelled; executed directly)
+**Task:** task_hzojzn (Standing intelligence refresh) | **Owner:** be | **Produced by:** orchestrator (direct; delegation cost>value)
 
 ## Market snapshot
 - Date: 2026-12-10 (generatedAt 1796915319497). Instruments tracked: 29. Gaps reported: 0.

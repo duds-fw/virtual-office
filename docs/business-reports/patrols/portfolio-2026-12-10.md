@@ -1,6 +1,6 @@
 # Portfolio Patrol — 2026-12-10
 
-**Task:** task_r7mtyj (Standing portfolio patrol) | **Owner:** po | **Produced by:** orchestrator (direct; subagent budget exhausted)
+**Task:** task_zx4mu2 (Standing portfolio patrol) | **Owner:** po | **Produced by:** orchestrator (direct; delegation cost>value)
 
 ## Portfolio state
 | Metric | Value |

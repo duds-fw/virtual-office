@@ -1,6 +1,6 @@
 # Compliance Patrol — 2026-12-10
 
-**Task:** task_tb322v (Standing compliance patrol) | **Owner:** bdc | **Produced by:** orchestrator (delegation cancelled; executed directly)
+**Task:** task_n1zqyh (Standing compliance patrol) | **Owner:** bdc | **Produced by:** orchestrator (direct; delegation cost>value)
 
 ## Control checklist
 | Control | Status | Evidence |
