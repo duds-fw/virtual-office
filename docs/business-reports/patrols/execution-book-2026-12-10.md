@@ -1,27 +1,30 @@
 # Execution-Book Patrol — 2026-12-10
 
-**Task:** task_resooj (Standing execution-book patrol) | **Owner:** trader | **Produced by:** orchestrator (delegation cancelled; executed directly)
+**Task:** task_dcbj01 (Standing execution-book patrol) | **Owner:** trader | **Produced by:** orchestrator (direct; subagent budget exhausted)
 
-## Book summary (from business snapshot / tick state)
+## Execution snapshot
 | Metric | Value |
 |---|---:|
-| NAV | 905,991 IDR |
-| Cash | 1,042,014 IDR |
-| Gross exposure | 136,023 IDR (15.0% of NAV) |
-| Open positions | 1 (GLD, sell, 0.02098774909824573 units, XMRUSD orphan exit pending history) |
-| Realised P&L | -83,471 IDR |
-| Fees | 10,538 IDR |
-| Unrealised P&L | 0 IDR (per position record) |
+| Trades today | 3 / 20 |
+| Open positions | 1 / 6 |
+| Kill switch | OFF |
+| Risk gate | Active (risk-engine approvals recorded) |
 
-## Open orders / recent fills
-- 30 orders in book (recent): ord_mxh12tmb005 AAPL sell filled (135,796 IDR, trend signal) | ord_mxh12tlc003 GLD sell filled (136,023 IDR) | ord_mxh12tka001 GLD buy filled (141,282 IDR) | ord_mxfxk0h9001 AAPL buy filled (136,653 IDR) | ord_mxbb9tmy001 XMRUSD sell filled (122,594 IDR, orphan exit — strategy not promoted).
-- All sampled fills carry riskApproval with backing promoted strategy (or reduce-only orphan exit).
+## Open position
+| Symbol | Market | Side | Units | Avg (IDR) | Value (IDR) |
+|---|---|---:|---:|---:|---:|
+| GLD | etfs | sell | 0.02098775 | 6,481,046.25 | 136,022.57 |
 
-## Market data integrity
-- Gaps: **none** (tick context: business_market_gaps = none).
+## Recent fills (desk, all risk-approved)
+| Order | Symbol | Side | Units | Notional (IDR) | Status | Note |
+|---|---|---|---:|---:|---|---|
+| ord_mwg5m68m001 | XOM | buy | 0.045237 | 140,797.52 | filled | XOM-trend-fast30-slow40 target weight 1.00 (approved) |
+| ord_mwe95qfj003 | GLD | buy | 0.021305 | 141,400.98 | filled | orphan exit (reduce-only), strategy not promoted |
+| ord_mwe95qen001 | NVDA | sell | 0.042758 | 135,009.24 | filled | orphan exit (reduce-only), strategy not promoted |
+| ord_mwd8hwod005 | AAPL | buy | 0.021791 | 140,847.38 | filled | AAPL-trend-fast10-slow20 target weight 1.00 (approved) |
 
-## Execution concerns
-- **None blocking.** One orphan-exit fill observed (XMRUSD, strategy not promoted) — reduce-only/risk-reducing path; consistent with "risk-reducing order is never blocked".
-- Book is net short-biased cash vs small gross exposure; within limits.
+## Issues
+- None. No rejected unexplained orders, no stuck orders, no kill-switch trigger. All sampled fills carry riskApproval (no warnings); reduce-only exits allowed.
 
-**Verdict:** HOLD / no execution anomaly requiring escalation.
+## Recommendation
+- **Hold.** Execution book clean; within trade/position limits. Continue to route all orders through risk-engine pre-trade check.

@@ -1,29 +1,29 @@
 # Portfolio Patrol — 2026-12-10
 
-**Task:** task_s2t4n8 (Standing portfolio patrol) | **Owner:** po | **Produced by:** orchestrator (delegation cancelled; executed directly)
+**Task:** task_r7mtyj (Standing portfolio patrol) | **Owner:** po | **Produced by:** orchestrator (direct; subagent budget exhausted)
 
-## Portfolio summary
+## Portfolio state
 | Metric | Value |
 |---|---:|
+| Simulated capital | 1,000,000 IDR |
 | NAV | 905,991 IDR |
 | Cash | 1,042,014 IDR |
-| Gross exposure | 136,023 IDR (15.0% of NAV) |
-| Open positions | 1 |
-| Realised P&L | -83,471 IDR |
+| Gross / Net exposure | 136,023 / 136,023 IDR (15.0% NAV) |
+| Open positions | 1 / 6 max |
+| Realised PnL | -83,471 IDR |
+| Unrealised PnL | 0 IDR |
 | Fees | 10,538 IDR |
 | Drawdown | 9.4% (limit 25%) |
 
-## Open positions
-| Symbol | Market | Side | Units | Notional (IDR, approx) | Strategy |
-|---|---|---|---:|---:|---|
-| GLD | etfs | sell | 0.02098774909824573 | ~136,023 | GLD-momentum-lookback30-threshold0 (promoted) |
+## Positions
+| Symbol | Market | Side | Units | Avg price (IDR) | Value (IDR) | Unrealised |
+|---|---|---:|---:|---:|---:|---:|
+| GLD | etfs | sell | 0.02098775 | 6,481,046.25 | 136,022.57 | 0 |
 
-## Strategy backing / concentration
-- Promoted strategies (4): GLD-momentum-lookback30-threshold0, IWM-mean_reversion-entry1-5-period10, AAPL-trend-fast10-slow20, XMRUSD-mean_reversion-entry2-period30.
-- Validated 0 | Research 18 | Retired 0.
-- Concentration: single open position (GLD) at ~15% NAV, within 20% instrument limit; gross within 100% limit.
+## Concentration & limits
+- Single-instrument concentration: GLD ~15.0% of NAV (limit 20%) — OK.
+- Gross exposure 15.0% (limit 100%) — OK. Leverage ~0.15x (limit 2x) — OK.
+- No limit breached; no near-breach.
 
-## Concerns
-- **None.** Portfolio within limits; position backed by promoted strategy. Realised P&L negative (-83,471 IDR) is reported, not hidden.
-
-**Verdict:** HOLD.
+## Recommendation
+- **Hold.** Portfolio within all limits; drawdown contained (9.4% < 25%). Continue standing patrols; no rebalancing action required.
