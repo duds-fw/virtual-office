@@ -1,22 +1,25 @@
-# Standing settlement patrol — 2026-12-10 12:00
+# Standing Settlement Patrol — 2026-12-10-1200
 
-## Book summary (from snapshot)
-- NAV: 905,991 IDR
-- Cash: 1,042,014 IDR
-- Gross exposure: 136,023 IDR (15.0% of NAV)
+## Snapshot
+- Date: 2026-12-10 (generated 1796917719610)
+- NAV: 905990.95 IDR
+- Cash: 1042013.52 IDR
+- Positions value (net): -136022.57 IDR
+- Gross exposure: 136022.57 IDR
+- Net exposure: -136022.57 IDR
 - Open positions: 1
-- Realised P&L: -83,471 IDR
-- Fees: 10,538 IDR
-- Trades today: 3 / 20 (limit)
-- Kill switch: off
+- Realized PnL: -83470.68 IDR
+- Fees paid: 10538.37 IDR
+- Peak NAV: n/a (not recorded in snapshot)
+- Drawdown: 9.4009%
 
-## Settlement / cash integrity check
-- Snapshot (2026-12-10, generatedAt 1796897357303) shows cash 1,042,014 IDR and one open position (GLD, short 0.0210, notional 136,023 IDR). Cash minus position notional aligns with the reported NAV/gross exposure figures (1,042,014 - 136,023 = 905,991 = NAV).
-- No negative-cash, missing-position, or reconciliation-flag field observed in the snapshot summary.
+## Positions
+- GLD sell units=0.020988 avg=6481046.25 price=6481046.25 value=136022.57 IDR unrealised=0.00
 
-**Verdict:** No cash or position mismatch observed; book reconciles on snapshot.
+## Reconciliation checks
+- NAV == cash + positionsValue: PASS (905990.95 vs 905990.95)
+- Gross == |positionsValue|: PASS (136022.57 vs 136022.57)
+- Cash == NAV - positionsValue: PASS (1042013.52 vs 1042013.52)
 
-## Anomalies
-- None.
-
-Source: `/home/stocks/state/business-snapshot.json` (2026-12-10).
+## Verdict
+**MATCH** — cash and position totals reconcile against NAV; no settlement mismatch detected.

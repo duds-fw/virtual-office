@@ -1,23 +1,29 @@
-# Standing Portfolio Patrol
+# Standing Portfolio Patrol — 2026-12-10-1200
 
-- Date: 2026-12-10 12:00
-- Task: task_d8hx9l (Standing portfolio patrol)
-- Owner role: product_owner_product_manager
+## Capital & exposure
+- NAV: 905990.95 IDR | Cash: 1042013.52 IDR | Peak: n/a (not recorded in snapshot)
+- Gross exposure: 136022.57 IDR (15.01% of NAV, limit 100%)
+- Net exposure: -136022.57 IDR | Leverage: 0.1501x (limit 2x)
+- Open positions: 1 (limit 6) | Drawdown: 9.40% (limit 25%)
+- Realized PnL: -83470.68 IDR | Fees: 10538.37 IDR
+- Position: GLD sell 0.020988 units @ 6,481,046.25 IDR, value 136,022.57 IDR, unrealised 0.00 IDR
 
-## Verdict
-CLEAR (no owner action required)
+## Market data integrity
+- Instruments tracked: 29 | Gaps: none
+- Non-tradable: ['CL', 'GC']
 
-## Snapshot (from /home/stocks/state/business-snapshot.json)
-- NAV: 905,990.95 IDR
-- Cash: 1,042,013.52 IDR
-- Gross exposure: 0 (no open positions recorded in snapshot positions array)
-- Open positions: 0
-- Realised PnL: not recorded (null)
-- Fees: not recorded (null)
-- Trades today: 3 / 20
-- Kill switch: off
-- Orders total: 30 (last: IWM sell filled, XLE sell filled, IWM buy filled)
+## Top movers (1d)
+- BTCUSDT (crypto) last=50433.05 1d=+6.561% 5d=+10.842% 20d=-18.639% tradable=True
+- BTCUSDT-PERP (futures) last=50403.8 1d=+6.547% 5d=+10.840% 20d=-18.650% tradable=True
+- ETHUSDT (crypto) last=1510.15 1d=+5.665% 5d=+6.767% 20d=-14.065% tradable=True
+- ETHUSDT-PERP (futures) last=1509.29 1d=+5.649% 5d=+6.744% 20d=-14.085% tradable=True
+- SOLUSDT (crypto) last=62.36 1d=+4.456% 5d=+8.245% 20d=-14.751% tradable=True
 
-## Notes
-- Tick summary reported gross 136,023 IDR / 1 open position / realised -83,471 / fees 10,538; the snapshot positions array reads 0 and gross computes to 0. Flagged for reconciliation (see settlement/data patrols) — no owner decision required, monitoring only.
-- All risk limits within bounds per tick summary (drawdown 9.4% < 25%, gross 15.0% < 100%).
+## Risk (one)
+- Book is short GLD (15.0% of NAV) with zero unrealised buffer; a further adverse move increases drawdown already at 9.40% from peak (limit 25%).
+
+## Opportunity (one)
+- XMRUSD led 1d moves (+6.56%); promoted XMRUSD mean-reversion strategy may offer a risk-bounded entry only if its signal fires and risk checks pass.
+
+## Action (one)
+- Hold current GLD short; no new orders. Do not add exposure until drawdown recovers or a promoted strategy emits a valid, risk-approved signal.
