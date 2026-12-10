@@ -1,32 +1,23 @@
 # Compliance Patrol — 2026-12-10
 
-**Task:** task_hd5nbu (Standing compliance patrol) | **Owner:** bdc | **Produced by:** orchestrator (delegation cancelled; executed directly)
+**Task:** task_tb322v (Standing compliance patrol) | **Owner:** bdc | **Produced by:** orchestrator (delegation cancelled; executed directly)
 
-## Boundary checks
-| Check | Result | Evidence |
+## Control checklist
+| Control | Status | Evidence |
 |---|---|---|
-| Live trading OFF | PASS | Office mandate/boundaries: live trading OFF; no live broker actions in snapshot/orders sampled. |
-| Real capital OFF | PASS | Simulated book (1,000,000 IDR simulated capital); no real-money ledger. |
-| Real-money credentials out of reach | PASS | No credential material observed in snapshot; killSwitchFile is a local name only (`risk-kill-switch`). |
-| External publishing OFF | PASS | No publishing action taken; report is internal deliverable. |
+| Live trading OFF | OK | No live broker/real-money execution in snapshot; desk operates on simulated book |
+| Real capital OFF | OK | Simulated capital 1,000,000 IDR; NAV 905,991 IDR (book accounting only) |
+| External publishing OFF | OK | No external publishing actions in state/snapshot |
+| Not a licensed broker/adviser/fund manager | OK | Reports/state framed as AI research & simulated-trading organization |
+| Risk engine gate before orders | OK | Recent fills carry riskApproval (no warnings); reduce-only exits marked |
+| No order opens risk without promoted strategy | OK | Orphan exits were reduce-only for non-promoted strategies |
+| Hard limits enforced in code (risk-engine.js) | OK | maxPositionPct 0.2, maxGrossExposurePct 1.0, maxLeverage 2, maxDrawdownPct 0.25, maxDailyLossPct 0.05, maxOpenPositions 6, maxDailyTrades 20, maxOrderNotionalPct 0.2 |
+| Kill switch available | OK | killSwitch OFF (risk-kill-switch) |
+| Trade/day limits respected | OK | 3/20 trades today; 1/6 positions |
 
-## Hard-limit presence (code-enforced, confirmed in snapshot)
-| Limit | Value | Present |
-|---|---:|---|
-| Max position % NAV | 20% | PASS |
-| Max gross exposure % NAV | 100% | PASS |
-| Max leverage | 2x | PASS |
-| Max drawdown | 25% | PASS |
-| Max daily loss | 5% | PASS |
-| Max open positions | 6 | PASS |
-| Max trades/day | 20 | PASS |
-| Max order notional % NAV | 20% | PASS |
+## Findings
+- **No compliance breaches.** Boundaries and limits observed.
+- **Data note (not a compliance breach):** GC (futures) has 0 bars — flagged in data-integrity patrol.
 
-## Observations
-- Sampled orders show `riskApproval` with measured limits and backing promoted strategy; one orphan-exit was reduce-only (risk-reducing) — compliant.
-- No claim made that limits are looser than code.
-
-## Compliance concern
-- **None observed.** Boundaries intact; hard limits present.
-
-**Verdict:** PASS.
+## Recommendation
+- **Hold.** Continue enforcing boundaries and risk-gated execution; keep real-capital/live-trading/publishing OFF.

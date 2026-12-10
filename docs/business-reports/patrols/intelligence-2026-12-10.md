@@ -1,28 +1,29 @@
 # Intelligence Refresh — 2026-12-10
 
-**Task:** task_1wtayq (Standing intelligence refresh) | **Owner:** be | **Produced by:** orchestrator (delegation cancelled; executed directly)
+**Task:** task_1g6et5 (Standing intelligence refresh) | **Owner:** be | **Produced by:** orchestrator (delegation cancelled; executed directly)
 
-## Market data status
-- Market snapshot: `/home/stocks/state/business-market.json` (698 lines, ~18KB).
-- Instruments covered: multi-asset book (US Equities, US ETFs, Equity Indices, FX, Digital Assets spot, Monero, Futures) per desk mandate.
-- Data integrity gaps/holds/stale: **none** (tick context: business_market_gaps = none).
+## Market snapshot
+- Date: 2026-12-10 (generatedAt 1796915319497). Instruments tracked: 29. Gaps reported: 0.
+- Data issue: GC (futures) has 0 bars / no integrity verdict (not tradable on evidence). Others have bars (sample: AAPL 312 bars, 2025-09-15→2026-12-09, last 352.27).
+- Market coverage spans equities/ETFs/FX/crypto/futures per configured universe.
 
-## Candidate / strategy pipeline
-| Status | Count |
-|---|---:|
-| Promoted | 4 |
-| Validated | 0 |
-| Research | 18 |
-| Retired | 0 |
+## Strategy pipeline
+| Status | Count | Notes |
+|---|---:|---|
+| Promoted | 4 | GLD-momentum-lookback30-threshold0; IWM-mean_reversion-entry1-5-period10; AAPL-trend-fast10-slow20; XMRUSD-mean_reversion-entry2-period30 |
+| Validated | 0 | — |
+| Research | 18 | Candidates under evaluation |
+| Retired | 0 | — |
 
-Promoted: GLD-momentum-lookback30-threshold0, IWM-mean_reversion-entry1-5-period10, AAPL-trend-fast10-slow20, XMRUSD-mean_reversion-entry2-period30.
+## Book snapshot
+- NAV 905,991 IDR | cash 1,042,014 IDR | gross 136,023 IDR (15.0% NAV) | 1 open position.
+- Position: GLD sell 0.02098775 @ 6,481,046.25 IDR (value 136,022.57 IDR, unrealised 0). Realised PnL -83,471 IDR, fees 10,538 IDR.
+- Risk: drawdown 9.4% (limit 25%), kill switch OFF, trades today 3/20.
 
-## Intelligence note
-- No market-data gaps detected this tick; no refresh action required beyond normal desk refresh.
-- Research pipeline has 18 candidates; 0 validated awaiting promotion decision — normal queue, no escalation.
-- Promoted set covers ETFs/equities/crypto (XMRUSD) — diversified by instrument family.
+## Signals / notes
+- Sprint 1 focus: crypto-native revenue line delivery. XMRUSD-mean_reversion-entry2-period30 is promoted (only promoted strategies may open risk).
+- Recent desk actions were risk-approved; orphan exits (NVDA/GLD) were reduce-only.
+- No new validated candidates this tick; 18 research strategies remain the pipeline.
 
-## Concerns
-- **None.** Data integrity clean; pipeline populated.
-
-**Verdict:** No refresh escalation needed.
+## Recommendation
+- **Hold.** Keep promoted set; do not promote without independent validation. Prioritise validation of research candidates supporting crypto-native line (XMRUSD) while monitoring GC data gap.
