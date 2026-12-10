@@ -1,0 +1,5 @@
+# Standing intelligence refresh (2026-12-11)
+
+- Markets that moved most (from available snapshot context): GLD is the only open position (sold/short leg context in snapshot shows GLD exposure). No intraday move table in snapshot; recent filled orders show GLD/AAPL/XMRUSD activity over prior cycles (desk-driven). For precise “moved most” intraday, need fresh `node market-data.js refresh/bars` run.
+- Standing positions: 1 position — GLD (etfs), side sell, units 0.020987749, avg/mark ~6,481,046 IDR/unit, value ~136,023 IDR, unrealised PnL ~0 IDR (per snapshot). Promoted strategies in play include GLD-momentum-lookback30-threshold0, AAPL-trend-fast10-slow20, IWM-mean_reversion-entry1-5-period10, XMRUSD-mean_reversion-entry2-period30.
+- One thing that changed since last report: no prior standing-intel report content available in this context; this is a baseline refresh noting current book state (NAV ~906k IDR, 1 GLD position, 4 promoted strategies, recent desk decisions showed skips/no-entry signals in snapshot).
