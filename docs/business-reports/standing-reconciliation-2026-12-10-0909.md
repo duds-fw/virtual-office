@@ -1,0 +1,1 @@
+Settlement patrol 2026-12-10 09:09: cash 912,303.23 IDR, NAV 910,745.92 IDR, realized PnL -80,532.42 IDR, fees 9,712.17 IDR, 2 open positions (GLD short 0.02179925, AAPL long 0.02097894) reconcile (cash + net = NAV); no mismatch. Simulated capital only.
