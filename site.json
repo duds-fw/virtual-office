@@ -92,6 +92,10 @@
     "iti":    { "name": "Technology Infrastructure",     "title": "IT Infrastructure",         "department": "Technology & Data",    "phases": ["Deployment", "Operations"] },
     "ns":     { "name": "Cyber Security Engineering",     "title": "Network & Security",        "department": "Technology & Data",    "phases": ["Review", "Operations", "Deployment"] },
     "fin":    { "name": "Finance & Operations",          "title": "Settlement & Reconciliation", "department": "Finance & Operations", "phases": ["Monitoring", "Operations"] },
-    "qa":     { "name": "Independent Validation",        "title": "Quality Assurance",         "department": "Quality Assurance",   "phases": ["Validation", "Review"] }
+    "qa":     { "name": "Independent Validation",        "title": "Quality Assurance",         "department": "Quality Assurance",   "phases": ["Validation", "Review"] },
+  "cp":     { "name": "Corporate Planning",             "title": "Corporate Planning",        "department": "Executive Office",    "phases": ["Research", "Thesis", "Planning"] },
+  "ea":     { "name": "Enterprise Architecture",       "title": "Enterprise Architect",      "department": "Technology & Data",   "phases": ["Analysis", "Design", "Planning", "Review"] },
+  "ga":     { "name": "Governance & Audit",            "title": "Governance & Audit",        "department": "Compliance & Governance", "phases": ["Review", "Monitoring"] },
+  "bd":     { "name": "Business Development",          "title": "Business Development",      "department": "Investment Research", "phases": ["Research", "Thesis", "Planning"] }
   }
 }

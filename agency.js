@@ -308,6 +308,10 @@ const CAPABILITIES = {
   rm:     { matrixRole: 'risk_manager',                   name: 'Risk Manager',   title: 'Market Risk & Limits', subagent: 'researcher',      capacityHours: 24, phases: ['Analysis', 'Review', 'Operations'] },
   bdc:    { matrixRole: 'broker_dealer_compliance',      name: 'Broker-Dealer Compliance', title: 'Regulatory Compliance', subagent: 'tester',    capacityHours: 24, phases: ['Review', 'Operations'] },
   fin:    { matrixRole: 'finance_operations',             name: 'Finance & Operations', title: 'Settlement & Reconciliation', subagent: 'performance', capacityHours: 24, phases: ['Analysis', 'Operations'] },
+  cp:     { matrixRole: 'corporate_planning',        name: 'Corporate Planning',    title: 'Corporate Planning',        subagent: 'documenter',      capacityHours: 24, phases: ['Research', 'Thesis', 'Planning'] },
+  ea:     { matrixRole: 'enterprise_architect',     name: 'Enterprise Architecture', title: 'Enterprise Architect',   subagent: 'researcher',      capacityHours: 24, phases: ['Analysis', 'Design', 'Planning', 'Review'] },
+  ga:     { matrixRole: 'governance_audit',         name: 'Governance & Audit',    title: 'Governance & Audit',       subagent: 'tester',           capacityHours: 24, phases: ['Review', 'Monitoring'] },
+  bd:     { matrixRole: 'business_development',     name: 'Business Development',  title: 'Business Development',     subagent: 'researcher',      capacityHours: 24, phases: ['Research', 'Thesis', 'Planning'] },
 };
 
 /**
