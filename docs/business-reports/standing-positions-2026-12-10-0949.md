@@ -1,10 +1,15 @@
-# Standing execution-book patrol (2026-12-10 09:49 CST)
+# Standing execution-book patrol — 2026-12-10 09:49 UTC
 
-Source: `/home/stocks/state/business-snapshot.json`. Open positions: 2.
+Scope: `/home/stocks/state/business-snapshot.json`.
 
-- GLD (etf, SELL): 0.021799 units, avg 6,385,572.37 IDR, mark 6,340,134.78 IDR, value 138,210 IDR, uPnL +991 IDR.
-- AAPL (equities, BUY): 0.020979 units, avg 6,513,811.90 IDR, mark 6,513,811.90 IDR, value 136,653 IDR, uPnL 0 IDR.
+## Account / risk snapshot
+- NAV 905,991 IDR | cash 1,042,014 IDR | open positions 1
+- Risk: kill switch off | trades today 3
 
-Total uPnL +991 IDR. NAV 910,746 IDR, drawdown 8.93%, leverage 0.30.
+## Open positions
+| Symbol | Market | Side | Units | Avg price (IDR) | Mark (IDR) | Value (IDR) | Unrealised P&L (IDR) | Action |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| GLD | etfs | sell | 0.02098774909824573 | 6,481,046.25 | 6,481,046.25 | 136,022.57 | 0 | Hold — flat P&L, no deterioration in snapshot; close if promoted GLD-momentum-lookback30-threshold0 signal reverses or risk/drawdown limits tighten. |
 
-Action: nothing to close. Both at target (desk skipped). No exit signal; risk within limits. Simulated capital only.
+## Summary
+1 open position (GLD short). No change indicated by snapshot; hold with signal/risk watch.
