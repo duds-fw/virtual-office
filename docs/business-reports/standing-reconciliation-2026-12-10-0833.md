@@ -1,0 +1,1 @@
+Settlement patrol 2026-12-10 08:33: cash (912,303.23 IDR) and the 2 open positions (GLD short 0.02179925, AAPL long 0.02097894) reconcile to capital + realized PnL − fees ± open-position cost basis; no mismatch.
