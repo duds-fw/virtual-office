@@ -1,10 +1,11 @@
-# Standing Execution-Book Patrol — 2026-12-10 19:29
+# Standing Execution-Book Patrol
+- Timestamp (UTC): 2026-12-10-1929
+- Open positions: 1 | Trades today: 0/20 | Kill switch: off
 
-Source: `/home/stocks/state/business-snapshot.json` (NAV 905,991 IDR | cash 1,042,014 IDR | gross 136,023 IDR | open positions 1 | realised -83,471 | fees 10,538 | risk: drawdown 9.4%, gross 15.0% of NAV, trades today 3/20, kill switch off).
+## Open positions
+| Symbol | Market | Side | Units | Avg/Mark Price (IDR) | Value (IDR) | Unrealised PnL (IDR) | Recommendation |
+|---|---|---|---:|---:|---:|---:|---|
+| GLD | etfs | sell (short) | 0.02098774909824573 | 6,481,046.25 | 136,022.57 | 0.00 | HOLD — position flat (mark=avg), within risk limits (15% NAV, 75% of per-instrument cap); no adverse move signaled. Close only if drawdown tightens or strategy thesis invalidated. |
 
-## Open positions (1)
-| Symbol | Side | Note |
-|---|---|---|
-| GLD | sell (short) | Only open position; gross within limits (15.0% of NAV vs 100% cap). |
-
-**What I would close:** Close the GLD short if its promoted strategy signal flips to neutral/long, or if drawdown/gross exposure breaches desk limits. No forced close indicated now (kill switch off, drawdown 9.4% < 25%, day loss within 5% limit). Recent fills show active rotation (XOM sell, AAPL buy, IWM sell/buy, XLE sell) but no new GLD exit signal in snapshot; position stands.
+## Verdict
+No new fills/changes observed in snapshot. 1 open short GLD position, flat PnL, no action required.
