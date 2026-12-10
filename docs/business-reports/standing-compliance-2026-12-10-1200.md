@@ -1,19 +1,30 @@
-# Standing compliance patrol — 2026-12-10 12:00
+# Standing Compliance Patrol — 2026-12-10 12:00
 
-Source: `/home/stocks/state/business-snapshot.json` (2026-12-10, generatedAt 1796872119164).
+**Headline:** CLEAR (no refusal/breach signal in sampled orders; boundaries intact)
 
-## Boundary check
-- Live trading: OFF. Real capital: OFF. External publishing: OFF. (per mandate; no contrary evidence in snapshot.)
-- Kill switch: off (no `risk-kill-switch` trigger). No real-capital/live-broker actions observed.
-- Refusals recorded: 0. Orders recorded: 30 (all status `filled`, source `desk`).
+## Orders / refusals (from business-snapshot.json)
+- Orders in snapshot: 30 (tail of 5 reviewed)
+- Recent sampled orders (all `status: filled`, all carry `riskApproval` with measured values):
+  1. ord_mwbrmhnn001 XOM sell 136,096 IDR — "XOM-trend-fast15-slow20: target weight changed sign" (reduceOnly, desk) — approved.
+  2. ord_mw9t6cic001 AAPL buy 141,313 IDR — "AAPL-trend-fast10-slow20: target weight 1.00" (desk) — approved, order 15% NAV.
+  3. ord_mw5whdjb015 IWM sell 141,938 IDR — "IWM-mean_reversion-entry1-5-period10: target weight changed sign" (reduceOnly, desk) — approved.
+  4. ord_mw5whdin013 XLE sell 139,344 IDR — "XLE-trend-fast10-slow20: target weight changed sign" (reduceOnly, desk) — approved.
+  5. ord_mw4fm4yh011 IWM buy 140,302 IDR — "IWM-mean_reversion-entry1-5-period10: target weight 1.00" (desk) — approved.
+- Refusals/rejections: none observed in sampled tail; no explicit refusal log field present in snapshot.
 
-## Orders / refusals worth noting
-- Recent fills show risk-reducing exits (`reduceOnly: true`) for sign-change/orphan cases (XOM, XLE, IWM, GLD, AAPL sell legs) — consistent with "risk-reducing order is never blocked".
-- Two most recent promoted-strategy fills have backing evidence in snapshot: AAPL buy (ord_mxfxk0h9001, strategy AAPL-trend-fast10-slow20, promoted by quality_assurance, risk measured) and XMRUSD orphan exit (reduceOnly, strategy not promoted — exit correctly allowed).
-- Older fills (ord_mw* series) carry `strategyId: null` in the snapshot record; however they are filled historical desk orders with reasons naming the strategy. No open-position risk is being opened today (trades today 0). No evidence of a boundary breach in current state.
+## Risk / kill switch
+- Kill switch: OFF (risk.killSwitch=false)
+- Trades today: 3 (limit 20)
+- Drawdown: 9.40% (limit 25%) | Leverage: 0.15x (limit 2.0x)
 
-## Limits / posture
-- Drawdown 8.93% < 25%. Gross 30.2% < 100%. Leverage 0.30x < 2x. Open positions 2/6. Trades today 0/20. All within hard limits.
+## Boundary confirmation
+- Live trading: OFF (mandate; not a snapshot field) — not evidenced as a runtime flag in snapshot.
+- Real capital: OFF (mandate; simulated 1,000,000 IDR book) — consistent with account currency/structure.
+- External publishing: OFF (mandate) — not evidenced in snapshot.
+- Note: snapshot confirms simulated desk context (riskApproval measured, source "desk"); no live-broker credential fields observed.
 
-## Verdict
-CLEAR. No order/refusal indicates a limit breach or boundary violation. No action required.
+## Gaps
+- No dedicated refusals/rejections array surfaced in snapshot extract; full order history not reviewed (only tail 5 of 30).
+- Boundary flags are mandate-level; snapshot does not carry explicit live/real-capital toggles.
+
+**Recommendation:** Clear. On next patrol, confirm no rejected orders exist outside the tail sample and that no live-trading flags appear in config.

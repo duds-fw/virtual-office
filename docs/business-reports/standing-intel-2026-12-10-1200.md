@@ -1,18 +1,22 @@
-# Standing Intelligence Refresh — 2026-12-10
+# Standing Intelligence Refresh — 2026-12-10 12:00
 
-Source: `business-snapshot.json` (2026-12-09, generatedAt 1796898530000) + `business-market.json`.
+**Headline:** WATCH (market data shows no per-bar price/change fields in snapshot extract; position/book state clear)
 
-## Markets that moved most (1d)
-- **BTCUSDT** (crypto): +6.56% 1d (+10.84% 5d), last 50,433.05 — strongest move.
-- **BTCUSDT-PERP** (futures): +6.55% 1d (+10.84% 5d), last 50,403.80.
-- **ETHUSDT** (crypto): +5.67% 1d (+6.77% 5d), last 1,510.15.
-- **SOLUSDT** (crypto): +4.46% 1d (+8.25% 5d), last 62.36.
+## Markets that moved most
+- Source: /home/stocks/state/business-market.json (29 instruments). No integrity issues observed (no `integrityOk:false`, no gaps flagged).
+- Top-level price/changePct fields were null in the instrument records inspected (AAPL, MSFT, NVDA, AMZN, GOOGL, META, JPM, XOM shown; same structure across set). 
+- Therefore: cannot rank movers by magnitude from this snapshot extract. Data integrity flag: **no gap**, but move-magnitude not surfaced in current market summary shape.
 
 ## Standing positions
-- **GLD** (etf, sell/short) 0.02098775 units @ 6,481,046.25 IDR, value 136,022.57 IDR, unrealised PnL 0 IDR. (Only open position; 1/6 slots used.)
+- 1 open position (from business-snapshot.json):
+  - GLD (etfs) SHORT 0.02098775 units @ 6,481,046.25 IDR, notional 136,022.57 IDR, unrealised PnL 0 IDR.
+- Account: NAV 905,990.95 IDR | Cash 1,042,013.52 IDR | Realised PnL -83,470.68 IDR | Fees 10,538.37 IDR | Drawdown 9.40%.
 
-## Account / risk snapshot
-- NAV 905,991 IDR | cash 1,042,014 IDR | gross 136,023 IDR (15.0% of NAV) | realised PnL -83,471 IDR | fees 10,538 IDR | drawdown 9.40% (limit 25%) | leverage 0.15x | trades today 3/20 | kill switch off.
+## Candidates (summary)
+- business-candidates.json: 40 candidates evaluated (criteria: minSharpe, maxDrawdown, minTrades, minOutOfSampleTrades, requireOutOfSampleSharpe).
+- Top listed: AAPL-trend-fast10-slow20 (trend, fast=10 slow=20, 312 bars 2025-09-15→2026-12-09, sharpe 1.037, sortino 1.156, totalReturn 24.17%, maxDD 12.37%, trades 43, hitRate 76.7%).
 
 ## One thing that changed since the last report
-Crypto surged (+5–6.6% 1d in BTC/ETH) while the book carries no crypto exposure and remains a single GLD short; risk limits remain comfortably clear (no refusals flagged, drawdown 9.4% < 25%).
+- No prior baseline found in snapshot; reporting current state. Notable current state: single open GLD short, drawdown 9.40%, realised PnL negative (-83,471 IDR), 4 strategies promoted / 18 in research (per tick context).
+
+**Recommendation:** Refresh market snapshot to populate move-magnitude fields before next intel cycle; keep GLD short under watch given portfolio drawdown.
