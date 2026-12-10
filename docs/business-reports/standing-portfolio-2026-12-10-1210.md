@@ -1,22 +1,18 @@
-# Standing Portfolio Patrol
-Timestamp: 2026-12-10 12:10 UTC (tick)
+# Standing portfolio patrol — 2026-12-10 12:10
+
+Sources: `/home/stocks/state/business-snapshot.json`, `/home/stocks/state/business-market.json` (2026-12-10).
 
 ## Capital
-- NAV: 910,746 IDR | Cash: 912,303 IDR | Realized PnL: -80,532 IDR | Fees: 9,712 IDR
-- Drawdown: 8.93% (limit 25%), kill switch off
+- NAV 910,745.92 IDR (cash 912,303.23; gross 274,863.08; net -1,557.31). Realised -80,532.42 IDR, fees 9,712.17 IDR. Drawdown 8.93% (limit 25%).
 
 ## Exposure
-- Gross: 274,863 IDR (30.2% of NAV) | Leverage: 0.303x
-- Open positions (2): GLD (sell, ETFs, 138,210 IDR, +990 IDR unrealized) ; AAPL (buy, equities, 136,653 IDR, 0 IDR unrealized)
-
-## Market data note
-- business-market.json lists 29 instruments but price/integrity/trend fields are null in the snapshot read; no fresh market signal to cite.
+- 2 open positions / 6 max: GLD short 138,210.20 IDR (15.18% NAV, promoted momentum) + AAPL long 136,652.88 IDR (15.00% NAV, promoted trend). Gross 30.18% of NAV (limit 100%), leverage 0.30x (limit 2x). Market: 27/29 tradable; 2 untradable (CL, GC futures); no gaps.
 
 ## One risk
-- Concentration: both positions ~15% of NAV each (near 20% single-position limit), limited headroom if marked against the book.
+- Concentration near per-instrument cap: GLD at 15.18% and AAPL at 15.0% sit within 25% headroom of the 20% single-instrument limit.
 
 ## One opportunity
-- ~70% of NAV is cash — dry powder available for a validated/promoted setup if risk allows.
+- 69.8% gross headroom remains (only 30.2% deployed) with 4 promoted strategies available; selective new risk can be added only via a promoted strategy and risk-engine approval.
 
 ## One action
-- Refresh market data for GLD and AAPL (node market-data.js refresh/bars) and confirm integrity before any next order; do not add exposure while market signals are null.
+- Keep positions as-is; require risk-engine check before any new order and do not add exposure that would push any instrument above 20% NAV.
