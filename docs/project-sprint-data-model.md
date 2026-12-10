@@ -1,89 +1,37 @@
-# Project & Sprint Data Model
+# Project & Sprint Data Model (Virtual Office)
 
-State is persisted as `state/agency.json` (top-level keys `projects`, `sprints`, `tasks`). Each is an array of records keyed by `id`. Timestamps are epoch ms. The API is the supported surface; the state file is owned by the server.
+Source of truth references (verifiable): `agency.js`, `docs/design-project-pipeline.md`, `docs/agency-decisions.md`.
 
-## Project (`projects[]`)
+## Entities
 
-| Field | Type | Notes |
-|---|---|---|
-| `id` | string | `proj_<6>` |
-| `name` | string | defaults `Untitled project` |
-| `goal` | string | free-text outcome; goals, not criteria (P2) |
-| `client` | string | default `internal` |
-| `status` | enum | `registered\|triaged\|planning\|delivering\|acceptance\|done\|cancelled`; `active` is a derived alias for `planning\|delivering`, never stored |
-| `budgetHours` | number | default 480 |
-| `dueAt` | number \| null | |
-| `acceptanceCriteria` | criterion[] | typed checklist; required before leaving `triaged` (P2) |
-| `delivery` | object \| null | `{summary, items[]}`; written on entering `acceptance` |
-| `triagedAt` / `acceptedAt` / `closedAt` | number \| null | |
-| `acceptedBy` | matrixRole \| null | PO normally; `client` when owner ratified |
-| `ratified` | boolean | true when owner ratified |
-| `createdAt` | number | |
-| `handoff` | object \| null | interoffice request record |
-| `cancelReason` | string \| null | set by the cancel route |
-| `legacyStatus` | any | preserved only if an unknown status was normalised |
+### Project (`projects[]`)
+Key fields (from pipeline design + engine behavior):
+- `id` (e.g. `proj_...`), `name`, `summary`, `status` (pipeline): `registered | triaged | planning | delivering | acceptance | done | cancelled` (engine may also treat `active` as a derived alias for `planning|delivering` in some readers; see design doc §4).
+- Intake/scope: `goal`, `budgetHours`, `dueAt` (null = no deadline), `triagedAt`, `acceptedAt`, `closedAt`.
+- Acceptance (typed checklist, P2): `acceptanceCriteria[]` entries shaped like `{ id, text, met, metBy[], evidence }` (binary/falsifiable). `delivery` object assembled on entering acceptance: `{ summary, items[] }` (from task deliverables).
+- Ownership/ratification hints used by process: `acceptedBy` (matrix role), `ratified` (boolean) when owner ratified vs PO accepted (see decisions).
+- Pipeline is enforced by `project-pipeline.js` / engine transitions (not all fields shown above exhaustively in snippets).
 
-Criterion shape: `{id, text, met, metBy[], evidence, verifiedBy[], verifiedRole, verifiedAt}`. `text` is a single falsifiable claim (P2). Verdict fields are written only by `verifyCriterion` with evidence; `normaliseCriterion` resets them to unverified.
+### Sprint (`sprints[]`)
+- `id` (e.g. `sprint_...`), `projectId`, `name`, `goal`, `startDate`, `endDate` (ISO/date strings as used by API), `status` (e.g. `active|completed` per close-and-roll behavior in D4), timestamps like `completedAt`, `closedReason` when closed by project closure rules.
+- Rules (D4, P1/P1b): creating a sprint for a project that already has an active sprint is close-and-roll (demote incumbent to completed with stamp) or rejected with `409 duplicate_active_sprint` depending on intent; a sprint never outlives its project (closing project closes active sprint in same transition); `activeSprint()` returns only active sprint for the project context.
 
-## Sprint (`sprints[]`)
+### Task (`tasks[]`)
+Key fields (engine + pipeline):
+- Identity/scope: `id`, `projectId`, `sprintId` (when assigned), `title`, `phase` (one of `PHASES`: Planning, Analysis, Design, Development, Review, Deployment, Operations), `role` (matrix role owner), `ownerId`, `estimateHours`, `points`.
+- Lifecycle: `status` follows board/transition rules (see `STATUS_TRANSITIONS`/`checkStatusTransition` in `agency.js`); work moves through phases per pipeline and gates (`GATES`: Development requires design approval; Deployment requires security sign-off).
+- Deliverable (required before done in normal flow): `deliverable` object, e.g. `{ summary, kind, ref, evidence }` (kind in practice includes `code|doc|decision|config|analysis` per design notes). Acceptance-related: `acceptanceStatus` (`pending|accepted|changes_requested`) and review/acceptance rules (executor cannot accept own work; acceptors per `ACCEPTOR_ROLES`).
+- Tracking: `createdAt`, `startedAt`, `completedAt`, `dueAt`, `blockedReason`/structured causes as modeled, `gates` state, escalations context as applicable.
 
-| Field | Type | Notes |
-|---|---|---|
-| `id` | string | `sprint_<6>` |
-| `projectId` | string | must reference an existing project (P5) |
-| `name` | string | default `Sprint N` |
-| `goal` | string | |
-| `startDate` / `endDate` | number | epoch ms; default 14 days |
-| `status` | `active\|completed` | one active sprint per project; opening a new one closes the prior |
-| `createdAt` | number | |
-| `completedAt` | number \| null | |
-| `closedReason` | string \| null | set on close (incl. project close) |
+## Relationships
+- Project 1—N Sprints (`sprints[].projectId`).
+- Sprint 1—N Tasks (`tasks[].sprintId`, and tasks carry `projectId`; `createTask` enforces `sprint.projectId === task.projectId` and derives project context from sprint when provided).
+- Tasks are phase/role-gated and may reference acceptance criteria via `metBy` on project criteria when closing the loop.
 
-## Task / WorkItem (`tasks[]`)
+## Statuses/phases (pipeline-relevant)
+- Project statuses: `registered → triaged → planning → delivering → acceptance → done` (plus `cancelled` from non-terminal). See `docs/design-project-pipeline.md` §2, §4.
+- Task phases are the fixed `PHASES` list above; gates apply on entering Development/Deployment.
+- “Done” requires deliverable evidence per P3 and project completion requires all criteria met and referenced tasks done per P4 (design invariants).
 
-| Field | Type | Notes |
-|---|---|---|
-| `id` | string | derived from `{projectName, title, phase, role}` |
-| `projectId` | string | must match its sprint's project (P5) |
-| `sprintId` | string \| null | null when no active sprint (P1) |
-| `title` | string | |
-| `description` | string \| undefined | |
-| `phase` | enum | `Planning\|Analysis\|Design\|Development\|Review\|Deployment\|Operations` |
-| `role` | matrixRole | from phase→role table (D5) |
-| `estimateHours` | number | 0.25–200 |
-| `points` | number | `max(1, round(hours/4))` |
-| `ownerId` | agent id \| null | null after phase advance |
-| `createdBy` | string \| null | |
-| `status` | enum | `backlog\|ready\|in_progress\|review\|blocked\|done\|cancelled` |
-| `gates` | object | gate id → `approved` + `_by`, `_byAgent`, `_at` |
-| `blockedReason` | string \| null | |
-| `decisionId` | string \| null | links to a strategic decision |
-| `createdAt` / `startedAt` / `completedAt` / `dueAt` | number \| null | |
-| `deliverable` | object \| null | `{kind, summary, ref, url, at}`; required to reach `done` (P3); `kind: code` requires `ref` (commit SHA) |
-| `acceptanceStatus` | `pending\|accepted\|changes_requested` | |
-| `attachments` | `{kind, name, summary, at}[]` | max 8 |
-| `defect` / `defectAt` | boolean / number | sticky defect flag |
-
-## Relations
-
-- `sprint.projectId` → `project.id`; `task.sprintId` → `sprint.id`; `task.projectId` → `project.id`.
-- A task may only sit in a sprint of its own project (P5).
-- One active sprint per project; opening a sprint completes the incumbent.
-- A project in `registered`/`triaged` has no active sprint (P1).
-
-## Statuses / stages
-
-Project stages: `registered → triaged → planning → delivering → acceptance → done`; `cancelled` reachable from every live stage; `acceptance → planning` is request changes. `active` is a derived alias for `planning|delivering`. Task statuses move via `ready`, `in_progress`, `review` (open) and `done`/`cancelled` (closed); `review → done` requires an acceptor who is not the executor and a deliverable (P3).
-
-## Invariants (P1–P9)
-
-- P1: project in `registered`/`triaged` has no active sprint.
-- P1b: sprint never outlives its project; project `done`/`cancelled` closes its active sprint.
-- P2: project leaves `triaged` only with ≥1 falsifiable criterion.
-- P3: task reaches `done` only with `deliverable.summary` (and `ref` for `code`).
-- P4: project reaches `done` only when every criterion `met`, each has a `metBy` task, and every referenced task is `done`.
-- P5: task `projectId` matches its sprint's `projectId`.
-- P6: metrics are project-scoped (`projectId` param).
-- P7: accepting role differs from every role that produced a `metBy` task.
-- P8: only `product_owner_product_manager` or `client` may accept.
-- P9: Orchestrator owns cross-project timeline; no implicit overtaking on shared capacity.
+## Storage (notes)
+- Server owns state in memory and persists to disk under the office state directory (e.g. `state/agency.json`); clients must use the HTTP API (do not edit state files while server runs). This document does not duplicate file layouts beyond pointing to `agency.js`/state ownership.
