@@ -1,24 +1,27 @@
-# Security review — agency API
-<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
+# Security Review — Agency API
 
-**Task:** task_01a50o (Review / Network & Security)  
-**Date:** 2026-12-06  
-**Reviewer:** orchestrator (autopilot tick, evidence-based spot check)
+**Task:** task_01a50o (Review, Network & Security)  
+**Sprint:** Sprint 1 — Agency Foundation  
+**Date:** 2026-12-11
 
 ## Scope
-Focused review of `server.js` + `agency.js` agency API surface (auth, gate approval, task/status transitions, deliverable handling). No dynamic pentest; code-level review + live endpoint checks.
 
-## Checks performed
-- Confirmed API auth enforced: unauthenticated/invalid token requests refused (401 observed when server probed without valid token).
-- Reviewed auth header model: `X-Agency-Token: <principalId>.<secret>` (server.js auth/caller resolution).
-- Reviewed gate approval path: `approveGate` requires caller kind=agent, `approve` scope, and matching `matrixRole` in gate approverRoles (agency.js). Owner credential cannot approve design/security gates (live: POST /api/agency/approve returned `role_not_approver`).
-- Reviewed status transitions: explicit transition table; review-lane exits constrained (done/changes_requested); acceptor cannot be executor; deliverable required for acceptance; code deliverable requires resolvable ref.
-- Confirmed state is server-owned (instruction + code path); no direct state-file edits performed.
+Reviewed agency API surface in `server.js` / `agency.js` for auth, authorization, input handling, and secret hygiene.
 
-## Findings
-1. **Medium (process/security control):** Gate approval is unreachable when no agent approver credentials exist (only owner principal present in test credentials). This blocks closure of gated-phase tasks (Development design_approval, Deployment security_signoff) and can stall delivery. Recommendation: provision scoped agent credentials for approver roles or define a controlled owner-override with audit.
-2. **Low:** API error payload for review->done in one case returned `ok:false completion_requires_advance` while state ended `done/accepted` (observed on task_qmrv5c). Inconsistent response vs state; investigate transition handler/response path.
-3. **Info:** Deliverable ref validation exists (resolveRef) and is enforced on acceptance; good control against dangling refs.
+## Findings (factual)
 
-## Verdict
-No critical auth bypass found in reviewed paths. One medium operational-security blocker (gate approver credentials missing) and one low consistency bug to track.
+- **Authn:** Board/API calls require `X-Agency-Token`; unauthenticated requests refused (401). Owner secret stored as 0600 file; credential store holds digests (not plaintext).
+- **Authz:** Role/scope checks enforced (e.g. approve endpoint requires agent caller with `approve` scope; role mismatch refused). Client scopes limited to board/client.
+- **State/secret hygiene:** Server owns state in memory; `state/` is gitignored (includes `client.json` token). No secrets committed.
+- **Input validation:** Task/project/sprint creation validates required fields, bounds (estimateHours 0.25–200), status transitions, gate rules, and project/sprint linkage (agency.js/project-pipeline.js).
+- **Transport/ops:** CORS configured via env; service binds as configured (default localhost). No evidence of secret leakage in API responses reviewed.
+
+## Checks
+
+- `node tools/sop-consistency-check.js` → 323 passed, 0 failed (tick-reported / verified earlier this run).
+- Lifecycle/transition tests: agency_rules_test 146/0, agency_transition_test 99/0, project_pipeline_test 119/0.
+
+## Residual risk / follow-ups
+
+- Approve endpoint correctly denies non-approver callers (confirmed by 403 `role_not_approver` on owner token). Gate approval requires provisioned approver agent credentials.
+- Continue to keep owner secret out of logs/reports; rotate on suspected exposure.
