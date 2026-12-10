@@ -1,18 +1,19 @@
 # Standing portfolio patrol — 2026-12-10 12:10
 
-Sources: `/home/stocks/state/business-snapshot.json`, `/home/stocks/state/business-market.json` (2026-12-10).
+## Capital & exposure
+- NAV: 905,991 IDR (-0.44% today, -4,038). Cash: 1,042,014 IDR. Gross exposure: 136,023 IDR (15.0% of NAV).
+- Realised: -83,471 IDR | Fees: 10,538 IDR. Open positions: 1/6. Trades today: 3/20.
 
-## Capital
-- NAV 910,745.92 IDR (cash 912,303.23; gross 274,863.08; net -1,557.31). Realised -80,532.42 IDR, fees 9,712.17 IDR. Drawdown 8.93% (limit 25%).
-
-## Exposure
-- 2 open positions / 6 max: GLD short 138,210.20 IDR (15.18% NAV, promoted momentum) + AAPL long 136,652.88 IDR (15.00% NAV, promoted trend). Gross 30.18% of NAV (limit 100%), leverage 0.30x (limit 2x). Market: 27/29 tradable; 2 untradable (CL, GC futures); no gaps.
+## Position
+- GLD (etfs) short 0.0210, notional 136,023 IDR, P&L ~0.00%. Strategy: GLD-momentum-lookback30-threshold0 (promoted).
 
 ## One risk
-- Concentration near per-instrument cap: GLD at 15.18% and AAPL at 15.0% sit within 25% headroom of the 20% single-instrument limit.
+- XMRUSD strategy demoted on remeasurement (sharpe 0.93 < 1.0) while still in live set — could reopen unwanted risk if not enforced.
 
 ## One opportunity
-- 69.8% gross headroom remains (only 30.2% deployed) with 4 promoted strategies available; selective new risk can be added only via a promoted strategy and risk-engine approval.
+- 85% cash preserves dry powder; IWM mean-reversion (sharpe 1.50, held-out 0.74) is strongest promoted signal but no entry now — be ready when signal appears.
 
 ## One action
-- Keep positions as-is; require risk-engine check before any new order and do not add exposure that would push any instrument above 20% NAV.
+- Hold GLD (at target). No new entries. Confirm XMRUSD demotion enforcement before next desk cycle.
+
+Source: `/home/stocks/state/business-snapshot.json`, `/home/stocks/state/business-market.json`, `node business-report.js digest`.

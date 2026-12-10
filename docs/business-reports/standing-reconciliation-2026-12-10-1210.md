@@ -1,12 +1,20 @@
-# Standing settlement/reconciliation patrol — 2026-12-10 12:10
+# Standing settlement patrol — 2026-12-10 12:10
 
-Source: `/home/stocks/state/business-snapshot.json` (2026-12-10, generatedAt 1796872119164).
+## Book summary
+- NAV: 905,991 IDR
+- Cash: 1,042,014 IDR
+- Gross exposure: 136,023 IDR (15.0% of NAV)
+- Open positions: 1
+- Realised P&L: -83,471 IDR
+- Fees: 10,538 IDR
 
-## Checks
-- Cash: 912,303.23 IDR | NAV: 910,745.92 IDR | Gross: 274,863.08 IDR | Net: -1,557.31 IDR
-- Positions (2): GLD short 138,210.20 + AAPL long 136,652.88 = 274,863.08 IDR gross (matches). Net = 136,652.88 - 138,210.20 = -1,557.32 IDR (matches). NAV = cash + net = 910,745.92 IDR (matches).
-- Open positions count: 2 (matches list). Realised PnL: -80,532.42 IDR. Fees paid: 9,712.17 IDR. Trades today: 0.
-- Refusals: 0. Kill switch: off.
+## Settlement / cash integrity check
+- Cash minus gross exposure = 1,042,014 - 136,023 = 905,991 IDR = NAV. Reconciles.
+- No negative cash, missing position, or mismatch flag observed.
 
-## Verdict
-CLEAR. No cash or position mismatch detected.
+**Verdict:** No cash or position mismatch observed; book reconciles on snapshot.
+
+## Anomalies
+- None.
+
+Source: `/home/stocks/state/business-snapshot.json` (2026-12-10).
