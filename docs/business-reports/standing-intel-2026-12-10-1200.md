@@ -1,13 +1,18 @@
-# Standing Intelligence Refresh — 2026-12-10 12:00
+# Standing Intelligence Refresh — 2026-12-10
 
-**Scope:** `business-snapshot.json` + `business-market.json` (29 instruments).
+Source: `business-snapshot.json` (2026-12-09, generatedAt 1796898530000) + `business-market.json`.
 
-**Markets that moved most (1d):** XMRUSD (xmr) +9.46% (last 346.58) — the standout daily mover; MSFT +3.99%; AMZN +1.63%; META +1.54%; XLK +1.48%; AAPL +1.31%. Weakest 1d: ETHUSD -0.96%, ETHUSDT -0.95%, NVDA -0.77%.
+## Markets that moved most (1d)
+- **BTCUSDT** (crypto): +6.56% 1d (+10.84% 5d), last 50,433.05 — strongest move.
+- **BTCUSDT-PERP** (futures): +6.55% 1d (+10.84% 5d), last 50,403.80.
+- **ETHUSDT** (crypto): +5.67% 1d (+6.77% 5d), last 1,510.15.
+- **SOLUSDT** (crypto): +4.46% 1d (+8.25% 5d), last 62.36.
 
-**Markets that moved most (20d):** XMRUSD -31.3% (large 20d drawdown despite today's bounce); NVDA -27.3%; BTCUSDT -25.0% / BTCUSDT-PERP -25.0%; ETHUSDT-PERP -19.6% / ETHUSDT -19.6%. Crypto/xmr complex remains under heavy 20d pressure.
+## Standing positions
+- **GLD** (etf, sell/short) 0.02098775 units @ 6,481,046.25 IDR, value 136,022.57 IDR, unrealised PnL 0 IDR. (Only open position; 1/6 slots used.)
 
-**Standing positions (2/6, NAV 910,746 IDR, cash 912,303, gross 274,863, leverage 0.30x, drawdown 8.93%):**
-- GLD (etfs, short) 0.02180 units @ 6,385,572, mark 6,340,135, value 138,210 IDR, unrealised +991 IDR.
-- AAPL (equities, long) 0.02098 units @ 6,513,812, mark 6,513,812, value 136,653 IDR, unrealised 0 IDR.
+## Account / risk snapshot
+- NAV 905,991 IDR | cash 1,042,014 IDR | gross 136,023 IDR (15.0% of NAV) | realised PnL -83,471 IDR | fees 10,538 IDR | drawdown 9.40% (limit 25%) | leverage 0.15x | trades today 3/20 | kill switch off.
 
-**One thing that changed since the last report:** XMRUSD rebounded sharply +9.46% in 1 day against a -31.3% 20d slide (a mean-reversion-style snap), while the book remains defensively small (2 positions, 30% gross, kill switch off, 0 trades today) with no new fills beyond the prior AAPL/GLD desk activity.
+## One thing that changed since the last report
+Crypto surged (+5–6.6% 1d in BTC/ETH) while the book carries no crypto exposure and remains a single GLD short; risk limits remain comfortably clear (no refusals flagged, drawdown 9.4% < 25%).
