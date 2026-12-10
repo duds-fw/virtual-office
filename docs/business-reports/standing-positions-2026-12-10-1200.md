@@ -1,12 +1,16 @@
 # Standing execution-book patrol — 2026-12-10 12:00
 
-Source: `/home/stocks/state/business-snapshot.json` (2026-12-09, generated 1796872158049).
+## Open positions (from snapshot)
+| Symbol | Market | Side | Qty | Notional (IDR) | P&L / note |
+|---|---|---:|---:|---:|---|
+| GLD | etfs | sell (short) | 0.0210 | 136,023 | ~0.00% (flat on digest) |
 
-| Symbol | Market | Side | Units | Avg (IDR) | Last (IDR) | Value (IDR) | Unrealised P&L (IDR) |
-|---|---|---:|---:|---:|---:|---:|---:|
-| GLD | etfs | sell (short) | 0.02179925 | 6,385,572.37 | 6,340,134.78 | 138,210.20 | +990.51 |
-| AAPL | equities | buy (long) | 0.02097894 | 6,513,811.90 | 6,513,811.90 | 136,652.88 | 0.00 |
+Total open positions: 1 / 6 limit. Gross exposure 136,023 IDR (15.0% of NAV).
 
-Book: NAV 910,745.92 IDR, cash 912,303.23, gross 274,863.08 (30.2% of NAV), realised P&L -80,532.42, fees 9,712.17, drawdown 8.93%, kill switch off, 0 trades today.
+## Per-position action
+- **GLD (sell 0.0210, GLD-momentum-lookback30-threshold0, promoted):** Hold / no close trigger. Desk decision this tick: "skipped GLD · GLD-momentum-lookback30-threshold0 — already at target". No risk-reducing close required; position is within single-name (20%) and gross (100%) limits.
 
-Decision: **no close indicated now.** GLD short carries a small gain (+990 IDR) and AAPL is flat at entry; neither breaches risk limits. Close GLD if price reclaims entry by >1% against the short (thesis fails). Close AAPL if the name draws down >5% from entry or the AAPL-trend thesis is invalidated. Nothing else has changed.
+## Overall
+Nothing has changed. No new entries signalled (IWM mean-reversion, AAPL trend, XMRUSD mean-reversion all no entry signal). No order to place.
+
+Source: `/home/stocks/state/business-snapshot.json` (2026-12-10).

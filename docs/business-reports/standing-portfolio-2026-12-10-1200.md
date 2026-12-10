@@ -1,23 +1,19 @@
-# Standing Portfolio Patrol — 2026-12-10
+# Standing portfolio patrol — 2026-12-10 12:00
 
-## Capital
-- NAV: 910,745.92 IDR (from 1,000,000 IDR initial)
-- Cash: 912,303.23 IDR
-- Gross exposure: 274,863.08 IDR (30.2% of NAV)
-- Realised PnL: -80,532.42 IDR | Fees paid: 9,712.17 IDR
-- Drawdown: 8.93% (limit 25%) | Leverage: 0.30x (limit 2x) | Kill switch: off
+## Portfolio view (from snapshot/digest)
+- NAV: 905,991 IDR (-0.44% today, -4,038; drawdown 9.4% / 25% limit)
+- Cash: 1,042,014 IDR | Gross exposure: 136,023 IDR (15.0% of NAV, limit 100%)
+- Realised P&L: -83,471 IDR | Fees: 10,538 IDR | Net after fees: -94,009 IDR
+- Open positions: 1 / 6 | Trades today: 3 / 20 | Leverage: 0.15x / 2x | Kill switch: off
 
-## Exposure
-- Open positions: 2 / 6 max
-  - GLD (sell, ETFs): 138,210.20 IDR, unrealised +990.51 IDR (strategy: GLD-momentum-lookback30-threshold0)
-  - AAPL (buy, Equities): 136,652.88 IDR, unrealised 0.00 IDR (strategy: AAPL-trend-fast10-slow20)
-- Concentration: each ~15.2% of NAV (within 20% single-instrument limit). Gross 30.2% of NAV (within 100% limit). No concentration breach.
+## Holdings
+- GLD (etfs) short 0.0210 @ notional 136,023 IDR — P&L flat (~0.00%). Strategy: GLD-momentum-lookback30-threshold0 (promoted). No concentration breach (15% of NAV < 20% single-name limit).
 
-## One risk
-Drawdown is 8.93% with realised PnL at -80,532.42 IDR (-8.05% of initial capital) while both open positions are near flat (GLD +990.51, AAPL 0.00). The book is carrying realised loss without offsetting unrealised gains, leaving limited buffer before the 25% drawdown / 5% daily-loss limits matter.
+## Risk / limits
+- All hard limits respected: single-name 15%<20%, gross 15%<100%, leverage 0.15x<2x, drawdown 9.4%<25%, day loss within 5%, positions 1<6, trades 3<20.
+- No risk-reducing action required.
 
-## One opportunity
-XMRUSD-mean_reversion-entry2-period30 is promoted and currently shows no entry signal (skipped, "no entry signal"); it is the only promoted crypto-native mean-reversion line and can diversify away from the US-equity/GLD concentration if a valid signal appears.
+## Decision
+No change to portfolio. Hold GLD per promoted strategy (already at target). No new entries signalled across promoted set. Standing patrol clear.
 
-## One action
-Keep positions as-is (both at target, no desk action signalled) and prioritise the standing risk/data-integrity patrols confirming no untradable drift in GLD/AAPL market feeds before the next desk run; do not open new risk while realised loss dominates the book.
+Source: `/home/stocks/state/business-snapshot.json`, `node business-report.js digest` (2026-12-10).
