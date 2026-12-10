@@ -1,9 +1,13 @@
-# Standing Thesis Refresh — 2026-12-10
+# Standing Thesis Refresh
 
-Source: `business-candidates.json` (generatedAt 1796897357372, 40 candidates evaluated).
+- Date: 2026-12-10 12:00
+- Task: task_resid9 (Standing thesis refresh)
+- Owner role: ai_engineer
 
-## Strongest candidate now
-**IWM-mean_reversion-entry1-5-period10** (IWM, etf, mean_reversion; period 10, entry 1.5) is the strongest on the menu by risk-adjusted score: Sharpe 1.50, Sortino 2.12, total return 20.28%, max drawdown 4.37%, 70 trades, hit rate 57.1%, profit factor 7.65 (OOS Sharpe 0.74, OOS return 2.89%, OOS maxDD 1.70%). It beats the next candidates (XMRUSD mean_reversion Sharpe 1.09 but 23.6% maxDD; AAPL trend Sharpe 1.04) on drawdown-adjusted quality. Note: it is already in the promoted set per business state.
+## Strongest candidate now (one paragraph)
+The strongest live candidate remains GLD-momentum-lookback30-threshold0 (promoted; currently the only open position, short GLD ~15% of NAV). It is the sole promoted rule with active exposure and it sits within risk limits (drawdown 9.4% of 25%, gross 15.0% of 100%). The other promoted rules (IWM-mean_reversion-entry1-5-period10, AAPL-trend-fast10-slow20, XMRUSD-mean_reversion-entry2-period30) are promoted but not currently expressing risk; the 18 research candidates and 0 validated candidates give no stronger evidenced replacement this tick.
 
 ## Fact that would change the call
-A breakdown of out-of-sample performance (OOS Sharpe collapsing toward/below 0 or OOS drawdown exceeding the in-sample 4.4% band) or a regime shift to sustained trending in small caps that invalidates the 10-period mean-reversion entry would invalidate this pick.
+A verified drawdown breach of the daily-loss or max-drawdown limit, or a data-integrity failure on GLD bars, would invalidate the hold and force a risk-reducing exit (risk-reducing orders remain allowed). Conversely, a validated candidate with out-of-sample edge and passing risk check could displace GLD as the lead expression.
+
+Source: `/home/stocks/state/business-candidates.json`, `/home/stocks/state/business-snapshot.json`.
