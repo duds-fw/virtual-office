@@ -1,20 +1,12 @@
-# Standing Execution-Book Patrol — 2026-12-10 12:00 UTC
+# Standing execution-book patrol — 2026-12-10 12:00
 
-Source: `/home/stocks/state/business-snapshot.json` (2026-05-14).
+Source: `/home/stocks/state/business-snapshot.json` (2026-12-09, generated 1796872158049).
 
-## Open positions
-
-| Symbol | Family | Side | Units | Avg price (IDR) | Mark (IDR) | Value (IDR) | Unrealised PnL (IDR) |
+| Symbol | Market | Side | Units | Avg (IDR) | Last (IDR) | Value (IDR) | Unrealised P&L (IDR) |
 |---|---|---:|---:|---:|---:|---:|---:|
-| GLD | etfs | sell | 0.02179925 | 6,385,572.37 | 6,340,134.78 | 138,210.20 | +990.51 |
-| AAPL | equities | buy | 0.02097894 | 6,513,811.90 | 6,513,811.90 | 136,652.88 | 0.00 |
+| GLD | etfs | sell (short) | 0.02179925 | 6,385,572.37 | 6,340,134.78 | 138,210.20 | +990.51 |
+| AAPL | equities | buy (long) | 0.02097894 | 6,513,811.90 | 6,513,811.90 | 136,652.88 | 0.00 |
 
-Totals: 2 open positions (limit 6). Gross 274,863.08 IDR. Net -1,557.31 IDR. Cash 912,303.23 IDR. NAV 910,745.92 IDR.
+Book: NAV 910,745.92 IDR, cash 912,303.23, gross 274,863.08 (30.2% of NAV), realised P&L -80,532.42, fees 9,712.17, drawdown 8.93%, kill switch off, 0 trades today.
 
-## Close / hold assessment
-- **GLD (sell)**: small unrealised gain (+990.51 IDR); position at target per desk decision ("already at target"). No close signal; hold. Risk-reducing close always allowed, but no trigger.
-- **AAPL (buy)**: flat at mark; at target per desk decision. No close signal; hold.
-
-No position breaches size/risk limits. No forced close.
-
-**Verdict: CLEAR** — 2 positions, both at target, no close action warranted.
+Decision: **no close indicated now.** GLD short carries a small gain (+990 IDR) and AAPL is flat at entry; neither breaches risk limits. Close GLD if price reclaims entry by >1% against the short (thesis fails). Close AAPL if the name draws down >5% from entry or the AAPL-trend thesis is invalidated. Nothing else has changed.
