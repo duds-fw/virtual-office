@@ -1,9 +1,11 @@
-# Standing compliance patrol — 2026-12-11 12:00
+# Standing compliance patrol (2026-12-11 12:00)
 
-Source: `/home/stocks/state/business-snapshot.json` (kill switch off, trades today 2/20, open positions 2/6).
+Source: /home/stocks/state/business-snapshot.json (2026-12-11).
 
-**Orders/refusals review (recent):** last 5 orders inspected (AAPL buy+sell fill, XOM sell fill, AAPL buy fill, IWM sell fill) — all `status: filled`, all carry `riskApproval` with empty warnings, notionals within 20% NAV order cap (~141k–147k IDR vs 182k cap). No refusals, no blocked orders, no kill-switch events, no limit breaches recorded.
+## Orders / refusals worth noting
+- **ord_mxihy04u007** (GLD, SELL, filled, desk): 6,281 IDR notional, risk-approved (no warnings). Backing strategy `GLD-momentum-lookback30-threshold0` (promoted by QA 1796963957938). Within limits (post gross 15% NAV, post position 15%).
+- **ord_mxihy05x009** (IWM, BUY, filled, desk): 136,734 IDR notional, risk-approved (no warnings). Backing strategy `IWM-mean_reversion-entry1-5-period10` (promoted by QA 1796963957951). Within limits (post gross 30% NAV, post position 15%, leverage 0.31x).
+- **Refusals:** none recorded. No order opened risk without a promoted strategy; both fills carry QA-promoted backing and risk approval.
 
-**Boundary check:** simulated book only (1,000,000 IDR IDR book), no live trading, no real capital/credentials, no external publishing. Strategies behind open positions are promoted (GLD-momentum-lookback30-threshold0/02, IWM-mean_reversion-entry1-5-period10).
-
-**Verdict:** clear — no order or refusal worth escalation; office operating within mandate and hard limits.
+## Verdict
+**Clear.** No order or refusal worth escalating; book and orders consistent with hard limits and promoted-strategy rule.
