@@ -1,16 +1,7 @@
-# Standing portfolio patrol (2026-12-11 12:00)
+# Standing portfolio patrol — 2026-12-11 12:00
 
-Sources: /home/stocks/state/business-snapshot.json, /home/stocks/state/business-market.json (2026-12-11).
-
-## Capital & exposure
-- Simulated capital: 1,000,000 IDR | NAV: 911,274 IDR | Cash: 911,274 IDR | Gross exposure: 273,468 IDR (30.0% NAV, limit 100%) | Net: 0 | Leverage: 0.31x. Drawdown 8.87% (limit 25%).
-- Open positions (2/6): GLD short 136,734 IDR (+5,569 IDR uPnL); IWM long 136,734 IDR (flat). Realised -83,471 IDR, fees 10,824 IDR.
-
-## One risk
-Tech tape weakness is concentrated (NVDA -27.7% 20d, MSFT -15.3%, GOOGL -6.8% 5d); a broad risk-off move could stress correlated equity/ETF entries despite current book being ETF-only.
-
-## One opportunity
-AAPL-trend-fast10-slow20 remains the strongest validated candidate (Sharpe 1.04/OOS 1.29, DD 12.4%) — a measured, risk-bounded candidate for the next promoted slot if desk rules align.
-
-## One action
-Keep positions as-is (no close signal, limits clear); require next desk entry to stay risk-engine approved and backed by a promoted strategy, with NVDA downside monitored as the leading stress indicator.
+- **Capital:** NAV 911,274.16 IDR (cash 911,274.16, realised -83,470.68, fees 10,824.40, drawdown 8.87% of 25% limit).
+- **Exposure:** Gross 273,468.06 IDR (30.0% of NAV, limit 100%), net 0 (hedged), 2/6 open positions (GLD short 136,734; IWM long 136,734), leverage 0.31x. Risk engine: kill switch off, trades today 2/20.
+- **Risk:** Cash equals NAV while gross exposure is 273k across 2 positions — ledger/cash accounting needs confirmation (see reconciliation patrol); also drawdown 8.87% with negative realised PnL (-83.5k) leaves limited loss buffer before the 25% cap.
+- **Opportunity:** Strongest 1d movers are crypto downside (SOLUSDT -7.01%, BTCUSDT -6.97%, BTCUSDT-PERP -6.94%) while FX is flat; promoted crypto/mean-reversion strategies (incl. XMRUSD-mean_reversion) may find dislocated entries if risk allows.
+- **Action:** Confirm cash-vs-NAV accounting with finance/reconciliation; hold new entries until clarified, keep risk-reducing exits enabled.
