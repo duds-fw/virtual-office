@@ -1,4 +1,5 @@
 # State persistence verification — `task_ytc1db` (2026-12-12)
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** Persist agency state to disk (Development, database_engineer).
 **Purpose:** the board carried no deliverable for this task even though the

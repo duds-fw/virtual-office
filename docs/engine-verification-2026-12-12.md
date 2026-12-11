@@ -1,4 +1,5 @@
 # Engine verification — `task_8s49e9` (2026-12-12)
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** Implement project/sprint/task engine (Development, software_engineer).
 **Purpose:** the board's change request on this task was `gate_pending` — the

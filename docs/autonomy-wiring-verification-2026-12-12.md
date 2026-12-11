@@ -1,4 +1,5 @@
 # Autonomy wiring verification — `task_qh9dch` (2026-12-12)
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 **Task:** Wire autonomy to agency API (Development, ai_engineer).
 **Purpose:** the board carried no deliverable for this task even though the

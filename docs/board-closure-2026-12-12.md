@@ -1,4 +1,5 @@
 # Board closure — Sprint 1, 2026-12-12
+<!-- office:board-history-record: this document cites task ids the board no longer holds. -->
 
 ## Why the board never closed
 
