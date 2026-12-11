@@ -1,0 +1,1 @@
+Standing settlement patrol 2026-12-11 09:02: cash 1,042,013.52 IDR, NAV 905,990.95 IDR, gross 136,022.57 IDR; one open position GLD short 0.0209877 units valued 136,022.57 IDR. Cash less gross equals NAV; capital less realised PnL and fees equals NAV. No cash or position mismatch.
