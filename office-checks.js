@@ -42,9 +42,84 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 // The office has one owner of its paths.
-const { OFFICE_ROOT, IS_THE_OFFICE } = require('./office-paths');
+const { OFFICE_ROOT, STATE_DIR, IS_THE_OFFICE } = require('./office-paths');
 
 const TOOLS_DIR = path.join(OFFICE_ROOT, 'tools');
+
+/**
+ * The file that says a sweep is running, and which process is running it.
+ *
+ * Two sweeps at once are worse than no sweep: the harnesses share their
+ * scratch directories, so the second sweep's harness writes over the first
+ * one's evidence and reports a red that is not a defect. The office has seen
+ * exactly that — `activity_journal_test.js` came back red while a second
+ * sweep was running the same harness on the same scratch directory, and green
+ * on its own. A false red is worse than a missing check, because the office
+ * would go and fix a harness that was never broken.
+ *
+ * So the sweep is taken under a lock: the first sweep takes it, the second
+ * one does not run. A lock whose holder is gone (a sweep that was killed) is
+ * taken over, because the check the office owes is the one that runs.
+ */
+const LOCK_FILE = path.join(STATE_DIR, 'check-sweep.lock');
+
+/**
+ * Is a process still running?
+ *
+ * A pid that cannot be signalled is gone — unless the refusal was EPERM,
+ * which says the process is there and belongs to somebody else. Treating
+ * EPERM as "gone" would let a second sweep stomp a running one, which is
+ * the failure this lock exists to prevent.
+ */
+function isAlive(pid) {
+  if (!pid || pid === process.pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+}
+
+/**
+ * Take the sweep lock, or say that somebody else holds it.
+ *
+ * Returns true when the lock is ours. A lock file left behind by a dead
+ * sweep is taken over — the check the office owes is the one that runs.
+ */
+function acquireSweepLock() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      fs.writeFileSync(LOCK_FILE, String(process.pid), { flag: 'wx' });
+      return true;
+    } catch (e) {
+      if (e.code !== 'EEXIST') return true; // the lock cannot be written: the sweep runs unguarded
+      let held = 0;
+      try {
+        held = Number(fs.readFileSync(LOCK_FILE, 'utf8').trim());
+      } catch (_) {
+        held = 0;
+      }
+      if (isAlive(held)) return false;
+      // The holder is gone: the lock is stale and may be taken.
+      try {
+        fs.unlinkSync(LOCK_FILE);
+      } catch (_) {
+        /* another sweep took it first */
+      }
+    }
+  }
+  return false;
+}
+
+/** Give the lock back, so the next sweep may run. */
+function releaseSweepLock() {
+  try {
+    if (Number(fs.readFileSync(LOCK_FILE, 'utf8').trim()) === process.pid) fs.unlinkSync(LOCK_FILE);
+  } catch (e) {
+    /* the lock is already gone */
+  }
+}
 
 /** How often the office sweeps its own checks. */
 const SWEEP_INTERVAL_MS = 15 * 60 * 1000;
@@ -389,6 +464,26 @@ function ageText(at) {
 }
 
 /**
+ * One sweep pass, taken under the lock.
+ *
+ * The lock is taken here and given back here, so every caller of a sweep —
+ * the office's own cadence and the operator's command — behaves the same way
+ * and no caller can hold the lock without sweeping.
+ *
+ * Returns `{ skipped: true }` when another sweep holds the lock, and
+ * `{ skipped: false, verdict }` when this process ran the sweep.
+ */
+async function sweepPass(runOne, shouldPause) {
+  if (!acquireSweepLock()) return { skipped: true };
+  try {
+    const verdict = await sweep(runOne, shouldPause);
+    return { skipped: false, verdict };
+  } finally {
+    releaseSweepLock();
+  }
+}
+
+/**
  * Start the sweep on the office's cadence.
  *
  * `shouldPause` is the office's own answer to "is the office stopping?" — the
@@ -420,11 +515,20 @@ function startCheckSweeper(opts) {
       sweeping = true;
       sweepStartedAt = Date.now();
       try {
-        const v = await sweep(runOne, shouldPause);
-        if (v.interrupted) {
+        // The office's own sweep and an operator's sweep must not run at the
+        // same time: they share the harnesses' scratch directories, and the
+        // second one reports reds that are not defects. The lock is the same
+        // one the operator command takes.
+        const pass = await sweepPass(runOne, shouldPause);
+        if (pass.skipped) {
+          // Another sweep holds the lock. This pass is skipped and the next
+          // one is armed shortly: a sweep that could not take the lock must
+          // not stop the office sweeping altogether.
+          wait = RETRY_AFTER_STOP_MS;
+        } else if (pass.verdict.interrupted) {
           cutShort = true;
         } else {
-          last = v;
+          last = pass.verdict;
           cutShort = false;
         }
       } catch (e) {
@@ -473,10 +577,16 @@ async function sweepOnce() {
     process.exitCode = 2;
     return;
   }
-  const v = await sweep(runOne, () => false, (row) => {
+  const pass = await sweepPass(runOne, () => false, (row) => {
     const mark = row.status === 'red' ? 'RED ' : 'ok  ';
     console.log(`  ${mark}${row.check} | ${row.passed} passed, ${row.failed} failed | ${row.guards}`);
   });
+  if (pass.skipped) {
+    process.stderr.write('refusing to sweep: another sweep is running. Two sweeps at once share the harnesses\' scratch directories and report reds that are not defects.\n');
+    process.exitCode = 2;
+    return;
+  }
+  const v = pass.verdict;
   last = v;
   console.log(verdictLine(v));
   const red = redLine(v);
@@ -495,6 +605,7 @@ module.exports = {
   OFFICE_ROOT,
   TOOLS_DIR,
   SWEEP_INTERVAL_MS,
+  RETRY_AFTER_STOP_MS,
   CHECK_TIMEOUT_MS,
   SWEEP_MARK,
   INVENTORY,
@@ -502,6 +613,9 @@ module.exports = {
   maySweep,
   runOne,
   sweep,
+  sweepPass,
+  acquireSweepLock,
+  releaseSweepLock,
   sweepOnce,
   coverage,
   status,
