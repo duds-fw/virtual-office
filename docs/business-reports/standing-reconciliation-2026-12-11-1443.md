@@ -1,0 +1,1 @@
+Reconciliation 14:43: cash 911,274 IDR equals NAV 911,274 IDR; two positions (GLD short 136,734 + IWM long 136,734 = 273,468 gross) reconcile to reported gross; no cash or position mismatch. All orders filled with risk approval; no settlement exceptions.
