@@ -1,0 +1,3 @@
+# Standing Compliance Report — 2026-12-11 14:58
+
+No refusals recorded (refusalCount 0); kill switch off. Risk within limits: drawdown 8.9% (limit 25%), leverage 0.31 (limit 2), 2 trades today (limit 20), 2 open positions (limit 6). Five strategies promoted (GLD momentum, GLD momentum +2%, IWM mean reversion, AAPL trend, XMRUSD mean reversion). Two demotions on record: XMRUSD (sharpe 0.93 < 1) and GLD-momentum-02 (OOS sharpe 0.36 < 0.5). Orphan exits executed for XMRUSD, XOM, NVDA, GLD, IWM where backing strategies were demoted. Multiple candidates remain in research after failing validation (NVDA, JPM, XOM variants, CL variants, AMZN, QQQ, AUDUSD, COMP). No action required.
