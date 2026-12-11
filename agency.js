@@ -582,6 +582,39 @@ function stateUnchanged(stat) {
 }
 
 /**
+ * Moves a state file this process cannot parse out of the way.
+ *
+ * A truncated or half-written state file is not junk: it is the only copy of
+ * the board, its deliverables and its gates. Seeding a fresh board over it
+ * destroys the work; keeping it under another name lets the seed happen and
+ * leaves the bytes readable for whoever has to recover them.
+ *
+ * The name carries the moment it was moved aside, so two quarantines never
+ * collide. Returns the new file name, or null when the file could not be
+ * kept (in which case the caller must not pretend it was).
+ */
+function quarantineStateFile() {
+  if (!fs.existsSync(FILE)) return null;
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const target = path.join(STATE_DIR, `agency.corrupt-${stamp}.json`);
+  try {
+    fs.renameSync(FILE, target);
+    return path.basename(target);
+  } catch (e) {
+    // A rename can fail where a copy works (a file that is held open, a
+    // directory that is read-only). The bytes are what matter, so the copy is
+    // tried before the file is given up on.
+    try {
+      fs.copyFileSync(FILE, target);
+      return path.basename(target);
+    } catch (e2) {
+      console.error('[agency] the unreadable state file could not be kept aside:', e2.message);
+      return null;
+    }
+  }
+}
+
+/**
  * Take freshly parsed state into the loaded state, in place.
  *
  * The loaded state is handed out to callers that keep it while they work.
@@ -647,7 +680,20 @@ function load() {
     if (failure) console.error('[agency] load failed, keeping the loaded state:', failure.message);
     return db;
   }
-  if (failure) console.error('[agency] load failed, reseeding:', failure.message);
+  // The file is there and this process cannot read it. The board, its
+  // deliverables and its gates are the only copy of the office's work, so a
+  // file that cannot be parsed is moved aside under another name instead of
+  // being overwritten by a fresh seed. The seed below then writes a new file
+  // beside the old one, and the old one stays readable for whoever has to
+  // recover it.
+  if (failure) {
+    const quarantined = quarantineStateFile();
+    console.error(
+      '[agency] load failed, reseeding:',
+      failure.message,
+      quarantined ? `-> the unreadable file was kept as ${quarantined}` : '-> the unreadable file could NOT be kept aside'
+    );
+  }
   db = defaultDb();
   seedSprintOne();
   // The seed is state like any other. It is brought onto the pipeline model by
@@ -2575,8 +2621,13 @@ function markDefect(t) {
  *
  * The verdict and the bookkeeping of the lane live here, so the status route
  * and the PATCH route cannot drift apart.
+ *
+ * `verdict` is what the acceptor said when it sent the work back:
+ * `{ reason, by }`. A verdict without its reason is a loop — the next owner of
+ * the task sees that the delivery was sent back and nothing about what to
+ * fix, so it verifies the same ground again.
  */
-function applyStatusTransition(t, next, move) {
+function applyStatusTransition(t, next, move, verdict) {
   t.status = next;
   if (move === 'acceptor_accepts') {
     t.acceptanceStatus = 'accepted';
@@ -2588,6 +2639,14 @@ function applyStatusTransition(t, next, move) {
     t.blockedReason = null;
     // The lane sent the delivery back: that is the defect the metrics count.
     markDefect(t);
+    // Why it came back, and who said so. The reason is what the next owner of
+    // the task acts on; without it the record says only that the work was
+    // sent back, and the office re-verifies instead of reworking.
+    t.acceptanceFeedback = {
+      reason: verdict && typeof verdict.reason === 'string' ? verdict.reason : '',
+      at: Date.now(),
+      by: verdict && verdict.by ? String(verdict.by) : 'unknown',
+    };
   } else if (move === 'executor_submits') {
     t.acceptanceStatus = 'pending';
   } else if (next === 'in_progress') {
@@ -2607,7 +2666,7 @@ function setTaskStatus(taskId, status, reason, caller) {
   const check = checkStatusTransition(t, status, c);
   if (!check.ok) return { ok: false, reason: check.reason, errors: check.errors, task: t };
   const who = c.name || c.matrixRole || 'Orchestrator';
-  applyStatusTransition(t, status, check.move);
+  applyStatusTransition(t, status, check.move, { reason, by: who });
   journal.append(journal.EVENT.TASK_STATUS, {
     who,
     text: `"${t.title}" - ${status}`,
@@ -3324,7 +3383,10 @@ function updateTask(taskId, patch, caller) {
     if (patchAcceptanceStatus === 'changes_requested') markDefect(t);
   }
   if (statusMove) {
-    applyStatusTransition(t, patchStatus, statusMove);
+    applyStatusTransition(t, patchStatus, statusMove, {
+      reason: typeof patch.reason === 'string' ? patch.reason : '',
+      by: who,
+    });
   }
 
   if (estimate !== null) {

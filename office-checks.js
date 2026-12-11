@@ -140,6 +140,7 @@ const INVENTORY = [
   { file: 'task_citation_check.js', guards: 'a document cites no task id the board cannot resolve' },
   { file: 'task_id_test.js', guards: 'the same work mints the same task id' },
   { file: 'test_state_test.js', guards: 'the test state' },
+  { file: 'tick_board_view_test.js', guards: 'the board a tick reads: the gate a phase holds, and the reason a delivery came back' },
   { file: 'trello_sync_test.js', guards: 'the Trello mirror reconciles idempotently' },
   { file: 'token_collection_count_test.js', guards: 'a cache hit is not a collection' },
   { file: 'token_savings_test.js', guards: 'the savings report' },

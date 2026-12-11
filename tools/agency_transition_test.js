@@ -324,6 +324,15 @@ console.log('--- D3: the review lane has one way in and two ways out ---');
     sentBack.ok === true && sentBack.task.status === 'in_progress'
       && sentBack.task.acceptanceStatus === 'changes_requested', JSON.stringify(sentBack.errors));
 
+  // The reason has to travel with the verdict. A record that says only "this
+  // came back" leaves the next owner of the task with nothing to act on, and
+  // the office re-verifies the same ground instead of reworking it.
+  const feedback = sentBack.task.acceptanceFeedback;
+  check('D3 the reason the work came back is recorded on the task',
+    !!feedback && feedback.reason === 'changes requested'
+      && typeof feedback.at === 'number' && feedback.by === 'Owner',
+    JSON.stringify(feedback));
+
   // The executor may not accept its own work (P7).
   const own = mk('D3 self acceptance', 'Planning', 'product_owner_product_manager');
   must(own && own.id, 'the own-work task must be created');

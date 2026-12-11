@@ -599,6 +599,72 @@ function asData(value, { max = 120 } = {}) {
   return `"${text}"`;
 }
 
+/**
+ * The gate a task's phase holds, as a tick reads it.
+ *
+ * A task in a gated phase cannot be accepted until that gate is signed, and a
+ * task cannot enter the next phase until the gate of that phase is signed. A
+ * tick that cannot see the gate cannot know that the work is waiting for an
+ * approval, so it never asks the role that may approve it and the office sits
+ * on the work with the reason buried in a status code.
+ *
+ * A pending gate therefore names the roles that may sign it and the delegate
+ * of each: the tick is told whom to ask, not only that something is waiting.
+ */
+function gateView(board, task) {
+  const gate = (board.gates || {})[task.phase] || null;
+  if (!gate) return 'no gate';
+  if (task.gates && task.gates[gate.id] === 'approved') return `${gate.id}:approved`;
+  const roster = board.roster || [];
+  const approvers = (gate.approverRoles || []).map((role) => {
+    const member = roster.find((a) => a.matrixRole === role);
+    return `${role}(${(member && member.subagent) || 'n/a'})`;
+  });
+  return `${gate.id}:PENDING approvers=${approvers.join(' ') || 'none staffed'}`;
+}
+
+/**
+ * The reason a delivery was sent back, if it was.
+ *
+ * The acceptance lane records why it refused a delivery, and the reason is
+ * what the next owner of the task acts on. A record that says only that the
+ * work came back leaves the next owner with nothing to act on, and the office
+ * re-verifies the same ground instead of reworking it.
+ */
+function changeRequestView(task) {
+  const feedback = task.acceptanceFeedback;
+  if (!feedback || typeof feedback.reason !== 'string') return '';
+  return feedback.reason.trim();
+}
+
+/**
+ * The board a tick reads: the work it owns, the lane it must close, and the
+ * reason any delivery came back.
+ *
+ * A pure function of the board, so what a tick would see can be proved
+ * without starting an office. The work order, the lanes and their contents
+ * are the caller's; this renders them and adds the two facts a tick cannot
+ * act without — the gate, and the reason a delivery was sent back.
+ */
+function tickBoardView(board, openWork, reviewLane) {
+  const roster = board.roster || [];
+  // The owner's committed hours against its ceiling. Without them the office
+  // reads "0 free hours" as "blocked" and idles on work it has already staffed.
+  const ownerLoadOf = new Map(roster.map((a) => [a.id, `${Number(a.loadHours) || 0}/${Number(a.capacityHours) || 0}`]));
+  const subagentOf = new Map(roster.map((a) => [a.id, a.subagent || 'n/a']));
+  const openLines = openWork.map((t) =>
+    `  ${asData(t.id)} | ${asData(t.phase)} | ${asData(t.ownerId || 'unassigned')} | ${asData(ownerLoadOf.get(t.ownerId) || 'n/a')} | ${asData(subagentOf.get(t.ownerId) || 'n/a')} | ${asData(t.estimateHours)} | ${asData(gateView(board, t))} | ${asData(t.title, { max: 140 })}`);
+  // The lane carries the gate too: a delivery in a gated phase that is not
+  // signed cannot be accepted, and the acceptor is the one who has to know.
+  const reviewLines = reviewLane.map((t) =>
+    `  ${asData(t.id)} | ${asData(t.phase)} | ${asData(t.ownerId || 'unassigned')} | ${asData(ownerLoadOf.get(t.ownerId) || 'n/a')} | ${asData((t.deliverable && t.deliverable.ref) || 'NO DELIVERABLE')} | ${asData(t.estimateHours)} | ${asData(gateView(board, t))} | ${asData(t.title, { max: 140 })}`);
+  const changeLines = openWork
+    .map((t) => ({ t, reason: changeRequestView(t) }))
+    .filter((x) => x.reason)
+    .map((x) => `  ${asData(x.t.id)} | ${asData((x.t.acceptanceFeedback && x.t.acceptanceFeedback.by) || 'unknown')} | ${asData(x.reason, { max: 240 })}`);
+  return { openLines, reviewLines, changeLines };
+}
+
 function resetUsageIfNewDay() {
   const today = localDate();
   if (autonomyUsage.date !== today) {
@@ -1283,13 +1349,12 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
       // open_work because it is not work to delegate — it is a queue of
       // decisions, and an undecided task starves the backlog.
       const reviewLane = (board.tasks || []).filter((t) => t.status === 'review');
-      const subagentOf = new Map((board.roster || []).map((a) => [a.id, a.subagent || 'n/a']));
-      // The owner's committed hours against its ceiling, straight from the
-      // engine's workload view. Without it the office reads "0 free hours" as
-      // "blocked" and idles on work it has already staffed.
-      const ownerLoadOf = new Map(
-        (board.roster || []).map((a) => [a.id, `${Number(a.loadHours) || 0}/${Number(a.capacityHours) || 0}`])
-      );
+      // The board as a tick reads it: the work, the lane, and the two facts a
+      // tick cannot act without — the gate a phase holds, and the reason a
+      // delivery was sent back. The owner's committed hours against its
+      // ceiling travel with it: without them the office reads "0 free hours"
+      // as "blocked" and idles on work it has already staffed.
+      const view = tickBoardView(board, openWork, reviewLane);
       // The office's own state at the start of the tick: what the last tick
       // left uncommitted, and whether the documents still match the code.
       // Both are cheap, read-only checks, and both are facts the tick cannot
@@ -1327,6 +1392,12 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         '<repository>:<sha> for another one, for example lims:e6d30ba. A qualified commit is checked against',
         'the repository it names: the repository must be a git repository and it must hold that commit.',
         '2. If a task is blocked only because of a pending approval gate, request the correct approver role to approve it.',
+        '   The gate column of open_work and review_lane names the gate and who may sign it: "no gate",',
+        '   "<gate_id>:approved", or "<gate_id>:PENDING approvers=<role>(<delegate>) ...". A pending gate',
+        '   must be signed by one of the named roles before the work can be delivered or accepted, so ask',
+        '   that role\'s delegate — never the role that did the work.',
+        '   A line under changes_requested is the reason the last verdict sent a delivery back: act on it,',
+        '   do not verify the same ground again.',
         '3. The office staffs its own queue: every task in "ready" or "in_progress" that has an owner is that',
         '   role\'s work now. Its hours are already reserved against that owner\'s capacity, so the task fits',
         '   by construction — start it even when that owner shows 0 free hours: a full owner is fully booked,',
@@ -1431,16 +1502,22 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
         `backlog_waiting_for_capacity = ${waitingWork.length}`,
         ...(openWork.length
           ? [
-            'open_work (each line: task_id | phase | owner | owner_h/cap | subagent | estimate_h | title):',
-            ...openWork.map((t) => `  ${asData(t.id)} | ${asData(t.phase)} | ${asData(t.ownerId || 'unassigned')} | ${asData(ownerLoadOf.get(t.ownerId) || 'n/a')} | ${asData(subagentOf.get(t.ownerId) || 'n/a')} | ${asData(t.estimateHours)} | ${asData(t.title, { max: 140 })}`),
+            'open_work (each line: task_id | phase | owner | owner_h/cap | subagent | estimate_h | gate | title):',
+            ...view.openLines,
           ]
           : ['open_work = none (no task is staffed yet; the office dispatches when a role has free capacity)']),
         ...(reviewLane.length
           ? [
-            'review_lane (each line: task_id | phase | owner | owner_h/cap | deliverable_ref | estimate_h | title):',
-            ...reviewLane.map((t) => `  ${asData(t.id)} | ${asData(t.phase)} | ${asData(t.ownerId || 'unassigned')} | ${asData(ownerLoadOf.get(t.ownerId) || 'n/a')} | ${asData((t.deliverable && t.deliverable.ref) || 'NO DELIVERABLE')} | ${asData(t.estimateHours)} | ${asData(t.title, { max: 140 })}`),
+            'review_lane (each line: task_id | phase | owner | owner_h/cap | deliverable_ref | estimate_h | gate | title):',
+            ...view.reviewLines,
           ]
           : ['review_lane = none (no task is waiting for acceptance)']),
+        ...(view.changeLines.length
+          ? [
+            'changes_requested (each line: task_id | by | reason):',
+            ...view.changeLines,
+          ]
+          : []),
         `token_budget_spent_today = ${tokenSpendFigure(tb)}`,
         `${tokenCollectionFigure(tb.collections)}`,
         `token_budget_total = ${tb.budget.toLocaleString()}`,
@@ -4697,6 +4774,9 @@ module.exports = {
   resolvePrincipal,
   hasScope,
   wantsBoard,
+  tickBoardView,
+  gateView,
+  changeRequestView,
   CORS_ALLOW_LIST,
   SCOPE_BY_MATRIX_ROLE: agency.SCOPE_BY_MATRIX_ROLE,
 };

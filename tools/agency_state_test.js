@@ -271,5 +271,46 @@ console.log('--- a write that cannot succeed leaves the previous state file inta
   check('a successful save after a failed one leaves no tmp path behind', !fs.existsSync(TMP), TMP);
 }
 
+console.log('--- an unreadable state file is kept aside, never overwritten ---');
+{
+  // The state file is the only copy of the board, its deliverables and its
+  // gates. A file this process cannot parse — a truncated write, a half file
+  // — must not be seeded over: the office moves it aside first and keeps
+  // working on a fresh board beside it. A child process is used because the
+  // seeding path only runs when this process holds no state at all.
+  const CASE_DIR = path.join(STATE, 'unreadable-case');
+  fs.rmSync(CASE_DIR, { recursive: true, force: true });
+  fs.mkdirSync(CASE_DIR, { recursive: true, mode: 0o700 });
+  const CASE_FILE = path.join(CASE_DIR, 'agency.json');
+  const broken = '{"projects": [ {"id": "proj_truncated", "goal": "cut off';
+  fs.writeFileSync(CASE_FILE, broken);
+
+  const child = execFileSync(process.execPath, ['-e', `
+const fs = require('fs');
+const agency = require(${JSON.stringify(path.join(ROOT, 'agency.js'))});
+const board = agency.state();
+process.stdout.write(JSON.stringify({
+  tasks: Array.isArray(board.tasks) ? board.tasks.length : -1,
+  files: fs.readdirSync(${JSON.stringify(CASE_DIR)}).sort(),
+}));
+`], {
+    env: { ...process.env, AGENCY_STATE_DIR: CASE_DIR },
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const out = JSON.parse(child);
+
+  check('the office opens a board even when the state file cannot be read',
+    out.tasks > 0, `${out.tasks} task(s)`);
+  const kept = out.files.find((f) => /^agency\.corrupt-.*\.json$/.test(f));
+  check('the unreadable state file was kept aside under another name',
+    !!kept, out.files.join(', '));
+  check('the bytes of the unreadable state file are still readable',
+    !!kept && fs.readFileSync(path.join(CASE_DIR, kept), 'utf8') === broken,
+    kept || 'no quarantined file');
+  check('the office wrote its own state file beside the kept one',
+    out.files.includes('agency.json'), out.files.join(', '));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
