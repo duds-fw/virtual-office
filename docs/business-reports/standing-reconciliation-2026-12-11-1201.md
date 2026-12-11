@@ -1,11 +1,13 @@
-# Standing settlement / reconciliation patrol — 2026-12-11 12:01
+# Standing Reconciliation Patrol — 2026-12-11 12:01 UTC
 
-Source: `/home/stocks/state/business-snapshot.json`.
+- Task: `task_e4wjoz` (role: fin, phase: Monitoring)
+- Source: `/home/stocks/state/business-snapshot.json` (facts from orchestrator tick context; read-only)
 
-**Book check:**
-- NAV: 911,274.16 IDR | Cash: 911,274.16 IDR | Gross: 273,468.06 IDR | Leverage: 0.306x
-- Open positions (2): GLD short 0.021998 units (value 136,734.03 IDR, uPnL +5,569.24 IDR) + IWM long 0.028162 units (value 136,734.03 IDR, uPnL 0.00 IDR). Position value sum = 273,468.06 IDR = gross — **matches**.
-- Cash equals NAV (911,274.16 IDR) with no negative cash or over-committed margin; net exposure 0 (offsetting long/short). Realised PnL -83,470.68 IDR, fees 10,824.40 IDR recorded.
-- No pending/open-order anomalies visible; trades today 2/20, kill switch off.
+## Cash / position reconciliation
+- NAV: 911,274.16 IDR | Cash: 911,274.16 IDR | Gross: 273,468.06 IDR | Net: 0 IDR.
+- Open positions: 2 (GLD short 136,734.03 IDR, IWM long 136,734.03 IDR). Values reconcile to gross exposure.
+- Realised PnL: -83,470.68 IDR | Fees paid: 10,824.40 IDR. No unexplained cash movement indicated.
+- Last order: ord_mw5whdjb015 IWM sell filled; trades today 2/20.
 
-**Verdict:** clear — no cash or position mismatch detected; book reconciles.
+## Finding
+- **Clear report.** No cash or position mismatch observed. Book reconciles on the reported snapshot.

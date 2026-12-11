@@ -1,9 +1,19 @@
-# Standing portfolio patrol — 2026-12-11 12:01
+# Standing Portfolio Patrol — 2026-12-11 12:01 UTC
 
-Sources: `/home/stocks/state/business-snapshot.json`, `/home/stocks/state/business-market.json`.
+- Task: `task_g0950s` (role: po, phase: Review)
+- Source: `/home/stocks/state/business-snapshot.json`, `/home/stocks/state/business-market.json` (facts from orchestrator tick context; read-only)
 
-- **Capital:** NAV 911,274 IDR (cash 911,274 IDR), realised PnL -83,471 IDR, fees 10,824 IDR, drawdown 8.9% (limit 25%).
-- **Exposure:** Gross 273,468 IDR (30.0% of NAV, limit 100%), leverage 0.31x (limit 2x). 2/6 positions open: GLD short 136,734 IDR (uPnL +5,569 IDR, at target) and IWM long 136,734 IDR (uPnL 0, at target); net exposure ~0.
-- **One risk:** Crypto/equity risk-off (BTC/SOL -7%, ETH -4%, NVDA -5.5%, GLD -4.1% 1d) — a momentum regime shift could stress the GLD short if gold rebounds sharply.
-- **One opportunity:** IWM mean-reversion remains at target with positive in-sample edge (Sharpe 1.48) while OOS Sharpe 0.69 is still above the 0.5 floor; hold for confirmation.
-- **One action:** No trade — keep both positions at target, monitor GLD momentum signal and XMRUSD/AAPL for fresh entry; respect kill-switch/drawdown limits.
+## Capital
+- NAV 911,274.16 IDR (cash 911,274.16, net 0). Realised -83,470.68 IDR, fees 10,824.40 IDR. Drawdown 8.87% (limit 25%).
+
+## Exposure
+- Gross 273,468.06 IDR (30.0% NAV, cap 100%). 2/6 positions open: GLD short 136,734 IDR (+5,569 unrealised), IWM long 136,734 IDR (flat). Hedged net.
+
+## One risk
+- Realised PnL remains negative (-83.5k IDR) and drawdown, while within limit (8.87% < 25%), shows the book has taken losses; per-instrument concentration at 15% is the tightest limit headroom.
+
+## One opportunity
+- IWM-mean_reversion-entry1-5-period10 is the strongest risk-adjusted candidate (Sharpe 1.482, DD 4.37%, 70 trades) and is already promoted/live; CL mean reversion is promising (Sharpe 1.295) but blocked until futures data integrity is repaired.
+
+## One action
+- Keep CL/GC blocked until data is clean (CL 30.8% missing sessions, GC no series); do not promote or loosen limits. Continue standing patrols and let promoted strategies run within risk engine.
