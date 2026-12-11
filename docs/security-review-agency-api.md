@@ -1,5 +1,7 @@
 # Security Review — Agency API
 
+<!-- office:board-history-record -->
+
 **Task:** task_01a50o (Review, Network & Security)  
 **Sprint:** Sprint 1 — Agency Foundation  
 **Date:** 2026-12-11

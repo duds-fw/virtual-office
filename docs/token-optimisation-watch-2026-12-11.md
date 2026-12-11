@@ -1,5 +1,7 @@
 # Token optimisation watch — 2026-12-11
 
+<!-- office:board-history-record -->
+
 Task: `task_c6g3pb` (Operations / IT Infrastructure) · one-page daily check.
 Scope: proposals only. No changes to opencode.jsonc, agent skill allow-lists, autonomy budget, router policy, or any skill. No follow-up tasks created.
 

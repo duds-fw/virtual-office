@@ -1,5 +1,7 @@
 # Live Payload Revision Probe
 
+<!-- office:board-history-record -->
+
 **Task:** task_qt02i7 (Planning, PO)  
 **Sprint:** Sprint 1 — Agency Foundation  
 **Date:** 2026-12-11

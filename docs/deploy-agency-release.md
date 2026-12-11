@@ -1,5 +1,7 @@
 # Deploy — Agency Release (Readiness)
 
+<!-- office:board-history-record -->
+
 **Task:** task_i9ehbs (Deployment, DevOps/SRE)  
 **Sprint:** Sprint 1 — Agency Foundation  
 **Date:** 2026-12-11

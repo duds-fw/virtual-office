@@ -1,5 +1,7 @@
 # Agency lifecycle & resource rules — test report (2026-12-11)
 
+<!-- office:board-history-record -->
+
 Task: `task_l3e55b` "Test task lifecycle & resource rules" (Review / QA)
 
 ## Scope

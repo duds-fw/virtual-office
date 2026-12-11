@@ -1,5 +1,7 @@
 # Deployment record — task_i9ehbs
 
+<!-- office:board-history-record -->
+
 **Task:** *Deploy agency release* (`task_i9ehbs`) · proj_office_build · Deployment phase.
 **Release ref:** `aadd478` (tree context / latest known code commit; docs-only follow-up `cf04e7e` on top).
 **What is being deployed:** the Virtual Office server — `server.js` on `virtual-office.service`, loopback `127.0.0.1:9012` (PORT from env, default 9012; state dir `AGENCY_STATE_DIR` or `<root>/state`). No external/remote deploy and no push is performed.

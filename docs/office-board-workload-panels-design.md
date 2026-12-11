@@ -1,5 +1,7 @@
 # Office Board & Workload Panels — Design Spec
 
+<!-- office:board-history-record -->
+
 **Task:** `task_an7ckq` (Design office board & workload panels)  
 **Phase:** Design  
 **Date:** 2026-12-10  

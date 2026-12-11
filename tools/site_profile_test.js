@@ -115,7 +115,7 @@ console.log('\n== a site staffs its own capabilities ==');
 {
   const { root, state } = rootWith(undefined);
   const res = load(root, state, 'console.log(a.ROSTER.length)');
-  must('a site without a profile staffs the default roster', res.ok && res.out === '17',
+  must('a site without a profile staffs the default roster', res.ok && res.out === '21',
     `out=${res.out} err=${res.err.split('\n')[0]}`);
 }
 

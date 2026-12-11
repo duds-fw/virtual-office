@@ -160,6 +160,8 @@ const EXCLUDED = [
   { file: 'agency_credentials.js', reason: 'the credential CLI; an operator runs it, and it writes the credential store' },
   { file: 'chat_compression_test.js', reason: 'a probe that measures the compression path; it has no verdict to read' },
   { file: 'mcp_acceptance.js', reason: 'the MCP path of the browser acceptance; it needs the playwright MCP server, so it is not a background check' },
+  { file: 'permission_stuck_check.js', reason: 'a read-only probe against a live opencode server; an operator runs it, and it has no self-contained verdict' },
+  { file: 'reap-orphan-mcp.js', reason: 'the orphan-MCP watchdog/reaper; it can signal processes with --apply, so the office does not run it against itself' },
   { file: 'slack.js', reason: 'a Slack helper for office agents; it posts messages and reads channel history, but it is not a check' },
   { file: 'trello_sync.js', reason: 'the Trello sync CLI; an operator runs it, and it writes to Trello' },
   { file: 'task_evidence.js', reason: 'the tool that attaches evidence to a task; an operator runs it, and it writes to the office' },

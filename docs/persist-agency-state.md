@@ -1,5 +1,7 @@
 # Persist Agency State to Disk
 
+<!-- office:board-history-record -->
+
 **Task:** task_ytc1db (Development, DE)  
 **Sprint:** Sprint 1 — Agency Foundation
 

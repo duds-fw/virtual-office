@@ -1,5 +1,7 @@
 # Live payload revision probe (2026-12-11)
 
+<!-- office:board-history-record -->
+
 Task: `task_qt02i7` "Live payload revision probe" (Planning / PO)
 
 ## Probe

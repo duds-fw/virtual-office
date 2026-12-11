@@ -1,5 +1,7 @@
 # Runbook — SLA & Monitoring (Virtual Office)
 
+<!-- office:board-history-record -->
+
 **Task:** task_8uoezt (Operations, IT Support / Service Desk)  
 **Sprint:** Sprint 1 — Agency Foundation  
 **Date:** 2026-12-11

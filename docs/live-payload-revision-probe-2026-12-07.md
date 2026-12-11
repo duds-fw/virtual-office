@@ -1,5 +1,7 @@
 # Live payload revision probe
 
+<!-- office:board-history-record -->
+
 Date: 2026-12-07
 Owner: po
 Task: task_qt02i7

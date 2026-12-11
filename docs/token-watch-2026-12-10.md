@@ -1,5 +1,7 @@
 # Token optimisation watch — 2026-12-10
 
+<!-- office:board-history-record -->
+
 **Task:** task_fmkfak (Operations / iti)  
 **Scope:** daily check for anything new that would let the office do the same work for fewer tokens. No config, policy, skill, or budget changes made (proposal-only per brief).
 

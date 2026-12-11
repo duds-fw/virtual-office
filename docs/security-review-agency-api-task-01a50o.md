@@ -1,5 +1,7 @@
 # Security review — agency API (task_01a50o)
 
+<!-- office:board-history-record -->
+
 ## Scope
 - `server.js` — HTTP API routing, auth/origin gate, body parsing, cookie/session handling, agency/project endpoints, evidence serving.
 - `agency.js` — task/project mutation, gate approval, caller resolution/authority.

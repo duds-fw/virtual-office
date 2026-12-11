@@ -1,5 +1,7 @@
 # Token Optimisation Watch — 2026-12-08
 
+<!-- office:board-history-record -->
+
 **Task:** `task_fmtvq4` (Operations / it_infrastructure) · daily watch `token-watch:2026-12-08`
 **Scope:** same-work-for-fewer-tokens, read-only check against repo evidence on 2026-12-08.
 **Method:** file reads only (`AGENTS.md`, `server.js` tick prompt, `token-savings.js`, `config/model-policy.json`, prior watch notes). No shell commands, no external lookup.

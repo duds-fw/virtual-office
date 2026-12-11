@@ -1,5 +1,7 @@
 # Agency API security review (2026-12-11)
 
+<!-- office:board-history-record -->
+
 Task: `task_01a50o` "Security review of agency API" (Review / Network & Security)
 
 ## Scope

@@ -1,5 +1,7 @@
 # Test Report — Task Lifecycle & Resource Rules
 
+<!-- office:board-history-record -->
+
 **Task:** task_l3e55b (Review, QA)  
 **Sprint:** Sprint 1 — Agency Foundation  
 **Date:** 2026-12-11

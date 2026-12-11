@@ -1,4 +1,6 @@
 # Design Approval — Development Phase
+
+<!-- office:board-history-record -->
 Gate: design_approval (Development). Approver role: ui_ux_designer.
 Decision: APPROVED
 

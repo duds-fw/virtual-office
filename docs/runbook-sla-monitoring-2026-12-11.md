@@ -1,5 +1,7 @@
 # Runbook & SLA monitoring (Sprint 1 — Agency Foundation)
 
+<!-- office:board-history-record -->
+
 Task: `task_8uoezt` (Operations / IT Support & Service Desk)  
 Date: 2026-12-11 · HEAD at time of check: `42649d6`
 
