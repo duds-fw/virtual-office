@@ -1,5 +1,7 @@
 # Agency Workflow & Requirements Map (as implemented)
 
+<!-- office:board-history-record -->
+
 This map describes the **current** Virtual Office agency workflow as coded in this repository (`agency.js`, `project-pipeline.js`, `server.js` routes, and related docs). It is descriptive of the codebase state, not a proposal.
 
 ## Overview

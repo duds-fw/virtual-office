@@ -1,5 +1,7 @@
 # Design: Office Board & Workload Panels (FOUNDRY console)
 
+<!-- office:board-history-record -->
+
 **Task:** `task_an7ckq` — Design office board & workload panels (Design, UX).  
 **Status:** Design document (finished).  
 **Scope:** Console UI in `public/` (served by the office). This document specifies information architecture, panel layouts, components, data fields, interactions, and accessibility/responsive notes for the **Office Board** and **Workload & Resources** panels (and their relationship to the **Escalations** panel already present). It is based on the current implementation in `public/index.html`, `public/app.js`, and `public/model.js`.
