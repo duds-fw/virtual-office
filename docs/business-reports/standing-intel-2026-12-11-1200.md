@@ -1,16 +1,18 @@
-# Standing intelligence refresh (2026-12-11 12:00)
+# Standing intelligence refresh — 2026-12-11 12:00
 
-## Markets that moved most (from business-market.json, 2026-12-11)
-- **NVDA** (equities, tradable): last 125.57 USD; **-5.46% 1d, -16.60% 5d, -27.72% 20d** — largest drawdown in the tape. Max move +31.48% on 2026-11-23, corroborated by volume (6.58x median, 782.6M vs 119.0M median); range OK. Biggest mover/risk flag.
-- **MSFT**: -3.56% 1d, -5.46% 5d, **-15.26% 20d** (persistent weakness).
-- **GOOGL**: -3.74% 1d, -6.76% 5d, -7.32% 20d. **AMZN**: -2.97% 1d, -3.44% 5d, -6.12% 20d.
-- **META** bucked the trend: -0.28% 1d but **+3.48% 5d, +3.27% 20d**.
-- **AAPL**: -3.08% 1d, -1.56% 5d, -3.99% 20d (milder). All named names tradable; no missing-session/flat-run integrity flags.
+## Markets that moved most (1d)
+- SOLUSDT (crypto) -7.01% (last 57.99, 5d +2.40%, 20d -15.81%)
+- BTCUSDT (crypto) -6.97% (last 46920.25, 5d +8.92%, 20d -20.41%) / BTCUSDT-PERP -6.94%
+- NVDA (equities) -5.46% (last 125.57, 5d -16.60%, 20d -27.72%)
+- XLK (etfs) -4.15%, GLD (etfs) -4.13% (last 338.14)
+- XMRUSD (xmr) -3.72% (last 343.36, 5d +38.84%, 20d -24.58%)
 
-## Standing positions (from business-snapshot.json)
-- **GLD** (etf, short): 0.0220 units, avg 6,468,857 IDR, last 6,215,689 IDR, value 136,734 IDR, unrealised **+5,569 IDR**.
-- **IWM** (etf, long): 0.02816 units, avg/last 4,855,238 IDR, value 136,734 IDR, unrealised **0 IDR** (fresh fill).
-- Book: NAV 911,274 IDR, cash 911,274 IDR, gross 273,468 IDR (30.0% NAV), 2 open positions, realised -83,471 IDR, fees 10,824 IDR, drawdown 8.87%.
+Market coverage: 29 instruments, 0 data gaps.
 
-## One thing that changed since the last report
-No prior standing-intel artifact was available in this tick context. Most notable current fact: the desk holds a balanced 2-position ETF book (short GLD momentum, long IWM mean-reversion) while mega-cap tech (led by NVDA/MSFT) is the clear downside stress point; no market-data integrity gaps reported.
+## Standing positions (from snapshot)
+- GLD (etfs, short) 0.0220 units @ avg 6,468,857 IDR, last 6,215,689 IDR, value 136,734 IDR, unrealised PnL +5,569 IDR.
+- IWM (etfs, long) 0.02816 units @ avg 4,855,238 IDR, last 4,855,238 IDR, value 136,734 IDR, unrealised PnL 0 IDR.
+Book: NAV 911,274 IDR, cash 911,274 IDR, gross 273,468 IDR (30.0% NAV), 2 open positions, realised -83,471 IDR, fees 10,824 IDR, drawdown 8.87%, trades today 2/20, kill switch off.
+
+## What changed since last report
+No prior standing-intel report found for comparison in this tick. Key current fact: risk-on/crypto sold off hard today (BTC -7%, SOL -7%) while GLD also dropped -4.13%, leaving the short-GLD position modestly in profit (+5,569 IDR) and IWM flat at entry.

@@ -1,7 +1,7 @@
-# Standing thesis refresh (2026-12-11 12:00)
+# Standing thesis refresh — 2026-12-11 12:00
 
 ## Strongest candidate now
-**AAPL-trend-fast10-slow20** (equities/NASDAQ, USD, trend fast=10/slow=20) is the strongest candidate on the measured shortlist (candidates.json, generated 2026-12-11, 1148 evaluated). It passes all criteria: Sharpe 1.04 (OOS 1.29), Sortino 1.15, total return 24.17% (OOS 8.70%), max drawdown 12.37% (OOS 4.88%) — well inside the 25% cap — with 43 trades (OOS 14) and hit rate 76.7%, profit factor 12.07, turnover 17.9% over 313 bars (2025-09-15→2026-12-10). It offers the cleanest drawdown/turnover profile versus peers (XMRUSD mean-reversion has higher return but 23.6% DD/137% turnover; GLD momentum has higher Sharpe but 102 trades).
+Strongest by in-sample Sharpe is **IWM-mean_reversion-entry1-5-period10** (etfs, mean reversion, fast/entry 1.5 / period 10): Sharpe 1.482, Sortino 2.098, total return +20.04%, max drawdown 4.37%, 70 trades (no out-of-sample Sharpe/trades recorded). It is already promoted and currently held long (0.02816 units, flat PnL at snapshot). Runner-up on risk-adjusted terms is CL-mean_reversion-entry1-period10 (Sharpe 1.295, DD 9.17%, 47 trades) but it is not promoted; GLD-momentum-lookback30-threshold0 has higher raw return (+47.5%) but lower Sharpe (1.275) and deeper DD (13.87%).
 
 ## Fact that would change the call
-A material AAPL trend break that pushes OOS Sharpe below 0.5 or max drawdown above 25% (or a regime shift making the 10/20 cross whipsaw with turnover/hit-rate collapse) would demote it; equally, corroborated evidence that XMRUSD’s OOS edge persists with drawdown contained below ~20% would challenge the pick.
+The call flips if IWM mean-reversion fails to mean-revert (price breaks and holds below the 10-period mean with expanding drawdown past the 4-5% historical band) or if out-of-sample validation shows Sharpe collapses below the promoted peers — in that case retire/replace with the next validated mean-reversion candidate (CL) only after independent OOS validation and risk approval.
