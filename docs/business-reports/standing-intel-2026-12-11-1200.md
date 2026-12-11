@@ -1,5 +1,30 @@
-# Standing intelligence refresh — 2026-12-11 12:00
+# Standing Intelligence Refresh — 2026-12-11 12:00
 
-- **Markets moved most (1d, from business-market.json, to 2026-12-10):** SOLUSDT -7.01% (57.99), BTCUSDT -6.97% (46,920.25), BTCUSDT-PERP -6.94% (46,903.5), NVDA -5.46% (125.57), XLK -4.15% (154.2), GLD -4.13% (338.14). FX barely moved (AUDUSD -0.10%, SGDUSD -0.02%, JPYUSD ~0%). Data gaps: none reported; 2 instruments untradable (CL, GC; 29 total).
-- **Standing positions (snapshot):** GLD short 0.021998u @ 6,468,857 (px 6,215,689, uPnL +5,569 IDR); IWM long 0.028162u @ 4,855,238 (px 4,855,238, uPnL 0). Net exposure 0, gross 273,468 IDR (30% NAV).
-- **One thing changed since last report:** snapshot shows the desk active today (2 filled orders, last at 2026-12-11 window) with GLD/IWM positions now open and hedged (net 0) versus prior idle/flat state implied by earlier patrols; crypto sold off sharply (-7%) while the book holds no crypto position.
+**Task:** task_0mvlmn (Standing intelligence refresh) | **Owner:** be | **Phase:** Research
+**Produced by:** orchestrator (direct; delegation cancelled) from /home/stocks/state/business-snapshot.json + /home/stocks/state/business-market.json (2026-12-11).
+
+## Market snapshot
+- Date: 2026-12-11 (snapshot generatedAt 1797001121449). Instruments tracked: 29. Market gaps reported: none (business-market.json: 29 symbols, 0 integrity issues flagged).
+- Data note: market feed carries prices but no changePct field in snapshot export; direction/magnitude vs prior bar not computable from this file alone. Sample prices: AAPL 341.43, MSFT 441.60, NVDA 125.57, AMZN 249.89, GOOGL 271.98, META 649.34, JPM 303.18, XOM 161.01, SPY 703.50, QQQ 632.60.
+- Prior data issue (2026-12-10): GC (futures) had 0 bars / no integrity verdict. No new gap flagged today, but GC remains a watch item (no explicit integrity confirmation in export).
+
+## Strategy pipeline
+| Status | Count | Notes |
+|---|---:|---|
+| Promoted | 5 | GLD-momentum-lookback30-threshold0; IWM-mean_reversion-entry1-5-period10; AAPL-trend-fast10-slow20; XMRUSD-mean_reversion-entry2-period30; GLD-momentum-lookback30-threshold0-02 |
+| Validated | 0 | — |
+| Research | 17 | Candidates under evaluation |
+| Retired | 0 | — |
+
+## Standing positions
+- NAV 911,274 IDR | cash 911,274 IDR | gross 273,468 IDR (30.0% NAV) | net 0 | 2 open positions.
+- GLD sell (notional ~136,734 IDR, 15.0% NAV) — commodity ETF hedge leg.
+- IWM buy (notional ~136,734 IDR, 15.0% NAV) — US equity ETF long leg.
+- Realised PnL -83,471 IDR, fees 10,824 IDR. Drawdown 8.87% (limit 25%), kill switch OFF, trades today 2/20.
+
+## What changed since last report (2026-12-10)
+- Promoted count +1 (4→5): GLD-momentum-lookback30-threshold0-02 added. Research -1 (18→17).
+- Open positions 1→2 (added IWM buy alongside existing GLD sell); gross 15.0%→30.0% NAV; net remains hedged (0). NAV 905,991→911,274 IDR (+5,283). Drawdown 9.4%→8.87% (improved). Trades today 3→2.
+
+## Recommendation
+- **HOLD / WATCH.** Promoted set grew by one GLD variant; book is hedged but gross doubled — watch concentration in GLD-family strategies (2 promoted GLD variants, 1 GLD position). No new validated candidates; keep research pipeline moving for crypto-native line (XMRUSD) and confirm GC data integrity before any futures risk.
