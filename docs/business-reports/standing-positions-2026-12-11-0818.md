@@ -1,0 +1,3 @@
+# Standing execution-book patrol — 2026-12-11 08:18
+
+Open positions: 1 — GLD short 0.02099 units (sell) at 6,481,046 IDR, value 136,023 IDR, unrealised PnL 0. Backed by promoted strategy GLD-momentum-lookback30-threshold0 (target weight -1.00; desk decision: skipped, already at target). NAV 905,991 IDR, drawdown 9.4%, leverage 0.15. No other open symbols (AAPL, IWM, XMRUSD, XOM, NVDA, XLE, IWM all flat after prior exits). Promoted strategies IWM, AAPL, XMRUSD show no entry signal this tick. No position is orphaned or off-strategy; nothing to close. No change.
