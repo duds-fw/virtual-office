@@ -1,150 +1,244 @@
-# Office Board & Workload Panels — Design Spec
+# Design: Office Board & Workload Panels (FOUNDRY console)
 
-<!-- office:board-history-record -->
+**Task:** `task_an7ckq` — Design office board & workload panels (Design, UX).  
+**Status:** Design document (finished).  
+**Scope:** Console UI in `public/` (served by the office). This document specifies information architecture, panel layouts, components, data fields, interactions, and accessibility/responsive notes for the **Office Board** and **Workload & Resources** panels (and their relationship to the **Escalations** panel already present). It is based on the current implementation in `public/index.html`, `public/app.js`, and `public/model.js`.
 
-**Task:** `task_an7ckq` (Design office board & workload panels)  
-**Phase:** Design  
-**Date:** 2026-12-10  
-**Status:** Draft (grounded in current console implementation)
+---
 
-## 1. Purpose and scope
+## 1) Context and goals
 
-Two panels give the operator a live view of the office without reading raw state:
+- **Primary surfaces (today):** The **Organization** screen (`screenOrganization()` in `app.js`) composes:
+  - **Office Board** (`renderBoard`)
+  - **Workload & Resources** (`renderWorkload`)
+  - **Leadership + Escalations** (two-column grid) + Orchestrator form + Standup
+  - Analytics is a separate screen (`screenAnalytics`) with metrics; not the focus of this design except shared vocabulary.
+- **Goal of this design:** Make the Board and Workload panels production-clear for an operator: what is happening now, what is blocked, who is loaded, and how project/sprint context frames work—without implying capabilities the API does not yet expose.
+- **Non-goals (unless noted):** No new backend endpoints are specified here; interactions describe desired behavior and how they map to existing `GET /api/agency/state` / `metrics` shape where known.
 
-- **Office Board** — what work exists, where it sits in the pipeline, and what is blocked. It answers "what is happening now?" at task granularity.
-- **Workload & Resources** — who is carrying the work, how much capacity is committed, and whether any role is overbooked. It answers "who can take the next thing?"
+---
 
-Both panels are read-only views over the agency board payload (`/api/agency/state`, consumed via `apiFetch` and normalized by `buildModel()` in `public/model.js`). The Workload panel also reflects token state that the same model exposes; no separate `/api/agency/workload` fetch is required by the current UI (the endpoint exists for API consumers).
+## 2) Information architecture (IA)
 
-Out of scope: editing tasks inline, drag-and-drop reassignment, creating tasks from the board, or a separate workload API fetch in the browser.
+### 2.1 Where panels live
 
-## 2. Board panel
+- **Route/screen:** Organization (default/primary operational view).  
+- **Order (desktop, current):**
+  1. Office Board (full-width panel)
+  2. Workload & Resources (full-width panel)
+  3. Grid: Leadership (left) | Escalations (right)
+  4. Orchestrator section
+  5. Standup section (when present)
 
-### 2.1 Layout
+### 2.2 Panel hierarchy and naming
 
-- Panel shell: `.fd-panel` with header (`#fdBoardTitle`, list icon, open-task count badge) and body.
-- Meta line (row-sub): project name (title = goal) · sprint name + days left (or "No active sprint") · `N in flight` · `N blocked`.
-- Main list: `.fd-board` containing one `.fd-row.fd-board-row` per open task.
-- Closed block (collapsed by default): a toggle button `Closed tasks (N)` (`data-board-toggle`, `aria-expanded="false"`) revealing `.fd-board-closed-list[hidden]` with compact closed rows.
-- Stale note: when last poll age > 21s, show `fd-note is-warn` "last updated Ns ago".
-
-### 2.2 Columns / grouping
-
-The board is a single ordered list (not kanban columns) grouped by work state through sort order:
-
-1. in-flight / working status (`m.workingStatus`, e.g. `in_progress`)
-2. ready
-3. review
-4. blocked
-5. remaining open statuses
-
-Within the same rank, tasks sort by `createdAt` ascending (oldest first). Closed tasks (`m.closedStatuses`) are excluded from the main list and shown in the collapsed closed block.
-
-### 2.3 Task card (row) fields
-
-Each row renders, in order:
-
-| Field | Source | Rendering |
+| Panel | Heading | Role |
 |---|---|---|
-| Phase chip | `task.phase` | `.fd-board-phase.is-<phaseClass>`; shows phase name or `—` |
-| Title | `task.title` | `.fd-row-title`, truncated to 64 chars, full title in `title` attr |
-| Facts line | `status`, `estimateHours`, `points`, `ownerId` | `status · Xh · Xpt · ownerName` (owner resolved via `m.agentById`; falls back to `unassigned`) |
-| Blocked reason | `task.blockedReason` | second `.fd-row-sub.is-danger` only when task is blocked and reason exists (truncated 72 chars) |
-| Gate chip | `gateForPhase(task.phase)` + `task.gates[gate.id]` | shield + gate label when phase has a gate and it is not `approved` |
-| Due date | `task.dueAt` | muted pill `dateLabel(dueAt)` when present |
-| Acceptance | `task.acceptanceStatus` | `accepted` (ok) or `changes requested` (danger) pill when set |
-| Deliverable | `task.deliverable` | cyan check pill when present |
-| Blocked age | matching open escalation (`m.openEscalations` by `taskId`) | `ageLabel(blockedSince) blocked` when task is blocked and escalation exists |
-| Status pill | `task.status` | `.fd-pillbadge` toned by `m.statusTones[status]` via `statusToneClass` |
+| Office Board | “Office Board” (`#fdBoardTitle`) | Task-centric queue: open work prioritized by status rank, then created time; closed tasks collapsible |
+| Workload & Resources | “Workload & Resources” (`#fdWorkloadTitle`) | People-centric capacity and token/session signals (non-managers); grouped by department |
+| Escalations | “Escalations” (`#fdEscalationsTitle`) | Block/age/outcome visibility; complements Board “blocked” chips but is the authority view for escalation records |
 
-### 2.4 Interactions
+**Design note:** Keep “Office Board” as the task list of record for the Organization screen; do not duplicate full task tables in Workload except “now: …” pointers.
 
-- **Closed toggle:** click `[data-board-toggle]` toggles `aria-expanded` and the `hidden` attribute on `[data-board-closed]`. No navigation.
-- **Current implementation is view-only:** rows are not links and there is no inline status-change control. (A future iteration may open a task detail drawer; not in this spec.)
-- Polling/refresh is owned by the app shell; the panel re-renders from model state.
+---
 
-### 2.5 Empty / loading / error states
+## 3) Office Board panel
 
-- Model null (no answer yet): "The office has not answered yet." + `aria-busy="true"`.
-- `state.board.tasks` not an array (malformed payload): bad note "Office board unavailable — agency payload malformed."
-- No open tasks: "No open tasks on the board." (closed block may still render if done tasks exist).
+### 3.1 Layout (desktop)
 
-## 3. Workload panel
+- **Container:** `.fd-panel` with header row: title + count badge (number of **open** tasks shown in the list body context: `open.length` in header count in current code shows open count in the badge).
+- **Subheader/meta line** (below stale note when shown): space-separated segments, e.g.  
+  `Project name · Sprint name · Xd left · N in flight · M blocked`  
+  (from `metrics.project`, `metrics.currentSprint`, computed in-flight/blocked from rendered sets).
+- **Body:**
+  - If no data / loading: empty state copy (“The office has not answered yet.” or malformed note).
+  - **Open task list:** vertical stack of rows (`.fd-board`). Each row is a compact card/row with:
+    - Phase pill/badge on the left: `.fd-board-phase.is-*` (phase class)
+    - Main column: title (truncated), facts line: `status · Xh · Ypt · ownerName`
+    - Optional subline (danger): blocked reason (truncated) when blocked
+    - Right-side chips/badges: gate warning, due date, acceptance badges, deliverable indicator, escalation age when blocked+escalation exists
+    - Status pill at far right
+  - **Closed tasks:** toggle button `data-board-toggle` (e.g. “Closed tasks (N)”), expands `.fd-board-closed-list` with simplified rows.
 
-### 3.1 Layout
+### 3.2 Layout (tablet / narrow desktop)
 
-- Panel shell: `.fd-panel` with header (`#fdWorkloadTitle`, users icon, people count badge) and body.
-- Summary line: `X h of Y h (Z%) · none over capacity` or `N over capacity` (`.fd-wl-over`).
-- Body: `.fd-wl` grouped by department. Each group renders a `.fd-wl-dept` label then sorted agent rows.
-- Stale note: same rule as board (>21s).
+- Allow row content to wrap: chips may flow under the main block; preserve phase badge visibility.
+- Meta line wraps naturally; avoid horizontal scrolling for primary content.
 
-### 3.2 Per-role row
+### 3.3 Layout (mobile)
 
-Each row (`.fd-row.fd-wl-row`) shows:
+- Stack row internals vertically: phase + title/facts + chips + status.
+- Touch targets: minimum ~44px height for toggle and any future clickable rows.
+- Closed list remains collapsed by default.
 
-| Field | Source | Rendering |
+### 3.4 Components (Office Board)
+
+| Component | Description | Current behavior |
 |---|---|---|
-| Agent icon | `categoryIcon(a.category)`, accent `agentAccent(a)` | `.fd-agent-icon` |
-| Name | `a.name` | `.fd-row-title` |
-| Role + status | `a.title || a.matrixRole`, `a.status` | `.fd-row-sub` |
-| Load meter | `a.loadHours`, `a.capacityHours` | `.fd-meter` with width = `pct(load/cap)` and tone from `capacityTone(load, cap)`; text `X h of Y h (Z%)`; if no capacity, `— capacity n/a` |
-| Token indicator | `a.tokenToday`, `a.tokenCapacity`, `a.tokenUtilization`, `a.tokenExhausted` | `.fd-wl-token` dot (green/amber >=80%/red exhausted), `title` shows `today / capacity` |
-| Current task | `a.currentTask` | `now: <task>` truncated to 40 chars, or `no task` |
+| Panel header | Title + open count | `open.length` in badge |
+| Stale note | Warning if data stale (shared helper) | Conditional |
+| Project/sprint/meta strip | Text line | Project goal tooltip on name |
+| Task row | Phase, title, facts, chips, status | See fields below |
+| Gate chip | Shield + gate label | Shown if gate exists for phase and not approved |
+| Due chip | Muted pill with date label | `t.dueAt` |
+| Acceptance chips | `accepted` (ok) or `changes_requested` (danger) | From `t.acceptanceStatus` |
+| Deliverable chip | Cyan check icon pill | Present if `t.deliverable` truthy |
+| Blocked escalation chip | Age + “blocked” | When blocked status and matching open escalation by `taskId` |
+| Blocked reason | Red subline | `t.blockedReason`, truncated |
+| Status pill | Tone by `statusTones` | Right-aligned |
+| Closed toggle + list | Disclosure | `aria-expanded` toggled by JS |
 
-### 3.3 Grouping and ordering
+### 3.5 Data fields (per task row)
 
-- Scope: `m.agents` where `manager === false` (leaders are shown in the separate Leadership panel).
-- Group by `a.department` (empty -> rendered as "Unassigned").
-- Department order follows `state.vocab.departments` when present; unknown departments after known ones, alphabetical fallback.
-- Within a department: sort by utilization descending (`load/cap`, 0 when no capacity), then name ascending.
+From `model.js` / `app.js` consumption of `state.board.tasks` (and related):
 
-### 3.4 Over-capacity signal
+- **Identity/display:** `id`, `title`, `phase`, `status`
+- **Sizing:** `estimateHours`, `points`
+- **Assignment:** `ownerId` → resolved to agent name via `agentById`
+- **Timing:** `dueAt`, `createdAt` (used for sort)
+- **Gates:** `gates` map + phase gate definition from vocab/constants
+- **Review/acceptance:** `acceptanceStatus` (`accepted` | `changes_requested` | other)
+- **Delivery:** `deliverable` (presence)
+- **Blocking:** status in `blockedStatuses`; `blockedReason`; correlated `openEscalations[].taskId`, `blockedSince`
 
-- A role is over capacity when `loadHours > capacityHours`.
-- Summary counts over-capacity roles: `none over capacity` (ok) or `N over capacity` (`.fd-wl-over` danger styling).
-- The meter tone (`capacityTone`) gives the per-row signal (normal/warn/over).
+**Project/sprint context (header):** `metrics.project` (name, goal), `metrics.currentSprint` (name, daysRemaining).
 
-### 3.5 Empty / loading / error states
+### 3.6 Interactions (Office Board)
 
-- Model null: "The office has not answered yet." + `aria-busy="true"`.
-- `state.board.roster` present but not an array: bad note "Workload unavailable — agency payload malformed."
-- No people: "No agents registered."
+- **Default sort:** by status rank (`boardStatusRank`), then `createdAt` ascending (oldest first among same rank) — preserves operational queue feel.
+- **Closed disclosure:** click `data-board-toggle` toggles `hidden` on closed list and `aria-expanded`.
+- **Hover/title:** full title in `title` attribute (truncated in UI).
+- **No drag-and-drop implied** in current UI; any future reordering must go through API (out of scope here).
+- **Recommended additions (design-only):**
+  - Optional filter by phase/status (client-side) when task count grows; must not hide data needed for compliance views without an explicit “show all”.
+  - Click row to open a **task detail drawer/modal** (future): show full description, deliverable ref, gate state, escalation link — requires API/support confirmation.
 
-## 4. Data bindings
+### 3.7 States
 
-### 4.1 Source endpoints (current)
+- **Loading:** “The office has not answered yet.” with `aria-busy="true"` on body.
+- **Malformed payload:** “Office board unavailable — agency payload malformed.” (red note).
+- **Empty open list:** “No open tasks on the board.” Closed section still shown if any closed exist.
+- **Blocked emphasis:** red subline for reason; optional stronger row affordance if design system allows (current: text + chips).
 
-| Panel | Endpoint | Model fields used |
+---
+
+## 4) Workload & Resources panel
+
+### 4.1 Layout (desktop)
+
+- **Container:** `.fd-panel`, title “Workload & Resources”, count = number of **non-manager** agents shown.
+- **Summary line:** `X h of Y h (Z%) · N over capacity` or “none over capacity”.
+- **Body:** grouped by department (`.fd-wl-dept`) in order from `state.vocab.departments` when present, then others alphabetically. Within group, agents sorted by utilization desc, then name asc.
+- **Agent row (`.fd-wl-row`):** icon + name/title/status block + load meter + numeric load line + token dot + “now” task line.
+
+### 4.2 Layout (tablet)
+
+- Meter and numeric line may stack under identity; token dot remains visible.
+
+### 4.3 Layout (mobile)
+
+- Each row becomes a stacked block: identity row, then load bar+text, then token + current task on a second line if needed.
+- Department headers remain sticky optional (not specified today); if added, must respect reduced motion.
+
+### 4.4 Components (Workload & Resources)
+
+| Component | Description |
+|---|---|
+| Department header | `.fd-wl-dept`, label from `department` or “Unassigned” |
+| Agent identity | Icon (category), name, subline: `title or matrixRole · status` |
+| Load meter | `.fd-meter` with tone from `capacityTone(load, cap)`; width from `pct(load/cap)` |
+| Load text | `L h of C h (pct%)` or `— capacity n/a` |
+| Token indicator | `.fd-wl-token` with tone: red if exhausted, amber if ≥80% utilization, else green; title shows `tokenToday / tokenCapacity` (or `—`) |
+| Current task | “now: …” trimmed or “no task” (`a.currentTask`) |
+
+### 4.5 Data fields (per agent, non-manager)
+
+- `id`, `name`, `title`, `matrixRole`, `department`, `status`, `manager`
+- `loadHours`, `capacityHours` (utilization bar and text)
+- `tokenToday`, `tokenCapacity`, `tokenExhausted`, `tokenUtilization`
+- `currentTask` (display string)
+- Category/icon: `category`, `categoryIcon` mapping via model/app helpers
+
+**Roster note:** `state.board.roster` may be validated; if malformed array expected in that path, panel shows “Workload unavailable — agency payload malformed.” (mirrors Board behavior pattern).
+
+### 4.6 Interactions (Workload & Resources)
+
+- **Read-only** in current UI (no inline assignment controls shown here).
+- **Recommended additions (design-only):**
+  - Click agent row to filter/highlight related Board tasks by `ownerId` (client-side), with clear “clear filter” affordance.
+  - Tooltip or expandable detail for token policy (read-only explanation), since dots are compact.
+  - Link to Escalations filtered by assignee context is optional and only if data model supports it.
+
+### 4.7 States
+
+- Loading: same placeholder as Board.
+- Empty: “No agents registered.” (no non-managers).
+- Over-capacity summary: emphasizes count `N over capacity` in red styling when > 0 (`.fd-wl-over`).
+
+---
+
+## 5) Relationship to Escalations panel (context)
+
+- **Office Board** shows blocked chips and escalation age per task when correlated; **Escalations** lists open records (level, owner, age, reason) and resolved list.  
+- **Design rule:** Do not remove escalation detail from Board rows; Board is “where work is,” Escalations is “why work is stuck at org level.” Avoid contradictory counts by deriving “blocked” in Board from the same status model the API provides.
+
+---
+
+## 6) Visual and interaction tokens (from existing CSS patterns)
+
+- Panels: `.fd-panel`, `.fd-panel-head`, `.fd-panel-body`
+- Badges: `.fd-pillbadge` with tones `tone-ok | tone-muted | tone-danger | tone-cyan | tone-amber` (as used)
+- Meters: `.fd-meter` with capacity tones (`capacityTone`)
+- Typography: muted sublines `fd-row-sub`, danger variant `is-danger`
+- Icons: inline SVG helper `icon(name, size)`; keep stroke-based, currentColor
+
+**Accessibility color:** Never rely on color alone for critical state—pair with text (status strings, “blocked”, gate label, “over capacity”).
+
+---
+
+## 7) Accessibility (a11y)
+
+- **Landmarks:** Panels use `<section>` with `aria-labelledby` pointing to heading ids (`fdBoardTitle`, `fdWorkloadTitle`, `fdEscalationsTitle`).
+- **Live updates:** Main content region uses `aria-live="polite"` in the shell (`#fdContent`); avoid spamming with per-row announcements—prefer periodic refresh messaging via stale note.
+- **Loading:** use `aria-busy="true"` on bodies while loading where implemented.
+- **Disclosure (closed tasks):** `button[data-board-toggle]` with `aria-expanded`; controlled region should be associated via `aria-controls` if added (recommended improvement).
+- **Keyboard:** All toggles and future interactive rows must be focusable with visible focus ring (match existing `.fd-btn`/interactive styles). Escape should close any future drawers.
+- **Text alternatives:** Icon-only affordances (e.g. deliverable check) should have adjacent text or `aria-label` when meaning is not obvious; current chip uses icon—consider adding screen-reader text like “Has deliverable” if space allows.
+- **Contrast:** Maintain existing theme contrast (dark UI); verify badge tones meet WCAG AA for text where possible.
+
+---
+
+## 8) Responsive behavior summary
+
+| Breakpoint (conceptual) | Board | Workload |
 |---|---|---|
-| Board | `GET /api/agency/state` | `board.tasks`, `board.standup` (screen), `m.tasks`, `m.closedStatuses`, `m.workingStatus`, `m.blockedStatuses`, `m.statusTones`, `m.agentById`, `m.openEscalations`, `m.metrics.project`, `m.metrics.currentSprint` |
-| Workload | `GET /api/agency/state` | `board.roster`, `m.agents` (manager/name/title/matrixRole/department/status/loadHours/capacityHours/currentTask/tokenToday/tokenCapacity/tokenUtilization/tokenExhausted/category), `state.vocab.departments` |
+| Desktop (≥ ~1024px) | Multi-column row: phase | title/chips | status; meta in one line | Grouped list, meter + text inline with identity block |
+| Tablet | Row wraps; chips may move below title | Meter may stack under name/title |
+| Mobile (< ~768px, aligns with `fd-mobile-only` patterns) | Single-column stacked rows; larger tap targets | Stacked identity → load → token/now; department headers readable |
 
-`GET /api/agency/workload` exists as an API surface for capacity/utilisation consumers but the current console renders workload from the state payload's roster/agents via `buildModel()`. A future optimisation may switch the panel to the dedicated endpoint; the field names above remain the contract.
+**Implementation note:** Exact breakpoints follow existing `app.css` / layout classes; this design specifies behavior, not pixel values beyond intent.
 
-### 4.2 Field contract (must remain stable)
+---
 
-- Task: `id`, `title`, `status`, `phase`, `ownerId`, `estimateHours`, `points`, `createdAt`, `dueAt`, `gates`, `blockedReason`, `acceptanceStatus`, `deliverable`.
-- Agent (roster): `id`, `name`, `title`, `matrixRole`, `department`, `category`, `status`, `manager`, `loadHours`, `capacityHours`, `currentTask`, `tokenToday`, `tokenCapacity`, `tokenUtilization`, `tokenExhausted`.
-- Escalation: `taskId`, `blockedSince`, `level`, `resolvedAt`.
-- Metrics: `project.name/goal`, `currentSprint.name/daysRemaining`.
+## 9) Data contract notes (for implementers)
 
-## 5. Accessibility and responsiveness
+- Board/Workload consume the **same** `GET /api/agency/state` payload shape used today (`board.tasks`, `board.roster`, `metrics.*`, `board.standup` context elsewhere).  
+- Any new fields (e.g. explicit project filter in UI) must be optional and degrade gracefully when absent.
+- **Browser verification (required for client-visible changes):** Per repo rules, UI changes must be verified in a real browser via Playwright MCP / project UI verify flows; HTTP-only checks are insufficient for visual/interaction behavior.
 
-- Landmarks/labels: each panel is a `<section>` labelled by its `h2` (`aria-labelledby="fdBoardTitle"` / `"fdWorkloadTitle"`).
-- Loading: `aria-busy="true"` on the body while model is null.
-- Toggle: closed-tasks button exposes `aria-expanded` and controls a `hidden` region.
-- Icons are decorative (`aria-hidden="true"` in `icon()` helper); status meaning is carried by text pills/labels, not color alone.
-- Text truncation keeps full values in `title` attributes (task title, project name).
-- Small screens: rows wrap via existing flex/grid CSS; board meta and facts use plain text separators so they reflow naturally. Meter/token/now columns stack under the main block at narrow widths (CSS `.fd-wl-row` wraps; keep no horizontal scroll as the constraint).
-- Keyboard: toggle is a native `<button>`; rows are currently non-interactive (no tab traps). Any future row action must be a button/link with visible focus.
+---
 
-## 6. Acceptance checklist
+## 10) Out of scope
 
-1. **Board renders open tasks:** given a state payload with tasks, the panel lists every non-closed task and shows the open count badge equal to that number.
-2. **Board order is deterministic:** open tasks are ordered by status rank (in_progress/working → ready → review → blocked → rest) then `createdAt` ascending.
-3. **Board row shows required facts:** each row displays phase, title, status, owner (or `unassigned`), and estimate/points when present; blocked rows show `blockedReason` when set.
-4. **Gate signal is correct:** a task whose phase has a gate and `gates[gate.id] !== 'approved'` shows the gate chip; an approved/missing-gate case shows none.
-5. **Closed toggle works:** clicking "Closed tasks (N)" flips `aria-expanded` and reveals/hides the closed list; closed count matches done tasks.
-6. **Workload excludes managers:** only agents with `manager === false` appear; the people count equals that set.
-7. **Over-capacity is signalled:** summary shows `N over capacity` when any worker has `loadHours > capacityHours`, and `none over capacity` otherwise; per-row meter reflects load/cap.
-8. **Malformed payload degrades safely:** a non-array `board.tasks` / `board.roster` renders the panel-level error note (not a crash), and a null model renders the loading empty state.
+- Pixel-perfect mockups (this is a behavior + structure design).  
+- New API design beyond noting optional future endpoints.  
+- Implementing drag-and-drop scheduling on the Board.
+
+---
+
+## 11) Acceptance checklist (for this design deliverable)
+
+- IA covers Board, Workload, and their relation to Escalations.  
+- Board and Workload each specify layout, components, data fields, interactions, states.  
+- Responsive and accessibility sections included.  
+- Aligns with current `public/index.html`/`app.js` structure and terminology.
