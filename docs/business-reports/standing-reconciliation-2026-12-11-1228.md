@@ -1,0 +1,1 @@
+Standing reconciliation 2026-12-11 12:28 — no cash or position mismatch: NAV 905,990.95 IDR = cash 1,042,013.52 − gross 136,022.57; one open GLD short 0.02098775 units valued 136,022.57 IDR matches committed notional and gross; openPositions=1.
