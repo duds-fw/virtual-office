@@ -1,0 +1,3 @@
+# Standing Portfolio Report — 2026-12-11 13:58
+
+Capital 1,000,000 IDR; NAV 911,274 (drawdown 8.9%). Exposure: GLD short and IWM long, gross 273,468 IDR, leverage 0.31, cash 911,274. Risk: the two positions lose together in risk-off—gold rallies against the short while small-caps fall against the long—amplified by −83,471 realized PnL. Opportunity: XMRUSD up 38.8% over 5 days with a promoted mean-reversion strategy; cash-heavy book can deploy on pullback. Action: hold both positions within limits, monitor drawdown, and only add XMRUSD on a retracement, keeping daily trades under 20.
