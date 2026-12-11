@@ -1,0 +1,1 @@
+Reconciliation 2026-12-11: no cash or position mismatch. NAV 911,274.16 = cash 911,274.16 = 1,000,000 capital + realizedPnl -83,470.68 + unrealised 5,569.24 - fees 10,824.40. Gross 273,468.06 = 2 x 136,734.03 (GLD short + IWM long); net exposure 0; committed notional 279,037.30; leverage 0.3062; open positions 2. All internal identities hold.
