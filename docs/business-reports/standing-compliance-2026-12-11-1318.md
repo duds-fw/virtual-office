@@ -1,0 +1,1 @@
+Standing compliance patrol 13:18 — No refusals in snapshot; 2 filled orders today (GLD short, IWM long), both with risk approval and no warnings. No order or refusal worth noting.
