@@ -1,1 +1,9 @@
-{"id": "IWM-mean_reversion-entry1-5-period10", "name": "IWM 10-bar mean reversion 1.5 sigma", "market": "etfs", "symbols": ["IWM"], "type": "mean_reversion", "params": {"period": 10, "entry": 1.5}, "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-12-07.md"}
+{
+  "id": "IWM-mean_reversion-entry1-5-period10",
+  "name": "IWM 10-bar mean reversion (1.5σ)",
+  "market": "etfs",
+  "symbols": ["IWM"],
+  "type": "mean_reversion",
+  "params": {"period": 10, "entry": 1.5},
+  "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-2026-12-11.md"
+}
