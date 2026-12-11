@@ -1,5 +1,7 @@
 # Agency workflow & requirements (Virtual Office)
 
+<!-- office:board-history-record -->
+
 **Status:** draft (task_sxshwx) · **Date:** 2026-12-11  
 **Sources:** `agency.js`, `docs/design-project-pipeline.md`, `docs/agency-decisions.md` (D1–D10), `project-pipeline.js`, `server.js` (routes referenced by name).
 

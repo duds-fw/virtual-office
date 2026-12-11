@@ -1,5 +1,7 @@
 # Data model: Projects, Sprints, Tasks (Virtual Office)
 
+<!-- office:board-history-record -->
+
 **Status:** draft spec (task_qmrv5c) · **Date:** 2026-12-11  
 **Sources:** `agency.js`, `docs/design-project-pipeline.md`, `docs/agency-decisions.md` (D1–D7), `project-pipeline.js` (invariants referenced).
 

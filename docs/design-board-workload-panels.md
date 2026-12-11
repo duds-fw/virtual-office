@@ -1,5 +1,7 @@
 # Design: Office Board & Workload Panels
 
+<!-- office:board-history-record -->
+
 **Status:** design spec (for review) · **Owner:** UI/UX (task_an7ckq) · **Date:** 2026-12-11  
 **Context:** Virtual Office console (public UI) surfaces agency state from `GET /api/agency/state` (via `state.board` + `model()` normalization in `public/app.js`). This spec covers the “Office Board” and “Workload & Resources” panels as implemented today, plus guidance for consistent evolution.
 
