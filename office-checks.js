@@ -275,12 +275,16 @@ function runOne(entry) {
  * The sweep is cut short when the office is stopping: the queue harness is
  * red in the restart window, and half a sweep proves nothing either way.
  */
-async function sweep(run = runOne, shouldPause = () => false) {
+async function sweep(run = runOne, shouldPause = () => false, onRow = null) {
   const started = Date.now();
   const rows = [];
   for (const entry of INVENTORY) {
     if (shouldPause()) return { interrupted: true, at: started, ms: 0, checks: 0, passed: 0, failed: 0, red: [], rows: [] };
-    rows.push(await run(entry));
+    const row = await run(entry);
+    rows.push(row);
+    // The row is reported as it lands, so a sweep that is interrupted still
+    // says what it found up to the interruption.
+    if (typeof onRow === 'function') onRow(row);
   }
   const red = rows.filter((r) => r.status === 'red');
   const passed = rows.reduce((a, r) => a + (r.passed === null ? 0 : r.passed), 0);
@@ -442,6 +446,51 @@ function startCheckSweeper(opts) {
   return tick;
 }
 
+/**
+ * Sweep the inventory once, from the shell, and say what it found.
+ *
+ * The office sweeps on its own cadence inside the server, and the state block
+ * reads the last sweep's verdict. That cadence is not a command an operator
+ * can run, so a tick that needed the verdict could not have one — the office
+ * reported "not run yet" and nothing could be done about it until the next
+ * sweep came round on its own.
+ *
+ * This is that command:
+ *
+ *   AGENCY_STATE_DIR=<office state dir> node office-checks.js
+ *
+ * It runs the same sweep the timer runs, prints the verdict and the red rows,
+ * and exits non-zero when a check is red — so it is usable as a gate as well
+ * as a report. It refuses to run anywhere but the office itself, and it
+ * refuses under a sweep: a sweep that started another sweep would never end.
+ */
+async function sweepOnce() {
+  if (!maySweep()) {
+    const why = process.env[SWEEP_MARK]
+      ? 'this process is a sweep; a sweep does not start a sweep'
+      : 'this is not the office (the state directory is not the office\'s own)';
+    process.stderr.write(`refusing to sweep: ${why}.\n`);
+    process.exitCode = 2;
+    return;
+  }
+  const v = await sweep(runOne, () => false, (row) => {
+    const mark = row.status === 'red' ? 'RED ' : 'ok  ';
+    console.log(`  ${mark}${row.check} | ${row.passed} passed, ${row.failed} failed | ${row.guards}`);
+  });
+  last = v;
+  console.log(verdictLine(v));
+  const red = redLine(v);
+  if (red) console.log(`\nred: ${red}`);
+  process.exitCode = v.red.length ? 1 : 0;
+}
+
+if (require.main === module) {
+  sweepOnce().catch((e) => {
+    console.error(`the sweep failed: ${e && e.message}`);
+    process.exitCode = 1;
+  });
+}
+
 module.exports = {
   OFFICE_ROOT,
   TOOLS_DIR,
@@ -453,6 +502,7 @@ module.exports = {
   maySweep,
   runOne,
   sweep,
+  sweepOnce,
   coverage,
   status,
   verdictLine,
