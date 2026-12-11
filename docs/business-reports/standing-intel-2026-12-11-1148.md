@@ -1,14 +1,24 @@
-# Standing Intel — 2026-12-11 11:48
+# Standing Intelligence Refresh — 2026-12-11 11:48 UTC
 
-## Markets moved most (1d)
-- BTC +6.6%, ETH +5.7%, SOL +4.5% (crypto)
-- XMR +2.9%, GLD +2.4%, NVDA +2.3%
-- MSFT -4.0% (weakest large-cap)
+Scope: `/home/stocks/state/business-snapshot.json` + `/home/stocks/state/business-market.json`.
+
+## Markets that moved most (1d)
+| Symbol | 1d | 5d | Last |
+|---|---:|---:|---:|
+| SOLUSDT | -7.01% | +2.40% | 57.99 |
+| BTCUSDT | -6.97% | +8.92% | 46,920.25 |
+| BTCUSDT-PERP | -6.95% | +8.92% | 46,903.5 |
+| NVDA | -5.46% | -16.60% | 125.57 |
+| XLK | -4.15% | -7.71% | 154.20 |
+| GLD | -4.13% | -1.37% | 338.14 |
+| ETHUSDT | -4.03% | +8.99% | 1,449.36 |
+| XMRUSD | -3.72% | +38.84% | 343.36 |
+
+Market data gaps: none.
 
 ## Standing positions
-- GLD short 0.021 units ≈ 136,023 IDR (unrealised 0)
-- Cash 1,042,014 IDR; NAV 905,991; drawdown 9.4%; leverage 0.15
-- Realized PnL -83,471; fees 10,538; 0 trades today
+- GLD sell, 136,734 IDR (15% NAV), unrealised +5,569 IDR.
+- IWM buy, 136,734 IDR (15% NAV), unrealised 0 IDR.
 
-## One thing changed
-No material change since 11:28: same single GLD short, same NAV/cash/drawdown, same movers; only the report timestamp advanced.
+## One thing that changed since the last report
+Risk-off tape persisted: crypto and semis led 1d downside (BTC/SOL -7%, NVDA -5.5%) while 5d crypto momentum remains positive (BTC/ETH ~+9%, XMR +38.8%). No new fills; book unchanged (2 positions, gross 30% NAV). GLD short continues to benefit from gold weakness.
