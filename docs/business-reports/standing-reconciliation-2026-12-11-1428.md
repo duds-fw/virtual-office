@@ -1,0 +1,1 @@
+Standing reconciliation 2026-12-11 14:28 — cash 911,274.16 IDR equals NAV 911,274.16 IDR; 2 open positions (GLD short, IWM long) reconcile to gross 273,468.06 IDR with net exposure 0; committed notional 279,037.30 IDR matches cost basis. No cash or position mismatch.
