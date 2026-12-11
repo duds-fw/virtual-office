@@ -1,11 +1,10 @@
-# Standing execution-book patrol — 2026-12-11 12:00
+# Standing execution-book patrol (2026-12-11 12:00)
 
-Source: `/home/stocks/state/business-snapshot.json` (NAV 911,274 IDR, cash 911,274 IDR, gross 273,468 IDR, leverage 0.31x, drawdown 8.9%, kill switch off, trades today 2/20).
+## Open positions (from business-snapshot.json, 2026-12-11)
+1. **GLD** (etf, SELL/short) — 0.02199821 units | avg 6,468,857.44 IDR | last 6,215,689.48 IDR | value 136,734.03 IDR | unrealised P&L **+5,569.24 IDR**. Risk-backed (GLD-momentum-lookback30-threshold0, promoted by QA); order ord_mxihy04u007 filled.
+2. **IWM** (etf, BUY/long) — 0.02816217 units | avg 4,855,237.66 IDR | last 4,855,237.66 IDR | value 136,734.03 IDR | unrealised P&L **0 IDR** (at entry). Risk-backed (IWM-mean_reversion-entry1-5-period10, promoted by QA); order ord_mxihy05x009 filled.
 
-Open positions (2/6 max):
+Book: NAV 911,274.16 IDR | cash 911,274.16 IDR | gross 273,468.06 IDR (30.0% of NAV, limit 100%) | leverage 0.31x (limit 2x) | drawdown 8.87% (limit 25%) | realised -83,470.68 IDR | fees 10,824.40 IDR | trades today 2/20 | kill switch off.
 
-1. **GLD (etfs) — SHORT** 0.021998 units @ avg 6,468,857 IDR (mark 6,215,689 IDR), value 136,734 IDR, unrealised PnL +5,569 IDR. Strategy GLD-momentum-lookback30-threshold0/02 both "already at target". Call: **hold** — position is at target, profitable, no desk action signalled; close only if momentum signal flips or drawdown/risk limit tightens.
-
-2. **IWM (etfs) — LONG** 0.028162 units @ avg 4,855,238 IDR (mark 4,855,238 IDR), value 136,734 IDR, unrealised PnL 0 IDR. Strategy IWM-mean_reversion-entry1-5-period10 "already at target". Call: **hold** — flat PnL, at target; close only on mean-reversion exit signal or if OOS degradation triggers strategy retirement.
-
-No other open positions. Last fills were AAPL/IWM rotations (2026-12-08/09 desk). Nothing to close now; book is within all risk limits.
+## What to close / action
+**Nothing to close.** Both positions are small (15% NAV each), risk-approved, within all limits, and GLD is modestly profitable while IWM is flat at entry. No limit breach, no kill-switch, no integrity gap forcing a risk-reducing exit. Monitor GLD for momentum reversal and IWM for mean-reversion failure; close only on a validated strategy exit signal or a risk-limit trigger.
