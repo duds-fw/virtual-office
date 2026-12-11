@@ -38,6 +38,8 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const officeChecks = require('../office-checks');
+// The state directory a harness may destroy has one owner: test-state.js.
+const testState = require('./test-state');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -256,21 +258,21 @@ console.log('--- a check that did not run is a red check ---');
     // The lock lives in the state directory, so the child runs with a scratch
     // state directory of its own and never touches the live office's lock.
     const scratch = path.join(os.tmpdir(), 'office-checks-lock-' + process.pid);
-    const stateDir = path.join(scratch, 'state');
-    const lockFile = path.join(stateDir, 'check-sweep.lock');
-    fs.mkdirSync(stateDir, { recursive: true });
+    const { env } = testState.isolatedStateEnv(
+      path.join(scratch, 'state'), process.env, { copyLiveState: false });
 
     const script = [
       "const fs = require('fs');",
       "const path = require('path');",
       "const { spawn, spawnSync } = require('child_process');",
+      "const { STATE_DIR } = require('./office-paths');",
       "const c = require('./office-checks');",
-      "const lock = path.join(process.env.AGENCY_STATE_DIR, 'check-sweep.lock');",
+      "const lock = path.join(STATE_DIR, 'check-sweep.lock');",
       'const fake = async () => ({ check: "fake", status: "green", passed: 1, failed: 0 });',
       '(async () => {',
       '  const out = {};',
       '  const holder = spawn(process.execPath, ["-e", "setTimeout(() => {}, 10000)"]);',
-      "  fs.writeFileSync(lock, String(holder.pid));",
+      '  fs.writeFileSync(lock, String(holder.pid));',
       '  const refused = await c.sweepPass(fake, () => false);',
       '  out.refused = refused.skipped === true;',
       "  out.holderKeptLock = fs.existsSync(lock) && fs.readFileSync(lock, 'utf8').trim() === String(holder.pid);",
@@ -289,7 +291,7 @@ console.log('--- a check that did not run is a red check ---');
     try {
       const printed = execFileSync(process.execPath, ['-e', script], {
         cwd: ROOT,
-        env: { ...process.env, AGENCY_STATE_DIR: stateDir },
+        env,
         encoding: 'utf8',
         stdio: ['pipe', 'pipe', 'pipe'],
       });
@@ -323,48 +325,59 @@ console.log('--- a check that did not run is a red check ---');
     // life. The next pass is always armed, whether the pass ran or was
     // skipped.
     //
-    // The timer is a fake here, so no sweep runs: this asks whether the timer
-    // is armed, not what a sweep finds.
-    const stateDir = path.join(ROOT, 'state');
+    // The timer is a seam, so the child answers the question without waiting
+    // a cadence for it, and the lock is held in a scratch state directory of
+    // its own, so the live office's own sweep is never disturbed.
+    const scratch = path.join(os.tmpdir(), 'office-checks-rearm-' + process.pid);
+    const { env } = testState.isolatedStateEnv(
+      path.join(scratch, 'state'), process.env, { copyLiveState: false });
+
     const script = [
       "const fs = require('fs');",
       "const path = require('path');",
       "const { spawn } = require('child_process');",
-      "global.setTimeout = (fn, ms) => { console.log('TIMER ' + ms); return 0; };",
+      "const { STATE_DIR } = require('./office-paths');",
       "const c = require('./office-checks');",
       '(async () => {',
-      "  const lock = path.join(process.env.AGENCY_STATE_DIR, 'check-sweep.lock');",
+      "  const lock = path.join(STATE_DIR, 'check-sweep.lock');",
       '  const holder = spawn(process.execPath, ["-e", "setTimeout(() => {}, 10000)"]);',
       '  fs.writeFileSync(lock, String(holder.pid));',
-      "  const tick = c.startCheckSweeper({ shouldPause: () => false });",
+      '  const timers = [];',
+      '  const fake = async () => ({ check: "fake", status: "green", passed: 1, failed: 0 });',
+      '  const tick = c.makeSweepTick((fn, ms) => { timers.push(ms); }, fake, () => false);',
       '  await tick();',
       '  holder.kill();',
       "  fs.rmSync(lock, { force: true });",
+      '  await tick();',
+      "  console.log('TIMERS' + JSON.stringify(timers));",
       '})();',
     ].join('\n');
 
-    let printed = '';
+    let timers = null;
     let spawnError = '';
     try {
-      const env = { ...process.env, AGENCY_STATE_DIR: stateDir };
-      delete env[officeChecks.SWEEP_MARK];
-      printed = execFileSync(process.execPath, ['-e', script], {
+      const printed = execFileSync(process.execPath, ['-e', script], {
         cwd: ROOT, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
       });
+      const line = printed.split('\n').find((l) => l.startsWith('TIMERS'));
+      if (!line) throw new Error('the child printed no TIMERS line');
+      timers = JSON.parse(line.slice('TIMERS'.length));
     } catch (e) {
       spawnError = String((e && e.message) || e).slice(0, 200);
     }
-    const timers = printed.split('\n').filter((l) => l.startsWith('TIMER '))
-      .map((l) => Number(l.slice('TIMER '.length).trim()));
+    fs.rmSync(scratch, { recursive: true, force: true });
 
-    if (!printed) {
+    if (timers === null) {
       check('the sweeper re-arms after a pass it could not run', false,
         `the child could not be run: ${spawnError}`);
     } else {
       check('the sweeper re-arms after a pass it could not run',
-        timers.length >= 2, `timers=${JSON.stringify(timers)}`);
-      check('the next pass is armed shortly, not a whole cadence later',
-        timers.length >= 2 && timers[1] === officeChecks.RETRY_AFTER_STOP_MS,
+        timers.length >= 1, `timers=${JSON.stringify(timers)}`);
+      check('a pass that was skipped arms the next one shortly, not a whole cadence later',
+        timers[0] === officeChecks.RETRY_AFTER_STOP_MS,
+        `timers=${JSON.stringify(timers)}`);
+      check('a pass that ran arms the next one a whole cadence later',
+        timers[1] === officeChecks.SWEEP_INTERVAL_MS,
         `timers=${JSON.stringify(timers)}`);
     }
   }

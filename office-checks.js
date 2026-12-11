@@ -503,6 +503,24 @@ function startCheckSweeper(opts) {
   // would sweep the checks: the recursion does not end.
   if (!maySweep()) return null;
   const shouldPause = (opts && opts.shouldPause) || (() => false);
+  const tick = makeSweepTick(setTimeout, runOne, shouldPause);
+  // The office serves first and verifies itself after: a reader never waits
+  // for the office to check itself.
+  setTimeout(tick, 1000);
+  return tick;
+}
+
+/**
+ * The sweep cadence, with the timer as a seam.
+ *
+ * `schedule` is the timer the cadence arms, and it is a seam so a test can ask
+ * whether the next pass is armed without waiting a whole cadence for it. The
+ * cadence arms the next pass on every path — a pass that ran, a pass that was
+ * skipped because another sweep holds the lock, a pass that was cut short —
+ * because a cadence that returns early stops the office sweeping for the rest
+ * of the process's life.
+ */
+function makeSweepTick(schedule, run, shouldPause) {
   const tick = async () => {
     let wait = SWEEP_INTERVAL_MS;
     if (sweeping) {
@@ -519,7 +537,7 @@ function startCheckSweeper(opts) {
         // same time: they share the harnesses' scratch directories, and the
         // second one reports reds that are not defects. The lock is the same
         // one the operator command takes.
-        const pass = await sweepPass(runOne, shouldPause);
+        const pass = await sweepPass(run, shouldPause);
         if (pass.skipped) {
           // Another sweep holds the lock. This pass is skipped and the next
           // one is armed shortly: a sweep that could not take the lock must
@@ -542,11 +560,8 @@ function startCheckSweeper(opts) {
         sweeping = false;
       }
     }
-    setTimeout(tick, wait);
+    schedule(tick, wait);
   };
-  // The office serves first and verifies itself after: a reader never waits
-  // for the office to check itself.
-  setTimeout(tick, 1000);
   return tick;
 }
 
@@ -614,6 +629,7 @@ module.exports = {
   runOne,
   sweep,
   sweepPass,
+  makeSweepTick,
   acquireSweepLock,
   releaseSweepLock,
   sweepOnce,
