@@ -238,3 +238,102 @@ the next tick's QA and NetSec delegates can re-verify rather than write from not
 2. The three Review and Operations deliverables that already exist and need re-verification
    rather than writing: the lifecycle test report, the security review, the runbook.
 3. The deployment record, once there is a reviewed delivery behind it to sign off.
+
+---
+
+# Tick record — the Studio views accepted, the security work booked, 2026-12-13 (third tick)
+
+## What the office owned
+
+One line of open work: `task_5ty73t` — "VentureOS Collaboration and Integrations views on real
+endpoints" (Development, owner `se`, 8h, `design_approval:approved`). The code was already
+committed in the client repository and the deliverable was already recorded, but the task sat in
+`ready`: it had never been submitted to the review lane, so no verdict had been given and the
+task never closed.
+
+## What was delegated
+
+One delegation, to the subagent the board names for `se`: `build`. The brief was verification,
+not implementation — the two views were committed in `venture-os:b2ae083` and the mobile pass in
+`venture-os:f28423e`, and no new commit was needed. The brief named the exact lines to read, the
+four criteria to judge and the output size (at most 30 lines), and forbade shell commands.
+
+The office verified the same four criteria itself, at the code level, while that brief was out — the
+code is short enough to read whole, and a second reading of the same file is cheaper than a round
+trip. The verdict, with the line that proves each one:
+
+| Criterion | Verdict | Where |
+|---|---|---|
+| Real data only | **met** | `renderCollaboration` (`app.js:1308-1352`) renders only fields of the `/organizations` and `/work-orders` answers — `objective`, `priority`, `deadline`, `status`, `external_delivery_status`, and the sender/receiver names, which come from the organizations the same view fetched. `renderIntegrations` (`app.js:1354-1380`) renders only fields of `/organizations`, `/work-orders` and `/audit-logs`. The only literal in either function is the audit page size (`limit=20`), which asks the server for twenty entries rather than inventing one. |
+| Honest empty states | **met** | Each list renders `emptyState(...)` with a true message when the API returns nothing: *"No work orders — Nothing matches these filters"* (1337), *"No organizations — None registered"* (1325, 1368), *"No external deliveries — No work order targets an external organization"* (1372), *"No audit entries — None recorded"* (1377), and *"Unavailable"* with the server's own message when a call fails (1333, 1379). No row is rendered that the API did not send. |
+| Filters reach the API | **met** | The three filters set `status`, `sender_org_id` and `receiver_org_id` on the query string of `/work-orders` (1328, 1332) and re-query the server on every change (1350). The browser check saw the answer: `GET /api/v1/work-orders?status=draft` → 200. |
+| No placeholder path | **met** | `renderView` routes `collab` to `renderCollaboration()` and `integrations` to `renderIntegrations()` (1391, 1397); only the `default` branch reaches `notImplView` (1398). |
+
+## The acceptance evidence, collected again at acceptance time
+
+The client product was already running, so the browser check was run against it rather than
+inherited from the earlier tick. The served frontend was compared with the tree first: the
+running service answers `/assets/app.js` byte for byte equal to
+`/home/venture-os/internal/server/public/app.js` at `f28423e`, so the evidence is about the
+committed code and not about a stale build.
+
+    desktop 1280x900: nav collab inViewport=true method=mouse; integrations inViewport=true method=mouse; collab rows=1 orgs=3 empty=0 | integrations orgs=3 deliveries=1 audit=8 empty=0
+      filter: /api/v1/work-orders?status=draft -> 200 ; rows=0 empty=1 emptyText="No work orders Nothing matches these filters"
+    mobile 390x844: nav collab inViewport=true method=mouse; integrations inViewport=true method=mouse; collab rows=1 orgs=3 empty=0 | integrations orgs=3 deliveries=1 audit=8 empty=0
+      filter: /api/v1/work-orders?status=draft -> 200 ; rows=0 empty=1 emptyText="No work orders Nothing matches these filters"
+    console errors: 2; page errors: 0
+      console[desktop]: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+      console[mobile]: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+
+The two console errors are the session probe the app makes before the login (`GET /api/v1/me` ->
+401, then the login -> 200, then `/api/v1/me` -> 200). Every value the two views showed is the
+answer of an API call: `/api/v1/organizations` 200, `/api/v1/work-orders` 200,
+`/api/v1/work-orders?status=draft` 200, `/api/v1/audit-logs?limit=20` 200. The screenshots and
+the raw report are on this host under `evidence/task_5ty73t/` (git-ignored: evidence lives on the
+host, not in the history).
+
+## The checks
+
+The client repository's own suite, run fresh (`-count=1`):
+
+    Go test: 113 passed in 26 packages
+
+The office's checks for the area this tick touched:
+
+    node tools/sop-consistency-check.js — 323 passed, 0 failed
+    node tools/agency_rules_test.js — 146 passed, 0 failed
+    node tools/agency_transition_test.js — 100 passed, 0 failed
+    node tools/project_pipeline_test.js — 119 passed, 0 failed
+    node tools/bridge_test.js — 44 passed, 0 failed
+    node tools/office_paths_test.js — 64 passed, 0 failed
+    node tools/queue_check.js — 10 passed, 0 failed
+    node tools/metrics_scope_test.js — 27 passed, 0 failed
+
+## The owner's answered decision, executed
+
+`dec_iolr8` was answered on 2026-12-13: **book SEC-07 and F-19 as office work now**. Both are
+on the board, with the fix the re-review names and a falsifiable acceptance list:
+
+- `task_q6dn5q` — Close SEC-07: project stages carry no role ownership (Development, `se`,
+  8h). `createProject` takes no caller (`agency.js:1562`), the project-creation route passes
+  none (`server.js:4111`), and `canTransition` enforces role authority only for acceptance and
+  done (`project-pipeline.js:344`).
+- `task_xmi7hh` — Close F-19: pin the CLI binary and stop running it as the server user
+  (Deployment, `dso`, 8h). `OPENCODE_BIN` is environment-controlled (`server.js:36`) and the CLI
+  is spawned with `cwd: /home/opencode` (`server.js:1649`, `server.js:1989`).
+
+The `security_signoff` gate stays closed: SEC-11, SEC-12 and F-18 are still open, so
+`task_1cwavu` and `task_o2m0er` remain blocked on it.
+
+## The board at the end
+
+- `task_5ty73t` — done, deliverable `venture-os:f28423e`.
+- `task_q6dn5q`, `task_xmi7hh` — ready, for the next tick.
+- `task_zwgcm4` — backlog, one task waiting for capacity.
+- `task_1cwavu`, `task_o2m0er` — blocked, awaiting Security sign-off.
+- `task_kmkc57` — blocked, needs an approved non-production Slack channel.
+
+## What the next tick takes
+
+1. `task_q6dn5q` (SEC-07) to `build`, and `task_xmi7hh` (F-19) to `devops`.
+2. `task_zwgcm4`, the live delivery smoke, when `se` frees up.
