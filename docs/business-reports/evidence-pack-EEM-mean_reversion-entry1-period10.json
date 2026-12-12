@@ -1,0 +1,98 @@
+{
+ "id": "EEM-mean_reversion-entry1-period10",
+ "extractedAt": "2026-12-12T22:47:16.289750+00:00",
+ "extractedBy": "orchestrator",
+ "note": "Evidence extract for the QA validation act. Every number below is copied from the office's own state files; the source file and the row are named. The validator confirms them against the source rows and applies the criteria.",
+ "sources": {
+  "candidateRow": "/home/stocks/state/business-candidates.json",
+  "candidateFileDate": "2026-12-13",
+  "candidateFileGeneratedAt": 1797111714484,
+  "marketRow": "/home/stocks/state/business-market.json",
+  "snapshot": "/home/stocks/state/business-snapshot.json"
+ },
+ "rule": {
+  "symbol": "EEM",
+  "market": "etfs",
+  "provider": "nasdaq",
+  "currency": "USD",
+  "type": "mean_reversion",
+  "params": {
+   "period": 10,
+   "entry": 1
+  },
+  "bars": 290,
+  "from": "2025-10-17",
+  "to": "2026-12-11"
+ },
+ "criteria": {
+  "minSharpe": 1,
+  "maxDrawdown": 0.25,
+  "minTrades": 30,
+  "minOutOfSampleTrades": 10,
+  "requireOutOfSampleSharpe": 0.5
+ },
+ "measured": {
+  "sharpe": 1.139226449439027,
+  "sortino": 1.638055562299286,
+  "totalReturn": 0.2393469030140012,
+  "maxDrawdown": 0.08760477660759307,
+  "trades": 121,
+  "hitRate": 0.4297520661157025,
+  "profitFactor": 3.19275510362516,
+  "turnoverPct": 111.06847662872792,
+  "outOfSample": {
+   "sharpe": 1.0737355291638264,
+   "totalReturn": 0.06680401691388682,
+   "maxDrawdown": 0.08760477660759314,
+   "trades": 36
+  }
+ },
+ "officeChecksOnThatRow": {
+  "sharpe": true,
+  "outOfSampleSharpe": true,
+  "trades": true,
+  "outOfSampleTrades": true,
+  "drawdown": true
+ },
+ "officePassesFlagOnThatRow": true,
+ "dataIntegrity": {
+  "symbol": "EEM",
+  "market": "etfs",
+  "provider": "nasdaq",
+  "bars": 290,
+  "from": "2025-10-17",
+  "to": "2026-12-11",
+  "last": 57.3,
+  "maxMovePct": 0.07410846953937589,
+  "maxMoveLimitPct": 0.3,
+  "missingSessions": 11,
+  "longestHole": 1,
+  "ageDays": 2,
+  "tradable": true,
+  "reasons": []
+ },
+ "riskContext": {
+  "nav": 909117.2471881029,
+  "cash": 1184109.6456179395,
+  "gross": 547682.7906586792,
+  "net": -274992.3984298366,
+  "grossPctOfNav": 0.6024336160739009,
+  "leverage": 0.607643897231798,
+  "drawdownPct": 0.09088275281189707,
+  "realizedPnl": -83470.68121000913,
+  "feesPaid": 11371.162970390487,
+  "openPositions": 4,
+  "maxOpenPositions": 6,
+  "maxPositionPct": 0.2,
+  "tradesToday": 0,
+  "killSwitch": false
+ },
+ "comparisonRowTheThesisQuotes": {
+  "id": "IWM-mean_reversion-entry1-5-period10",
+  "measured": {
+   "trades": 71,
+   "bars": 314
+  },
+  "thesisQuotes": "IWM's 70 over 312"
+ }
+}
