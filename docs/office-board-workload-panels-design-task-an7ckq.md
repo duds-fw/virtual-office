@@ -214,7 +214,7 @@ what a screen shows.
   or `/api/agency/metrics`, and no panel writes `state/`.
 - The board's freshness note is there: `staleNote()` (`:1184`) prints "last updated Ns ago" past
   21 s.
-- The board's order is the engine's: `boardStatusRank` (`:1170`) ranks working, then ready, then
+- The board's order is the engine's: `boardStatusRank` (`:1168`) ranks working, then ready, then
   review, then blocked, then the rest.
 - The task card of §1 is built: the phase chip, the title trimmed to 64 characters, the facts line
   (status · estimate · points · owner), the blocked reason trimmed to 72, then the chips — gate,
@@ -276,3 +276,35 @@ Ordered by what a reader of the console is misled about first.
 
 Every row in the table above is a line of code read in the file; no browser was driven for this
 check, so none of it is a visual finding.
+
+## 8. As-built re-check 2026-12-13 (second pass)
+
+The board was re-seeded and this design was re-checked against the console as it stands at
+`43f6a7f`. The tree moved once since the check above, and the move was in `server.js` only
+(`43f6a7f`, the health route's spawn window). `public/app.js`, `public/app.css`,
+`public/model.js` and `public/index.html` are byte-identical to the console the first pass read,
+so every pointer into them resolves to the same line.
+
+What was re-read, in the file: the panel order in `screenOrganization` (`public/app.js:1195`,
+`:1295`, `:1429`); the two polls — `/api/opencode/live` (`:343`) and `/api/agency/vocabulary`
+(`:293`) — and the absence of any fetch of `/api/agency/state`, `/api/agency/workload` or
+`/api/agency/metrics`; `staleNote()` and its 21 s threshold (`:1184`); `boardStatusRank`
+(`:1168`); the task card (`:1228`-`:1258`); the single `Closed tasks (N)` toggle (`:1267`); the
+`No open tasks on the board.` copy (`:1284`); the workload rows and their head total (`:1316`,
+`:1371`); the committed cell, which prints `pctLabel(pct(load / cap))` — the ratio clamped, so
+120 % reads 100 % (`:1339`); the identity line, `title || matrixRole · status` (`:1349`); the
+token dot, `title=` only (`:1352`); `capacityTone()`, which still paints `ratio > 0.95` red and
+so still paints an exactly-full row red against its own comment (`:1151`); `#fdContent` carrying
+`aria-live="polite"` (`public/index.html:86`); the model publishing `tasksOpen` per agent
+(`public/model.js:342`) and *not* publishing `freeHours` (`public/model.js:396`-`:409`); and
+`public/app.css` holding no `.fd-board-lane`, no `.fd-lane-name` and no scroll-snap rule, no
+`.fd-row-sub.is-danger` rule, and `.fd-agent-icon` still scoped to `.fd-agent`.
+
+One correction: `boardStatusRank` was cited at `public/app.js:1170`, which is a line inside the
+function; the definition is at `:1168`.
+
+Nothing else changed. The six-lane track is still not built, the percentage a row prints is
+still clamped, the free-hours and open-work cells are still absent, the token dot is still
+`title=`-only, and G1–G6 stand exactly as §5 and the table above record them. No browser was
+driven for this re-check, so it is a code-level finding only — a UI change is verified through
+the playwright MCP server, and there is no UI change to verify.

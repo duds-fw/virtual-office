@@ -99,3 +99,30 @@ the office's authorised write path, which carries the triage.
 
 Harness: `tools/api_trust_boundary_test.js` holds both directions — an accepted triage changes
 the project, and a refused triage leaves the project on the board and on disk byte-identical.
+
+### Verified 2026-12-13 (second pass)
+
+The board was re-seeded and this model was re-verified against the tree at `43f6a7f`. The tree
+moved once since the pass above, and the move was in `server.js` only (`43f6a7f`, the health
+route's spawn window). `agency.js`, `project-pipeline.js` and `task-id.js` are byte-identical to
+the tree the first pass read, so every pointer into them still resolves to the same line and
+every claim above still describes the code.
+
+What was re-read, in the file: the twenty pointers in the table above — `createProject`
+(`agency.js:1562`), the project id (`:1565`), the handoff (`:1592`), `createSprint` (`:2090`),
+the sprint refusals (`:2097`), the one-active-sprint rule (`:2109`, `:2113`), `createTask`
+(`:2178`), the sprint join (`:2189`-`:2196`), the minted id (`:2199`-`:2203`), `pointsFor`
+(`:1258`), `validEstimate` (`:1268`), `OPEN_STATUSES` (`:412`), `STATUSES` (`:439`), `save`
+(`:1167`), `triageProject` (`:1697`), `migrateProject` (`project-pipeline.js:453`),
+`migrateTask` (`:497`) and `mintTaskId` (`task-id.js:59`) — and the bodies behind them: the
+project defaults (`agency.js:1562`-`:1575`), the sprint defaults and its 14-day end date
+(`:2090`-`:2120`), the task defaults, its 8-hour estimate default and its
+`sprint_project_mismatch` refusal (`:2178`-`:2210`).
+
+Nothing had to be corrected: no field, default, range, relationship, invariant or error code in
+this document had drifted.
+
+Harness: `node tools/agency_rules_test.js` (146 passed, 0 failed),
+`node tools/agency_transition_test.js` (100 passed, 0 failed),
+`node tools/project_pipeline_test.js` (119 passed, 0 failed),
+`node tools/sop-consistency-check.js` (323 passed, 0 failed).
