@@ -89,6 +89,39 @@ const SERVICE_STATE_DIR = process.env.AGENCY_STATE_DIR
 const claimedDirs = new Set();
 
 /**
+ * The file that marks a state directory as a harness's own scratch book.
+ *
+ * A harness starts an office of its own, and that office is this checkout's
+ * `server.js` — the same program the live service runs, in the same working
+ * directory. The only thing that tells the two apart is the book they keep:
+ * the live service keeps the office's book, a harness's instance keeps a
+ * scratch one.
+ *
+ * So the marker lives with the book and not in the environment: an instance a
+ * harness started is recognised by the directory it points at, even when the
+ * harness that started it is gone.
+ */
+const HARNESS_MARKER = '.harness-scratch';
+
+/** Mark a directory as this harness's scratch book. */
+function markHarnessDir(dir) {
+  try {
+    fs.writeFileSync(path.join(dir, HARNESS_MARKER), 'harness scratch state\n', { mode: 0o600 });
+  } catch (e) {
+    // A directory that cannot be marked is still the harness's own.
+  }
+}
+
+/** Is this directory a harness's scratch book rather than a live one? */
+function isHarnessDir(dir) {
+  try {
+    return fs.existsSync(path.join(dir, HARNESS_MARKER));
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
  * The directories a harness claimed explicitly, through `useStateDir()`.
  *
  * A claim is the harness saying "this is the directory I mean", and it is the
@@ -153,7 +186,14 @@ function runningOfficeStateDirs() {
       continue;
     }
     const named = environ.split('\0').find((v) => v.startsWith('AGENCY_STATE_DIR='));
-    dirs.push(named ? path.resolve(named.slice('AGENCY_STATE_DIR='.length)) : path.join(ROOT, 'state'));
+    const dir = named ? path.resolve(named.slice('AGENCY_STATE_DIR='.length)) : path.join(ROOT, 'state');
+    // An office a harness started keeps its own scratch book, and a scratch
+    // book is not the office's live state. A harness killed before its
+    // cleanup leaves its instance running, and without this the next run
+    // finds that dead harness's scratch directory in the live list and
+    // refuses to use it — the harness fails against a book nobody is keeping.
+    if (isHarnessDir(dir)) continue;
+    dirs.push(dir);
   }
   return dirs;
 }
@@ -376,6 +416,9 @@ function prepareState(defaultDir, liveDirs, options = {}) {
   }
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // The book is this harness's own, and the marker says so to every other
+  // process on this host that looks for the office's live state.
+  markHarnessDir(dir);
   // The office's modules read this at load time, so the harness and the
   // modules it exercises read the same book.
   process.env.AGENCY_STATE_DIR = dir;
@@ -420,9 +463,24 @@ function prepareState(defaultDir, liveDirs, options = {}) {
  */
 function isolatedStateEnv(defaultDir, env = process.env, options = {}) {
   const live = liveStateDirs(env);
-  const dir = resolveStateDir(defaultDir, live);
+  let dir = null;
+  let firstError = null;
+  try {
+    dir = resolveStateDir(defaultDir, live);
+  } catch (e) {
+    firstError = e;
+  }
+  if (!dir) {
+    // The directory the caller named is not this harness's to empty: it is
+    // the office's live book, or a stale instance still holding it. Scratch
+    // space of the harness's own making always can be, and a run that
+    // continues is better than a run that dies over a path.
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agency-harness-'));
+    console.warn(`[test-state] ${firstError && firstError.message}; using ${dir} instead`);
+  }
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  markHarnessDir(dir);
   const source = effectiveStateDir(env);
   if (options.copyLiveState !== false && source && fs.existsSync(source)) {
     for (const name of fs.readdirSync(source)) {
@@ -466,6 +524,11 @@ function useStateDir(dir) {
   }
   claimedDirs.add(resolved);
   explicitClaims.add(resolved);
+  try {
+    if (fs.existsSync(resolved)) markHarnessDir(resolved);
+  } catch (e) {
+    // A directory that cannot be marked is still the harness's own.
+  }
   process.env.AGENCY_STATE_DIR = resolved;
   return process.env.AGENCY_STATE_DIR;
 }
