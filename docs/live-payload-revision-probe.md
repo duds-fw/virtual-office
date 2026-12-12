@@ -1,46 +1,32 @@
-# Live Payload Revision Probe
+# Live payload revision probe
 
-## Endpoint
+## Purpose
+Probe the live board payload and task write routes so a client (console or agent) can confirm shape, revision gating, and accepted status transitions without changing production state. Run against an isolated office (own state dir/port/secret) only.
 
-`GET /api/agency/state` (`server.js` ~L3810) returns `JSON.stringify(agency.state(localDate()))`
-with `Cache-Control: no-cache`. It is the full board snapshot; revision-gated
-conditional delivery lives on `/api/opencode/live` (`boardRev` + `wantsBoard`).
+## What to check
 
-## Top-level shape (`agency.state`, `agency.js` ~L3168)
+State (`GET /api/agency/state`): top-level keys only:
+`phases, gates, escalationPath, projects, sprints, tasks, roster, escalations, activity, metrics, standup`. `activity` capped at 50; `roster` is workload summary; no `sessions`/`tokens`/`savings`. `Cache-Control: no-cache`. Revision gating lives on `/api/opencode/live` (`boardRev` + `?board=`), not here.
 
-| Key | Source | Notes |
-|---|---|---|
-| `phases` | `PHASES` | static phase list |
-| `gates` | `GATES` | static gate map |
-| `escalationPath` | `ESCALATION_PATH` | static |
-| `projects` | `d.projects` | project records |
-| `sprints` | `d.sprints` | sprint records |
-| `tasks` | `d.tasks` | task records |
-| `roster` | `workload(today)` | capacity per role |
-| `escalations` | `d.escalations` | open + resolved |
-| `activity` | `d.activity.slice(0, 50)` | capped slice |
-| `metrics` | `metrics(undefined, today)` | aggregated report |
-| `standup` | `computeStandup(d)` | derived |
+Task update (`PATCH /api/agency/task/:id`): body may include `title, description, estimateHours, projectId, sprintId, phase, role, status, reason, deliverable, attachments, acceptanceStatus, trelloCardId, trelloBoardId, slackChannel`. `deliverable` object: `{ kind, summary, ref, url? }` (code needs non-empty `ref` = commit SHA). `attachments`: array of `{ kind, name, summary }`. Returns `{ ok, task }` or `{ ok:false, reason, errors? }`.
 
-## Board / capacity / metrics / sprint mapping
+Task status (`POST /api/agency/task/:id/status`): body `{ status, reason? }`. `status` in `backlog, ready, in_progress, review, blocked, done, cancelled`. Returns `{ ok, task }`.
 
-- **Board**: `projects`, `sprints`, `tasks`, `escalations`, `activity`, plus static `phases`/`gates`/`escalationPath`.
-- **Capacity**: `roster` entries carry `loadHours`, `freeHours`, `utilization`, token fields (`tokenToday`, `tokenCapacity`, `tokenUtilization`, `tokenExhausted`), `activeTaskId/Title`, `sessionStatus`.
-- **Metrics**: `metrics` (velocity per sprint, `completedPoints`, `completedHours`, `defects`, `defectRate`, `avgLeadTime`, workload-derived utilisation).
-- **Sprint**: `sprints` records; `metrics.sprint` is the active/first sprint for the scoped project; `metrics.velocity[]` is per-sprint.
+Revision: `agency.revision()` non-empty string; stable across no-write calls; changes after a board write; `server.wantsBoard(clientRev, serverRev)` false only when equal.
 
-## Summary, not raw dumps (token discipline)
+## Manual probe checklist (text only, do not run against live office)
+```
+curl -s -H "X-Agency-Token: owner.$(cat state/owner.secret)" http://127.0.0.1:PORT/api/agency/state | jq 'keys'
+curl -s -X PATCH -H "X-Agency-Token: owner.$(cat state/owner.secret)" -H "Content-Type: application/json" \
+  -d '{"title":"probe","deliverable":{"kind":"doc","summary":"x","ref":"abc123"}}' \
+  http://127.0.0.1:PORT/api/agency/task/TASK_ID
+curl -s -X POST -H "X-Agency-Token: owner.$(cat state/owner.secret)" -H "Content-Type: application/json" \
+  -d '{"status":"in_progress","reason":"probe"}' http://127.0.0.1:PORT/api/agency/task/TASK_ID/status
+curl -s "http://127.0.0.1:PORT/api/opencode/live?board=REV" -H "X-Agency-Token: owner.$(cat state/owner.secret)"
+```
 
-- `activity` is capped at 50 entries (`slice(0, 50)`), not the full journal.
-- `metrics` aggregates counts/points/hours; it does not echo task bodies.
-- `roster` is a per-role workload summary, not raw session transcripts.
-- `escalations` carries open + resolved rows; counts live in `metrics().escalations.open`.
-- No session message bodies, no full activity log, no per-task raw dumps beyond the structured records.
-
-## Revision probe checklist
-
-1. `agency.revision()` returns a non-empty string (`agency.js` ~L3148).
-2. Two calls with no intervening write agree.
-3. A board write (e.g. `createTask`) changes the revision.
-4. `server.wantsBoard(rev, rev)` is `false`; `wantsBoard(undefined|''|stale, rev)` is `true`; `wantsBoard(rev, '')` is `true`.
-5. `/api/agency/state` always returns the full board (no revision gating); revision gating applies only to `/api/opencode/live`. Confirm by comparing payload keys to the table above — no `sessions`, `tokens`, `savings` top-level keys.
+## Risks
+- Running against the live office mutates real board state and spend; always isolate via `AGENCY_STATE_DIR`.
+- Status transitions are gated by role/caller; a probe with the wrong token returns 403/409, not a shape error.
+- A `code` deliverable with bad/missing ref is refused (`missing_deliverable_ref`); commit SHA must resolve.
+- Revision includes token-spend day/hour, so it changes hourly even with no writes.
