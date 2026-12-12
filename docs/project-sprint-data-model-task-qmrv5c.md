@@ -60,3 +60,42 @@ Task creation: `unknown_project`, `invalid_role`, `role_not_eligible`, `unknown_
 Task updates (patch): `unknown_project`, `unknown_sprint`, `sprint_project_mismatch`, `invalid_role`, `role_not_eligible`, `invalid_estimate_hours`. Deliverable: `kind` required (non-empty string); `summary` required before closing; `code` kind requires resolvable `ref`.
 
 Project transitions (`canTransition`): `illegal_project_transition`, `no_acceptance_criteria`, `criterion_not_falsifiable`, `acceptor_not_authorised`, `self_acceptance`, `acceptance_not_met`. Checklist writes restricted to acceptor roles (`product_owner_product_manager`, `client`, `orchestrator_lead`) else `acceptor_not_authorised`. Task status transitions enforced by `setTaskStatus`/`advanceTask` (gate_pending when gated phase not approved; ref resolvability for code deliverables).
+
+## Verified 2026-12-13
+
+Every claim above was re-read against the tree at commit `0328f2a` — the file, not memory. The
+function names are the ones the code carries; the line numbers are the definitions.
+
+| Claim | Where | Verdict |
+|---|---|---|
+| Project defaults: `name` "Untitled project", `client` "internal", `budgetHours` 480, `status` "registered", `acceptanceCriteria` `[]`, `delivery` `null`, `dueAt` `null`, `handoff` `null` | `createProject` (`agency.js:1562`) | true |
+| The project id is `proj_` + six base36 characters; a `handoff` naming an office outside `HANDOFF_OFFICES` is refused by a thrown error, not by a reason code | `agency.js:1565`, `:1592` | true |
+| A sprint is named "Sprint N", runs 14 days, is `active` on creation, and ends `startDate + days × 86400000` | `createSprint` (`agency.js:2090`) | true |
+| Opening a sprint completes the project's previous active sprint — a project holds one active sprint | `agency.js:2109-2113` | true |
+| A sprint is refused on a project in `registered`, `triaged`, `done` or `cancelled` — `illegal_project_transition` | `agency.js:2097-2103` | true |
+| A task is created `backlog`, with the estimate defaulted to 8 hours and the points to `max(1, round(hours/4))`; an estimate outside 0.25–200 hours is refused `invalid_estimate_hours` | `createTask` (`agency.js:2178`), `pointsFor` (`:1258`), `validEstimate` (`:1268`) | true |
+| A task with no sprint joins its project's active sprint; a task may not join another project's sprint (`sprint_project_mismatch`) | `agency.js:2189-2196` | true |
+| The task id is minted from the project's name, the title, the phase and the role — the four fields a document may cite a task by — so the same work mints the same id on another board | `mintTaskId` (`task-id.js:59`), `agency.js:2199-2203` | true |
+| The status vocabulary is exactly `backlog, ready, in_progress, review, blocked, done, cancelled`; the open ones are `ready, in_progress, review` | `agency.js:439`, `:412` | true |
+| `save()` writes `agency.json.tmp`, fsyncs, renames, and merges a state another writer changed while it was working | `save` (`agency.js:1167`) | true |
+| `migrateProject` keeps an unknown status as `legacyStatus`, and `migrateTask` backfills a `kind: 'record'` deliverable marked `migrated: true` for a task closed before P3 existed | `project-pipeline.js:453`, `:497` | true |
+
+Nothing above had to be corrected. One behaviour changed, and it is a change in *when* the
+office judges, not in what it stores.
+
+### The triage writes nothing before it is judged (SEC-06, 2026-12-13)
+
+`triageProject` (`agency.js:1697`) now judges the whole act before it writes a byte: the
+caller's authority to write a checklist, then the typed checklist itself, then the stage change
+the stage machine allows. A triage refused at any step leaves the project exactly as it was —
+the checklist, the metadata (`goal`, `budgetHours`, `dueAt`, `name`) and the stage are all
+untouched. Before this change the three writes were judged separately, so a triage the stage
+machine refused could still have left a checklist and a budget behind it.
+
+One rule now guards both doors. `_checklistAuthority` decides who may write a checklist, and a
+plain checklist write and a triage are refused by that one rule for that one reason
+(`caller_required`, `acceptor_not_authorised`). The HTTP route writes nothing itself: it enters
+the office's authorised write path, which carries the triage.
+
+Harness: `tools/api_trust_boundary_test.js` holds both directions — an accepted triage changes
+the project, and a refused triage leaves the project on the board and on disk byte-identical.

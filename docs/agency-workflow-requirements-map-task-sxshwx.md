@@ -1,7 +1,11 @@
 <!-- office:board-history-record -->
-# Agency Workflow & Requirements — Map (task_sxshwx)
+# Agency Workflow & Requirements — Map
 
-Deliverable for office task `task_sxshwx`. Source of truth: `agency.js` (PHASES, GATES, STATUS_TRANSITIONS, validateRoster), `project-pipeline.js`, `docs/agency-workflow-requirements.md`, `docs/design-project-pipeline.md`.
+Deliverable for *Map agency workflow & requirements*. Source of truth: `agency.js` (PHASES, GATES, STATUS_TRANSITIONS, validateRoster), `project-pipeline.js`, `docs/agency-workflow-requirements.md`, `docs/design-project-pipeline.md`.
+
+> The marker above marks this document as dated history: the body cites task ids minted on
+> boards that no longer exist, kept for the record. The header names the work item in words,
+> because a live header is a claim the board has to be able to confirm.
 
 ## 1. Six project stages (entry / exit / accountable role)
 
@@ -100,3 +104,40 @@ Phase A — model (25h): A1 status vocabulary + transitions (PO, 8h, task_m8f2gj
 - `agency.js:92` PHASES; `agency.js:141-153` GATES; `agency.js:465-469` STATUS_TRANSITIONS; `agency.js:168-173` ESCALATION_PATH; `agency.js:366-397` validateRoster; `agency.js:472-473` estimate range.
 - `project-pipeline.js:17-26` PROJECT_STATUSES; `:37-45` PROJECT_TRANSITIONS; `:57-58` ACCEPTOR_ROLES; `:100-129` isFalsifiableCriterion; `:138-154` validateChecklist; `:165-177` normaliseCriterion; `:185-189` wouldSelfAccept; `:194-196` isAcceptorAuthorised; `:210-218` deliveryRoles; `:239-280` acceptanceRefusal; `:288-314` checkDoneGates; `:320-328` checkNoActiveSprintBeforePlanning; `:344-404` canTransition; `:410-432` projectProgress; `:453-487` migrateProject; `:497-516` migrateTask.
 - `docs/agency-workflow-requirements.md` §1-§7; `docs/design-project-pipeline.md` §2-§4, §9.
+
+## 9. Verified 2026-12-13
+
+The map above was re-read against the tree at commit `0328f2a`. Nothing in §§1–8 had to be
+corrected; the table records what was checked and where it was checked.
+
+| Claim | Where | Verdict |
+|---|---|---|
+| The stored project statuses are exactly `registered, triaged, planning, delivering, acceptance, done, cancelled` | `project-pipeline.js:18` (`PROJECT_STATUSES`) | true |
+| `active` is an alias for `planning`/`delivering` and is never stored | `project-pipeline.js:29` (`ACTIVE_ALIAS_STATUSES`), `:69` (`isActiveAlias`) | true |
+| The legal stage edges are registered→triaged, triaged→planning, planning→delivering, delivering→acceptance, acceptance→done, acceptance→planning (changes requested), and `cancelled` from every live stage; nothing leaves `done` | `project-pipeline.js:37` (`PROJECT_TRANSITIONS`) | true |
+| A *project* is accepted by the Product Owner or the client, and the executor may not accept its own work | `project-pipeline.js:58` (`ACCEPTOR_ROLES`), `:185` (`wouldSelfAccept`), `:194` (`isAcceptorAuthorised`) | true |
+| A *task* is accepted by the client, the Orchestrator or the Product Owner — the task lane is wider than the project stage | `agency.js:182` (`ACCEPTOR_ROLES`), `:183` (`ACCEPTOR_KINDS`), `:2537` (`isAcceptor`) | true |
+| The task's status vocabulary is `backlog, ready, in_progress, review, blocked, done, cancelled`, and the open ones are `ready, in_progress, review` | `agency.js:439` (`STATUSES`), `:412` (`OPEN_STATUSES`) | true |
+| `ready` and `in_progress` are the statuses the work may write; `backlog`, `blocked` and `cancelled` are the office's | `agency.js:2620` (`STATUS_AUTHORITY`) | true |
+| The review lane has exactly three edges: the executor submits (`in_progress→review`), the acceptor accepts (`review→done`) or asks for changes (`review→in_progress`); a change request is a sticky defect that records the reason | `agency.js:465` (`STATUS_TRANSITIONS`), `:2713` (`checkStatusTransition`), `:2752` (`markDefect`) | true |
+| Two gates exist: `design_approval` (Development; approvers `ui_ux_designer`, `product_owner_product_manager`) and `security_signoff` (Deployment; approvers `network_and_security`, `security_operations_soc`) | `agency.js:142` (`GATES`) | true |
+| The escalation path is Product Owner → Orchestrator → Client | `agency.js:169` (`ESCALATION_PATH`) | true |
+| Roster validation refuses a duplicate matrix role, an unstaffed phase and a gate nobody may approve | `agency.js:366` (`validateRoster`) | true |
+| The office serves 51 `/api/*` routes | `server.js` | true |
+| The project sub-actions are `triage`, `acceptance-criteria` (aliases `acceptance_criteria`, `criteria`, `checklist`), `handoff`, `plan`, `deliver`, `verify`, `accept`, `ratify`, `cancel` | `server.js:4122` (`projMatch`), `:4243`, `:4274`, `:4293`, `:4301`, `:4311`, `:4341`, `:4356`, `:4376`, `:4387` | true |
+| A sprint is closed by `POST /api/agency/sprint/:id/close`, a task's deliverable is written by `PATCH /api/agency/task/:id` and its lane by `POST /api/agency/task/:id/status` | `server.js:4081`, `:3995`, `:4020` | true |
+
+### What changed on 2026-12-13
+
+The triage route no longer writes anything itself. It enters the office's authorised write path
+(`writeAcceptanceCriteria`), which carries the triage, and the engine judges the whole act —
+authority, then the typed checklist, then the stage change — before it writes a byte. A refused
+triage now leaves the checklist, the metadata (`goal`, `budgetHours`, `dueAt`, `name`) and the
+stage untouched. The map's §1 and §4 still hold: what changed is *when* the office judges, not
+what it stores. Harness: `tools/api_trust_boundary_test.js`.
+
+Two routes write the same checklist, and a caller should know it: `POST
+/api/agency/project/:id/triage` (the whole act) and `POST
+/api/agency/project/:id/acceptance-criteria` (the checklist alone, under the same authority
+rule and the same typed checklist). Both refuse a caller that may not accept, and both refuse a
+criterion that cannot be falsified.

@@ -196,3 +196,83 @@ Verification is the Playwright MCP sweep (desktop 1440 × 900, phone 390 × 844)
 against `tools/ui_screens.js` + `tools/ui_verify.js`; empty/malformed/stale
 states rendered with stubbed payload and read from the real DOM. No browser was
 driven for this document itself.
+
+---
+
+## 6. As-built check 2026-12-13
+
+The design above was checked against the console as it stands at commit `0328f2a` — read in the
+file, not from memory. No browser was driven for this check, so it says what the code does, not
+what a screen shows.
+
+### What the code does hold
+
+- The panel order of §1 holds: `renderBoard` (`public/app.js:1195`), then `renderWorkload`
+  (`:1295`), then the Leadership and Escalations grid — all inside `screenOrganization` (`:1429`).
+- One view model, one poll: the console reads `/api/opencode/live` (`:343`) and
+  `/api/agency/vocabulary` (`:293`). No panel fetches `/api/agency/state`, `/api/agency/workload`
+  or `/api/agency/metrics`, and no panel writes `state/`.
+- The board's freshness note is there: `staleNote()` (`:1184`) prints "last updated Ns ago" past
+  21 s.
+- The board's order is the engine's: `boardStatusRank` (`:1170`) ranks working, then ready, then
+  review, then blocked, then the rest.
+- The task card of §1 is built: the phase chip, the title trimmed to 64 characters, the facts line
+  (status · estimate · points · owner), the blocked reason trimmed to 72, then the chips — gate,
+  due date, acceptance, changes requested, deliverable tick, blocked age — and the status pill
+  (`public/app.js:1228-1258`).
+- The live region is there: `#fdContent` carries `aria-live="polite"` (`public/index.html:86`).
+- The workload panel groups by `vocab.departments` in engine order, sorts by utilisation desc then
+  name asc, and keeps one row per non-manager — managers are left to the Leadership panel
+  (`public/app.js:1316-1367`).
+- The head total reads `L h of C h (P%)` over the rendered rows and names how many are over
+  capacity (`public/app.js:1371`).
+
+### What the code does not do yet
+
+| § | The design | The as-built | Where |
+|---|---|---|---|
+| 1 | Six lanes in a scrolling track | One flat list ranked by status. `public/app.css` holds no `.fd-board-lane`, no `.fd-lane-name` and no scroll-snap rule | `public/app.js:1195`, `:1222-1284` |
+| 1 | A `done` lane **and** a separate `Cancelled (N)` disclosure | One `Closed tasks (N)` toggle holds both | `public/app.js:1267` |
+| 1 | Empty copy naming the lanes | "No open tasks on the board." | `public/app.js:1284` |
+| 2 | Over capacity is `committed > ceiling`; exactly full is amber | `capacityTone()` still paints `ratio > 0.95` red, so an exactly-full row is red against its own comment | `public/app.js:1151` |
+| 1 | The printed percentage is the raw ratio (120 % reads 120 %) | The committed cell prints `pctLabel(pct(load/cap))` — the ratio clamped twice, so 120 % reads 100 % | `public/app.js:1339` |
+| 1 | Free hours and open work cells | Neither cell is rendered | `public/app.js:1344-1355` |
+| 1 | Identity line `title · matrixRole · status` | `title || matrixRole · status` — the matrix role is dropped whenever a title exists | `public/app.js:1349` |
+| 2 | Token dot `role="img"` + `aria-label` | A `title=` attribute only | `public/app.js:1352` |
+
+### The named gaps of §5, re-read
+
+- **G1 is closed on the model side.** The model publishes `tasksOpen` per agent
+  (`public/model.js:342`), so the console no longer counts `tasks[]` itself.
+- **G3 is still open.** `freeHours` is not among the agent fields the model publishes
+  (`public/model.js:396-409` carries `loadHours`, `capacityHours`, `tokenUtilization`), so a
+  free-hours cell has nothing to read but the roster.
+- **G4 is still open** — the token dot is `title=`-only.
+- **G2 still holds** — `metrics.currentSprint.openTasks` is not the board's count; the board uses
+  the tasks that are not in `m.closedStatuses`.
+- **G5 and G6 are unchanged**: `.fd-row-sub.is-danger` still has no rule, and `.fd-agent-icon`
+  is still scoped to the agent card rather than the workload row.
+
+## 7. Follow-ups
+
+Ordered by what a reader of the console is misled about first.
+
+1. **The percentage a row prints** (`public/app.js:1339`, `:1371`). A row 20 % over its ceiling
+   reads `100 %`. The fix prints the raw ratio and keeps the clamp on the bar alone; §2 of this
+   design already says so.
+2. **`capacityTone`** (`public/app.js:1151`). An exactly-full row is painted red while the
+   comment says exactly-full is fully booked. One comparison decides it: over is
+   `load > capacity`.
+3. **The free-hours and open-work cells** (`public/app.js:1344-1355`). Two cells the design asks
+   for are absent, and the free-hours cell needs `freeHours` from the roster (G3) — a model change
+   as well as a view change.
+4. **The token dot** (`public/app.js:1352`). `role="img"` and `aria-label` close G4; a `title`
+   alone is not a name a screen reader reads.
+5. **The identity line** (`public/app.js:1349`) — put the matrix role next to the title.
+6. **The lanes** (`public/app.js:1195`, `public/app.css`). The six-lane track is the design's
+   centrepiece and it is not built. It is also the largest piece of work in this document: a
+   scroll region with its own focus handling, a `done` collapse and a `Cancelled` disclosure. The
+   status rank the flat list already uses is the order the lanes would take.
+
+Every row in the table above is a line of code read in the file; no browser was driven for this
+check, so none of it is a visual finding.
