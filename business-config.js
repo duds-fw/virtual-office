@@ -73,7 +73,14 @@ const MARKETS = {
     assetClass: 'stocks',
     calendar: 'weekday',
     currency: 'USD',
-    symbols: ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'JPM', 'XOM'],
+    // Six names outside technology: staples, healthcare, industrials,
+    // telecoms and retail. Six of the eight above are megacap technology,
+    // so every rule measured on them is measuring the same bet, and a book
+    // of technology rules is one position with six names on it.
+    symbols: [
+      'AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'JPM', 'XOM',
+      'KO', 'JNJ', 'CAT', 'VZ', 'WMT', 'UNH',
+    ],
   },
   etfs: {
     label: 'US ETFs',
@@ -81,7 +88,10 @@ const MARKETS = {
     assetClass: 'etf',
     calendar: 'weekday',
     currency: 'USD',
-    symbols: ['SPY', 'QQQ', 'IWM', 'XLK', 'XLE', 'GLD'],
+    // TLT (bonds), EEM (emerging markets), XLU (utilities) and XLRE (real
+    // estate) are the four exposures the book holds none of. A book of
+    // equities and gold is one bet however many rules it runs.
+    symbols: ['SPY', 'QQQ', 'IWM', 'XLK', 'XLE', 'GLD', 'TLT', 'EEM', 'XLU', 'XLRE'],
   },
   indices: {
     label: 'Equity Indices',
@@ -104,7 +114,10 @@ const MARKETS = {
     // Each symbol is a currency; the pair is that currency against USD and is
     // quoted as USD per one unit of the currency.
     quote: 'USD',
-    symbols: ['EUR', 'JPY', 'GBP', 'SGD', 'AUD'],
+    // Six more: CAD, NZD, SEK, NOK, MXN, HKD. The office measured no edge on
+    // the five above, and the answer to that is more currencies rather than
+    // fewer: the family is the one the book has the least of.
+    symbols: ['EUR', 'JPY', 'GBP', 'SGD', 'AUD', 'CAD', 'NZD', 'SEK', 'NOK', 'MXN', 'HKD'],
   },
   crypto: {
     label: 'Digital Assets (spot)',
@@ -112,7 +125,11 @@ const MARKETS = {
     assetClass: 'crypto',
     calendar: 'daily',
     currency: 'USDT',
-    symbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
+    // The spot majors plus five more. Binance serves 1031 daily bars for
+    // each, the longest histories the office has, so a rule that clears the
+    // promotion criteria on one of them is measured on four years of bars
+    // and not on a sample too short to tell an edge from a coincidence.
+    symbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'ADAUSDT', 'XRPUSDT', 'DOGEUSDT', 'BNBUSDT', 'LINKUSDT'],
   },
   xmr: {
     label: 'Monero',
@@ -142,7 +159,16 @@ const MARKETS = {
       // CL is WTI crude, XAUUSD is gold spot: commodities, not crypto — the
       // asset class picks the session-move limit the integrity verdict uses.
       assetClass: 'commodity',
-      symbols: ['CL', 'GC'],  // AlphaVantage tickers (CL=WTI crude, GC=gold futures). ES dropped: AlphaVantage 'ES' is not S&P500 futures.
+      // A commodity trades weekdays, so its series is measured against the
+      // weekday calendar. The crypto perpetuals above trade every day and
+      // keep the family's own calendar. ES dropped: AlphaVantage 'ES' is not
+      // S&P500 futures.
+      calendar: 'weekday',
+      // CL=WTI crude, XAUUSD=gold spot, both served by AlphaVantage.
+      // 'GC' was listed here and never had a series: the provider answers
+      // "Invalid API call" for it, so the office advertised a gold contract
+      // it could not read and never could.
+      symbols: ['CL', 'XAUUSD'],
       requires: 'ALPHAVANTAGE_API_KEY',
       note: 'Traditional futures feed needs one provider key; crypto perpetuals are trading today.',
     },
@@ -303,6 +329,22 @@ const RESEARCH_MENU = (() => {
     for (const entry of [1, 1.5, 2, 2.5]) {
       menu.push({ type: 'mean_reversion', params: { period, entry } });
     }
+  }
+  // Three of the five families the engine supports but the menu never
+  // searched: RSI momentum, multi-timeframe momentum and a moving-average
+  // crossover. They are distinct signals — unlike bollinger_bands, which at
+  // stddev_mult 2 and period 30 is mean_reversion with a different name and
+  // measured identical metrics, so adding it would put two rules on one
+  // instrument and buy and sell the same position against each other.
+  for (const period of [14, 21]) {
+    menu.push({ type: 'rsi_momentum', params: { period, overbought: 70, oversold: 30 } });
+  }
+  menu.push({ type: 'rsi_momentum', params: { period: 14, overbought: 60, oversold: 40 } });
+  for (const [fast_lookback, slow_lookback] of [[10, 30], [20, 60]]) {
+    menu.push({ type: 'multi_momentum', params: { fast_lookback, slow_lookback, threshold: 0.01 } });
+  }
+  for (const [fast, slow] of [[12, 26], [10, 30]]) {
+    menu.push({ type: 'dual_ma_crossover', params: { fast, slow } });
   }
   return menu;
 })();

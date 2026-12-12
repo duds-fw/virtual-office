@@ -595,7 +595,10 @@ function universe() {
           symbol: sym,
           provider: trad.provider,
           assetClass: trad.assetClass || def.assetClass,
-          calendar: def.calendar,
+          // A traditional future trades on its own calendar, not on the
+          // crypto family's. When the family declares one it wins; the
+          // family's own calendar is only the fallback.
+          calendar: trad.calendar || def.calendar,
           currency: 'USD',
           enabled: Boolean(trad.enabled) && hasRequiredKey(trad.requires),
           requires: trad.requires,
@@ -705,12 +708,31 @@ function summary({ today = null } = {}) {
   for (const spec of universe()) {
     const bars = series(spec.symbol);
     if (!bars || !bars.length) {
+      // The row keeps the shape of every other row. A consumer that reads a
+      // field off a tradable instrument must not have to guess whether the
+      // field is missing because the instrument has no data or because this
+      // row is a different kind of object.
       out.push({
         symbol: spec.symbol,
         market: spec.market,
         provider: spec.provider,
+        assetClass: spec.assetClass || null,
         currency: spec.currency,
         bars: 0,
+        from: null,
+        to: null,
+        last: null,
+        ret1d: null,
+        ret5d: null,
+        ret20d: null,
+        maxMovePct: null,
+        maxMoveAt: null,
+        maxMoveLimitPct: limits.maxSessionMove[spec.assetClass] ?? limits.maxSessionMove.stocks,
+        moveCorroboration: null,
+        missingSessions: null,
+        longestHole: null,
+        longestFlatRun: null,
+        ageDays: null,
         tradable: false,
         reasons: ['no cached series'],
       });
