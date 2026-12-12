@@ -29,6 +29,23 @@ The remaining eleven verdict files — the seven rules the office has promoted a
 failed — still describe their rules accurately, and **every promoted rule still clears all five
 criteria on today's measurement** (the desk's re-measurement demoted nothing this cycle).
 
+### 1a. One verdict points at no report at all
+
+The same audit of the `evidence` field found that **sixteen of the seventeen verdict files point at
+a validation report that exists**, and one does not:
+
+```
+DANGL XMRUSD-mean_reversion-entry2-period30.json -> "Candidate in /home/stocks/state/business-candidates.json
+      (2026-11-30): sharpe 1.1337 (>=1), out-of-sample sharpe 1.6154 (>=0.5), trades 82 (>=30),
+      out-of-sample trades 30 (>=10), max drawdown 0.2358 (<=0.25); all five checks true and passes true.
+      Standing thesis 2026-11-28 selects the same id."
+```
+
+`XMRUSD-mean_reversion-entry2-period30` is a **promoted** rule, and its verdict file carries a
+paragraph of measurement text where the pointer to the validation report should be. There is no
+`validation-*.md` on disk for it. A reader who wants to know on what basis the office's strongest
+crypto rule is trading has nowhere to go, and the desk's promotion gate does not ask — see §5.
+
 ## 2. The safety property held
 
 The desk refused all six, on its own, in the cycle run for this tick:
@@ -88,3 +105,12 @@ measurement's date or bar count, and the verdict schema the agents write has no 
 That is a change to the exchange contract and the agent brief that writes it — a design decision
 for a later tick, taken through the ordinary proposal and review path, not a silent edit made in
 a tick that had other work.
+
+A second, narrower gap belongs with it: `strategy.js promote()` gates on the strategy's own
+measured metrics plus the *existence* of a `validation.result === "pass"` record, and it never
+checks that the record's evidence concerns the rule being promoted — the defect recorded on
+2026-11-03 in `findings/2026-11-03-promotion-evidence-traceability.md`, still open. The XMRUSD
+verdict above is that gap in the wild: it was promoted with an `evidence` field that is not a
+path. A gate that verified "the evidence resolves to a file, and that file names this rule" would
+have refused it. Whether that check belongs in `promote()` or in the desk's import step is a
+design decision for the same proposal.
