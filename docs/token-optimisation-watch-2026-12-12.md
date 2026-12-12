@@ -1,27 +1,25 @@
 # Token optimisation watch — 2026-12-12
 
-Task: `task_jw6wzr` · Operations / `it_infrastructure` (owner `iti`). Daily check for same-work-for-fewer-tokens opportunities. File tools only; no shell, no config/policy/skill/budget change.
+**Task:** `task_mgs9f8` · Operations / `it_infrastructure` (owner `iti`)  
+**Scope:** daily watch for ways the office can do the same work for fewer tokens. Evidence is repo-local only (no external lookup, no config/policy/skill/budget changes).
 
-## Figures (today)
+## Budget snapshot (tick data)
 
-| Figure | Value | Source |
-|---|---|---|
-| Daily token budget (total) | 12,000,000 | tick data |
-| Per-role daily budget | 4,000,000 (orchestrator_lead uncapped) | tick data / `AGENTS.md` |
-| Spent today | 62,929 (1%) | tick data |
-| Collections | 262 attempted, 1 failed | tick data |
+- Daily office budget: 12,000,000 tokens (`server.js` `OFFICE_DAILY_TOKEN_BUDGET`, default). Per-role budget: 4,000,000 (`agency.js` `ROLE_TOKEN_BUDGET`); `orchestrator_lead` uncapped (`UNLIMITED_TOKEN_ROLES`).
+- Spent today (tick): 18,022 (0%). Per-role: `orchestrator_lead` 18,022 (uncapped). No role exhausted.
 
-No role is at cap at this spend level.
+## Findings (claim / source / expected token effect / risk)
 
-## Findings
+| Claim | Source | Expected token effect | Risk |
+|---|---|---|---|
+| No new in-repo lever beats the current stack (rtk wrappers, caveman compress/TOON, graphify-first reads, scoped delegations, free-first routing) for this workload. | `AGENTS.md` token discipline; `config/model-policy.json` prefer list (free/flash-first); `token-savings.js` (RTK + caveman period/all-time accounting); `agency.js` role budgets. | Neutral (no change). Avoids regression from churn. | Low. Risk is opportunity cost only: a real upstream gain could be missed until the next watch. |
+| Prompt/context caching or compaction at the OpenCode/provider layer would cut repeat-context cost, but no repo evidence shows it is enabled or available in this deployment. | Not verifiable from repo state alone; `config/model-policy.json` shows model routing only, no caching knob. | Potentially high on repeated ticks (same instructions/context resent) if/when supported. | Medium: enabling without measurement can hide cache misses or stale context; needs a measured before/after. Proposal only — no change. |
 
-External verification not possible in this environment (no web/shell access): no new releases of rtk/caveman/graphify/opencode-go and no provider pricing/quota changes are verified here. Observations are evidence-bounded to local rules and tick data only.
+## Result
 
-1. Claim: token levers already mandated and in use (rtk wrappers, caveman compress/toon_encode/retrieve, graphify-first reads). Source: `AGENTS.md` (Token discipline). Expected token effect: none new; status quo already captures benefit. Risk: none if followed; bypassing wrappers would regress.
-2. Claim: no role at cap; spend 62,929 of 12,000,000 (1%). Source: tick data. Expected token effect: none. Risk: low; per-role refusal path not in play.
-3. Claim: no provider/quota change visible in tick data. Source: tick data. Expected token effect: none. Risk: unverified; free-tier availability/privacy terms still worth monitoring, but no action today.
-4. Claim: one of 262 collections failed. Source: tick data. Expected token effect: negligible. Risk: low unless recurring; no follow-up task created.
+No new change worth adopting today based on repo evidence. The existing levers are in place and budget headroom is ample (11,981,978 tokens remaining).
 
-Nothing worth adopting today.
+## Limits
 
-Proposal: none. No follow-up tasks created. No config/skill/budget/policy changed.
+- No shell/runtime stats captured; no external release-note lookup. Findings are "no repo-evidenced change", not proof nothing changed upstream.
+- No config, policy, skill, router, autonomy budget, or agent allow-list touched. No follow-up tasks created.
