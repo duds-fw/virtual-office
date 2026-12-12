@@ -5,6 +5,7 @@
 - **Date:** 2026-12-12
 - **Gate:** design_approval
 - **Decision:** APPROVED
+- **Board record:** signed on the board as `ui_ux_designer` (agent `ux`) on 2026-12-13, on `task_8s49e9`, `task_ytc1db` and `task_qh9dch` (the three Development tasks this gate covers). The credential was provisioned with `node tools/agency_credentials.js provision ux` — the only provisioning surface — and the approval was posted with that agent's own token, so the gate carries the approver's identity and not the owner's.
 
 ## Approved tasks
 
