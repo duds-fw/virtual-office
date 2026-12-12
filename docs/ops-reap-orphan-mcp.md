@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Reap orphaned opencode MCP children
 
 ## Problem

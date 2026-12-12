@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # QA verification — token collection reliability (proj_1e1kbj)
 
 Role: QA, Virtual Office. Date: 2026-11-27. Repo: `/home/opencode/virtual-office`. Delivery under test: commit `db77d75` ("fix(tokens): count the session-list collections that fail"), task `task_7im8v2`, finding record `docs/token-collection-reliability-2026-11-27.md`.

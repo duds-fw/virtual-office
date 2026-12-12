@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Acceptance verification — proj_ok2otl
 
 Verified by the Quality Assurance role (`quality_assurance`) against the working

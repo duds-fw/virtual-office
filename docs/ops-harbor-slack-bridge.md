@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Harbor Slack bridge restore (2026-12-10)
 
 ## Task

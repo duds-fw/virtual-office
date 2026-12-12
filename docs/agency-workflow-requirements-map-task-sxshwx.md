@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Agency Workflow & Requirements — Map (task_sxshwx)
 
 Deliverable for office task `task_sxshwx`. Source of truth: `agency.js` (PHASES, GATES, STATUS_TRANSITIONS, validateRoster), `project-pipeline.js`, `docs/agency-workflow-requirements.md`, `docs/design-project-pipeline.md`.

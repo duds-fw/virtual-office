@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Foundry Support for Both Offices (Foundry + Harbor) — Planning Definition
 
 **Task:** `task_m8sqn8` (Planning)  

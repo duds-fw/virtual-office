@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Planning note — DBG click 1793730645052
 
 Task: `task_tfvyhu` (project `proj_37zoat`), title "DBG click 1793730645052".

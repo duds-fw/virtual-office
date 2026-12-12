@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Token optimisation watch — 2026-11-10
 
 **Task:** `task_ewi7tq` · Token optimisation watch `token-watch:2026-11-10` · owner `iti` (`it_infrastructure`) · deliverable: doc.

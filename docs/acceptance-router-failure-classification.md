@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Acceptance review — task_ou2uy5: classify provider failures
 
 Task: `task_ou2uy5` — *Classify provider failures so a transient failure does not park the working free model route* (owner `aie`, phase Design).

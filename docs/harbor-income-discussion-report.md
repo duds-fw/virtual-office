@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Harbor Income Discussion — Planning Report
 
 **Task:** `task_rihxl4` "Harbor income discussion: coordinate and report back"  

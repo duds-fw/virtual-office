@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Token optimisation watch — 2026-11-30
 
 Result (one line): OpenCode `v2.4.3` appeared since the last watch but its named changes are desktop UI, themes/fonts and lifecycle/transport — no context or token-reduction feature — rtk has only new prereleases (`dev-1.3.0-rc.701`) above its newest stable `v1.2.1`, caveman-mcp is unchanged at `v0.1.1`, and the day's 27,690 tokens of the 48,000,000 cap with 18 attempted/0 failed collections and 307 passed/0 failed SOP checks are health readings rather than savings evidence; nothing measured justifies a change, and this document proposes none.

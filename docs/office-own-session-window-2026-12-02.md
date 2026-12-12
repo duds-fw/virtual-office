@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # The office observes its own sessions through the host's shared window
 
 **Date:** 2026-12-02

@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Browser Tool & Skill Deny — Decision
 
 ## Context

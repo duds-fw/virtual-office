@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Harbor Resumed — Owner Decision (2026-12-09)
 
 ## Owner order

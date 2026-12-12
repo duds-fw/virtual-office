@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Harbor daily standup thread (task_7xj3y5)
 
 ## Task + scope

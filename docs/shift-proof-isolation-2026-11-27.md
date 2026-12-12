@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # The shift proof runs against an isolated office, not against the live board
 
 - Date: 2026-11-27

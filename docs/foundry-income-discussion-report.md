@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Foundry Income Discussion — Planning Report
 
 **Task:** `task_crzvy4` "Foundry income discussion: how tech contributes to revenue"  

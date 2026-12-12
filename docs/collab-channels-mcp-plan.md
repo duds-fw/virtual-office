@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Collab Channels (Slack + Trello) — Planning Deliverable
 
 **Task:** `task_dm43sf` — Enable Slack and Trello as agent collaboration channels (MCP setup)  

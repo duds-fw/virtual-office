@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Harbor → Foundry Bridge Plan
 
 Status: implemented (M1–M7), verified 2026-11-02. Section 10 records what

@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Token collection reliability — the office must count the collections that fail
 
 **Date:** 2026-11-27

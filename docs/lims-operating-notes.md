@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # LIMS delivery — operating notes (2026-11-06)
 
 What changed in the office while the LIMS MVP was in flight, and why. The

@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Token Optimisation Watch — 2026-12-09
 
 **Task:** `task_vvpplg` (Operations / proj_3u0ejx) · daily watch `token-watch:2026-12-09`

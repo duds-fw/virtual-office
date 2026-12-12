@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Token optimisation watch — 2026-12-02
 
 Result (one line): nothing measured today justifies a configuration change, so this document proposes none — the office spent 1,644,225 tokens when this watch was written (the tick's own figures are in the block below), it runs minimax-coding-plan/MiniMax-M3.1-Flash as a paid fallback because the free tiers are exhausted, and it already carries rtk and caveman; the two adoptable steps are measurements (the installed caveman and OpenCode versions), not changes.

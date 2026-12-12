@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Token optimisation watch — 2026-11-28
 
 Result (one line): Upstream was measured today: no OpenCode release or changelog entry dated 2026-11-28, rtk's newest prerelease is `dev-1.3.0-rc.689` (2026-11-28T02:12:02Z) with newest stable `v1.2.1` (2026-11-19T17:49:33Z), caveman-mcp's newest entry is `v0.1.1` (2026-04-26T19:07:30Z), and MiniMax pricing has no 2026-11-28 entry; none of that justifies adoption while the installed OpenCode version, rtk hook state, caveman route ownership, provider billing and per-day savings are **not established**, and the board's 44,802 tokens of 48,000,000, 17 collections with 0 failed and 307 SOP checks passed with 0 failed remain the other established facts.

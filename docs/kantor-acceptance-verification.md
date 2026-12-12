@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Acceptance verification — Kantor (proj_37zoat)
 
 > **Historical record (2026-11-04).** The 2D isometric Kantor room that this

@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Design Spec — Escalations Panel (level · owner · age)
 
 **Task:** task_2m9czw · Planning phase · owner `po` · deliverable kind `doc`.

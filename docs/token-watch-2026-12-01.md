@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Token optimisation watch — 2026-12-01
 
 Result (one line): rtk shipped its first stable release since 2026-11-19 (`v1.3.0`, 2026-11-30), but its new features are infrastructure-output filters and recall tracking — not a context or token reduction on this office's JavaScript workload — while OpenCode is unchanged at `v2.4.3`, so nothing measured today justifies a change and this document proposes none.

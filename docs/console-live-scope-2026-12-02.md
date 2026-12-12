@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # The console's live list still shows the host's sessions, not this office's
 
 **Date:** 2026-12-02

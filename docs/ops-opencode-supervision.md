@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Opencode Server Supervision (systemd) — task_3c9cmf
 
 ## Status (2026-12-09, verified)

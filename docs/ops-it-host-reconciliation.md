@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # IT-Ops Host Changes — Verification & Reconciliation (2026-12-09)
 
 ## Scope / Evidence

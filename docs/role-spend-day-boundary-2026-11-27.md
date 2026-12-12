@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Role spend day boundary — 2026-11-27
 
 **Project:** `proj_94v0vr` — *A day's per-role token spend must belong to the day it was measured on.*

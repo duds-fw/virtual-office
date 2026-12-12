@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Stale deliverable refs on closed tasks — 2026-12-02
 
 Result (one line): 40 of the 214 closed tasks carry a deliverable ref that no

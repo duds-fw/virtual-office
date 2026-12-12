@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Stray / Frozen Office Servers — Cleanup Decision
 
 ## Evidence

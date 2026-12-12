@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Foundry daily standup thread (2026-12-10)
 
 ## Task

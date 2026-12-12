@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Token optimisation watch — 2026-12-05
 
 **Task:** `task_vmztxr`, `token-watch:2026-12-05`; owner `iti`, role `it_infrastructure`, phase Operations, delegate `devops`, deliverable kind `doc`.
