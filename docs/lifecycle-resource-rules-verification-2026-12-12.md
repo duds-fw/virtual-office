@@ -4,7 +4,7 @@ Task: `task_l3e55b` "Test task lifecycle & resource rules" (Review / QA). Suites
 
 ## Scope and method
 
-Checked each of the 14 rules named in `docs/agency-rules-test-report-2026-12-11.md` against the current tree: located the exact `check(...)` case-name string and its line in the test files (grep, then small read windows), and the implementing function in `agency.js` by definition line. No suites were executed; pass/fail counts are left to the Orchestrator. Tree commit read: `b6e64e3` (verified `tools/agency_rules_test.js`, `tools/agency_transition_test.js`, `agency.js` are unchanged between `b6e64e3` and HEAD).
+Checked each of the 14 rules named in `docs/agency-rules-test-report-2026-12-11.md` against the current tree: located the exact `check(...)` case-name string and its line in the test files (grep, then small read windows), and the implementing function in `agency.js` by definition line. Suites were executed by the Orchestrator on 2026-12-12 at tree `2050b0c` (see Test evidence).
 
 ## Rule coverage
 
