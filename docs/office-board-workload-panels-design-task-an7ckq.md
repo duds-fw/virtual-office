@@ -1,7 +1,6 @@
-<!-- office:board-history-record -->
-# Office Board & Workload Panels — Design (task_an7ckq)
+# Office Board & Workload Panels — Design
 
-**Task:** task_an7ckq · owner `ux` (`ui_ux_designer`) · deliverable: doc
+**Task:** *Design office board & workload panels* · owner `ux` (`ui_ux_designer`) · deliverable: doc
 **Scope:** Console UI, Organization screen (`#/organization`): Office Board + Workload & Resources.
 **Bar:** WCAG 2.2 AA. Client-only rendering from the live poll; no new fetch, dependency, or `state/` write.
 
