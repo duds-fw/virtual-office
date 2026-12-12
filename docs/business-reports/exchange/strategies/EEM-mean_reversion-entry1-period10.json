@@ -1,0 +1,9 @@
+{
+  "id": "EEM-mean_reversion-entry1-period10",
+  "name": "EEM 10-bar mean reversion (1 sigma)",
+  "market": "etfs",
+  "symbols": ["EEM"],
+  "type": "mean_reversion",
+  "params": {"period": 10, "entry": 1},
+  "thesis": "/home/stocks/virtual-office/docs/business-reports/thesis-EEM-2026-12-12.md"
+}
