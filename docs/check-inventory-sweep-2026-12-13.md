@@ -125,5 +125,24 @@ cd /home/opencode/virtual-office && AGENCY_STATE_DIR=/home/opencode/virtual-offi
 ```
 
 ```
-SWEEP_VERDICT_PLACEHOLDER
+63 checks, 1917 passed, 0 failed (swept just now, took 251s)
+EXIT:0
 ```
+
+The office's own cadence sweep agrees, read over the owner's credential:
+
+```json
+{"phase": "swept", "checks": 63, "passed": 1917, "failed": 0,
+ "verdict": "63 checks, 1917 passed, 0 failed (swept 2 min ago, took 278s)"}
+```
+
+No red rows. The guardrail that was red is green, and nothing else broke on the way.
+
+## One note for the next sweep
+
+The office's checks are swept by the office, one harness at a time. Running one of them by hand
+*while a sweep is in flight* produces reds that are not defects: a manual run of
+`tools/ui_shift_check.js` next to a live sweep timed out on its two live-office reads (the board
+and the journal, 30 s each) and reported `the live board task count is unchanged - ? -> ?`, while
+the same check was green inside the sweep. Two sweeps at once also share the harnesses' scratch
+directories. The sweep is the only sanctioned way to run the set.
