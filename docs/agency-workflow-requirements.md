@@ -1,77 +1,93 @@
-# Agency workflow & requirements (Virtual Office)
+# Agency workflow & requirements
 
-<!-- office:board-history-record -->
+Source of truth: `agency.js`, `project-pipeline.js`, `docs/agency-data-model.md`, `docs/agency-decisions.md` (D1–D7). Every claim below is traceable to code; no speculation.
 
-**Status:** draft (task_sxshwx) · **Date:** 2026-12-11  
-**Sources:** `agency.js`, `docs/design-project-pipeline.md`, `docs/agency-decisions.md` (D1–D10), `project-pipeline.js`, `server.js` (routes referenced by name).
+## 1. Project pipeline (six stages)
 
----
+Stored statuses (`project-pipeline.js:PROJECT_STATUSES`): `registered`, `triaged`, `planning`, `delivering`, `acceptance`, `done`, `cancelled`. `active` is a derived alias only (`planning`/`delivering`).
 
-## 1) End-to-end workflow (pipeline)
+Legal edges (`PROJECT_TRANSITIONS`):
+- `registered -> triaged | cancelled`
+- `triaged -> planning | cancelled`
+- `planning -> delivering | cancelled`
+- `delivering -> acceptance | cancelled`
+- `acceptance -> done | planning | cancelled`
+- `done`, `cancelled` are terminal.
 
-From `docs/design-project-pipeline.md` (§2), projects move through six stages:
+RACI (accountable role per stage, per `AGENTS.md`/design doc):
+- Registration — owner (client).
+- Triage — Product Owner.
+- Planning — Product Owner + Orchestrator.
+- Delivery — phase-matched roles (see §2).
+- Acceptance — QA verifies; Product Owner accepts.
+- Done — Orchestrator.
 
-| Stage | Entry | Exit | Owner (RACI A) |
-|-------|-------|------|----------------|
-| Registration | Ask exists | Project created (goal + acceptance bar intent) | Owner |
-| Triage | Registered | Scoped: budget, deadline, acceptance checklist (falsifiable) | Product Owner |
-| Planning | Triaged | Sprints/tasks created with estimates + owners | PO + Orchestrator (A: PO) |
-| Delivery | Planned | Sprint work done; acceptance checklist evidenced | Delivery roles (A: PO) |
-| Acceptance | Delivered | PO accepts or requests changes (QA verifies) | Verification: QA (A: PO); Ratification: Owner if scope/budget/risk changes |
-| Done | Accepted | Closed; lessons recorded | Orchestrator |
+`transitionProject()` (agency.js:1611) applies the move; `pipeline.canTransition()` enforces invariants. Moving `acceptance -> planning` clears acceptance verdicts (`acceptedAt`, `acceptedBy`, `ratified`, all criterion `met`/`evidence`/`verified*`). A project leaving to `done`/`cancelled` closes its active sprints in the same write (P1b).
 
-**Statuses (design):** `registered → triaged → planning → delivering → acceptance → done` (with `cancelled` from non-terminal stages). Engine may retain `active` as derived compat in some reads; new behavior follows pipeline rules.
+## 2. Task phases and phase ownership
 
-**Cross-project:** Orchestrator owns cross-project delivery timeline and sequencing when shared roles contend (P9); owners decide only on scope/budget/committed-date forks.
+`PHASES` (agency.js:92): `Planning`, `Analysis`, `Design`, `Development`, `Review`, `Deployment`, `Operations`.
 
----
+Phase -> default role (`PHASE_ROLE`, agency.js:104):
+- Planning — `product_owner_product_manager`
+- Analysis — `business_enablement`
+- Design — `ui_ux_designer`
+- Development — `software_engineer`
+- Review — `quality_assurance`
+- Deployment — `devops_sre`
+- Operations — `it_support_service_desk`
 
-## 2) Key requirements
+`roleForPhase` preserves the current role when it already covers the target phase (e.g. `database_engineer` across Design->Development); otherwise re-derives from the table (D5). Roster `phases[]` is eligibility, not ordering (D5).
 
-### 2.1 Capacity & staffing
-- Roster defines capacity hours per agent/role; assignments consume load (`loadHours`). Owners at ceiling are fully booked (not “blocked” by free-hours misread) per SOP note in decisions.
-- Phase→role defaults via explicit table (D5); `ROSTER[].phases[]` is eligibility. Preserve current role if it covers next phase when appropriate.
-- Rebalancing: move work to same-role agent with free capacity when over capacity (orchestrator responsibility in tick flow).
+Gates (`GATES`, agency.js:142):
+- `Development` -> `design_approval` (approvers: `ui_ux_designer`, `product_owner_product_manager`)
+- `Deployment` -> `security_signoff` (approvers: `network_and_security`, `security_operations_soc`)
 
-### 2.2 Gates (approval)
-- Defined in `GATES` (e.g. Development requires design approval by `ui_ux_designer`/`product_owner_product_manager`; Deployment requires security sign-off by `network_and_security`/`security_operations_soc`).  
-- Gate approval is recorded on tasks (`gates.<id> = 'approved'`) via approval flows; completion paths enforce gates (D3/F-03 direction: status writes constrained; advance/checks apply).
+`approveGate(taskId, gateId, caller)` (agency.js:2747) requires caller with `approve` scope and a roster approver for that gate. Advancing into a gated next phase is blocked (`gate_pending`) until the gate is `approved`.
 
-### 2.3 Review & acceptance (D3, D7)
-- `review` = submitted, awaiting acceptance (consumes capacity). Transitions (conceptual): `in_progress → review` (executor submits), `review → done` (acceptor), `review → in_progress` (changes requested). Only executor submits to review; only acceptors leave to done/changes.  
-- Acceptors (normal): client, Orchestrator, Product Owner (QA verifies, does not accept). No self-acceptance (P7). PO or client may accept project acceptance (P8); owner ratifies strategic changes.
-- A task reaching `done` requires a `deliverable.summary` (P3). Project done requires all acceptance criteria met with valid `metBy` and referenced tasks done (P4).
+## 3. Task status lanes
 
-### 2.4 Deliverables & evidence
-- Task `deliverable`: `{ summary, kind, ref?, evidence? }`. Code deliverables must reference committed work per repo/version-control rules (commit SHA / qualified ref as enforced).
-- Project `acceptanceCriteria[]`: typed binary checklist `{ id, text, met, metBy[], evidence? }`; falsifiable at triage (P2).
-- Attachments supported via engine constraints (`ATTACHMENT_KINDS`, limits) stored under evidence paths served through authenticated routes.
+Statuses (agency.js data model): `backlog`, `ready`, `in_progress`, `review`, `blocked`, `done`, `cancelled`.
 
-### 2.5 API/operation constraints (selected)
-- Board state served via API; clients must not edit `state/agency.json` directly while server runs (server holds state in memory).
-- Status transitions validated server-side (single transition table). “done” often requires advance/completion rules rather than arbitrary status PATCH in restricted paths.
-- Metrics can be project-scoped (`?projectId=`) per P6/design.
+Transitions (`STATUS_TRANSITIONS`, agency.js:465):
+- `in_progress -> review`: `executor_submits`
+- `review -> done`: `acceptor_accepts`
+- `review -> in_progress`: `changes_requested`
 
-### 2.6 Token/cost discipline (operational requirement)
-- Bounded reads, filtered outputs, rtk/caveman guidance, small delegations, no repeated tool calls without reason (see repo `AGENTS.md` / role guidelines).
+`checkStatusTransition(t, next, caller, prospectiveDeliverable)` (agency.js:2498) rules:
+- `done` only from `review`; otherwise `completion_requires_advance`.
+- `done` requires an acceptor (client/Orchestrator/PO); executor may not accept own work (`self_acceptance_forbidden`).
+- `done` requires the phase gate approved (if any) and a deliverable with non-empty `summary`; `code` kind requires a non-empty, resolvable `ref`.
+- `review` is entered from `in_progress` by the executor only.
+- `review` leaves only as `done` (acceptor) or `in_progress` (changes requested); the latter sets defect markers (`defect`, `defectAt`).
 
----
+Other writes:
+- `advanceTask(taskId, caller)` (agency.js:2225) walks phases: at final `Operations` phase requires deliverable summary (+ code ref resolution) then sets `done`, `completedAt`, backfills `startedAt`, clears blocker, resolves escalations. Non-final advance checks the target phase gate, sets `phase`/`role`, status `ready`, clears owner (`ownerId = null`, D1).
+- `assignTask` sets `backlog -> ready` when eligible agent has capacity and token budget; otherwise `blocked` with `blockedReason` and an escalation.
+- `dispatchBacklog` staffs oldest-first backlog tasks to eligible agents with free hours.
 
-## 3) Current implementation touchpoints (traceability)
+Authority (`mayWriteTask`/`mayAdvanceTask`, agency.js:2452/2467): office authorities (client, Orchestrator, PO, control-holders) write anywhere; otherwise only the executor or the role carrying the task. `STATUS_AUTHORITY` (agency.js:2483) marks `ready`/`in_progress` as work-owned, `backlog`/`blocked`/`cancelled` as office-owned.
 
-- **Core model & rules:** `agency.js`  
-  - `PHASES`, `PHASE_ROLE`, `GATES`, `SCOPE_BY_MATRIX_ROLE`, roster/capacity logic, task/sprint/project structures, transition/validation helpers, token usage/budgets, escalation helpers.
-- **Pipeline invariants/helpers:** `project-pipeline.js` (referenced by `agency.js` / docs; enforces P1–P9 concepts in code paths).
-- **HTTP API:** `server.js` (routes for agency state, tasks, projects, sprints, advances, approvals, escalations, metrics with `projectId`, etc., per design §5 and implemented routes).
-- **Deliverable refs:** `deliverable-ref.js` (validation rules for refs).
-- **Task IDs:** `task-id.js` (`mintTaskId`).
-- **Paths/secrets:** `office-paths.js` (state dir, office root).
-- **UI consumption:** `public/app.js` (`model()`, `renderBoard`, `renderWorkload`, `renderEscalations`), `public/app.css` styles for board/workload/escalations.
-- **Docs (authority/design):** `docs/design-project-pipeline.md`, `docs/agency-decisions.md`, `docs/sop-virtual-office.md` (draft), `docs/role-guidelines.md` (draft).
+## 4. Role ownership (RACI-style)
 
----
+Matrix roles (excerpt, from `ROSTER`/`PHASE_ROLE`): `product_owner_product_manager`, `business_enablement`, `ui_ux_designer`, `software_engineer`, `quality_assurance`, `devops_sre`, `it_support_service_desk`, `orchestrator_lead`, `network_and_security`, `security_operations_soc`, `database_engineer`, etc.
 
-## 4) Gaps / notes (from current docs)
-- Some legacy behaviors may exist (e.g. `active` status aliasing) until fully migrated; verify in `agency.js`/`server.js`.
-- Authentication/identity hardening referenced in decisions (D6/D7 context, security sign-off notes) may constrain which roles can call which endpoints in production use.
-- Metrics project scoping and sprint close/roll details must match D4 and `metrics()` implementation.
+- Acceptor roles (`ACCEPTOR_ROLES`): `client`, `orchestrator_lead`, `product_owner_product_manager`.
+- Gate approvers: design approval — `ui_ux_designer`, `product_owner_product_manager`; security sign-off — `network_and_security`, `security_operations_soc`.
+- Token budget: per-role daily cap; exhausted role blocks its tasks and raises an escalation (`assignTask`).
+- Capacity: `loadFor` counts `ready|in_progress|review` hours; blocked tasks excluded but reported as `blockedHours` (D2).
+
+## 5. Invariants (P1–P9)
+
+- P1: A project in `registered`/`triaged` has no active sprint (`checkNoActiveSprintBeforePlanning`).
+- P1b: A sprint never outlives its project; closing a project closes its active sprints (`closeProjectSprints`).
+- P2: A project leaves `triaged` only with a non-empty checklist of falsifiable criteria (`isFalsifiableCriterion`).
+- P3: A task reaches `done` only with `deliverable.summary` set (and code kind requires resolvable `ref`).
+- P4: A project reaches `done` only if every criterion is `met`, each has `metBy`, and every referenced task is `done` in the same project.
+- P5: Every task's `projectId` matches its sprint's `projectId` (`createTask` enforces `sprint_project_mismatch`).
+- P6: `metrics()` is project-scoped (`projectId` optional, defaults to active project).
+- P7: The role that produced a delivery (or its evidence) may not accept it.
+- P8: Only `product_owner_product_manager` or `client` may accept a project.
+- P9: The Orchestrator owns the cross-project delivery timeline (advisory via `/api/agency/timeline`; not a hard refusal).
+
+Additional engine rules (D3/D4/D7): self-acceptance forbidden at task and project level; `review` consumes capacity; close-and-roll sprints; sprint binding enforced at task creation. Escalation path: agent -> Product Owner (L1) -> Orchestrator (L2) -> client (L3) (`ESCALATION_PATH`).
