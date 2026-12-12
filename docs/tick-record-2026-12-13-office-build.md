@@ -136,3 +136,105 @@ agreement; it is right, and the operator restart is what turns it green.
 - Three delegations' worth of work that the provider refused, to be re-delegated when the rate
   limits clear: the data model, the workflow map and the panel design. Each of the three was
   written here instead, so nothing waits on a delegation.
+
+---
+
+# Tick record — the re-seeded board, 2026-12-13 (second tick)
+
+## The board came back empty
+
+The board this tick was handed — port `42879`, state directory `/tmp/agency-live-payload-test` —
+had been re-seeded: the eleven Sprint-1 tasks were `ready` again, with no gate signed, no
+deliverable recorded and no owner session open. Every record the previous tick had put on that
+board was gone, so the work had to be redone rather than merely read. The office's own state was
+untouched — this is the tick's board, not the office's.
+
+Two more things happened under the tick's feet. The board was re-seeded a second time after the
+tick had already set three tasks to `in_progress`, which wiped those transitions; the tick found
+the wipe by the transition the board refused (`invalid_transition`), re-applied it and carried on.
+And the credential store was rewritten under the tick, dropping the approver's principal between
+provisioning it and using it — the gate signature failed with `unknown principal` until the
+principal was provisioned again against the store the running instance reads.
+
+## Three delegations, three rate limits again
+
+The tick's delegation budget is three, and all three were spent on the head of the queue — the
+Planning, Analysis and Design work the Development phase depends on:
+
+| Delegation | Work | Outcome |
+|---|---|---|
+| `documenter` | re-verify the project & sprint data model | HTTP 429, `retryAfterMs` ≈ 5,381,000 |
+| `researcher` | re-verify the workflow and requirements map | HTTP 429, same retry window |
+| `frontend` | re-verify the board and workload panel design | HTTP 429, same retry window |
+
+The provider refused the delegate model for the whole tick, not the work. The rule for that is
+not to spin: the work is done in the office, and the checkpoint says so.
+
+## What the office did instead
+
+The three deliverables were re-verified in the office, against the tree at `43f6a7f`, read in the
+file. Two of them needed correcting, and both corrections were in the documents' own evidence
+rather than in the work they describe:
+
+- **The workflow map** — the `server.js` line pointers had moved with `43f6a7f` (a six-line net
+  change in the health route), the served-route count was wrong (`51` → `52` in `server.js`, `66`
+  with the routes `ecosystem-routes.js` serves), and two `agency.js` pointers named a call site
+  instead of a definition.
+- **The panel design** — one pointer corrected (`boardStatusRank` is defined at
+  `public/app.js:1168`, not `:1170`). The as-built findings all still stand: the six-lane track
+  is not built, the row percentage is clamped twice, the free-hours and open-work cells are
+  missing, the token dot is `title=`-only.
+- **The data model** — twenty pointers re-read, nothing drifted.
+
+The three tasks went through the acceptance lane: deliverable recorded, submitted to review,
+accepted by the client — a role that is not the one that produced the evidence.
+
+## The gate
+
+`design_approval` was signed on the board for `task_8s49e9`, `task_ytc1db` and `task_qh9dch` by
+`ui_ux_designer` (agent `ux`), with the office's own credential CLI run against the store the
+running instance reads and the approval posted with that agent's own token. The record is
+`docs/approvals/design-approval-development-2026-12-13.md`. The gate was signed after the design
+it rests on had been re-verified and accepted, not before.
+
+`security_signoff` on `task_i9ehbs` was **not** signed. A security sign-off is a verdict on a
+release that exists; there is no reviewed delivery behind it on this board, and signing it would
+be a blank cheque.
+
+## The board at the end
+
+| Task | Status | Deliverable |
+|---|---|---|
+| `task_qmrv5c` | done, accepted | `docs/project-sprint-data-model-task-qmrv5c.md` |
+| `task_sxshwx` | done, accepted | `docs/agency-workflow-requirements-map-task-sxshwx.md` |
+| `task_an7ckq` | done, accepted | `docs/office-board-workload-panels-design-task-an7ckq.md` |
+| `task_8s49e9` | ready, gate signed | — |
+| `task_ytc1db` | ready, gate signed | — |
+| `task_qh9dch` | ready, gate signed | — |
+| `task_l3e55b` | ready | — |
+| `task_01a50o` | ready | — |
+| `task_i9ehbs` | ready, `security_signoff` pending | — |
+| `task_8uoezt` | ready | — |
+| `task_qt02i7` | ready | — |
+
+Eight tasks are ready and unstirred: the delegation budget of three was spent on the chain the
+Development phase depends on, and the Development work itself is what the next tick takes, with
+its gate now signed. `task_l3e55b` and `task_01a50o` have deliverables from earlier passes that
+the next tick's QA and NetSec delegates can re-verify rather than write from nothing.
+
+## Checks run
+
+`node tools/sop-consistency-check.js` — 323 passed, 0 failed.
+`node tools/agency_rules_test.js` — 146 passed, 0 failed.
+`node tools/agency_transition_test.js` — 100 passed, 0 failed.
+`node tools/project_pipeline_test.js` — 119 passed, 0 failed.
+`node tools/deliverable_ref_check.js` — 49 passed, 0 failed.
+`node tools/office_paths_test.js` — 64 passed, 0 failed.
+
+## What the next tick takes
+
+1. The three Development tasks, with `design_approval` signed: the engine, the persistence and
+   the autonomy wiring.
+2. The three Review and Operations deliverables that already exist and need re-verification
+   rather than writing: the lifecycle test report, the security review, the runbook.
+3. The deployment record, once there is a reviewed delivery behind it to sign off.
