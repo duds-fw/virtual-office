@@ -83,6 +83,20 @@ Also run, unchanged, because they were named in the last inventory sweep:
 → exit 0, `shift layer verified`. Of the three red harnesses the sweep of
 2026-12-12 recorded, this was the only one still red.
 
+The whole inventory, swept with the fix in the tree:
+
+```sh
+cd /home/opencode/virtual-office && AGENCY_STATE_DIR=/home/opencode/virtual-office/state \
+  PORT=9012 node office-checks.js
+```
+
+```
+63 checks, 1917 passed, 0 failed (swept just now, took 251s)
+```
+
+No red rows: the harness that was red is green, and nothing else broke on the
+way.
+
 ## What this does not fix
 
 A harness killed before its cleanup still leaves its office instance running
