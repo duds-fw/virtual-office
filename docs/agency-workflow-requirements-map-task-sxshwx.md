@@ -14,6 +14,8 @@ Concise mapping derived from `docs/agency-workflow-requirements.md`, `docs/desig
 
 Cancelled: reachable from registered/triaged/planning/delivering/acceptance; terminal with `done`.
 
+Handoffs: a project may carry an interoffice handoff; a handoff to an unknown partner office is refused (FR-007).
+
 ## Key roles involved per stage (from ROSTER / PHASE_ROLE / design)
 
 ROSTER is built from CAPABILITIES (tech office staffs 15 roles + 2 managers: `orchestrator_lead`, `hermes_dispatcher`); managers are not staffable for task ownership. Phase/role eligibility follows roster phases + matrix role.

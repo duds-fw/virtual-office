@@ -75,6 +75,7 @@ Created via `createTask(...)` (engine). Key behaviors: project must exist; `phas
 - `blockedReason` (string|null)
 - `deliverable` (object|null): `{ kind, summary, ref, url, at }` (see below). Required to complete task at final phase (P3).
 - `acceptanceStatus` (enum): `pending | accepted | changes_requested`
+- `acceptanceFeedback` (object|null): `{ reason, at, by }` — set when review is sent back (`changes_requested`); sticky until next submission clears verdict.
 - `attachments[]` (object[]): `{ kind, name, summary, at }`, max 8; `kind ∈ {screenshot,file}`; `name` matches `^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$`; `summary` ≤ 280 chars.
 - `createdAt`, `startedAt`, `completedAt`, `dueAt` (number|null, ms). `dueAt` set from sprint end when created with a sprint.
 - `defect` (boolean), `defectAt` (ms) — absent until written; set when the review lane sends the work back (sticky; not cleared by later acceptance).
