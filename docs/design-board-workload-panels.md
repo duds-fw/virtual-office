@@ -28,14 +28,14 @@
 - **Secondary content:** collapsible **Done recently** list (`.fd-board-closed-list`) showing closed tasks (capped in practice by data volume; UI toggles visibility).
 - **Per-row anatomy (fd-board-row):**
   - Phase chip (`.fd-board-phase.is-<phase-slug>`) — e.g. Planning/Analysis/Design/Development/Review/Deployment/Operations.
-  - Title + facts line: `status · estimateHours?h · points?pt · ownerName` (trimmed title via `trimText`, max 72 chars).
+  - Title + facts line: `status · estimateHours?h · points?pt · ownerName` (title trimmed via `trimText` to 64 chars; blocked reason trimmed to 72).
   - Optional chips/notes: gate warning when phase gate not approved, due date pill, acceptance badges (`accepted`, `changes requested`), deliverable present indicator, blocked age from matching `openEscalations` entry.
 
 ### 1.3 Workload & Resources (panel)
 - **Heading:** “Workload & Resources” with people icon; count badge = number of non-manager agents shown.
 - **Summary line:** total load h of total capacity h (percent), plus “N over capacity” or “none over capacity”.
 - **Grouped list:** agents grouped by `department` (key order follows `state.vocab.departments` when present; unknowns sorted after, then alphabetically). Within each department sorted by utilization desc, then name asc.
-- **Per-row anatomy (fd-wl-row):** agent icon (accent by category), name + title/matrixRole + status, capacity meter + “X h of Y h (Z%)”, token health dot (green/amber/red), “now: <current task title or ‘no task’>” (trimmed).
+- **Per-row anatomy (fd-wl-row):** agent icon (accent by category), name + title/matrixRole + status, capacity meter + “X h of Y h (Z%)”, token health dot (green/amber/red, title shows `tokenToday / tokenCapacity`), “now: <current task title (trimmed to 40) or ‘no task’>”.
 
 ### 1.4 Escalations (adjacent panel, related)
 - Open escalations list with level badge (L1/L2/L3 tone), owner, age; resolved list under “Resolved (N)”. Read-only.
@@ -60,7 +60,7 @@ Data is consumed from `GET /api/agency/state` (and mirrored into `state.board` i
 - `state.vocab.departments[]` for grouping order.
 
 ### 2.3 Staleness / sync
-- `state.lastSync` (timestamp): `staleNote()` shows “last updated Ns ago” when older than ~21s (warn styling). Used in Workload panel body; Board may also benefit from the same pattern for consistency.
+- `state.lastSync` (timestamp): `staleNote()` shows “last updated Ns ago” when older than ~21s (warn styling). Used in both Board and Workload panel bodies.
 
 ---
 
@@ -71,7 +71,7 @@ Data is consumed from `GET /api/agency/state` (and mirrored into `state.board` i
 - **Workload:** same loading placeholder when `m` falsy.
 
 ### Empty
-- **Board:** if `state.board.tasks` is not an array → error note (malformed). If array present but no open tasks, the open list is empty; UI still shows counts contextually (in-flight/blocked derived from arrays) — consider an explicit “No open tasks.” row in the open section when `open.length === 0` (current code iterates to empty; acceptable if header stats explain, but recommend explicit empty copy).
+- **Board:** if `state.board.tasks` is not an array → error note (malformed). If array present but no open tasks, renders “No open tasks on the board.” (`fd-empty`) while summary stats still show.
 - **Workload:** if no non-manager agents → “No agents registered.” If a department has no members it is not rendered.
 - **Escalations:** “Nothing is escalated.” when no open rows.
 
@@ -102,7 +102,7 @@ Data is consumed from `GET /api/agency/state` (and mirrored into `state.board` i
 - For any future clickable task rows, use a button/link semantics, maintain logical tab order, and announce status changes via live region only if critical (avoid noise).
 
 ### Responsive
-- Existing breakpoints (from `app.css`): at ≤960px grids collapse and some desktop-only elements hide; at ≤560px further tightening. Board/Workload rows use flex layouts (`fd-board-row`, `fd-wl-row`) that should wrap or stack gracefully — verify long titles and fact strings on narrow screens (current `trimText` limits title length; consider allowing facts to wrap).
+- Existing breakpoints (from `app.css`): at ≤1180px home/stats/tiles grids collapse; at ≤900px sidebar hides, tabbar appears, two-column grids become 2 cols; at ≤560px two-column grids collapse to one. Board/Workload rows use flex layouts (`fd-board-row`, `fd-wl-row`) that should wrap or stack gracefully — verify long titles and fact strings on narrow screens (current `trimText` limits title length; consider allowing facts to wrap).
 - Workload “now” column is right-aligned with max width (`fd-wl-now`); on small screens may need to stack under the main identity block.
 - Tables are not used; card/row layout is flexible. Recommend testing at 320px width for truncation and touch target sizes (toggle button padding is adequate).
 
