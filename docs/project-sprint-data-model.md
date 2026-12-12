@@ -1,89 +1,74 @@
 # Project & Sprint Data Model
 
-Source of truth: `agency.js`, `project-pipeline.js`. Persisted in `state/agency.json`.
+**Purpose:** canonical record shapes for `projects[]` and `sprints[]` in `state/agency.json`, as written by `createProject` / `createSprint` in `agency.js`. `active` is a derived alias, never stored.
 
-## Relationships
-- Project 1—n Sprint via `sprint.projectId`.
-- Project 1—n Task via `task.projectId`.
-- Task.sprintId optional; if set must reference a sprint with same projectId (`sprint_project_mismatch`).
-- Task with no sprintId defaults to project's active sprint; else null.
-- A sprint never outlives its project (P1/P1b).
+## Project record (`projects[]`) — `agency.js:1562-1598`
 
-## Project (`projects[]`)
-Created by `createProject({ name, goal, client, budgetHours, dueAt, handoff })`.
+| field | type | default | invariant |
+|---|---|---|---|
+| `id` | string | `proj_` + 6 base36 | unique; seed `proj_office_build` |
+| `name` | string | `Untitled project` | |
+| `goal` | string | `''` | goals live here, not in criteria (P2) |
+| `client` | string | `internal` | |
+| `status` | enum | `registered` (seed `delivering`) | `registered\|triaged\|planning\|delivering\|acceptance\|done\|cancelled`; `active` derived |
+| `acceptanceCriteria` | object[] | `[]` | typed checklist (P2); `{id,text,met,metBy[],evidence,verifiedBy[],verifiedRole}` |
+| `delivery` | object \| null | `null` | written on entering `acceptance` |
+| `budgetHours` | number | `480` | `Number(...) \|\| 480` |
+| `dueAt` | number \| null | `null` | |
+| `triagedAt` / `acceptedAt` / `closedAt` | number \| null | `null` | stage timestamps |
+| `acceptedBy` | matrix role \| null | `null` | acceptor on `done` |
+| `ratified` | boolean | `false` | true only when acceptor was `client` |
+| `createdAt` | number | now | |
+| `handoff` | object \| null | `null` | interoffice record; absent on self-delivered projects |
+| `cancelReason` | string \| null | absent | set by server cancel route |
+| `legacyStatus` | string | absent | kept only after migration (`migrateProject`) |
 
-Defaults: `name='Untitled project'`, `goal=''`, `client='internal'`, `status='registered'`, `acceptanceCriteria=[]`, `delivery=null`, `budgetHours=480`, `dueAt=null`, `triagedAt/acceptedAt/closedAt=null`, `acceptedBy=null`, `ratified=false`, `createdAt=now`, `handoff=null`.
+Nested criterion shape: `{id, text, met:false, metBy:[], evidence:null, verifiedBy:[], verifiedRole:null}`. Verdict fields are engine-written, never caller-supplied.
 
-Fields:
-- `id` (`proj_…`), `name`, `goal`, `client` (string)
-- `status` (enum): `registered | triaged | planning | delivering | acceptance | done | cancelled` (`active` is derived alias for planning/delivering, never stored)
-- Legal transitions: `registered→triaged→planning→delivering→acceptance→done`; `cancelled` from any live stage; `acceptance→planning` on request changes; `done`/`cancelled` terminal
-- `acceptanceCriteria[]`: `{ id, text, met:false, metBy:[], evidence:null, verifiedBy:[], verifiedRole:null }` (verifiedAt added by verifyCriterion)
-- `delivery` (object|null): stored on entering acceptance when provided (`opts.delivery`); shape caller-defined, e.g. `{ summary, items:[{ref,summary,taskId}] }`
-- `budgetHours` (number), `dueAt` (number|null, ms)
-- `triagedAt`, `acceptedAt`, `closedAt`, `createdAt` (ms)
-- `acceptedBy` (matrixRole|null), `ratified` (boolean; true if accepted by `client`)
-- `handoff` (object|null): interoffice record; `to ∈ {harbor}`; `state ∈ {requested,proposed,delivered,accepted,rework_requested,rejected}`
-- `legacyStatus` (optional): original status preserved when an unknown status was normalised on load
+## Sprint record (`sprints[]`) — `agency.js:1953-1989`
 
-## Sprint (`sprints[]`)
-Created by `createSprint({ projectId, name, goal, days })`. Returns `{ ok:false, reason, errors }` on invalid/closed/unknown project.
+| field | type | default | invariant |
+|---|---|---|---|
+| `id` | string | `sprint_` + 6 base36 | unique; seed `sprint_1` |
+| `projectId` | string | first project (fallback) | project must exist |
+| `name` | string | `Sprint N` | seed `Sprint 1 — Agency Foundation` |
+| `goal` | string | `''` | |
+| `startDate` | number | now | |
+| `endDate` | number | `start + days*86400000` | default 14 days |
+| `status` | enum | `active` | `active\|completed` |
+| `createdAt` | number | now | |
+| `completedAt` | number \| null | absent | set on close |
+| `closedReason` | string \| null | absent | set on close |
 
-Defaults: `name='Sprint N'`, `goal=''`, `days=14`, `status='active'`, `startDate=now`, `endDate=startDate+days*86400000`, `createdAt=now`.
+## Lifecycle / status values
 
-Fields:
-- `id` (`sprint_…`), `projectId`
-- `name`, `goal` (string)
-- `startDate`, `endDate` (ms)
-- `status`: `active | completed`
-- `createdAt`, `completedAt` (ms|null), `closedReason` (string|null)
+- Project: `registered → triaged → planning → delivering → acceptance → done` (or `cancelled` from any live stage). `planning`/`delivering` are the derived `active` alias.
+- Sprint: `active → completed`. Opening a sprint completes the incumbent (one active per project). Project close/cancel closes active sprints (P1b).
+- Acceptance: only `product_owner_product_manager` or `client` may accept (P8); the acceptor must not have produced the delivery or verified criteria (P7).
 
-Rules: cannot create for project in `registered`/`triaged`/`done`/`cancelled` (`illegal_project_transition`); opening new sprint completes prior active sprint for same project; `closeSprint` sets `completed` + `completedAt` + `closedReason`; `completedAt`/`closedReason` are unset on an active sprint.
+## Invariants (P1–P4) as they apply
 
-## Task (`tasks[]`)
-Created by `createTask({ title, projectId, sprintId, phase, role, estimateHours, ownerId, description, trelloCardId, trelloBoardId, slackChannel }, caller)`.
+- **P1** — a project in `registered`/`triaged` has no active sprint. `createSprint` refuses for those, and for `done`/`cancelled`. A sprint never outlives its project; close happens in the project transition write.
+- **P1b** — project close/cancel closes every active sprint of that project (`closeProjectSprints`).
+- **P2** — acceptance criteria are typed, falsifiable claims (`isFalsifiableCriterion`); required before leaving `triaged` (`validateChecklist`); verdicts are engine-written (`normaliseCriterion` resets `met/metBy/evidence`).
+- **P3** — a task reaches `done` only with a deliverable naming what it produced. Applies to project tasks referenced by criteria.
+- **P4** — a project reaches `done` only if every criterion is met, every met criterion has a `metBy` task, and every referenced task is `done` and belongs to the project (`checkDoneGates`).
 
-Defaults: `title='Untitled task'`, `phase='Planning'` if invalid, `role` from `defaultRoleForPhase(phase)` (fallback `business_enablement`) if omitted; a provided invalid/ineligible role is rejected (`invalid_role`/`role_not_eligible`), `estimateHours=8` if omitted (validated 0.25–200), `points=max(1,round(hours/4))`, `status='backlog'`, `gates={}`, `blockedReason=null`, `decisionId=null`, `createdAt=now`, `startedAt/completedAt=null`, `dueAt=sprint.endDate|null`, `deliverable=null`, `acceptanceStatus='pending'`, `attachments=[]`, `ownerId=null`, `createdBy=caller.id|null`, `sprintId` from active sprint if omitted else null.
+## Creation flow
 
-Fields:
-- `id` (`task_…`), `projectId`, `sprintId` (string|null)
-- `title`, `description` (string|undefined)
-- `phase` (enum): `Planning | Analysis | Design | Development | Review | Deployment | Operations`
-- `role` (matrixRole string), `estimateHours` (number), `points` (int)
-- `ownerId` (roster id|null), `createdBy` (id|null)
-- `status` (enum): `backlog | ready | in_progress | review | blocked | done | cancelled`
-- `gates` (object): gate id → `'approved'` plus `*_by`, `*_byAgent`, `*_at` set by approveGate
-- `blockedReason` (string|null), `decisionId` (string|null)
-- `deliverable` (object|null): `{ kind, summary, ref, url, at }` (+ `migrated:true` if backfilled)
-- `acceptanceStatus`: `pending | accepted | changes_requested`
-- `acceptanceFeedback` (object|null): `{ reason, at, by }`, set when work is sent back (`changes_requested`)
-- `attachments[]`: `{ kind, name, summary, at }`, max 8; kind∈{screenshot,file}
-- `createdAt`, `startedAt`, `completedAt`, `dueAt` (ms)
-- `defect`/`defectAt` (optional), `trelloCardId`, `trelloBoardId`, `slackChannel`
+1. `createProject({name,goal,client,budgetHours,dueAt,handoff})`: load state; mint id; status `registered`; defaults as above; validate `handoff.to` against `HANDOFF_OFFICES` (`harbor`); unshift; log; save; return project.
+2. Stages advance via `transitionProject` / `canTransition`, which enforce P1/P2/P7/P8/P4.
+3. `createSprint({projectId,name,goal,days})`: load; require project exists and is not `registered`/`triaged`/`done`/`cancelled`; complete incumbent active sprint; mint id; default name `Sprint N`; `endDate = now + (days||14)*86400000`; unshift; log; save; return sprint. Returns `{ok:false,reason,errors}` on refusal.
+4. `closeSprint(id,{reason})`: only from `active`; sets `completed`/`completedAt`/`closedReason`.
 
-## Gate shape
-GATES (phase→gate):
-- Development → `design_approval` (approvers: ui_ux_designer, product_owner_product_manager)
-- Deployment → `security_signoff` (approvers: network_and_security, security_operations_soc)
+## Example records (seed)
 
-`task.gates` example after approval: `{ design_approval:'approved', design_approval_by:'ui_ux_designer', design_approval_byAgent:'<id>', design_approval_at:<ms> }`.
+Project:
+```json
+{"id":"proj_office_build","name":"Build the Virtual Office to work like a real agency","goal":"Transform the 3D virtual office into a real agency: projects, sprints, approval gates, standups, client feedback, escalation, metrics, workload and resource management.","client":"internal","status":"delivering","budgetHours":480,"createdAt":1796986416295,"acceptanceCriteria":[],"delivery":null,"dueAt":null,"triagedAt":null,"acceptedAt":null,"closedAt":null,"acceptedBy":null,"ratified":false,"handoff":null}
+```
 
-## Migration (on load)
-- `active` status → `delivering`; unknown status → `registered` (original kept in `legacyStatus`).
-- Projects missing `acceptanceCriteria`/`delivery`/`dueAt`/`triagedAt`/`acceptedAt`/`closedAt`/`acceptedBy`/`ratified`/`handoff` are backfilled.
-- Tasks closed before P3 gain a `migrated:true` deliverable; missing `acceptanceStatus` → `pending`.
-
-## Invariants (summary)
-- P1/P1b: no active sprint before planning; sprint never outlives project.
-- P2: leaving triage requires non-empty falsifiable acceptance criteria.
-- P3: task → `done` requires `deliverable.summary`.
-- P4: project → `done` requires all criteria met with `metBy` tasks done.
-- P5: task.projectId matches sprint.projectId.
-- P7/P8: acceptor must not have produced/verified the delivery; only PO or client accepts.
-- P9: Orchestrator owns cross-project timeline.
-
-## API functions (creators)
-- `createProject({ name, goal, client, budgetHours, dueAt, handoff })` → project
-- `createSprint({ projectId, name, goal, days })` → sprint or `{ ok:false, reason, errors }`
-- `createTask({ title, projectId, sprintId, phase, role, estimateHours, ownerId, description, trelloCardId, trelloBoardId, slackChannel }, caller)` → task or `{ ok:false, reason }`
-- `activeSprint(projectId)` resolves current sprint for task defaulting.
+Sprint:
+```json
+{"id":"sprint_1","projectId":"proj_office_build","name":"Sprint 1 — Agency Foundation","goal":"Ship the agency core: project/sprint model, resourced workload, approval gates.","startDate":1796986416295,"endDate":1798196016295,"status":"active","createdAt":1796986416295,"completedAt":null,"closedReason":null}
+```
