@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Security sign-off approval
 
 - Task: task_i9ehbs ("Deploy agency release")

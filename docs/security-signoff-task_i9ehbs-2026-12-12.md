@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Security Sign-Off — task_i9ehbs "Deploy agency release"
 
 **Date:** 2026-12-12

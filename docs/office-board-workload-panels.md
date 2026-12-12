@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Office Board & Workload Panels
 
 **Owner:** UI/UX (task_an7ckq) · **Date:** 2026-12-12 · **Scope:** public console, `public/app.js` + `public/index.html`

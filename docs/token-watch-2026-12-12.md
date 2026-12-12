@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Token optimisation watch — 2026-12-12
 
 **Task:** task_jw6wzr (Operations, IT Infrastructure)  

@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Live payload revision probe (2026-12-12)
 
 **Task:** task_qt02i7 (Planning, PO)  

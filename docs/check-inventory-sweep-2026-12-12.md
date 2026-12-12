@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Office check inventory sweep — 2026-12-12
 
 Task: `task_j676zo` (Review, qa/tester) — "Sweep the office's check inventory and publish the verdict"

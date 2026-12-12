@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Security sign-off — task_i9ehbs "Deploy agency release" (2026-12-12)
 
 Delegate: network_and_security (security-auditor). Source review: `docs/agency-api-security-review-2026-12-12.md` (commit b6e64e3). SLA context: `docs/runbook-sla-monitoring.md`.

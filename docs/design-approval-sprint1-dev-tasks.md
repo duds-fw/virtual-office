@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Design Approval — Sprint 1 Development Tasks
 
 **Date:** 2026-12-12

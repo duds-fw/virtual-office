@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Autonomy wiring — citation audit (2026-12-12)
 
 Task `task_qh9dch` ("Wire autonomy to agency API", phase Development): audit of `docs/autonomy-agency-api-wiring.md` against the tree at commit `b6e64e3`.

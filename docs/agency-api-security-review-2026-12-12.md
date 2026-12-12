@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Agency API — security review (2026-12-12)
 
 Task: `task_01a50o` "Security review of agency API" (Review / Network & Security). Tree reviewed: commit `b6e64e3`.

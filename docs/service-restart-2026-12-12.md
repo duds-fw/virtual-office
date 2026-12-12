@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Service restart / drift record — 2026-12-12
 
 Task: `task_cb3qpg` (Operations, dso/devops) — "Restart the office so it serves the committed tree"

@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Deployment Change Record
 
 **Date:** 2026-12-12

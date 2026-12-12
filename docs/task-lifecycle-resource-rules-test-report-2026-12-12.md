@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Task Lifecycle & Resource Rules — Test Verification Report (2026-12-12)
 
 ## Scope

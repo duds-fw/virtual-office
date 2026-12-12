@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Lifecycle & resource rules — coverage verification (2026-12-12)
 
 Task: `task_l3e55b` "Test task lifecycle & resource rules" (Review / QA). Suites under check: `tools/agency_rules_test.js`, `tools/agency_transition_test.js`.

@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Data model: Projects, Sprints, Tasks (Virtual Office)
 
 **Status:** canonical spec (task_qmrv5c) · **Date:** 2026-12-12

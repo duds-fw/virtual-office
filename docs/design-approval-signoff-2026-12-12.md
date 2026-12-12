@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Design Approval Signoff Recommendation — 2026-12-12
 
 **Delegate:** ui_ux_designer (frontend) · **Gate:** `design_approval` (Development phase)  

@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Design Approval — design_approval gate
 
 - **Approver role:** ui_ux_designer
