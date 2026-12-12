@@ -22,9 +22,9 @@ office:board-history-record
 | SEC-03 | security-review-agency-api-2026-12-05.md | High | fixed | agency.js:2532 | the catch-all is replaced by STATUS_AUTHORITY: work states need the executor or the owning role, office states need office authority. |
 | SEC-04 | security-review-agency-api-2026-12-05.md | Medium | fixed | agency.js:1840, project-pipeline.js:246 | the verifier comes from the authenticated caller, not the body; the guard also refuses an acceptor that produced any delivery of the project or verified the criteria. |
 | SEC-05 | security-review-agency-api-2026-12-05.md | Medium | fixed | agency.js:1725 | the checklist write asks the pipeline who may accept, and defaults to merge when a verified criterion already exists. |
-| SEC-06 | security-review-agency-api-2026-12-05.md | Medium | still open | server.js:3832, server.js:3836 | goal, budget, name and dueAt are written and saved before the triage transition is authorized, so a refused transition still leaves the change on disk. |
+| SEC-06 | security-review-agency-api-2026-12-05.md | Medium | fixed | agency.js:1697, agency.js:1917, server.js:4249 | the triage is one act judged before it is written: authority, typed checklist and stage verdict first, then the checklist, the metadata and the stage (agency.js:1697); the route writes nothing itself and enters the same door (server.js:4249, agency.js:1917), so a plain checklist write and a triage cannot drift apart. Proved by tools/api_trust_boundary_test.js. Closed 2026-12-13 — see docs/security-findings-sec-06-sec-08-closed-2026-12-13.md. |
 | SEC-07 | security-review-agency-api-2026-12-05.md | Medium | still open | agency.js:1510, project-pipeline.js:344 | createProject takes no caller at all, and registered-to-triaged, triaged-to-planning and planning-to-delivering carry no role check. |
-| SEC-08 | security-review-agency-api-2026-12-05.md | Medium | still open | agency.js:3421, server.js:4152 | requestedBy still comes from the request body, and the route still admits every board-scoped principal, so an agent can raise a decision under any name. |
+| SEC-08 | security-review-agency-api-2026-12-05.md | Medium | fixed | agency.js:3633, agency.js:3653, server.js:4573 | requestedBy is derived from the principal the office authenticated and a name in the body is ignored (agency.js:3633, agency.js:3653); the route admits only the owner and the office lead and refuses every other board-scoped principal with role_denied (server.js:4573). Proved by tools/api_trust_boundary_test.js. Closed 2026-12-13 — see docs/security-findings-sec-06-sec-08-closed-2026-12-13.md. |
 | SEC-09 | security-review-agency-api-2026-12-05.md | Low | fixed | agency.js:2666 | a bare string resolves to the scopes that role really holds; an unknown name resolves to no scopes and cannot approve. |
 | SEC-10 | security-review-agency-api-2026-12-05.md | Low | fixed | server.js:204 | first start prints the path of the 0600 secret file and the command to read it, never the secret. |
 | SEC-11 | security-review-agency-api-2026-12-05.md | Low | still open | server.js:357, server.js:4191 | the console cookie still carries no Secure attribute, and the console HTML still sets no X-Frame-Options and no frame-ancestors policy. |
@@ -69,15 +69,23 @@ Sign-off: not approved — Network and Security, 2026-12-06.
 - F-18 blocks: there is no rate limit on any route, so abuse and intrusion are unbounded.
 - F-19 blocks: the agent CLI path is still environment-controlled and the service still runs with the owner's own authority.
 
+Amended 2026-12-13: SEC-06 and SEC-08 are closed — see
+`docs/security-findings-sec-06-sec-08-closed-2026-12-13.md`. The sign-off above stands
+as not approved: SEC-07, SEC-11, SEC-12, F-18 and F-19 are open, and the Deployment
+`security_signoff` gate therefore stays closed for the work behind it.
+
 ## Residual risk
 
-- **SEC-06 — triage writes before the verdict.** Needs the transition verdict to run before any write,
-  or the metadata write moved inside the transition so a refused stage change leaves nothing behind.
+- **SEC-06 — triage writes before the verdict.** Closed 2026-12-13: the transition verdict is
+  taken before any write, the metadata write moved inside the transition, and the route enters
+  the office's one authorised write path. Evidence and proof:
+  `docs/security-findings-sec-06-sec-08-closed-2026-12-13.md`.
 - **SEC-07 — the first three project stages have no role ownership.** Needs an acting role passed
   into project creation and into the triage, plan and deliver transitions, refused unless it matches
   the stage owner in the RACI.
-- **SEC-08 — decision attribution is caller-supplied.** Needs requestedBy derived from the
-  authenticated caller and the route narrowed to the roles allowed to ask the owner.
+- **SEC-08 — decision attribution is caller-supplied.** Closed 2026-12-13: requestedBy is derived
+  from the authenticated caller and the route is narrowed to the roles allowed to ask the owner.
+  Evidence and proof: `docs/security-findings-sec-06-sec-08-closed-2026-12-13.md`.
 - **SEC-11 — the console cookie and the console page.** Needs Secure on the session cookie where the
   public origin is https, and X-Frame-Options DENY plus a frame-ancestors 'none' policy on the
   console HTML.
