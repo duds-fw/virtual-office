@@ -524,11 +524,11 @@ function useStateDir(dir) {
   }
   claimedDirs.add(resolved);
   explicitClaims.add(resolved);
-  try {
-    if (fs.existsSync(resolved)) markHarnessDir(resolved);
-  } catch (e) {
-    // A directory that cannot be marked is still the harness's own.
-  }
+  // Only scratch space is marked as a harness book. The office's live state
+  // may live under a scratch path — a deployment that points its state
+  // directory at /tmp does exactly that — and marking it would tell every
+  // other process on this host that the office's book is disposable.
+  if (isScratch(resolved)) markHarnessDir(resolved);
   process.env.AGENCY_STATE_DIR = resolved;
   return process.env.AGENCY_STATE_DIR;
 }
