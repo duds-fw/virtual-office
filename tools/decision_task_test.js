@@ -60,7 +60,7 @@ console.log('--- a decision names the task it changed ---');
     context: 'Affects the delivery date.',
     options: [{ id: 'flag', label: 'Ship behind a flag' }, { id: 'wait', label: 'Wait for the full UI' }],
     taskId: t.id,
-  });
+  }, { caller: OWNER });
   const named = taskOnBoard(t.id);
   check('the decision carries an id the engine minted',
     /^dec_[0-9a-z]{5}$/.test(decision.id || ''), decision.id);
@@ -81,7 +81,7 @@ console.log('--- a decision that names no task changes nothing ---');
   const free = agency.raiseDecision({
     question: 'Should the office change its reporting rhythm?',
     options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }],
-  });
+  }, { caller: OWNER });
   const after = boardDecisionIds();
   check('the decision names no task', free.taskId === null, String(free.taskId));
   check('every task is untouched by a decision that names none',
@@ -105,7 +105,7 @@ console.log('--- the id on the task is the engine\'s own ---');
     taskId: t.id,
     id: 'dec_caller_supplied',
     decisionId: 'dec_caller_supplied',
-  });
+  }, { caller: OWNER });
   const named = taskOnBoard(t.id);
   check('the engine mints its own decision id',
     decision.id !== 'dec_caller_supplied', decision.id);
@@ -129,7 +129,7 @@ console.log('--- the field survives a save and a reload ---');
     question: 'Proceed with the round trip?',
     options: [{ id: 'yes', label: 'Yes' }],
     taskId: t.id,
-  });
+  }, { caller: OWNER });
 
   const onDisk = JSON.parse(fs.readFileSync(path.join(STATE, 'agency.json'), 'utf8'));
   const diskTask = (onDisk.tasks || []).find((x) => x.id === t.id);
@@ -160,7 +160,7 @@ console.log('--- a later write to the task keeps the decision id ---');
     question: 'Proceed with the work?',
     options: [{ id: 'yes', label: 'Yes' }],
     taskId: t.id,
-  });
+  }, { caller: OWNER });
   const patched = agency.updateTask(t.id, { description: 'The brief grew.' }, OWNER);
   check('the patch is accepted', patched.ok === true, JSON.stringify(patched));
   const blocked = agency.setTaskStatus(t.id, 'blocked', 'waiting for the owner', OWNER);

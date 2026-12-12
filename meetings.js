@@ -103,7 +103,7 @@ function createMeetings(options = {}) {
     let boardDecisionId = null;
     if (agency && typeof agency.raiseDecision === 'function' && m.projectId) {
       try {
-        const raised = agency.raiseDecision({ question: decision.question, context: `Meeting ${m.id}: ${m.title}`, options: (decision.options.length ? decision.options : [decision.chosen]).map((label, i) => ({ id: `opt_${i + 1}`, label })), projectId: m.projectId, requestedBy: decision.decidedBy || 'meeting', severity: 'low' });
+        const raised = agency.raiseDecision({ question: decision.question, context: `Meeting ${m.id}: ${m.title}`, options: (decision.options.length ? decision.options : [decision.chosen]).map((label, i) => ({ id: `opt_${i + 1}`, label })), projectId: m.projectId, severity: 'low' }, { internal: true, attribution: decision.decidedBy || 'meeting' });
         boardDecisionId = raised && raised.id;
         if (boardDecisionId && typeof agency.answerDecision === 'function') {
           const chosenLabel = decision.chosen;

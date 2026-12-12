@@ -188,8 +188,7 @@ console.log('--- escalation ladder ---');
       context: 'Affects delivery date.',
       options: [{ id: 'flag', label: 'Ship behind a flag' }, { id: 'wait', label: 'Wait for full UI' }],
       taskId: t.id,
-      requestedBy: 'Orchestrator',
-    });
+    }, { caller: OFFICE });
     check('decision is raised as pending', d && d.status === 'pending');
     check('decision appears in the pending queue', agency.pendingDecisions().some((x) => x.id === d.id));
 
@@ -231,7 +230,7 @@ console.log('--- escalation ladder ---');
       question: 'Ship now or later?',
       options: [{ id: 'now', label: 'Now' }, { id: 'later', label: 'Later' }],
       taskId: t2.id,
-    });
+    }, { caller: OFFICE });
     const ack = agency.answerDecision(d2.id, 'now', 'owner');
     check('acknowledgement reports what changed', ack.ok === true && Array.isArray(ack.effects) && ack.effects.length > 0,
       JSON.stringify(ack.effects));

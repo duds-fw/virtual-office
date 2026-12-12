@@ -1674,6 +1674,147 @@ function transitionProject(projectId, toStatus, opts = {}) {
 }
 
 /**
+ * Triage a project — one act with three parts.
+ *
+ * Triage writes the project's acceptance checklist, its metadata (goal,
+ * budget, due date, name) and its move to the `triaged` stage. The office
+ * used to write the first two and only then ask the stage machine whether
+ * the move was allowed, so a refused triage left the checklist and the
+ * metadata on disk (SEC-06). Triage is now judged first and written second:
+ * a refused triage leaves the project exactly as it was.
+ *
+ * The order:
+ *   1. the caller must be one that may write a checklist (SEC-05)
+ *   2. the checklist must be a valid typed checklist (P2)
+ *   3. the stage change must be legal — project-pipeline.js owns that verdict
+ *   4. only then are the checklist, the metadata and the stage written
+ *
+ * The stage move itself is performed by `transitionProject`, which asks the
+ * same stage machine again. The two verdicts are the same by construction —
+ * same project, same acting role, same checklist — so the move cannot refuse
+ * after the writes.
+ */
+function triageProject(projectId, opts = {}) {
+  const d = load();
+  const project = d.projects.find((p) => p.id === projectId);
+  if (!project) return { ok: false, reason: 'project_not_registered', errors: [`unknown project ${projectId}`] };
+
+  const caller = opts.caller || null;
+  const actingRole = (caller && caller.matrixRole) || opts.actingRole || null;
+
+  // 1. the checklist is written by the roles that may accept the project (SEC-05)
+  if (!caller) {
+    return {
+      ok: false,
+      reason: 'caller_required',
+      errors: [`the acceptance checklist of ${projectId} cannot be written without a caller`],
+    };
+  }
+  if (!pipeline.isAcceptorAuthorised(actingRole)) {
+    return {
+      ok: false,
+      reason: 'acceptor_not_authorised',
+      errors: [`role ${actingRole || 'unknown'} may not write the acceptance checklist`],
+    };
+  }
+
+  // 2. the checklist is typed: a criterion that cannot be checked is refused
+  const flag = _mergeFlagFor(projectId, opts.merge);
+  if (!flag.ok) return flag;
+  const resolved = _resolveChecklist(project, opts.criteria, flag.merge);
+  if (!resolved.ok) return { ok: false, reason: resolved.reason, errors: resolved.errors };
+
+  // 3. the stage change is judged before a byte is written (SEC-06)
+  const verdict = pipeline.canTransition(project.status, 'triaged', {
+    actingRole,
+    project,
+    criteria: resolved.criteria,
+    tasksById: tasksById(d),
+    sprints: d.sprints,
+  });
+  if (!verdict.ok) {
+    logActivity('Orchestrator', `project "${project.name}" refused ${project.status} -> triaged (${verdict.reason})`);
+    return { ok: false, reason: verdict.reason, errors: verdict.errors, project };
+  }
+
+  // 4. the checklist, the metadata and the stage
+  const written = flag.merge
+    ? mergeAcceptanceCriteria(projectId, opts.criteria)
+    : setAcceptanceCriteria(projectId, opts.criteria);
+  if (!written.ok) return written;
+
+  const meta = opts.meta || {};
+  const p = load().projects.find((x) => x.id === projectId);
+  if (!p) return { ok: false, reason: 'project_not_registered', errors: [`unknown project ${projectId}`] };
+  if (meta.goal !== undefined) p.goal = (typeof meta.goal === 'string' ? meta.goal.trim() : meta.goal);
+  if (Number.isFinite(Number(meta.budgetHours))) p.budgetHours = Number(meta.budgetHours);
+  if (meta.dueAt !== undefined) p.dueAt = meta.dueAt === null ? null : Number(meta.dueAt);
+  if (meta.name !== undefined && typeof meta.name === 'string') p.name = meta.name.trim();
+  save();
+
+  const advanced = transitionProject(projectId, 'triaged', { actingRole });
+  if (!advanced.ok) return advanced;
+
+  return {
+    ok: true,
+    project: advanced.project,
+    criteria: written.criteria,
+    from: advanced.from,
+    to: advanced.to,
+  };
+}
+
+/**
+ * The merge flag a checklist write carries.
+ *
+ * `true` merges, `false` replaces, and a write that says nothing leaves the
+ * decision to the office: it merges when the project already carries a
+ * verified criterion and replaces otherwise (SEC-05).
+ *
+ * A flag that is neither `true`, `false` nor absent is not read as absent.
+ * The request asked for something the office did not understand, and the
+ * office refuses what it does not understand (`invalid_request`) rather than
+ * quietly taking the default — a silent default would answer a different
+ * request than the one made.
+ */
+function _mergeFlagFor(projectId, merge) {
+  if (merge !== undefined && merge !== null && typeof merge !== 'boolean') {
+    return {
+      ok: false,
+      reason: 'invalid_request',
+      errors: [`the merge flag of the acceptance checklist of ${projectId} must be a boolean`],
+    };
+  }
+  if (merge === undefined || merge === null) {
+    return { ok: true, merge: carriesVerifiedCriterion(projectId) };
+  }
+  return { ok: true, merge: merge === true };
+}
+
+/**
+ * The checklist a write would leave on the project.
+ *
+ * A replace takes the incoming criteria as they are; a merge keeps every
+ * criterion the project already carries — its verdict and its evidence with
+ * it — and adds only the ones the project does not have. A criterion that
+ * arrives with a different text keeps the text the project already verified
+ * against: the verdict belongs to the claim that was checked.
+ *
+ * The result is returned, not written. A triage needs it first, because the
+ * verdict on the stage change is taken against the checklist the project
+ * would carry (SEC-06).
+ */
+function _resolveChecklist(project, criteria, merge) {
+  const incoming = (Array.isArray(criteria) ? criteria : []).map(pipeline.normaliseCriterion);
+  const v = pipeline.validateChecklist(incoming);
+  if (!v.ok) return { ok: false, reason: v.reason, errors: v.errors };
+  if (!merge) return { ok: true, criteria: incoming };
+  const current = Array.isArray(project.acceptanceCriteria) ? project.acceptanceCriteria : [];
+  const have = new Set(current.map((c) => c.id));
+  return { ok: true, criteria: current.concat(incoming.filter((c) => !have.has(c.id))) };
+}
+
+/**
  * Set the project's acceptance checklist.
  * The checklist is typed (P2): every criterion carries falsifiable text.
  */
@@ -1681,12 +1822,11 @@ function setAcceptanceCriteria(projectId, criteria) {
   const d = load();
   const project = d.projects.find((p) => p.id === projectId);
   if (!project) return { ok: false, reason: 'project_not_registered', errors: [`unknown project ${projectId}`] };
-  const normalised = (Array.isArray(criteria) ? criteria : []).map(pipeline.normaliseCriterion);
-  const v = pipeline.validateChecklist(normalised);
-  if (!v.ok) return { ok: false, reason: v.reason, errors: v.errors };
-  project.acceptanceCriteria = normalised;
+  const r = _resolveChecklist(project, criteria, false);
+  if (!r.ok) return { ok: false, reason: r.reason, errors: r.errors };
+  project.acceptanceCriteria = r.criteria;
   save();
-  return { ok: true, project, criteria: normalised };
+  return { ok: true, project, criteria: r.criteria };
 }
 
 /**
@@ -1707,17 +1847,11 @@ function mergeAcceptanceCriteria(projectId, criteria) {
   const d = load();
   const project = d.projects.find((p) => p.id === projectId);
   if (!project) return { ok: false, reason: 'project_not_registered', errors: [`unknown project ${projectId}`] };
-  const incoming = (Array.isArray(criteria) ? criteria : []).map(pipeline.normaliseCriterion);
-  const v = pipeline.validateChecklist(incoming);
-  if (!v.ok) return { ok: false, reason: v.reason, errors: v.errors };
-  const current = Array.isArray(project.acceptanceCriteria) ? project.acceptanceCriteria : [];
-  const have = new Set(current.map((c) => c.id));
-  for (const c of incoming) {
-    if (!have.has(c.id)) current.push(c);
-  }
-  project.acceptanceCriteria = current;
+  const r = _resolveChecklist(project, criteria, true);
+  if (!r.ok) return { ok: false, reason: r.reason, errors: r.errors };
+  project.acceptanceCriteria = r.criteria;
   save();
-  return { ok: true, project, criteria: current };
+  return { ok: true, project, criteria: r.criteria };
 }
 
 /**
@@ -1781,17 +1915,9 @@ function writeAcceptanceCriteria(projectId, criteria, opts = {}) {
       errors: [`role ${actingRole || 'unknown'} may not write the acceptance checklist`],
     };
   }
-  if (opts.merge !== undefined && opts.merge !== null && typeof opts.merge !== 'boolean') {
-    return {
-      ok: false,
-      reason: 'invalid_request',
-      errors: [`the merge flag of the acceptance checklist of ${projectId} must be a boolean`],
-    };
-  }
-  const merge = (opts.merge === undefined || opts.merge === null)
-    ? carriesVerifiedCriterion(projectId)
-    : opts.merge === true;
-  return merge
+  const flag = _mergeFlagFor(projectId, opts.merge);
+  if (!flag.ok) return flag;
+  return flag.merge
     ? mergeAcceptanceCriteria(projectId, criteria)
     : setAcceptanceCriteria(projectId, criteria);
 }
@@ -3480,10 +3606,50 @@ function decisionStore() {
 }
 
 /**
+ * Who a decision is attributed to.
+ *
+ * The attribution is the office's own record of who asked, so it comes from
+ * the principal the office authenticated. A name in the request body is a
+ * claim about the decision, never a record of it, and the body never gets to
+ * choose the author (SEC-08).
+ *
+ * `opts.caller` is that principal. `opts.attribution` names an internal
+ * source of the office itself — a meeting, an escalation from the ecosystem —
+ * and is read only when the caller declares the attribution internal: the
+ * HTTP layer never declares it, so a request can never put a name into the
+ * owner's inbox.
+ */
+function _decisionAttribution(opts = {}) {
+  const c = _asCaller(opts.caller || null);
+  if (c) {
+    const by = c.name || c.id || c.matrixRole;
+    if (by) return { ok: true, requestedBy: String(by) };
+  }
+  if (opts.internal === true && opts.attribution) {
+    return { ok: true, requestedBy: String(opts.attribution) };
+  }
+  return { ok: false };
+}
+
+/**
  * Raise a strategic decision for the owner.
  * Only strategic matters belong here — execution questions are the office's job.
+ *
+ * A decision raised without an attribution is refused and recorded nowhere:
+ * the owner is shown the office's own record, and a record with no author is
+ * not one.
  */
-function raiseDecision({ question, context, options, taskId, projectId, sprintId, requestedBy, severity }) {
+function raiseDecision(payload, opts = {}) {
+  const body = payload || {};
+  const attribution = _decisionAttribution(opts);
+  if (!attribution.ok) {
+    return {
+      ok: false,
+      reason: 'attribution_required',
+      errors: ['a decision must name the office it comes from'],
+    };
+  }
+  const { question, context, options, taskId, projectId, sprintId, severity } = body;
   const d = decisionStore();
   const id = 'dec_' + Math.random().toString(36).slice(2, 7);
   const rec = {
@@ -3498,7 +3664,7 @@ function raiseDecision({ question, context, options, taskId, projectId, sprintId
     taskId: taskId || null,
     projectId: projectId || (d.projects[0] && d.projects[0].id),
     sprintId: sprintId || null,
-    requestedBy: requestedBy || 'Orchestrator',
+    requestedBy: attribution.requestedBy,
     severity: severity || 'strategic',
     status: 'pending',
     answer: null,
@@ -3753,6 +3919,7 @@ module.exports = {
   setTaskStatus,
   // --- project pipeline (Phase A) ---
   transitionProject,
+  triageProject,
   setAcceptanceCriteria,
   mergeAcceptanceCriteria,
   writeAcceptanceCriteria,

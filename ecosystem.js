@@ -477,7 +477,7 @@ function createEcosystem(options = {}) {
       if (action.kind === 'escalate') {
         let decision = null;
         if (agency && typeof agency.raiseDecision === 'function') {
-          decision = agency.raiseDecision({ question: String(action.question || 'Escalation').slice(0, 300), context: String(action.context || '').slice(0, 4000), options: [{ id: 'ack', label: 'Acknowledged' }], requestedBy: employee.employee_id, severity: 'medium' });
+          decision = agency.raiseDecision({ question: String(action.question || 'Escalation').slice(0, 300), context: String(action.context || '').slice(0, 4000), options: [{ id: 'ack', label: 'Acknowledged' }], severity: 'medium' }, { internal: true, attribution: employee.employee_id });
         }
         if (thread && slack) await slack.post({ text: `*${employee.name}* escalates: ${clip(action.question, 500)}`, threadTs: thread.threadTs });
         return { ok: true, decisionId: decision ? decision.id : null };

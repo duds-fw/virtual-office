@@ -4224,30 +4224,25 @@ async function handleRequest(req, res) {
       // POST /api/agency/project/:id/triage
       if (action === 'triage') {
         const criteria = body.acceptanceCriteria !== undefined ? body.acceptanceCriteria : (body.criteria !== undefined ? body.criteria : []);
-        // The checklist is written by the roles that may accept the project,
-        // and the caller is the one the office authenticated (SEC-05).
-        const setResult = agency.writeAcceptanceCriteria(pid, criteria, {
+        // One act, judged before it is written. The engine refuses the whole
+        // triage when the checklist or the stage change is refused, so a
+        // refused triage leaves the project exactly as it was (SEC-06).
+        // The route writes nothing itself.
+        const result = agency.triageProject(pid, {
           caller: req.agencyCaller || null,
+          actingRole,
+          criteria,
           merge: mergeFlag(body),
+          meta: {
+            goal: body.goal,
+            budgetHours: body.budgetHours,
+            dueAt: body.dueAt,
+            name: body.name,
+          },
         });
-        if (setResult && setResult.ok === false) return failResult(setResult, 400);
-        // budget / due / goal updates
-        try {
-          const d = agency.load();
-          const project = d.projects.find((p) => p.id === pid);
-          if (!project) return failResult({ reason: 'project_not_registered' }, 404);
-          if (body.goal !== undefined) project.goal = (typeof body.goal === 'string' ? body.goal.trim() : body.goal);
-          if (Number.isFinite(Number(body.budgetHours))) project.budgetHours = Number(body.budgetHours);
-          if (body.dueAt !== undefined) project.dueAt = body.dueAt === null ? null : Number(body.dueAt);
-          if (body.name !== undefined && typeof body.name === 'string') project.name = body.name.trim();
-          agency.save();
-        } catch (e) {
-          // ignore metadata update failure; transition will still report state
-        }
-        const advanced = agency.transitionProject(pid, 'triaged', { actingRole });
-        if (advanced && advanced.ok === false) return failResult(advanced, 400);
+        if (result && result.ok === false) return failResult(result, 400);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ ok: true, project: advanced && advanced.project, criteria: setResult && setResult.criteria }));
+        return res.end(JSON.stringify({ ok: true, project: result.project, criteria: result.criteria }));
       }
 
       // POST /api/agency/project/:id/acceptance-criteria (and aliases)
@@ -4550,10 +4545,25 @@ async function handleRequest(req, res) {
   }
 
   if (pathname === '/api/client/decision' && req.method === 'POST') {
-    if (denyScope(res, req.agencyCaller, 'board')) return;
+    // A decision is a request put to the owner, so only the owner and the
+    // office's own lead may raise one: the office's escalation path runs
+    // agent -> PM -> lead -> client, and the client is reached from the top
+    // of it. An agent that needs the owner asks its lead (SEC-08).
+    const decisionCaller = req.agencyCaller || null;
+    if (!decisionCaller ||
+        (decisionCaller.matrixRole !== 'client' && decisionCaller.matrixRole !== 'orchestrator_lead')) {
+      sendError(res, 403, 'role_denied', 'only the owner or the office lead may raise a decision for the owner');
+      return;
+    }
     try {
       const body = await readJsonBody(req);
-      const decision = agency.raiseDecision(body);
+      // The attribution is the caller the office authenticated. A body field
+      // naming the asker is ignored (SEC-08).
+      const decision = agency.raiseDecision(body, { caller: decisionCaller });
+      if (!decision || decision.ok === false) {
+        sendError(res, 400, 'attribution_required', 'a decision must name the office it comes from');
+        return;
+      }
       const sent = await client.sendDecisionRequest(decision, { taskTitle: body.taskTitle });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: true, decision, delivered: sent.ok, deliveryError: sent.error }));
