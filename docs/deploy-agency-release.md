@@ -20,13 +20,13 @@
 ## Release artifact
 
 - Branch: `feat/skill-integration`
-- HEAD: `2050b0c` ("docs: mark the historical task citations in today's verification records")
+- HEAD: `c3c5745` ("docs: add token optimisation watch 2026-12-12")
 - Working tree clean at handoff.
 
 ## Deployment notes (no push/restart performed)
 
 - No push, no PR, no tag, no release, no service restart performed (owner go-ahead required).
-- Service drift: serving `99c4881`, tree `2050b0c` (agency.js, office-checks.js, server.js changed). A restart is needed to serve the current tree but MUST NOT be done without owner go-ahead (restart aborts in-flight subagents). Report to owner before restart.
+- Service drift: serving `99c4881`, tree `c3c5745` (agency.js, office-checks.js, server.js changed). A restart is needed to serve the current tree but MUST NOT be done without owner go-ahead (restart aborts in-flight subagents). Report to owner before restart.
 - Rollback: git revert/checkout to last known good commit; state/ is server-owned (never hand-edit).
 
 ## Gate
