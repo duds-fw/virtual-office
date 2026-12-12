@@ -818,13 +818,17 @@ if (require.main === module) {
       console.error(`unknown strategy ${id}`);
       process.exitCode = 2;
     } else {
-      const spec = s.params || {};
+      // The rule's type is a field of the record, not of its params. Reading
+      // the type out of params found nothing and fell back to buy_and_hold,
+      // so this command reported the instrument's return under the name of
+      // the rule. The measurement is the rule's own.
+      const spec = { type: s.type || 'buy_hold', params: s.params || {} };
       const bars = market.series((s.symbols || [])[0]);
       if (!bars) {
         console.error(`no cached series for ${(s.symbols || [])[0]}`);
         process.exitCode = 2;
       } else {
-        const ev = evaluate(bars, { type: spec.type || 'buy_hold', params: spec });
+        const ev = evaluate(bars, spec);
         console.log(JSON.stringify(ev.metrics, null, 2));
       }
     }
