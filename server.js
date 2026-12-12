@@ -1198,8 +1198,13 @@ async function reapStaleGoalRuns() {
   // ask for the whole live payload, which cost it the day's optimisation
   // figures on every call.
   let sessions = [];
-  // The reaper acts on what it reads, so it reads a fresh collection.
-  try { sessions = await officeSessions({ maxAgeMs: 0 }); } catch (e) { sessions = []; }
+  // The reaper reads the collection the office keeps on its own cadence, not
+  // a collection of its own. A collection costs three subprocesses, and a
+  // tick that reaped runs and then collected again spawned one collection
+  // per tick for an answer the office already had. The office's own tree is
+  // asked for by name, so it does not go stale the way the host's shared
+  // window does, and a run that stalled ten minutes ago is in it.
+  try { sessions = await officeSessions({ maxAgeMs: SESSION_LIST_TTL_MS }); } catch (e) { sessions = []; }
   // The lookup is not capped: a run whose session has left the host's shared
   // window is still this office's own session, and the office must not report
   // it as 'session not found' and reap a run that is still running.
@@ -1296,7 +1301,11 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
     // The budget is read for every tick — the prompt reports it — but only a
     // route that spends tokens is gated by it, and the gates are evaluated
     // again when the ladder walk crosses from a free route to a paid one.
-    let tb = await checkTokenBudget();
+    // The tick reads the office's own collection: the collector refreshes it
+    // every minute, and a day's budget does not turn on a second's worth of
+    // spend. Asking for a fresh list here made every tick spawn a collection
+    // of its own.
+    let tb = await checkTokenBudget({ maxAgeMs: SESSION_LIST_TTL_MS });
     await reapStaleGoalRuns().catch((e) => console.error('[autonomy] reap failed:', e.message));
     if (!freeModel) {
       const gate = spendGates({ consumer, fromQueue, tb });
@@ -1598,7 +1607,7 @@ async function runAutonomyTickInner({ fromQueue = false } = {}) {
             return { ok: false, reason: claim.reason, model: next.key };
           }
           claimed = claimed || claim.claimed === true;
-          tb = await checkTokenBudget();
+          tb = await checkTokenBudget({ maxAgeMs: SESSION_LIST_TTL_MS });
           const gate = spendGates({ consumer, fromQueue, tb });
           if (!gate.ok) return gate;
           paidRoute = true;
@@ -2904,15 +2913,21 @@ function stuckSubagentsIn(sessions) {
  */
 async function stuckSubagents() {
   try {
-    // The journal's spawn record keeps the host's recent window as its input:
-    // a spawn happened recently, and the office must not claim, today, a spawn
+    // The office's own tree, read from the collection the office keeps on its
+    // own cadence. The health route is polled, and a poll must not spawn a
+    // collection: this read used to ask the host for a fresh window, and every
+    // poll paid three subprocesses for an answer the office already had. The
+    // tree is asked for by name, so the answer does not go stale the way the
+    // host's shared window does.
+    const sessions = await officeSessions({ maxAgeMs: SESSION_LIST_TTL_MS });
+    // The journal's spawn record keeps the recent window as its input: a
+    // spawn happened recently, and the office must not claim, today, a spawn
     // that happened days ago.
-    const window = await fetchSessions();
-    noteSubagents(window);
+    noteSubagents(sessions);
     // The stuck children are looked up in the office's own tree: a delegation
     // that stalled five minutes ago is outside the host's shared window by
     // now, and the office must still find it.
-    return stuckSubagentsIn(await officeSessions({ maxAgeMs: SESSION_LIST_TTL_MS }));
+    return stuckSubagentsIn(sessions);
   } catch (e) {
     return [];
   }
@@ -3006,12 +3021,15 @@ async function recoverStalledDelegations() {
   const parentID = autopilotSessionID();
   if (!parentID) return { interrupted: 0 };
   try {
-    // The office's own tree, asked for by name and read fresh: the host's
-    // shared window holds the newest sessions of a machine that runs two
-    // offices and floods it with probe sessions, so a delegation that stalled
-    // five minutes ago is outside that window already — a recovery that reads
-    // the window never finds it, and the delegation waits for ever.
-    const sessions = await officeSessions({ maxAgeMs: 0 });
+    // The office's own tree, asked for by name and read from the collection
+    // the office keeps on its own cadence. The host's shared window holds the
+    // newest sessions of a machine that runs two offices and floods it with
+    // probe sessions, so a delegation that stalled five minutes ago is
+    // outside that window already — a recovery that read the window would
+    // never find it. The tree is asked for by name, so the answer does not go
+    // stale with the window, and the recovery reads the collection the
+    // office already has instead of spawning one of its own every minute.
+    const sessions = await officeSessions({ maxAgeMs: SESSION_LIST_TTL_MS });
     const now = Date.now();
     const deadline = (AUTONOMY.stalledDelegateMinutes || 5) * 60 * 1000;
     let interrupted = 0;
@@ -4227,17 +4245,19 @@ async function handleRequest(req, res) {
         // One act, judged before it is written. The engine refuses the whole
         // triage when the checklist or the stage change is refused, so a
         // refused triage leaves the project exactly as it was (SEC-06).
-        // The route writes nothing itself.
-        const result = agency.triageProject(pid, {
+        // The route writes nothing itself: it enters the office's authorised
+        // write path, and that path carries the triage.
+        const result = agency.writeAcceptanceCriteria(pid, criteria, {
           caller: req.agencyCaller || null,
-          actingRole,
-          criteria,
           merge: mergeFlag(body),
-          meta: {
-            goal: body.goal,
-            budgetHours: body.budgetHours,
-            dueAt: body.dueAt,
-            name: body.name,
+          triage: {
+            actingRole,
+            meta: {
+              goal: body.goal,
+              budgetHours: body.budgetHours,
+              dueAt: body.dueAt,
+              name: body.name,
+            },
           },
         });
         if (result && result.ok === false) return failResult(result, 400);

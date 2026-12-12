@@ -1700,23 +1700,9 @@ function triageProject(projectId, opts = {}) {
   if (!project) return { ok: false, reason: 'project_not_registered', errors: [`unknown project ${projectId}`] };
 
   const caller = opts.caller || null;
-  const actingRole = (caller && caller.matrixRole) || opts.actingRole || null;
-
-  // 1. the checklist is written by the roles that may accept the project (SEC-05)
-  if (!caller) {
-    return {
-      ok: false,
-      reason: 'caller_required',
-      errors: [`the acceptance checklist of ${projectId} cannot be written without a caller`],
-    };
-  }
-  if (!pipeline.isAcceptorAuthorised(actingRole)) {
-    return {
-      ok: false,
-      reason: 'acceptor_not_authorised',
-      errors: [`role ${actingRole || 'unknown'} may not write the acceptance checklist`],
-    };
-  }
+  const authority = _checklistAuthority(projectId, caller, opts.actingRole);
+  if (!authority.ok) return authority;
+  const actingRole = authority.actingRole;
 
   // 2. the checklist is typed: a criterion that cannot be checked is refused
   const flag = _mergeFlagFor(projectId, opts.merge);
@@ -1871,6 +1857,36 @@ function carriesVerifiedCriterion(projectId) {
 }
 
 /**
+ * The caller that may write an acceptance checklist (SEC-05).
+ *
+ * One rule, one implementation: a plain checklist write and a triage are
+ * refused by the same authority for the same reason, so the two paths cannot
+ * drift apart. The caller is the principal the office authenticated — a name
+ * in a request body is a claim, never a record.
+ *
+ * `fallbackRole` is the role the request itself claimed, used only when the
+ * authenticated caller carries no matrix role of its own.
+ */
+function _checklistAuthority(projectId, caller, fallbackRole) {
+  if (!caller) {
+    return {
+      ok: false,
+      reason: 'caller_required',
+      errors: [`the acceptance checklist of ${projectId} cannot be written without a caller`],
+    };
+  }
+  const actingRole = (caller && caller.matrixRole) || fallbackRole || null;
+  if (!pipeline.isAcceptorAuthorised(actingRole)) {
+    return {
+      ok: false,
+      reason: 'acceptor_not_authorised',
+      errors: [`role ${actingRole || 'unknown'} may not write the acceptance checklist`],
+    };
+  }
+  return { ok: true, actingRole };
+}
+
+/**
  * Write a project's acceptance checklist — the authorised write path.
  *
  * The checklist is the contract the acceptance is judged against (P2), so it
@@ -1899,22 +1915,17 @@ function carriesVerifiedCriterion(projectId) {
  * A refusal changes nothing: the project is not touched.
  */
 function writeAcceptanceCriteria(projectId, criteria, opts = {}) {
-  const caller = opts.caller || null;
-  if (!caller) {
-    return {
-      ok: false,
-      reason: 'caller_required',
-      errors: [`the acceptance checklist of ${projectId} cannot be written without a caller`],
-    };
-  }
-  const actingRole = caller.matrixRole || null;
-  if (!pipeline.isAcceptorAuthorised(actingRole)) {
-    return {
-      ok: false,
-      reason: 'acceptor_not_authorised',
-      errors: [`role ${actingRole || 'unknown'} may not write the acceptance checklist`],
-    };
-  }
+  // A triage is one act — the checklist, the metadata and the stage — and it
+  // is judged before a byte of it is written (SEC-06). The authorised write
+  // path carries that act, so every checklist write in the office enters
+  // through the same door: the route that triages writes nothing itself.
+  // The triage's own payload (the acting role, the metadata) is spread over
+  // the options the triage engine reads, so there is one shape of a triage
+  // in the office and not two.
+  if (opts.triage) return triageProject(projectId, { ...opts, ...opts.triage, criteria });
+
+  const authority = _checklistAuthority(projectId, opts.caller);
+  if (!authority.ok) return authority;
   const flag = _mergeFlagFor(projectId, opts.merge);
   if (!flag.ok) return flag;
   return flag.merge

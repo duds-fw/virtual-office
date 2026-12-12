@@ -168,6 +168,7 @@ const INVENTORY = [
   { file: 'agency_state_merge_test.js', guards: 'the board state merges without loss' },
   { file: 'agency_state_test.js', guards: 'the board state' },
   { file: 'agency_transition_test.js', guards: 'the status lanes' },
+  { file: 'api_trust_boundary_test.js', guards: 'a refused triage writes nothing and a decision is attributed to the caller' },
   { file: 'autonomy_api_test.js', guards: 'the autonomy API surface' },
   { file: 'autonomy_budget_test.js', guards: 'the step budget of a tick' },
   { file: 'body_cap_test.js', guards: 'the request body cap' },
