@@ -11,4 +11,4 @@
 3. **Panel states unaffected.** Loading/empty/malformed states (§2, §3) and the accessibility checklist (§6) remain valid; persistence and autonomy wiring change server-side state only, not row anatomy or interaction.
 
 ## Caveat
-This is a signoff *recommendation* only. The `design_approval` gate must be signed by an agent caller holding approve scope (per `project-sprint-data-model.md` §Gate shape). The second named approver `product_owner_product_manager` (documenter) must also sign before the gate flips to `approved`.
+This is a signoff *recommendation* only. The `design_approval` gate must be signed by an agent caller holding approve scope (per `project-sprint-data-model.md` §Gate shape). Under SOP-4.5 the gate is satisfied by **either** eligible approver role — `ui_ux_designer` or `product_owner_product_manager` — and the other role is consulted rather than a second mandatory signature; a claim that both must sign is drift against the SOP and was corrected here on 2026-12-13.
