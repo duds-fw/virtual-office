@@ -1,14 +1,27 @@
 # Token optimisation watch — 2026-12-12
 
-Bottom line: nothing new beats rtk/caveman or the office's current routing; one low-risk config tweak is available (background compaction), and one behaviour to monitor (unused background summaries).
+Installed baseline (verified): OpenCode v2.4.5, rtk 1.0.1, caveman 4.0.1 (bin-v4.0.1), graphify 0.9.101. Newer releases below are proposals only — no config, skill, budget or router changes made.
 
-| Claim | Source | Expected token effect | Risk |
-|---|---|---|---|
-| OpenCode v2.3.1+ writes the compaction summary in the background by default, so the next prompt does not wait; a summary that is never used still costs tokens. | opencode.ai changelog v2.3.1 (#64290) | Avoids per-turn latency; costs tokens for unused summaries on short sessions. | Low. Set `compaction.background: false` in opencode.jsonc only if sessions are short; do not change now without measurement. |
-| GPT-6.2 system prompt is now sent as a leading developer message on Responses routes, so it caches from the second step (uncached input ~14,000 -> ~3 tokens/step). | opencode.ai changelog v2.3.2 (#64542/#64544) | Automatic saving on GPT-6.2 routes; no office action. | None — already shipped. |
-| Remote MCP servers share one connection across open directories (v2.5.0); opt out with `pool: false`. | opencode.ai changelog v2.5.0 (#68977) | Fewer MCP connections on multi-directory work; already effective. | None. |
-| `webfetch` structured output no longer repeats the requested `url`/`format`. | opencode.ai changelog v2.3.2 (#64534) | Small per-call saving; already shipped. | None. |
-| Claude Agent subagent processes now stop automatically once idle. | opencode.ai changelog v2.5.0 (#66229) | Reduces lingering subagent cost; already effective. | None. |
-| No new compression/summarisation tooling found that beats rtk or caveman on this workload; no provider pricing or quota change that alters free-first routing. | search of OpenCode changelog/releases 2026-10..2026-12 | None. | n/a |
+## Findings (claim | source | expected token effect | risk)
 
-Proposal only — no config, skill, budget, or router change made. Re-check next tick.
+1. OpenCode 2.3.1 makes background compaction the default: the summary starts ~60k tokens before the threshold and is swapped in at threshold, so the next prompt no longer waits. `compaction.background: false` disables it; an unused summary is still billed. Source: opencode.ai/docs/compaction + release v2.3.1. Effect: latency down, no token saving (and a small extra cost if sessions end before threshold). Risk: extra billed summary on short sessions; held summary lost on restart.
+
+2. OpenCode 2.3.2 fixes GPT-6.2 prompt caching: system prompt sent as a leading developer message instead of Responses `instructions`, so it caches from step 2. Reported uncached input per step on Copilot gpt-6.2-sol fell ~14,000 → 3 tokens. Source: release v2.3.2. Effect: ~14k tokens/step cheaper on GPT-6.2 routes. Risk: only applies to GPT-6.2 Responses routes; needs upgrade to v2.3.2+ (we are on 2.4.5, so likely already in).
+
+3. OpenCode config adds `tool_output.max_lines/max_bytes` (default 2000 lines / 51200 bytes) to cap tool-result retention, and `compaction.buffer` accepts a percentage of the window. Source: opencode.ai/docs/config. Effect: caps runaway tool output at source. Risk: truncation can hide detail; raise limits for verbose build logs.
+
+4. Caveman v5.0–v5.1 (we have 4.0.1): embedded pure-Go `trim-2` hybrid compression with `smart_max` default, cross-turn shingle delta, TTL-aware aged-epoch compaction, verified omission summaries, multi-domain unit pooling. Vendor benchmark claims 42.9% session-cost cut and 16.3% input-token cut on 32 tasks with 0 cache busts. Source: github.com/JuliusBrussee/caveman releases v5.0.0/v5.1.0. Effect: largest single candidate uplift vs our installed 4.0.1. Risk: vendor numbers; independent JetBrains test found Caveman only 8.5% output-token reduction vs 65% advertised, and one runaway task erased the saving. Upgrade + re-measure before trusting.
+
+5. RTK v1.0→v1.3 (we have 1.0.1): new `pipeline.toml` engine adds proxy-level compression/cache-stability, routing of big reads to a cheaper model, and infra filters (terraform/nix/ansible/opentofu); recall store with selectable retriever. Vendor says best shared pipeline cuts total cost 20.2%. Source: github.com/rtk-ai/rtk releases v1.1.0–v1.3.0 + RTK v1 blog. Effect: route large file reads off the main model; infra filters relevant to this office's IaC. Risk: proxy sits in the model path (some teams forbid it); RTK's own docs warn bash-output savings dilute across the whole bill; independent Quesma test found average task cost +1% (DeepSeek +17%).
+
+6. Graphify 0.9.101→0.9.127: new terse `def/callers/callees/chain/importers/tests/outline` subcommands returning `file:line` in tens of tokens (cheaper than `graphify query` for precise lookups), Claude prompt caching of the stable system prompt, cache reuse, and performance work. Source: github.com/Graphify-Labs/graphify releases v0.9.106–v0.9.127. Effect: cheaper precise lookups; faster builds. Risk: AST cache schema bumps force re-extraction on upgrade; query behaviour unchanged.
+
+7. OpenCode Go pricing shifted: Gemini 4 Argon's 50% discount ended 30 Nov 2026 (now $4/$20 per 1M, monthly limit $15 on Go); DeepSeek V4.1 Flash 60% off still active ($0.12/$0.48); new free/low-cost models added (Beam Free, Iceman Free, SubQ Savant 1.4 Free limited-time; MiniMax M4, GLM-5.4, Hy4 flash now paid but cheapest per request); Kimi K3.1 Pro limit raised 4× ($15→$60 on Go). Source: opencode.ai/docs/console/go, campuscleverit.es/opencode-go (Dec 2026). Effect: re-run free-first routing — some previously free models are now paid; Gemini 4 Argon lost its discount. Risk: free-model availability is time-limited and region-gated; contributor models train on prompts.
+
+8. Prompt-caching discipline (no new tooling, but actionable): stable prefix first (system → tools → reference), sort tool definitions, move timestamps/request IDs to the end, one model per conversation, check cached-token counts. Anthropic cache read = 1/10 input (lower on newer models); OpenAI up to 95% cached-input discount; batch = 50% off for async work; caching loses money below ~20% hit rate. Source: costfluent.com, techlio.co, openrouter.ai (Dec 2026). Effect: 10–60% input cost on repeated prefixes if layout is fixed. Risk: write surcharge; prefix must be byte-identical.
+
+9. Alternative compressors surveyed (Headroom, SuperCompress, LLMLingua-2, condense) claim 21–64% cuts on specific payloads. Source: condense.chat/blog/best-token-compression-tools (Nov 2026). Effect: possible gains on repetitive tool output / RAG chunks. Risk: author/vendor benchmarks; JetBrains/condense independent tests show advertised reductions rarely reproduce on full agent tasks; added proxy/dependency footprint. None beats our caveman+rtk stack on measured end-to-end cost today.
+
+## Bottom line
+
+Nothing new warrants a config or policy change this cycle: the biggest credible, low-risk wins are (a) upgrading caveman 4.0.1→5.1.0 for trim-2 + cache-stable compaction and re-measuring, and (b) fixing prompt-prefix layout for cache hits; everything else is vendor-advertised and unverified on our workload.
