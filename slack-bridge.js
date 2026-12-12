@@ -25,7 +25,7 @@ const ctx = require('./office-context');
 
 const SEEN_LIMIT = 3000;
 const THREAD_LIMIT = 400;
-const PAGES_MAX = 3;
+const PAGES_MAX = 1;
 
 function decode(text) {
   return String(text || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -77,8 +77,8 @@ function createSlackBridge(options = {}) {
   const token = options.token || botToken();
   const channel = options.channel; // { id, name }
   const stateFile = options.stateFile || path.join(ctx.STATE_DIR, `slack-${channel.id}.json`);
-  const pollMs = options.pollMs || 6000;
-  const windowMs = options.windowMs || 7 * 24 * 60 * 60 * 1000;
+  const pollMs = options.pollMs || 30000;
+  const windowMs = options.windowMs || 24 * 60 * 60 * 1000;
   const log = options.log || (() => {});
   const slackApi = options.api || (async (method, params = {}) => {
     const url = new URL(`https://slack.com/api/${method}`);
