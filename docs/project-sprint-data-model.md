@@ -67,6 +67,20 @@ GATES (phase→gate):
 
 `task.gates` example after approval: `{ design_approval:'approved', design_approval_by:'ui_ux_designer', design_approval_byAgent:'<id>', design_approval_at:<ms> }`.
 
+## Migration (on load)
+- `active` status → `delivering`; unknown status → `registered` (original kept in `legacyStatus`).
+- Projects missing `acceptanceCriteria`/`delivery`/`dueAt`/`triagedAt`/`acceptedAt`/`closedAt`/`acceptedBy`/`ratified`/`handoff` are backfilled.
+- Tasks closed before P3 gain a `migrated:true` deliverable; missing `acceptanceStatus` → `pending`.
+
+## Invariants (summary)
+- P1/P1b: no active sprint before planning; sprint never outlives project.
+- P2: leaving triage requires non-empty falsifiable acceptance criteria.
+- P3: task → `done` requires `deliverable.summary`.
+- P4: project → `done` requires all criteria met with `metBy` tasks done.
+- P5: task.projectId matches sprint.projectId.
+- P7/P8: acceptor must not have produced/verified the delivery; only PO or client accepts.
+- P9: Orchestrator owns cross-project timeline.
+
 ## API functions (creators)
 - `createProject({ name, goal, client, budgetHours, dueAt, handoff })` → project
 - `createSprint({ projectId, name, goal, days })` → sprint or `{ ok:false, reason, errors }`
