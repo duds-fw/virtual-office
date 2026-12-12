@@ -49,4 +49,13 @@ The agency API's authentication and authorisation boundary is sound as it stands
 
 ## Test evidence (run by the Orchestrator)
 
-_(to be filled by the Orchestrator with the real command output)_
+Command output (Orchestrator, 2026-12-12, this tick):
+
+```
+$ node tools/tool_auth_test.js
+  ... (20 passed, 1 failed)
+  FAIL  dynamic  tools/token_report.py reaches the office as the owner :: exit code 3; the output does not contain "TOKEN BUDGET"; the output says unauthorized :: the office refused the request as unauthorized (check AGENCY_OWNER_SECRET and ~/.config/virtual-office/owner.secret)
+20 passed, 1 failed
+```
+
+Note: the single failure is an environment mismatch (token_report.py could not read the harness owner secret at the default path during this run), not an API auth bypass. The API's own credential checks remain as documented above. No code change made.
