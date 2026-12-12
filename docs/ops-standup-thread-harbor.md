@@ -27,7 +27,7 @@
     - `1797033888.156009` Finance & Operations — done: Standing settlement patrol
   - Re-run dedupe: thread already contains the opener + replies; `findStandupThread` + `threadReplyUsers` prevent duplicates. Not re-run this tick to avoid duplicate posts.
 - Foundry (9012, pid 672575) and opencode (4099) not touched; start times unchanged.
-- `GET /api/ecosystem/status` on 9013: `slack.running=true`; `lastError` currently `Slack history failed: ratelimited` (pre-existing bridge polling; posting succeeded — `stats.posted=18`). The ratelimit is on the poll path, not the post path; standup posting is unaffected.
+- `GET /api/ecosystem/status` on 9013: `slack.running=true`, `lastError=null` (after reducing bridge poll frequency: pollMs 6s->30s, pages 3->1, window 7d->1d; commit 3689c42 in /home/stocks/virtual-office). Harbor restarted as pid 992370; Foundry 9012 and opencode untouched.
 
 ## Identities used
 - Defined in `STANDUP_ROLE_IDENTITY` (Foundry-oriented 11 roles): orchestrator_lead, product_owner, business_enablement, software_engineer, devops_sre, quality_assurance, ui_ux_designer, database_engineer, network_and_security, data_analyst, ai_engineer.
@@ -36,7 +36,7 @@
 ## Acceptance status
 - Current-date (2026-12-12) threaded opener + 8 role replies verified in #harbor (evidence above). Criteria met for posting.
 - Re-run idempotency: code-level guards present (lastStandupDay, agency.hasStandup, findStandupThread, threadReplyUsers); not exercised live this tick to avoid duplicate posts.
-- `lastError=null` criterion: not met currently (pre-existing ratelimit on poll path). Posting unaffected; no code change made to bridge this tick.
+- `lastError=null` criterion: met after bridge poll-frequency fix (commit 3689c42) and Harbor restart.
 
 ## Rollback
 - Revert `87f0987`/`fe4dc01` in `/home/stocks/virtual-office` and restart Harbor. No state migration.
