@@ -2920,10 +2920,16 @@ async function stuckSubagents() {
     // tree is asked for by name, so the answer does not go stale the way the
     // host's shared window does.
     const sessions = await officeSessions({ maxAgeMs: SESSION_LIST_TTL_MS });
-    // The journal's spawn record keeps the recent window as its input: a
-    // spawn happened recently, and the office must not claim, today, a spawn
-    // that happened days ago.
-    noteSubagents(sessions);
+    // The journal's spawn record keeps the host's recent window as its input:
+    // a spawn happened recently, and the office must not claim, today, a spawn
+    // that happened days ago. The window is the host's shared list of the
+    // newest sessions, and the office's own tree is not that list: a
+    // delegation that fell out of the window is still in the office's tree,
+    // and the journal would claim a spawn the host never showed. The window
+    // is read through the cache the office already keeps, and the collection
+    // above fills that cache, so a poll inside the cadence pays nothing.
+    const window = await fetchSessions({ maxAgeMs: SESSION_LIST_TTL_MS });
+    noteSubagents(window);
     // The stuck children are looked up in the office's own tree: a delegation
     // that stalled five minutes ago is outside the host's shared window by
     // now, and the office must still find it.
