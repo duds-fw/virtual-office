@@ -27,7 +27,7 @@ Fields:
 - `legacyStatus` (optional): original status preserved when an unknown status was normalised on load
 
 ## Sprint (`sprints[]`)
-Created by `createSprint({ projectId, name, goal, days })`. Returns `{ ok:false, reason }` on invalid project/closed project.
+Created by `createSprint({ projectId, name, goal, days })`. Returns `{ ok:false, reason, errors }` on invalid/closed/unknown project.
 
 Defaults: `name='Sprint N'`, `goal=''`, `days=14`, `status='active'`, `startDate=now`, `endDate=startDate+days*86400000`, `createdAt=now`.
 
@@ -39,6 +39,7 @@ Fields:
 - `createdAt`, `completedAt` (ms|null), `closedReason` (string|null)
 
 Rules: cannot create for project in `registered`/`triaged`/`done`/`cancelled` (`illegal_project_transition`); opening new sprint completes prior active sprint for same project; `closeSprint` sets `completed` + `completedAt` + `closedReason`; `completedAt`/`closedReason` are unset on an active sprint.
+
 ## Task (`tasks[]`)
 Created by `createTask({ title, projectId, sprintId, phase, role, estimateHours, ownerId, description, trelloCardId, trelloBoardId, slackChannel }, caller)`.
 
