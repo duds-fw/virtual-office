@@ -1,32 +1,40 @@
 # Live payload revision probe
 
-## Purpose
-Probe the live board payload and task write routes so a client (console or agent) can confirm shape, revision gating, and accepted status transitions without changing production state. Run against an isolated office (own state dir/port/secret) only.
+## What it is
 
-## What to check
+The console polls `GET /api/opencode/live` every 7s for the office's live
+state. The board (tasks, roster, sprints, projects, metrics) is most of that
+payload and changes rarely, so the office sends it only when the caller's
+revision is stale. The "revision probe" is that conditional: the caller names
+the revision it holds via `?board=<rev>` and the server decides whether to
+include `agency` (the board) in the response.
 
-State (`GET /api/agency/state`): top-level keys only:
-`phases, gates, escalationPath, projects, sprints, tasks, roster, escalations, activity, metrics, standup`. `activity` capped at 50; `roster` is workload summary; no `sessions`/`tokens`/`savings`. `Cache-Control: no-cache`. Revision gating lives on `/api/opencode/live` (`boardRev` + `?board=`), not here.
+## Where it lives
 
-Task update (`PATCH /api/agency/task/:id`): body may include `title, description, estimateHours, projectId, sprintId, phase, role, status, reason, deliverable, attachments, acceptanceStatus, trelloCardId, trelloBoardId, slackChannel`. `deliverable` object: `{ kind, summary, ref, url? }` (code needs non-empty `ref` = commit SHA). `attachments`: array of `{ kind, name, summary }`. Returns `{ ok, task }` or `{ ok:false, reason, errors? }`.
+- `agency.js:3148` `revision()` — computes the board fingerprint.
+- `server.js:3154` `wantsBoard(requestedRev, currentRev)` — inclusion gate.
+- `server.js:3236` `fetchLiveData(requestedRev)` — assembles payload; includes
+  `data.agency = agency.state(...)` only when `wantsBoard` is true.
+- `server.js:3321` route `GET /api/opencode/live`.
+- `public/app.js:334` `syncLive()` — client sends `state.boardRev` as `board`.
+- `public/app.js:137-139` `state.boardRev` holds the last received revision.
 
-Task status (`POST /api/agency/task/:id/status`): body `{ status, reason? }`. `status` in `backlog, ready, in_progress, review, blocked, done, cancelled`. Returns `{ ok, task }`.
+## Observed contract
 
-Revision: `agency.revision()` non-empty string; stable across no-write calls; changes after a board write; `server.wantsBoard(clientRev, serverRev)` false only when equal.
+- Query param `board` is optional. Omitted/empty → server always sends board.
+- `revision()` fingerprint = `boardFileStat(size.mtimeMs) | roleTokenUsage day |
+  roleTokenUsage byRole | current hour`. Empty board file → revision `'none|...'`
+  (never matches), so a reader is always given the board.
+- `wantsBoard` returns true when `currentRev` is falsy (office cannot vouch),
+  when `requestedRev` is falsy (caller holds none), or when they differ.
+- Response always carries `boardRev` (current revision) and `ts`; `agency` only
+  when the board was sent. Slow parts (sessions, tokens, savings) cached 60s;
+  fast parts (client, autonomy, activeRun) cached 4s.
+- Client stores `state.boardRev = data.boardRev` and replaces `state.board` only
+  when `data.agency` present.
 
-## Manual probe checklist (text only, do not run against live office)
-```
-curl -s -H "X-Agency-Token: owner.$(cat state/owner.secret)" http://127.0.0.1:PORT/api/agency/state | jq 'keys'
-curl -s -X PATCH -H "X-Agency-Token: owner.$(cat state/owner.secret)" -H "Content-Type: application/json" \
-  -d '{"title":"probe","deliverable":{"kind":"doc","summary":"x","ref":"abc123"}}' \
-  http://127.0.0.1:PORT/api/agency/task/TASK_ID
-curl -s -X POST -H "X-Agency-Token: owner.$(cat state/owner.secret)" -H "Content-Type: application/json" \
-  -d '{"status":"in_progress","reason":"probe"}' http://127.0.0.1:PORT/api/agency/task/TASK_ID/status
-curl -s "http://127.0.0.1:PORT/api/opencode/live?board=REV" -H "X-Agency-Token: owner.$(cat state/owner.secret)"
-```
+## Verification note
 
-## Risks
-- Running against the live office mutates real board state and spend; always isolate via `AGENCY_STATE_DIR`.
-- Status transitions are gated by role/caller; a probe with the wrong token returns 403/409, not a shape error.
-- A `code` deliverable with bad/missing ref is refused (`missing_deliverable_ref`); commit SHA must resolve.
-- Revision includes token-spend day/hour, so it changes hourly even with no writes.
+With a matching `board` rev, response has no `agency` key and `boardRev` echoes
+the request; with a stale or missing rev, `agency` is present. Confirmed by
+reading `wantsBoard` and `syncLive` above. No runtime probe run (file-only).
