@@ -91,3 +91,14 @@ Matrix roles (excerpt, from `ROSTER`/`PHASE_ROLE`): `product_owner_product_manag
 - P9: The Orchestrator owns the cross-project delivery timeline (advisory via `/api/agency/timeline`; not a hard refusal).
 
 Additional engine rules (D3/D4/D7): self-acceptance forbidden at task and project level; `review` consumes capacity; close-and-roll sprints; sprint binding enforced at task creation. Escalation path: agent -> Product Owner (L1) -> Orchestrator (L2) -> client (L3) (`ESCALATION_PATH`).
+
+## 6. Acceptance flow (two acts + ratification)
+
+1. Delivery: project in `delivering`; tasks close with `deliverable` (P3); `delivery` assembled on entry to acceptance.
+2. Verify (QA): marks each criterion `met`/`unmet` with `metBy[]` + `evidence`; verifier != producer (P7, G-03).
+3. Accept (PO): accepts or requests changes (`acceptance -> planning`, clearing verdicts); only PO or client (P8); producer may not accept (P7).
+4. Ratify (owner): only when acceptance changes scope, budget or risk; otherwise reported as a digest item.
+
+## 7. Error codes (transition refusals)
+
+`project_not_registered`, `no_acceptance_criteria`, `criterion_not_falsifiable`, `missing_deliverable`, `illegal_project_transition`, `acceptance_not_met`, `criterion_unverified`, `self_acceptance`, `acceptor_not_authorised`, `unknown_sprint`, `sprint_not_active`, `completion_requires_advance`, `self_acceptance_forbidden`, `gate_pending`, `sprint_project_mismatch`.
