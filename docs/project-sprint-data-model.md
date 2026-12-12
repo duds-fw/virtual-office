@@ -17,12 +17,14 @@ Defaults: `name='Untitled project'`, `goal=''`, `client='internal'`, `status='re
 Fields:
 - `id` (`proj_…`), `name`, `goal`, `client` (string)
 - `status` (enum): `registered | triaged | planning | delivering | acceptance | done | cancelled` (`active` is derived alias for planning/delivering, never stored)
+- Legal transitions: `registered→triaged→planning→delivering→acceptance→done`; `cancelled` from any live stage; `acceptance→planning` on request changes; `done`/`cancelled` terminal
 - `acceptanceCriteria[]`: `{ id, text, met:false, metBy:[], evidence:null, verifiedBy:[], verifiedRole:null }` (verifiedAt added by verifyCriterion)
 - `delivery` (object|null): stored on entering acceptance when provided (`opts.delivery`); shape caller-defined, e.g. `{ summary, items:[{ref,summary,taskId}] }`
 - `budgetHours` (number), `dueAt` (number|null, ms)
 - `triagedAt`, `acceptedAt`, `closedAt`, `createdAt` (ms)
 - `acceptedBy` (matrixRole|null), `ratified` (boolean; true if accepted by `client`)
 - `handoff` (object|null): interoffice record; `to ∈ {harbor}`; `state ∈ {requested,proposed,delivered,accepted,rework_requested,rejected}`
+- `legacyStatus` (optional): original status preserved when an unknown status was normalised on load
 
 ## Sprint (`sprints[]`)
 Created by `createSprint({ projectId, name, goal, days })`. Returns `{ ok:false, reason }` on invalid project/closed project.
@@ -36,12 +38,11 @@ Fields:
 - `status`: `active | completed`
 - `createdAt`, `completedAt` (ms|null), `closedReason` (string|null)
 
-Rules: cannot create for project in `registered`/`triaged`/`done`/`cancelled` (`illegal_project_transition`); opening new sprint completes prior active sprint for same project; `closeSprint` sets `completed` + `closedReason`.
-
+Rules: cannot create for project in `registered`/`triaged`/`done`/`cancelled` (`illegal_project_transition`); opening new sprint completes prior active sprint for same project; `closeSprint` sets `completed` + `completedAt` + `closedReason`; `completedAt`/`closedReason` are unset on an active sprint.
 ## Task (`tasks[]`)
 Created by `createTask({ title, projectId, sprintId, phase, role, estimateHours, ownerId, description, trelloCardId, trelloBoardId, slackChannel }, caller)`.
 
-Defaults: `title='Untitled task'`, `phase='Planning'` if invalid, `role` from defaultRoleForPhase or `business_enablement` if omitted/invalid, `estimateHours=8` if omitted (validated 0.25–200), `points=max(1,round(hours/4))`, `status='backlog'`, `gates={}`, `blockedReason=null`, `decisionId=null`, `createdAt=now`, `startedAt/completedAt=null`, `dueAt=sprint.endDate|null`, `deliverable=null`, `acceptanceStatus='pending'`, `attachments=[]`, `ownerId=null`, `createdBy=caller.id|null`, `sprintId` from active sprint if omitted else null.
+Defaults: `title='Untitled task'`, `phase='Planning'` if invalid, `role` from `defaultRoleForPhase(phase)` (fallback `business_enablement`) if omitted; a provided invalid/ineligible role is rejected (`invalid_role`/`role_not_eligible`), `estimateHours=8` if omitted (validated 0.25–200), `points=max(1,round(hours/4))`, `status='backlog'`, `gates={}`, `blockedReason=null`, `decisionId=null`, `createdAt=now`, `startedAt/completedAt=null`, `dueAt=sprint.endDate|null`, `deliverable=null`, `acceptanceStatus='pending'`, `attachments=[]`, `ownerId=null`, `createdBy=caller.id|null`, `sprintId` from active sprint if omitted else null.
 
 Fields:
 - `id` (`task_…`), `projectId`, `sprintId` (string|null)
@@ -54,6 +55,7 @@ Fields:
 - `blockedReason` (string|null), `decisionId` (string|null)
 - `deliverable` (object|null): `{ kind, summary, ref, url, at }` (+ `migrated:true` if backfilled)
 - `acceptanceStatus`: `pending | accepted | changes_requested`
+- `acceptanceFeedback` (object|null): `{ reason, at, by }`, set when work is sent back (`changes_requested`)
 - `attachments[]`: `{ kind, name, summary, at }`, max 8; kind∈{screenshot,file}
 - `createdAt`, `startedAt`, `completedAt`, `dueAt` (ms)
 - `defect`/`defectAt` (optional), `trelloCardId`, `trelloBoardId`, `slackChannel`
