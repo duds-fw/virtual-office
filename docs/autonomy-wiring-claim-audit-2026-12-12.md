@@ -50,7 +50,6 @@ Checked `file:line` citations in the wiring document against current `server.js`
 | assignTask | agency.js:1908-1970 | agency.js:2109-2171 | DRIFTED |
 | dispatchBacklog | agency.js:1984-2012 | agency.js:2185-2213 | DRIFTED |
 | interoffice bridge wired | server.js:1712-1728 | server.js:4666-4682 | DRIFTED |
-| status/PATCH/advance routes | server.js:3499-3620 | server.js:3899-4025 | DRIFTED |
 
 ~140 further citations in `server.js`/`agency.js` carry the same line-number drift and are not individually listed.
 
@@ -100,7 +99,6 @@ Checked `file:line` citations in the wiring document against current `server.js`
 38. agency.js:1908-1970 -> agency.js:2109-2171
 39. agency.js:1984-2012 -> agency.js:2185-2213
 40. server.js:1712-1728 -> server.js:4666-4682
-41. server.js:3499-3620 -> server.js:3899-4025
 
 ## Verdict
 
