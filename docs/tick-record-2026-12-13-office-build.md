@@ -258,9 +258,9 @@ not implementation — the two views were committed in `venture-os:b2ae083` and 
 `venture-os:f28423e`, and no new commit was needed. The brief named the exact lines to read, the
 four criteria to judge and the output size (at most 30 lines), and forbade shell commands.
 
-The office verified the same four criteria itself, at the code level, while that brief was out — the
-code is short enough to read whole, and a second reading of the same file is cheaper than a round
-trip. The verdict, with the line that proves each one:
+The delegation was cancelled before it produced a report, so the office did the verification itself
+— the code is short enough to read whole, and a second reading of the same file is cheaper than a
+round trip. The verdict, with the line that proves each one:
 
 | Criterion | Verdict | Where |
 |---|---|---|
