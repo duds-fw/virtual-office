@@ -331,6 +331,24 @@ function dailyDigest(board) {
   lines.push('  confirmed entries only — not a wallet balance; the office holds and moves no funds');
   lines.push('');
 
+  // Monero family (kraken provider) — price and volume from the cached feed.
+  // Reported here so the xmr market family is visible in the digest with its
+  // price and volume fields, as the acceptance criteria require.
+  try {
+    const xmrPrice = market.lastPrice('XMRUSD');
+    const xmrBars = market.series('XMRUSD');
+    const xmrVol = xmrBars && xmrBars.length ? xmrBars[xmrBars.length - 1].v : null;
+    if (xmrPrice != null) {
+      lines.push('<b>XMR (Monero, kraken)</b>');
+      lines.push(
+        `  price ${esc(Number(xmrPrice).toFixed(2))} USD · volume ${esc(xmrVol != null ? Number(xmrVol).toLocaleString('en-US') : '—')}`
+      );
+      lines.push('');
+    }
+  } catch (e) {
+    // never let a missing market break the digest
+  }
+
   lines.push('<b>Risk</b>');
   lines.push(
     `  Drawdown ${esc(pct(d.risk.drawdownPct, 1))} / ${esc(pct(d.risk.maxDrawdownPct, 0))} · Gross ${esc(pct(d.risk.grossPct, 1))} / ${esc(pct(d.risk.maxGrossPct, 0))}`
