@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Project & Sprint Data Model — task_qmrv5c
 
 Source of truth: `agency.js` (`createProject`, `createSprint`, `createTask`, `migrateProject`, `migrateTask`, `load`/`save`) and `project-pipeline.js`. Persisted in `state/agency.json`; `active` is never stored.
