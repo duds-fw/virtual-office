@@ -1,95 +1,106 @@
-# Runbook & SLA Monitoring
+# Runbook & SLA Monitoring (Service Desk)
 
-Operations runbook for the Virtual Office's own service level. Source of truth:
-`agency.js`, `server.js`, `docs/agency-decisions.md`. Reads are pure (F-17);
-health writes nothing on read.
+Service Desk runbook for the Virtual Office engine. Evidence: `agency.js`, `server.js`,
+`office-checks.js`, `service-drift.js`, `docs/agency-decisions.md` (D9).
 
-## 1. Auth and base URL
+## 1. Daily health checklist (endpoints)
 
-- Base URL: `http://127.0.0.1:${PORT}` (default PORT 9012; `process.env.PORT`).
-- Every `/api/*` request needs `X-Agency-Token: owner.$(cat <OWNER_SECRET_FILE>)`.
-- Never print, store or paste the owner secret.
+Read-only; reads never write (F-17). Run in order each local day.
 
-## 2. Health — `GET /api/agency/health`
+1. `GET /api/agency/health` — provider `{ ok, quotaExhausted, error? }`; `stuckSubagents` /
+   `stuckCount`; `models` (router exhaustion/cooldown); `queue.pending` (parked ticks);
+   `autonomy { enabled, stopped, lastTickAt, stepsToday, queuedStepsToday }`.
+2. `GET /api/agency/metrics?projectId=<id>` — SLA fields (see §3). Unknown id →
+   `404 project_not_found`; no id keeps the default active project (P6).
+3. `GET /api/agency/workload` — `{ roster: [...] }`: loadHours, freeHours, utilization,
+   tokenToday, tokenCapacity, tokenUtilization, tokenExhausted, tokenDay, tokenStale,
+   status, activeTaskId, activeTaskTitle, sessionStatus.
+4. `GET /api/agency/savings` — rtk + caveman token savings (`tokenSavings.collect`).
+5. `GET /api/agency/checks` — last office check sweep: phase, checks, passed, failed, red[].
+6. `GET /api/agency/standup` — read-only review of blockers. Record via
+   `POST /api/agency/standup` only.
 
-```bash
-curl -s -H "X-Agency-Token: owner.$(cat <OWNER_SECRET_FILE>)" \
-  http://127.0.0.1:9012/api/agency/health
-```
+## 2. Service health checks
 
-Returns `provider {ok, quotaExhausted, error?}`, `stuckSubagents[] {id,title,agent,parent}`,
-`stuckCount`, `models` (router status), `queue {pending}`, `autonomy {enabled,stopped,lastTickAt,stepsToday,queuedStepsToday}`.
+- Provider probe (`detectProviderHealth`): `ok: false` + `quotaExhausted: true` = quota
+  refusal, not a crash; work queues and resumes. `error` = inspect probe session.
+- Stuck subagents (`stuckSubagents`): orphaned child sessions whose parent failed or
+  was interrupted. Recovery runs on the autonomy path (`recoverStuckAutopilot`,
+  `reapStaleGoalRuns`); do not poll-reap.
+- Model router (`router.status()`): exhaustion/cooldown per model key.
+- Queue debt (`workQueue.pending()`): ticks parked because no provider could serve.
+  A served tick pays the debt when the provider recovers. Run `tools/queue_check.js`.
+- Autonomy: `enabled`, `stopped` (kill file), `lastTickAt`, `stepsToday`,
+  `queuedStepsToday`; daily cap `maxStepsPerDay`, hourly cap `maxTicksPerHour`.
+- Service drift (`service-drift.status()`): clean / moved / stale / unknown. `stale`
+  = serving code changed since boot → restart needed (owner-approved).
+- Office checks (`office-checks.status()`): sweep every 15 min (`SWEEP_INTERVAL_MS`),
+  120 s per harness (`CHECK_TIMEOUT_MS`). A red check = fix the guarded code, never
+  the check.
 
-Meaning:
-- `provider.ok: false` + `quotaExhausted: true` = quota refusal, not a crash; work queues and resumes.
-- `provider.ok: false` + `error` = probe session problem; inspect probe.
-- `stuckCount > 0` = orphaned child sessions whose parent failed/interrupted.
-- `queue.pending > 0` = ticks parked because no provider could serve.
-- `autonomy.stopped: true` = kill switch set; office paused.
+## 3. SLA threshold table (watch / action)
 
-## 3. Metrics — `GET /api/agency/metrics?projectId=<id>`
+| Metric (source) | Watch | Action |
+|---|---|---|
+| `health.stuckCount` | > 0 | Record; autonomy recovers; raise decision only if scope/budget/risk changes |
+| `health.queue.pending` | > 0 | Check `health.provider`; served tick pays debt; run `queue_check.js`; no restart |
+| `health.provider.ok` | false | Quota: wait for reset, work queues. Error: inspect probe session. Notify owner if prolonged |
+| `metrics.currentSprint.blockedTasks` | > 0 | See blocked-reason triage (§4.1) |
+| `metrics.sla.compliance` | < 1 | Review overdue tasks; execution fix ours; date changes strategic |
+| `metrics.defects.rate` | rising | Review defect tasks; execution fix ours |
+| `metrics.utilization.overAllocated[]` | non-empty | Rebalance to free same-role agent |
+| `metrics.tokens.exhausted[]` | non-empty | Confirm `tokenDay` == today; if `tokenStale` re-collect; role waits for next local day |
+| `workload[].tokenExhausted` | true | Same as above (default 4,000,000 tokens/role/day; `orchestrator_lead` uncapped) |
+| `service-drift.state` | stale | Commit + owner-approved restart; never restart unilaterally |
+| `office-checks` red | any | Fix guarded code, never the check |
 
-```bash
-curl -s -H "X-Agency-Token: owner.$(cat <OWNER_SECRET_FILE>)" \
-  "http://127.0.0.1:9012/api/agency/metrics?projectId=<PROJECT_ID>"
-```
+## 4. Routine operator steps
 
-No `projectId` keeps the default active project; unknown id returns `404 project_not_found` (P6).
+### 4.1 Blocked-task triage (blockedReason)
+- `role token budget exhausted: <role> used X of Y` — daily cap hit; waits for next
+  local day or fresh collection. Do not bypass; raise decision if more genuinely needed.
+- `no capacity: <agent> has Nh free, needs Mh` — rebalance to a free same-role agent.
+- `awaiting <gate label>` — gate wait (§5).
 
-Key fields:
-- `currentSprint`: doneTasks/openTasks/blockedTasks/inProgressTasks/defectTasks/daysRemaining.
-- `throughput`: {completed, open}.
-- `sla`: {completedOnTime, completedTotal, compliance}. compliance = on-time / total (1.0 if none).
-- `utilization`: {totalCapacityHours, totalLoadHours, percent, overAllocated[]}.
-- `tokens`: {roleBudget, byRole[], exhausted[]}.
-- `defects`: {count, rate}.
-- `leadTime`: {avgHours, samples} (hours from startedAt to completedAt).
-- `escalations`: {open, byLevel}.
-- `velocity[]`: {sprintId, committedPoints, completedPoints, defects, defectRate}.
+### 4.2 Daily routine
+1. Run §1 checklist; record verdicts in the activity journal.
+2. If `office-checks` red, fix the guarded code and re-run the sweep.
+3. If `service-drift` stale, commit pending work and request owner-approved restart.
+4. Rebalance over-allocated roles; review defect tasks.
+5. Record daily savings (`GET /api/agency/savings`).
 
-## 4. Workload — `GET /api/agency/workload`
+## 5. Escalation (strategic only)
 
-```bash
-curl -s -H "X-Agency-Token: owner.$(cat <OWNER_SECRET_FILE>)" \
-  http://127.0.0.1:9012/api/agency/workload
-```
+`DECISION_POLICY.strategic`: scope/acceptance changes, sprint content/priority, budget
+spend or moves, accepting a known defect/risk to hit a date, approaches with different
+business outcomes, or anything changing what the client receives, when, or at what cost.
 
-Returns `{roster[]}`: loadHours, freeHours, utilization, tokenToday, tokenCapacity,
-tokenUtilization, tokenExhausted, tokenDay, tokenStale, status, activeTaskId, activeTaskTitle.
+- Strategic: `POST /api/client/decision`; office delivers to owner channel; owner
+  answers via `POST /api/client/decision/answer` or console.
+- Operational status only: `POST /api/client/notify` with `{ "text": "..." }` (max
+  4000 chars). Not a decision; must not be used for approval.
+- Approvals: only an agent caller with `approve` scope may call
+  `POST /api/agency/approve { taskId, gate }`. Service Desk does not approve.
+  Escalation ladder: Product Owner (L1) → Orchestrator (L2) → Client (L3);
+  `BLOCK_ESCALATION_MS` defaults to 24 h.
+- Execution-level decisions are made here and recorded in the activity journal.
 
-## 5. Checks — `GET /api/agency/checks`
+## 6. Rollback and restart
 
-```bash
-curl -s -H "X-Agency-Token: owner.$(cat <OWNER_SECRET_FILE>)" \
-  http://127.0.0.1:9012/api/agency/checks
-```
+- Never restart OpenCode unilaterally: it aborts every running subagent and drops
+  in-flight work. A stuck autopilot session is recoverable by interrupting, not
+  restarting. A restart is only with owner awareness, recorded as an execution
+  decision; notify owner before and after.
+- Do not edit anything under `state/` while the server runs; the server owns it in
+  memory. Use the API.
+- Code changes committed locally before the task leaves `in_progress`; a `code`
+  deliverable carries the commit SHA in `deliverable.ref`. Never push, open a PR,
+  or tag without owner go-ahead.
+- Recoverability outranks features: if a state file is corrupt, restore from the
+  last known-good backup and let `migrateLegacyState()` repair it. `save()` returns
+  false on failure; the API exposes `internal_error` (500), never a partial write.
 
-Returns phase, checks, passed, failed, verdict, red[], at, ms. Phase in
-{not run, sweeping, swept, cut short}. `failed > 0` with red rows = broken.
+## Re-verification 2026-12-12
 
-## 6. Signal meanings
-
-- Utilization: loadHours / capacityHours. `overAllocated[]` lists roles with load > capacity. Healthy = empty.
-- SLA compliance: share of finished tasks completed on time (`completedAt <= dueAt`, or no dueAt). < 1.0 = a finished task missed its date.
-- Lead time: mean hours startedAt→completedAt over finished tasks with both timestamps. `samples` counts them; 0 with finished tasks = measure blind.
-- Backlog: `backlog_waiting_for_capacity` in tick state; tasks waiting for a free role. Check `metrics.utilization.overAllocated` and `workload`.
-- Token budget: 4,000,000 tokens/role/day (orchestrator_lead uncapped). Exhausted role blocks assignment until next local day.
-
-## 7. Escalation / response
-
-1. Provider down: wait for reset; queue drains on recovery. Do not restart OpenCode.
-2. Stuck subagents: health read writes nothing; recovery runs on autonomy path. If persistent, record and raise a decision only if scope/budget/risk changes.
-3. Blocked task `role token budget exhausted`: wait for next local day or reassign to a free same-role agent via `POST /api/agency/assign`.
-4. Blocked task `no capacity`: rebalance to a free same-role agent.
-5. Gate wait (`awaiting <gate>`): only an `approve`-scoped caller may `POST /api/agency/approve {taskId, gate}`. Service Desk does not approve. Ladder: Product Owner → Orchestrator → Client (`BLOCK_ESCALATION_MS` default 24h).
-6. Over-allocation / rising defects / compliance < 1: rebalance tasks; review defect tasks. Execution fixes ours; scope/date changes strategic.
-7. Strategic changes (scope, budget, risk, dates, client-visible): `POST /api/client/decision`. Operational status only: `POST /api/client/notify {"text":"..."}` (max 4000 chars).
-8. Never edit `state/` while server runs; use the API. Never restart without owner awareness.
-
-## 8. Daily checks
-
-1. `GET /api/agency/health` — provider ok, stuckCount 0, queue pending low, autonomy enabled and not stopped.
-2. `GET /api/agency/metrics` — blockedTasks, defects.rate, sla.compliance, utilization.percent, tokens.exhausted.
-3. `GET /api/agency/workload` — no tokenStale, no unexplained tokenExhausted, capacity not over-committed.
-4. `GET /api/agency/checks` — sweep verdict; if red, fix guarded code, never the check.
-5. `GET /api/agency/standup` (read only) — review blockers. Record only via `POST /api/agency/standup`.
+Runbook re-checked against `office-checks.js`, `service-drift.js`, `server.js` health
+and metrics routes, `agency.js` metrics(): no drift found.
