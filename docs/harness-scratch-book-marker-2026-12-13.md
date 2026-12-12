@@ -34,7 +34,7 @@ behind kept pointing at `/tmp/agency-live-payload-scope`. The next run of the
 same harness found that dead instance's directory in the live list and refused
 to use it — the harness failed against a book nobody was keeping. The
 defect had been live since the sweep of 2026-12-12, which recorded the same
-harness as red for the same reason.
+harness as red (`22 passed, 1 failed`).
 
 ## The fix
 
