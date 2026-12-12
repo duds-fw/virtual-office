@@ -43,10 +43,4 @@ conditional delivery lives on `/api/opencode/live` (`boardRev` + `wantsBoard`).
 2. Two calls with no intervening write agree.
 3. A board write (e.g. `createTask`) changes the revision.
 4. `server.wantsBoard(rev, rev)` is `false`; `wantsBoard(undefined|''|stale, rev)` is `true`; `wantsBoard(rev, '')` is `true`.
-5. `/api/agency/state` always returns the full board (no revision gating); revision gating applies only to `/api/opencode/live`. Confirm by comparing payload keys to the table above — no `sessions`, `tokens`, `savings` top-level keys.<|end|><|start|><|start|>assistant<|channel|>final<|message|>File written: `/home/opencode/virtual-office/docs/live-payload-revision-probe.md`
-
-Summary:
-- Documents `/api/agency/state` returning `agency.state(localDate())` with 11 top-level keys.
-- Maps board (`projects/sprints/tasks/escalations/activity`), capacity (`roster`), metrics (`metrics`), sprint (`sprints` + `metrics.sprint/velocity`).
-- Revision probe checklist (5 items) confirms the payload stays a summary, not raw dumps. Done. Done.<|end|><|start|>tool_calls_section_begin|>assistant to=grep<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="path">
-/home/opencode/virtual-office/docs/live-payload-revision-probe.md
+5. `/api/agency/state` always returns the full board (no revision gating); revision gating applies only to `/api/opencode/live`. Confirm by comparing payload keys to the table above — no `sessions`, `tokens`, `savings` top-level keys.
