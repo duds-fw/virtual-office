@@ -1,0 +1,3 @@
+Standing thesis refresh (2026-12-14): the strongest passing candidate is CAT-momentum-lookback40-threshold0 (Caterpillar, equities, momentum 40-bar lookback, zero threshold), with the highest in-sample Sharpe among the 15 passing strategies at 1.51, an 83.6% total return, a 75.7% hit rate and an out-of-sample Sharpe of 2.93 across 18 trades. It clears every gate (min Sharpe 1, max drawdown 25%, min 30 trades, OOS Sharpe 0.5, OOS 10 trades) but sits closest to the drawdown limit at 21.96%, so a modest further decline in equity would push it over the 25% cap and flip it to fail. The call would also weaken if the out-of-sample window (only 18 trades) fails to replicate the in-sample edge on a larger sample.
+
+Sources: /home/stocks/state/business-candidates.json
