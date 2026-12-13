@@ -172,6 +172,14 @@ function writeTreeStubs(dir) {
   const mmx = path.join(dir, 'mmx');
   fs.writeFileSync(mmx, '#!/bin/sh\nprintf \'{"model_remains":[]}\n\'\nexit 0\n');
   fs.chmodSync(mmx, 0o755);
+  // F-19: office drops to nobody when root; stubs/data must be accessible.
+  fs.chmodSync(dir, 0o777);
+  fs.chmodSync(sessionsDir, 0o777);
+  fs.chmodSync(childrenDir, 0o777);
+  for (const f of fs.readdirSync(sessionsDir)) fs.chmodSync(path.join(sessionsDir, f), 0o666);
+  for (const f of fs.readdirSync(childrenDir)) fs.chmodSync(path.join(childrenDir, f), 0o666);
+  fs.chmodSync(calls, 0o666);
+  fs.chmodSync(path.join(dir, 'window.json'), 0o666);
   return { opencode, mmx, calls, dir, sessionsDir, childrenDir, window: path.join(dir, 'window.json') };
 }
 

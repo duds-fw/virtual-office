@@ -168,6 +168,13 @@ function writeStubs() {
   ]));
 
   fs.writeFileSync(CALL_LOG, '');
+  // F-19: the office drops to nobody when root, so stub bins and their
+  // data/log files must be accessible to uid 65534.
+  fs.chmodSync(STUBS, 0o777);
+  fs.chmodSync(opencode, 0o755);
+  fs.chmodSync(mmx, 0o755);
+  fs.chmodSync(SESSIONS_FILE, 0o666);
+  fs.chmodSync(CALL_LOG, 0o666);
   return { opencode, mmx };
 }
 

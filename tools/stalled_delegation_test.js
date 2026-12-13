@@ -136,6 +136,15 @@ function writeStubs(dir) {
     '',
   ].join('\n'));
   fs.chmodSync(opencode, 0o755);
+  // F-19: office drops to nobody when root; stubs/data must be accessible.
+  fs.chmodSync(dir, 0o777);
+  fs.chmodSync(sessionsDir, 0o777);
+  fs.chmodSync(childrenDir, 0o777);
+  for (const f of fs.readdirSync(sessionsDir)) fs.chmodSync(path.join(sessionsDir, f), 0o666);
+  for (const f of fs.readdirSync(childrenDir)) fs.chmodSync(path.join(childrenDir, f), 0o666);
+  fs.chmodSync(calls, 0o666);
+  fs.chmodSync(interrupts, 0o666);
+  fs.chmodSync(window, 0o666);
   return { opencode, calls, interrupts, window, sessionsDir, childrenDir };
 }
 
