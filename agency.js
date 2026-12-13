@@ -1559,7 +1559,9 @@ function recordHandoff(projectId, patch) {
  * A project starts at `registered`. The stage machine lives in
  * project-pipeline.js; this function only creates the record.
  */
-function createProject({ name, goal, client, budgetHours, dueAt, handoff }) {
+function createProject(input, callerArg = null) {
+  const { name, goal, client, budgetHours, dueAt, handoff, caller: callerFromInput } = input || {};
+  const caller = callerArg || callerFromInput || null;
   const d = load();
   const p = {
     id: 'proj_' + Math.random().toString(36).slice(2, 8),
@@ -1583,7 +1585,8 @@ function createProject({ name, goal, client, budgetHours, dueAt, handoff }) {
     // The interoffice record of a request this office hands to its partner.
     // Absent on every project the office delivers itself.
     handoff: null,
-  };
+    createdBy: caller && (caller.id || typeof caller === 'string') ? (typeof caller === 'string' ? caller : caller.id) : null,
+   };
   if (handoff && typeof handoff === 'object') {
     const to = typeof handoff.to === 'string' ? handoff.to.trim() : '';
     if (!HANDOFF_OFFICES.includes(to)) {

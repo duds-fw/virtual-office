@@ -384,9 +384,9 @@ console.log('--- escalation ladder ---');
     // F-14: project, sprint and role must exist and belong together.
     const otherProject = agency.createProject({ name: 'Validation project' });
     // P1: a sprint may only be opened for a project that is already plannable.
-    agency.transitionProject(otherProject.id, 'triaged', { actingRole: 'orchestrator_lead' });
+    agency.transitionProject(otherProject.id, 'triaged', { actingRole: 'product_owner_product_manager' });
     agency.setAcceptanceCriteria(otherProject.id, [{ id: 'c1', text: 'The GET /api/agency/projects endpoint returns a JSON array of projects.' }]);
-    agency.transitionProject(otherProject.id, 'planning', { actingRole: 'orchestrator_lead' });
+    agency.transitionProject(otherProject.id, 'planning', { actingRole: 'product_owner_product_manager' });
     const otherSprint = agency.createSprint({ projectId: otherProject.id, name: 'Validation sprint' });
     const mainProject = agency.state().projects.find((p) => p.id !== otherProject.id);
     const cross = agency.createTask({ title: 'Cross-project task', projectId: mainProject.id, sprintId: otherSprint.id, phase: 'Development', role: 'software_engineer', estimateHours: 4 });

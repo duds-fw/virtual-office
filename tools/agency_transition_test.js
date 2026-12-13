@@ -103,15 +103,15 @@ const EVIDENCE = 'Evidence: release v1.2.3 is published and the API test suite p
 function toDelivering(name, criteria) {
   const p = rec(agency.createProject({ name }));
   must(p && p.id, 'the project must be created');
-  const triaged = agency.transitionProject(p.id, 'triaged', { actingRole: ORCH });
+  const triaged = agency.transitionProject(p.id, 'triaged', { actingRole: PO });
   must(triaged.ok === true, `registered -> triaged must be allowed: ${JSON.stringify(triaged.errors)}`);
   const list = (criteria || [CRIT_A]).map((c, i) =>
     typeof c === 'string' ? { id: `c${i + 1}`, text: c } : c);
   const set = agency.setAcceptanceCriteria(p.id, list);
   must(set.ok === true, `a falsifiable checklist must be accepted: ${JSON.stringify(set.errors)}`);
-  const planning = agency.transitionProject(p.id, 'planning', { actingRole: ORCH });
+  const planning = agency.transitionProject(p.id, 'planning', { actingRole: PO });
   must(planning.ok === true, `triaged -> planning must be allowed: ${JSON.stringify(planning.errors)}`);
-  const delivering = agency.transitionProject(p.id, 'delivering', { actingRole: ORCH });
+  const delivering = agency.transitionProject(p.id, 'delivering', { actingRole: PO });
   must(delivering.ok === true, `planning -> delivering must be allowed: ${JSON.stringify(delivering.errors)}`);
   return p;
 }
@@ -165,7 +165,7 @@ console.log('--- P1: a project in registered/triaged has no active sprint ---');
   check('P1 the legacy active sprint is in place',
     !!legacy && legacy.status === 'active', JSON.stringify(legacy));
 
-  const blocked = agency.transitionProject(p.id, 'triaged', { actingRole: ORCH });
+  const blocked = agency.transitionProject(p.id, 'triaged', { actingRole: PO });
   check('P1 a registered project with an active sprint cannot advance',
     blocked.ok === false && blocked.reason === 'illegal_project_transition',
     JSON.stringify(blocked.errors));
@@ -178,7 +178,7 @@ console.log('--- P1: a project in registered/triaged has no active sprint ---');
   check('P1 the legacy sprint can be closed',
     closed.ok === true && closed.sprint.status === 'completed'
       && closed.sprint.closedReason === 'P1 regression', JSON.stringify(closed.errors));
-  const advanced = agency.transitionProject(p.id, 'triaged', { actingRole: ORCH });
+  const advanced = agency.transitionProject(p.id, 'triaged', { actingRole: PO });
   check('P1 the project advances once its sprint is closed',
     advanced.ok === true && advanced.project.status === 'triaged', JSON.stringify(advanced.errors));
 }
@@ -192,11 +192,11 @@ console.log('--- P1: closing a sprint ends it and is not repeatable ---');
   // A sprint may only be opened once the project is plannable.
   const p = rec(agency.createProject({ name: 'P1 closable sprint' }));
   must(p && p.id, 'the project must be created');
-  const triaged = agency.transitionProject(p.id, 'triaged', { actingRole: ORCH });
+  const triaged = agency.transitionProject(p.id, 'triaged', { actingRole: PO });
   must(triaged.ok === true, `registered -> triaged must be allowed: ${JSON.stringify(triaged.errors)}`);
   const set = agency.setAcceptanceCriteria(p.id, [{ id: 'c1', text: CRIT_A }]);
   must(set.ok === true, `a falsifiable checklist must be accepted: ${JSON.stringify(set.errors)}`);
-  const planning = agency.transitionProject(p.id, 'planning', { actingRole: ORCH });
+  const planning = agency.transitionProject(p.id, 'planning', { actingRole: PO });
   must(planning.ok === true, `triaged -> planning must be allowed: ${JSON.stringify(planning.errors)}`);
   const sprint = rec(agency.createSprint({ projectId: p.id, name: 'Closable sprint' }));
   must(sprint && sprint.id, 'the sprint must be created');
@@ -214,11 +214,11 @@ console.log('--- P2: a project leaves triaged only with a falsifiable checklist 
 {
   const p = rec(agency.createProject({ name: 'P2 checklist' }));
   must(p && p.id, 'the project must be created');
-  const triaged = agency.transitionProject(p.id, 'triaged', { actingRole: ORCH });
+  const triaged = agency.transitionProject(p.id, 'triaged', { actingRole: PO });
   check('P2 a project may be triaged', triaged.ok === true && triaged.project.status === 'triaged',
     JSON.stringify(triaged.errors));
 
-  const empty = agency.transitionProject(p.id, 'planning', { actingRole: ORCH });
+  const empty = agency.transitionProject(p.id, 'planning', { actingRole: PO });
   check('P2 a project cannot leave triaged with an empty checklist',
     empty.ok === false && empty.reason === 'no_acceptance_criteria', JSON.stringify(empty.errors));
 
@@ -234,7 +234,7 @@ console.log('--- P2: a project leaves triaged only with a falsifiable checklist 
     good.ok === true && agency.projectDetail(p.id).project.acceptanceCriteria.length === 1,
     JSON.stringify(good.errors));
 
-  const planning = agency.transitionProject(p.id, 'planning', { actingRole: ORCH });
+  const planning = agency.transitionProject(p.id, 'planning', { actingRole: PO });
   check('P2 a project leaves triaged once the checklist is falsifiable',
     planning.ok === true && planning.project.status === 'planning', JSON.stringify(planning.errors));
 }
@@ -668,7 +668,7 @@ console.log('--- P9: the Orchestrator owns the timeline and may not bypass the s
   const p = rec(agency.createProject({ name: 'P9 orchestrator sequencing' }));
   must(p && p.id, 'the project must be created');
 
-  const skip = agency.transitionProject(p.id, 'delivering', { actingRole: ORCH });
+  const skip = agency.transitionProject(p.id, 'delivering', { actingRole: PO });
   check('P9 the Orchestrator may not skip a stage',
     skip.ok === false && skip.reason === 'illegal_project_transition', JSON.stringify(skip.errors));
   check('P9 the refused move leaves the project in registered',

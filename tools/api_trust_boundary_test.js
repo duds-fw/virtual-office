@@ -32,6 +32,7 @@ const { prepareState } = require('./test-state');
 const STATE = prepareState('/tmp/agency-api-trust-boundary');
 
 const agency = require(path.join(__dirname, '..', 'agency.js'));
+const office = require(path.join(__dirname, '..', 'server.js'));
 
 // The Product Owner: one of the roles that may write an acceptance checklist.
 const PO = { id: 'po', kind: 'agent', matrixRole: 'product_owner_product_manager', name: 'Product Owner', scopes: ['board', 'approve'] };
@@ -208,5 +209,29 @@ console.log('--- an internal attribution is read only from the office\'s own cal
     !agency.listDecisions().some((d) => d.question === 'A forged internal source'));
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail === 0 ? 0 : 1);
+(async () => {
+  office.initCredentialStore();
+  await new Promise((resolve) => office.server.listen(0, '127.0.0.1', resolve));
+  const BASE = `http://127.0.0.1:${office.server.address().port}`;
+  const OWNER_TOKEN = `owner.${fs.readFileSync(path.join(STATE, 'owner.secret'), 'utf8').trim()}`;
+  function hdr() { return { 'X-Agency-Token': OWNER_TOKEN, 'Content-Type': 'application/json' }; }
+
+  console.log('--- SEC-07: a stage move by a non-owner is refused over HTTP ---');
+  const p = agency.createProject({ name: 'HTTP stage owner', goal: 'prove', budgetHours: 20 });
+  agency.transitionProject(p.id, 'triaged', { actingRole: 'product_owner_product_manager' });
+  agency.setAcceptanceCriteria(p.id, [{ id: 'c1', text: 'The endpoint returns status code 204', met: false, metBy: [] }]);
+
+  const before = agency.projectDetail(p.id).project.status;
+  const res = await fetch(`${BASE}/api/agency/project/${p.id}/plan`, { method: 'POST', headers: hdr(), body: JSON.stringify({}) });
+  let json = null;
+  try { json = await res.json(); } catch (_) { json = null; }
+  check('the plan route refuses a non-owner stage move',
+    res.status === 400 && json && json.error && json.error.code === 'role_not_authorised',
+    JSON.stringify(json));
+  check('the HTTP refusal leaves the stage untouched',
+    agency.projectDetail(p.id).project.status === before,
+    agency.projectDetail(p.id).project.status);
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail === 0 ? 0 : 1);
+})();

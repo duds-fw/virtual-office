@@ -495,6 +495,33 @@ console.log('--- the seeded project on the runtime path ---');
     move.ok === true, JSON.stringify(move && { reason: move.reason, errors: move.errors }));
 }
 
+console.log('--- SEC-07: stage ownership for the first three transitions ---');
+{
+  const p = agency.createProject({ name: 'SEC-07 owner test', goal: 'Prove stage ownership', budgetHours: 20 });
+  const r1 = agency.transitionProject(p.id, 'triaged', { actingRole: SE });
+  check('a non-owner is refused registered -> triaged',
+    r1.ok === false && r1.reason === 'role_not_authorised', JSON.stringify(r1));
+  check('the refused transition leaves the stage alone',
+    agency.projectDetail(p.id).project.status === 'registered');
+
+  agency.transitionProject(p.id, 'triaged', { actingRole: PO });
+  agency.setAcceptanceCriteria(p.id, [{ id: 'c1', text: 'The endpoint returns status code 204', met: false, metBy: [] }]);
+
+  const r2 = agency.transitionProject(p.id, 'planning', { actingRole: SE });
+  check('a non-owner is refused triaged -> planning',
+    r2.ok === false && r2.reason === 'role_not_authorised', JSON.stringify(r2));
+  check('the refused transition leaves the stage alone',
+    agency.projectDetail(p.id).project.status === 'triaged');
+
+  agency.transitionProject(p.id, 'planning', { actingRole: PO });
+
+  const r3 = agency.transitionProject(p.id, 'delivering', { actingRole: SE });
+  check('a non-owner is refused planning -> delivering',
+    r3.ok === false && r3.reason === 'role_not_authorised', JSON.stringify(r3));
+  check('the refused transition leaves the stage alone',
+    agency.projectDetail(p.id).project.status === 'planning');
+}
+
 // ------------------------------------------------------------------- report
 
 console.log(`\n${pass} passed, ${fail} failed`);

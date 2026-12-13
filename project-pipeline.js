@@ -357,6 +357,16 @@ function canTransition(from, to, ctx = {}) {
   const project = ctx.project || {};
   const actingRole = ctx.actingRole || null;
 
+  // Stage ownership (SEC-07): the first three pipeline moves may only be made
+  // by the RACI accountable role for the stage being entered.
+  if ((from === 'registered' && to === 'triaged') ||
+      (from === 'triaged' && to === 'planning') ||
+      (from === 'planning' && to === 'delivering')) {
+    if (actingRole !== 'product_owner_product_manager') {
+      return { ok: false, reason: 'role_not_authorised', errors: [`${actingRole || 'unknown role'} may not move a project to ${to}`] };
+    }
+  }
+
   // Leaving triage requires a usable checklist (P2).
   if (from === 'triaged' && to === 'planning') {
     const v = validateChecklist(ctx.criteria);

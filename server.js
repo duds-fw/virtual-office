@@ -4116,7 +4116,7 @@ async function handleRequest(req, res) {
       if (!name || !goal) {
         return sendError(res, 400, 'invalid_request', 'name and goal are required');
       }
-      const project = agency.createProject({ ...body, name, goal });
+      const project = agency.createProject({ ...body, name, goal }, req.agencyCaller);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: true, project }));
     } catch (e) {

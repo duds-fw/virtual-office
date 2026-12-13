@@ -83,13 +83,13 @@ const CALLER = {
 function project(name) {
   const p = agency.createProject({ name, goal: 'Prove the acceptance authority', budgetHours: 40 });
   if (!p || !p.id) throw new Error(`the project "${name}" must be created`);
-  const triaged = agency.transitionProject(p.id, 'triaged', { actingRole: ORCH });
+  const triaged = agency.transitionProject(p.id, 'triaged', { actingRole: PO });
   if (!triaged.ok) throw new Error(`registered -> triaged: ${JSON.stringify(triaged.errors)}`);
   const checklist = agency.setAcceptanceCriteria(p.id, [{ id: 'c1', text: CRIT }]);
   if (!checklist.ok) throw new Error(`the checklist: ${JSON.stringify(checklist.errors)}`);
-  const planning = agency.transitionProject(p.id, 'planning', { actingRole: ORCH });
+  const planning = agency.transitionProject(p.id, 'planning', { actingRole: PO });
   if (!planning.ok) throw new Error(`triaged -> planning: ${JSON.stringify(planning.errors)}`);
-  const delivering = agency.transitionProject(p.id, 'delivering', { actingRole: ORCH });
+  const delivering = agency.transitionProject(p.id, 'delivering', { actingRole: PO });
   if (!delivering.ok) throw new Error(`planning -> delivering: ${JSON.stringify(delivering.errors)}`);
   return p;
 }
