@@ -214,3 +214,24 @@ Ordered by what a reader of the console is misled about first. Every row is a co
 7. **CSS gaps** (`public/app.css`): add `.fd-row-sub.is-danger` (G5) and widen `.fd-agent-icon` (or give the workload row's icon its own class) (G6); add `.fd-board-lane`, `.fd-lane-name` and the scroll-snap rule for the lanes.
 
 No browser was driven for this check, so none of it is a visual finding. UI changes are verified through the Playwright MCP server against `tools/ui_screens.js` + `tools/ui_verify.js` (desktop 1440 × 900, phone 390 × 844). Empty/malformed/stale states are rendered with a stubbed payload and read from the real DOM.
+
+---
+
+## 7. As-built re-check 2026-12-13 (second pass)
+
+The board was re-seeded and this design was re-checked against the console as it stands at `d88a915`. The public surface is unchanged since the as-built check above: `public/app.js`, `public/app.css`, `public/model.js` and `public/index.html` are byte-identical, so every pointer in §5 resolves to the same line and none of the findings moved. No correction to a line number was needed this pass — the citations in §5 were re-opened and each one lands on the code it names.
+
+What was re-read and re-confirmed, with the pointer opened this pass:
+
+- Panel order and single poll: `screenOrganization` (`public/app.js:1429`), `renderBoard` (`:1195`), `renderWorkload` (`:1295`); `/api/opencode/live` (`:343`) and `/api/agency/vocabulary` (`:293`); no fetch of `/api/agency/state`, `/api/agency/workload` or `/api/agency/metrics` and no write to `state/`.
+- Board freshness and order: `staleNote()` and its 21 s threshold (`:1184`); `boardStatusRank` (`:1168`) ranking working, ready, review, blocked, then the rest.
+- Task card and closed toggle: the card (`:1228`-`:1258`); the single `Closed tasks (N)` toggle holding both done and cancelled (`:1267`); the "No open tasks on the board." copy (`:1284`).
+- Workload rows and total: grouping and sorting (`:1316`-`:1367`); head total `L h of C h (P%)` (`:1371`); the committed cell printing `pctLabel(pct(load / cap))` — the ratio clamped, so 120 % reads 100 % (`:1340`-`:1341`); the identity line `title || matrixRole · status` (`:1349`); the token dot `title=`-only (`:1352`); `capacityTone()` painting `ratio > 0.95` red (`:1151`).
+- Live region and model: `#fdContent` carrying `aria-live="polite"` (`public/index.html:86`); the model publishing `tasksOpen` per agent (`public/model.js:342`) and not publishing `freeHours` (`public/model.js:396`-`:409`).
+- CSS: no `.fd-board-lane`, `.fd-lane-name` or scroll-snap rule; no `.fd-row-sub.is-danger` rule; `.fd-agent-icon` still scoped to `.fd-agent` (`public/app.css:377`).
+
+What is unchanged: the six-lane track is still not built (one flat list ranked by status); the printed percentage is still clamped; the free-hours and open-work cells are still absent; the token dot is still `title=`-only; and G1–G6 stand exactly as §5 and the table above record them. The console still does not render a `done` lane plus a separate `Cancelled (N)` disclosure — one `Closed tasks (N)` toggle still holds both.
+
+One additional observation, not new drift: the card's actual DOM order in `public/app.js:1249`-`:1258` is phase chip → `.fd-row-main` → chips → status pill, whereas §1.1 writes the status pill before the chips. Cosmetic only; no accessible-name or focus consequence. Recorded here rather than silently corrected, so the implementer is not surprised.
+
+No browser was driven for this pass — no playwright MCP server is reachable, so the as-built check is code-level only. A UI change is verified through the Playwright MCP server, and there is no UI change to verify in this pass.
