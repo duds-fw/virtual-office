@@ -121,11 +121,11 @@ must(SEED_TASK_IDS.length > 0, 'the office must have its own backlog');
 function toPlanning(opts, criteria) {
   const p = rec(agency.createProject(opts));
   must(p && p.id, `the project "${opts.name}" must be created`);
-  const triaged = agency.transitionProject(p.id, 'triaged', { actingRole: ORCH });
+  const triaged = agency.transitionProject(p.id, 'triaged', { actingRole: PO });
   must(triaged.ok === true, `${opts.name} must be triaged: ${JSON.stringify(triaged.errors)}`);
   const set = agency.setAcceptanceCriteria(p.id, criteria);
   must(set.ok === true, `${opts.name} must get a falsifiable checklist: ${JSON.stringify(set.errors)}`);
-  const planning = agency.transitionProject(p.id, 'planning', { actingRole: ORCH });
+  const planning = agency.transitionProject(p.id, 'planning', { actingRole: PO });
   must(planning.ok === true, `${opts.name} must reach planning: ${JSON.stringify(planning.errors)}`);
   return p;
 }
@@ -473,7 +473,7 @@ console.log('--- a write in project A does not disturb project B ---');
     agency.state().tasks.filter((t) => B_TASK_IDS.includes(t.id)).every((t) => t.status !== 'done'),
     JSON.stringify(idsOf(tasksOf(B.id))));
 
-  const delivering = agency.transitionProject(A.id, 'delivering', { actingRole: ORCH });
+  const delivering = agency.transitionProject(A.id, 'delivering', { actingRole: PO });
   must(delivering.ok === true, `project A must reach delivering: ${JSON.stringify(delivering.errors)}`);
   check('isolation: a stage move on project A does not move project B\'s stage machine',
     listEntry(B.id).status === 'planning' && agency.projectDetail(B.id).project.status === 'planning' &&
