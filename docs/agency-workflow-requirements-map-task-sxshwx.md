@@ -164,6 +164,11 @@ gate approvable, at least one acceptor, and no duplicate matrix role.
 
 ## 7. Project pipeline routes (server.js)
 
+Served `/api/*` routes: 66 total — 52 in `server.js` (45 literal paths, 7
+pattern routes) and 14 in `ecosystem-routes.js` (10 literal paths, 4 pattern
+routes). Counted the way `tools/sop-consistency-check.js` counts them
+(`pathname ===` literals plus `pathname.match(...)` patterns, both files).
+
 `POST /api/agency/project` (create, registered); `GET /api/agency/project/:id`;
 `GET /api/agency/projects`; `GET /api/agency/timeline`;
 `POST /api/agency/project/:id/triage` (`server.js:4248`);
@@ -185,14 +190,14 @@ For each item in §§1–6, the file and symbol it was checked against:
 | §4 approval gates | `agency.js` `GATES` (142), `approveGate` (2884); `project-pipeline.js` `ACCEPTOR_ROLES` (58), `isAcceptorAuthorised` (194), `acceptanceRefusal` (239); `agency.js` `ACCEPTOR_ROLES` (182), `isAcceptor` (2537) |
 | §5 RACI + role map | `agency.js` `CAPABILITIES` (274), `buildRoster` (327), `ROSTER` (400), `validateRoster` (366), `ROLE_TOKEN_BUDGET` (202), `UNLIMITED_TOKEN_ROLES` (230) |
 | §6 invariants P1–P9 | `project-pipeline.js` `checkNoActiveSprintBeforePlanning` (320), `closeProjectSprints` (agency.js 2163), `isFalsifiableCriterion` (100), `validateChecklist` (138), `normaliseCriterion` (165), `wouldSelfAccept` (185), `isAcceptorAuthorised` (194), `deliveryRoles` (210), `acceptanceRefusal` (239), `checkDoneGates` (288), `canTransition` (344), `projectProgress` (410), `migrateProject` (453), `migrateTask` (497); `agency.js` `metrics` (3119), `advanceTask` (2362), `createTask` (2178), `transitionProject` (1611) |
-| §7 routes | `server.js` `taskMatch` (4001), `statusMatch` (4026), `sprintCloseMatch` (4087), `projMatch` (4128), project sub-actions (4248, 4274, 4280, 4297, 4306, 4316, 4346, 4361, 4381, 4392) |
+| §7 routes | 66 served `/api/*` routes (52 `server.js` + 14 `ecosystem-routes.js`); `server.js` `taskMatch` (4001), `statusMatch` (4026), `sprintCloseMatch` (4087), `projMatch` (4128), project sub-actions (4248, 4274, 4280, 4297, 4306, 4316, 4346, 4361, 4381, 4392) |
 
 ### Corrections made in this pass (old claim → new claim)
 
 1. Project vs task acceptors were conflated. Old claim pointed `agency.js:182 ACCEPTOR_ROLES` at P8 (project acceptance). New: project acceptors are `product_owner_product_manager` or `client` (`project-pipeline.js:58`); task acceptors are `client`, `orchestrator_lead`, `product_owner_product_manager` (`agency.js:182`). §4 now states both.
 2. `checkStatusTransition` / `markDefect` pointers: old `agency.js:2713`/`:2752`. New: `:2635` / `:2751`.
 3. Server route pointers: old pre-move numbers. New: task PATCH `:4001`, task status `:4026`, sprint close `:4087`, `projMatch` `:4128`, project sub-actions `:4248, :4274, :4280, :4297, :4306, :4316, :4346, :4361, :4381, :4392`.
-4. Route count: old claim "51 / 66 `/api/*` routes" could not be reproduced under any counting method tried in this pass. New: no total route count is asserted; only the project sub-actions above are listed as verified.
+4. Route count: re-counted for this pass. The office serves 66 `/api/*` routes in total — 52 in `server.js` (45 literal paths + 7 pattern routes) and 14 in `ecosystem-routes.js` (10 literal paths + 4 pattern routes, `meetingMatch` serving two). Counted the way `tools/sop-consistency-check.js` counts them (`pathname ===` literals plus `pathname.match(...)` patterns, both files). §7 and §8 now state the count and which file it is counted from.
 5. Budget overrun: old claim "measured against committed (open task estimates) + spent". New: `projectProgress` computes `budgetOverrun = max(0, spentHours - budgetHours)` from done-task estimates only (`project-pipeline.js:430`). A committed-plus-spent variant is reported elsewhere (`agency-requirements.md` cites `briefing.js:265-301`) and was not verified in this pass.
 6. `projectProgress` line: old evidence cited `project-pipeline.js:362`; the function is at `:410` and `budgetOverrun` at `:430`.
 
@@ -261,3 +266,13 @@ Harness: `node tools/agency_rules_test.js` (146/0),
 `node tools/agency_transition_test.js` (100/0),
 `node tools/project_pipeline_test.js` (119/0),
 `node tools/sop-consistency-check.js` (323/0).
+
+### What changed in this pass - 2026-12-13 (third pass)
+
+(a) Files and line ranges re-read: `agency.js` lines 92 (PHASES), 138-153 (GATES), 168-173 (ESCALATION_PATH), 182-183 (ACCEPTOR_ROLES/KINDS), 202 (ROLE_TOKEN_BUDGET), 230 (UNLIMITED_TOKEN_ROLES), 2537 (isAcceptor), 2620 (STATUS_AUTHORITY), 2635 (checkStatusTransition), 2751 (markDefect), 366-397 (validateRoster), 412 (OPEN_STATUSES), 439 (STATUSES), 465-469 (STATUS_TRANSITIONS), 472-473 (estimate range), 1349 (activeSprint), 1611 (transitionProject), 1697 (triageProject), 2163 (closeProjectSprints), 2178 (createTask), 2362 (advanceTask), 2884 (approveGate), 3119 (metrics); `project-pipeline.js` lines 17-69 (PROJECT_STATUSES, ACTIVE_ALIAS_STATUSES, isActiveAlias, PROJECT_TRANSITIONS, isLegalTransition, ACCEPTOR_ROLES), 77-100, 138-154 (validateChecklist), 165-177 (normaliseCriterion), 185-196 (wouldSelfAccept, isAcceptorAuthorised), 210-218 (deliveryRoles), 239-280 (acceptanceRefusal), 288-314 (checkDoneGates), 320-328 (checkNoActiveSprintBeforePlanning), 344-404 (canTransition), 410-432 (projectProgress), 453-487 (migrateProject), 497-516 (migrateTask); `server.js` lines 4001 (taskMatch), 4026 (statusMatch), 4087 (sprintCloseMatch), 4128 (projMatch), 4129-4143 (GET project detail), 4201-4414 (project POST sub-actions), 4248 (triage), 4274/4280 (acceptance-criteria + aliases), 4297 (handoff), 4306 (plan), 4316 (deliver), 4346 (verify), 4361 (accept), 4381 (ratify), 4392 (cancel); `ecosystem-routes.js` lines 43-164 (all route handlers); `docs/design-project-pipeline.md` lines 208-233 (invariants).
+
+(b) Route count: 66 served `/api/*` routes in total — 52 in `server.js` (45 literal `pathname ===` paths + 7 `pathname.match(...)` pattern routes) and 14 in `ecosystem-routes.js` (10 literal + 4 pattern, `meetingMatch` serving two). Counted the way `tools/sop-consistency-check.js` counts them (`collectServedRoutes`: literal handlers plus pattern handlers, both files). The office's own check reports the same total.
+
+(c) Corrections made: (1) Added the missing served-route count (66 = 52 `server.js` + 14 `ecosystem-routes.js`) to §7 and §8, with the file it is counted from, replacing the earlier "no total route count asserted" note. (2) Updated the "Corrections made in this pass" entry for the route count to record the counted total. All other pointers were re-read and still resolve to the same lines; no phase list, gate id, approver role, P-number or role phase-eligibility claim had to be changed.
+
+(d) Verdict: the map still matches the code. Six stages and legal edges, task phase list and two gates with approver roles, three review-lane edges, escalation path, invariants P1-P9, role map and capacities, refusal reasons, and every project sub-action pointer were re-read and hold. The only gap closed in this pass was the missing route count. Harness: `node tools/sop-consistency-check.js` (323 passed, 0 failed), `node tools/deliverable_ref_check.js`.
