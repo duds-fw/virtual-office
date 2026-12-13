@@ -1,20 +1,17 @@
-# Standing Intelligence Refresh — 2026-12-14 (00:00 context)
+# Standing Intelligence Refresh (2026-12-14 00:00)
 
-## Markets that moved most
-Largest 1-day movers (ret1d): META +5.85%, XOM -5.26%, XLE -4.81%, XLU -2.50%, XMRUSD +1.80%, NVDA +1.56%, CL -1.56%, LINKUSDT -1.42%, NDX +1.28%, ADAUSDT -1.28%. Multi-day context: XMRUSD +8.75% over 5d but -30.25% over 20d; NVDA -8.13% (5d) / -23.26% (20d); crypto broadly weak on 20d (BTC -22.27%, SOL -19.26%, LINK -19.21%). FX mostly flat (MXNUSD -0.45% 1d). 50 instruments, 0 gaps, all tradable. Data age 2-3 days.
+Sources: /home/stocks/state/business-snapshot.json, /home/stocks/state/business-market.json (generated 2026-12-14)
 
-## Standing positions
-Account: NAV 908,845 IDR, cash 1,047,469 IDR, gross 684,050 IDR, net -138,625 IDR, committed notional 688,787 IDR, leverage 0.76x, realized PnL -83,471 IDR, fees 11,644 IDR, drawdown 9.12%, 5 open positions.
+## Markets that moved most (from market snapshot signals)
+- Notable 1d movers (examples): META +5.85% (ret1d), XOM -5.26%, XLE -4.81%, NVDA +1.56% but flagged historically with large move corroboration noted in data (max move context present); FX majors small moves (e.g. AUDUSD -0.77% 1d). Crypto spot/futures show mixed 1d moves (e.g. BTCUSDT +1.41%, SOLUSDT -0.38%).
+- Market integrity: gaps reported as none in tick context; several instruments show missing sessions/age notes in market file (normal for delayed feeds) but tradable flags mostly true.
 
-| Symbol | Side | Units | Avg (IDR) | Mark (IDR) | Value (IDR) | Unrealised (IDR) |
-|---|---:|---:|---:|---:|---:|---:|
-| GLD | sell | 0.0220 | 6,468,857 | 6,267,469 | 137,873 | +4,430 |
-| IWM | buy | 0.0282 | 4,855,238 | 4,841,431 | 136,345 | -389 |
-| MXNUSD | sell | 148.05 | 923 | 924 | 136,758 | -67 |
-| CAT | sell | 0.0140 | 9,746,136 | 9,747,230 | 136,706 | -15 |
-| EEM | buy | 0.1294 | 1,053,804 | 1,053,804 | 136,368 | 0 |
+## Standing positions (from business snapshot)
+1. GLD (etfs, sell) ~0.022 units, avg ~6.4689M IDR, last mark context ~6.2675M IDR, unrealised ~+4.43k IDR
+2. IWM (etfs, buy) ~0.0282 units, avg ~4.8552M IDR, mark ~4.8414M IDR, unrealised ~-389 IDR
+3. MXNUSD (fx, sell) ~148.05 units, avg ~923.27 IDR, mark ~923.72 IDR, unrealised ~-67 IDR
+4. CAT (equities, sell) ~0.0140 units, avg ~9.7461M IDR, mark ~9.7472M IDR, unrealised ~-15 IDR
+5. EEM (etfs, buy) ~0.1294 units, avg/mark ~1.0538M IDR, unrealised ~0 IDR
 
-## One thing that changed since last report
-Book expanded from 2 to 5 open positions since 2026-12-11: three new entries (MXNUSD short, CAT short, EEM long), leverage rose from ~0.31x to ~0.76x, drawdown ticked up from 8.87% to 9.12%. GLD short unrealized gain eased from +5,569 to +4,430 IDR as mark firmed.
-
-Sources: /home/stocks/state/business-snapshot.json, /home/stocks/state/business-market.json
+## One thing that changed since the last report
+- No prior standing-intel report is referenced in this tick’s inputs; based on current snapshot, desk decisions show promoted strategies mostly “already at target” (no new fills indicated beyond prior orders listed). This patrol records the current state only.
