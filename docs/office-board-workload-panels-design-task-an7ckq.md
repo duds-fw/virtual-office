@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Office Board & Workload Panels — Design
 
 **Task:** `task_an7ckq` · "Design office board & workload panels" · phase Design · owner `ux` (`ui_ux_designer`) · deliverable: doc
