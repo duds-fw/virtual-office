@@ -1,6 +1,15 @@
-# Standing Thesis Refresh — 2026-12-14 12:00
+# Standing Thesis Refresh — 2026-12-14 12:00 (office tick)
 
-**Date:** 2026-12-14  
-**Source:** `/home/stocks/state/business-candidates.json` (menuSize=48, evaluated=2400, 40 candidates)
+## Strongest candidate now (one paragraph)
+The strongest candidate in the current shortlist is **MXNUSD-momentum-lookback30-threshold0** (symbol MXNUSD, momentum, lookback 30, threshold 0). It sits at the top of the candidate list and is consistent with an already-promoted sibling (MXNUSD-momentum-lookback30-threshold0 is in the promoted set), indicating the MXNUSD momentum family has the clearest existing desk endorsement among the 40 research candidates. Confidence is limited: the market snapshot shows 50/50 instruments with `bars=0` and `err=null` (no bar history), so signal quality and edge cannot be independently re-validated from current market data in this tick.
 
-Strongest candidate now: **MXNUSD-momentum-lookback30-threshold0** (FX, frankfurter/USD, momentum lookback=30 threshold=0; 295 bars, 2025-10-17→2026-12-11). It passes all checks (in-sample and out-of-sample Sharpe, trades, drawdown) with Sharpe 1.19, Sortino 1.72, total return 11.9%, max drawdown 9.7%, 98 trades, hit rate 73.5%, profit factor 1.85 — the cleanest risk-adjusted edge on the current menu and already promoted/at target in the book. **What would change the call:** a break in out-of-sample Sharpe below the promotion floor, max drawdown breaching the desk limit, or a sustained MXNUSD trend reversal that flips the momentum signal and erodes hit rate/profit factor on fresh bars.
+## Fact that would change the call
+- **Upgrade/confirm:** refreshed market bars for MXNUSD (and peers) show positive momentum persistence over lookback 30 with drawdown within limits, and the candidate's measured edge survives out-of-sample validation.
+- **Downgrade/invalidate:** MXNUSD momentum signal flips negative on refreshed bars, or data refresh confirms the zero-bar condition persists (making the thesis untestable / untradable), or risk limits would be breached by adding exposure.
+
+## Data-integrity constraint
+- /home/stocks/state/business-market.json: 50 instruments, gaps empty, but 0 bars for every instrument. Thesis confidence is capped until bars are restored.
+
+## Evidence
+- /home/stocks/state/business-candidates.json (40 candidates; top entries MXNUSD momentum family, CAT momentum family)
+- /home/stocks/state/business-snapshot.json (8 promoted strategies, no trades today)
