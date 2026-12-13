@@ -1,0 +1,1 @@
+{"id":"MXNUSD-momentum-lookback30-threshold0","name":"MXNUSD momentum 30","market":"fx","symbols":["MXNUSD"],"type":"momentum","params":{"lookback":30,"threshold":0},"thesis":"/home/stocks/virtual-office/docs/business-reports/thesis-2026-12-14.md"}
