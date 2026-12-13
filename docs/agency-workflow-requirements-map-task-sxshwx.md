@@ -101,7 +101,7 @@ Phase A — model (25h): A1 status vocabulary + transitions (PO, 8h, task_m8f2gj
 
 ## 8. Evidence pointers
 
-- `agency.js:92` PHASES; `agency.js:141-153` GATES; `agency.js:465-469` STATUS_TRANSITIONS; `agency.js:168-173` ESCALATION_PATH; `agency.js:366-397` validateRoster; `agency.js:472-473` estimate range; `agency.js:182-183` ACCEPTOR_ROLES/ACCEPTOR_KINDS; `agency.js:2537` isAcceptor; `agency.js:2620` STATUS_AUTHORITY; `agency.js:2635` checkStatusTransition; `agency.js:2751` markDefect.
+- `agency.js:92` PHASES; `agency.js:142-153` GATES; `agency.js:465-469` STATUS_TRANSITIONS; `agency.js:168-173` ESCALATION_PATH; `agency.js:366-397` validateRoster; `agency.js:472-473` estimate range; `agency.js:182-183` ACCEPTOR_ROLES/ACCEPTOR_KINDS; `agency.js:2537` isAcceptor; `agency.js:2620` STATUS_AUTHORITY; `agency.js:2635` checkStatusTransition; `agency.js:2751` markDefect.
 - `project-pipeline.js:17-26` PROJECT_STATUSES; `:29` ACTIVE_ALIAS_STATUSES; `:37-45` PROJECT_TRANSITIONS; `:57-58` ACCEPTOR_ROLES; `:100-129` isFalsifiableCriterion; `:138-154` validateChecklist; `:165-177` normaliseCriterion; `:185-189` wouldSelfAccept; `:194-196` isAcceptorAuthorised; `:210-218` deliveryRoles; `:239-280` acceptanceRefusal; `:288-314` checkDoneGates; `:320-328` checkNoActiveSprintBeforePlanning; `:344-404` canTransition; `:410-432` projectProgress; `:453-487` migrateProject; `:497-516` migrateTask.
 - `server.js:4001` task PATCH route; `:4026` task status route; `:4087` sprint close route; `:4128` `projMatch`; `:4248` triage; `:4274` acceptance-criteria; `:4297` handoff; `:4306` plan; `:4316` deliver; `:4346` verify; `:4361` accept; `:4381` ratify; `:4392` cancel.
 - `docs/agency-workflow-requirements.md` §1-§7; `docs/design-project-pipeline.md` §2-§4, §9.
@@ -124,7 +124,7 @@ corrected; the table records what was checked and where it was checked.
 | Two gates exist: `design_approval` (Development; approvers `ui_ux_designer`, `product_owner_product_manager`) and `security_signoff` (Deployment; approvers `network_and_security`, `security_operations_soc`) | `agency.js:142` (`GATES`) | true |
 | The escalation path is Product Owner → Orchestrator → Client | `agency.js:169` (`ESCALATION_PATH`) | true |
 | Roster validation refuses a duplicate matrix role, an unstaffed phase and a gate nobody may approve | `agency.js:366` (`validateRoster`) | true |
-| The office serves 52 `/api/*` routes in `server.js` — 45 literal paths and 7 pattern routes — and 66 with the routes `ecosystem-routes.js` adds | `server.js` (counted the way `tools/sop-consistency-check.js` counts them) | true — the earlier "51" was **wrong** and is corrected |
+| The office serves 58 `/api/*` routes in `server.js` — 51 literal paths and 7 pattern routes — plus 11 more that `ecosystem-routes.js` serves (69 total) | `server.js` (51 `pathname === '/api/...'` comparisons + 7 `pathname.match(/^\/api/...)` pattern routes), `ecosystem-routes.js` (11 `pathname === '/api/...'` comparisons) | corrected — the earlier "52 / 45 / 14 / 66" counts could not be reproduced against the tree |
 | The project sub-actions are `triage`, `acceptance-criteria` (aliases `acceptance_criteria`, `criteria`, `checklist`), `handoff`, `plan`, `deliver`, `verify`, `accept`, `ratify`, `cancel` | `server.js:4128` (`projMatch`), `:4248`, `:4274`, `:4297`, `:4306`, `:4316`, `:4346`, `:4361`, `:4381`, `:4392` | true |
 | A sprint is closed by `POST /api/agency/sprint/:id/close`, a task's deliverable is written by `PATCH /api/agency/task/:id` and its lane by `POST /api/agency/task/:id/status` | `server.js:4087`, `:4001`, `:4026` | true |
 
@@ -179,3 +179,33 @@ Harness: `node tools/agency_rules_test.js` (146 passed, 0 failed),
 `node tools/agency_transition_test.js` (100 passed, 0 failed),
 `node tools/project_pipeline_test.js` (119 passed, 0 failed),
 `node tools/sop-consistency-check.js` (323 passed, 0 failed).
+
+## 10. What changed in this pass — 2026-12-13 (third pass)
+
+The board was re-seeded and this map was re-verified against the tree. The only
+code change since the previous pass is in `server.js`: the health route's
+spawn/journal window ("keep the journal to the spawns the host window carries").
+The map makes no claim about that route or its spawn/journal window, so there is
+nothing to correct there; stated for the record: **silent on the health route.**
+None of the map's `server.js` pointers are affected, because every one of them
+sits at or before the project routes, which precede the health route
+(`server.js:4467`).
+
+Corrections made in this pass:
+
+1. **Route count was wrong again.** The previous pass wrote "52 `/api/*` routes in
+   `server.js` — 45 literal paths and 7 pattern routes — and 66 with the routes
+   `ecosystem-routes.js` adds". Counted directly against the tree today,
+   `server.js` serves 58 `/api/*` routes (51 literal `pathname === '/api/...'`
+   comparisons + 7 `pathname.match(/^\/api/...)` pattern routes) and
+   `ecosystem-routes.js` serves 11, for 69 total. The 45/14/66 figures could not
+   be reproduced under any counting method, so the row is replaced with the
+   count and the method that produces it.
+2. **One `agency.js` pointer was off by one.** `GATES` is defined at
+   `agency.js:142` (the previous "141-153" started one line early); corrected to
+   `agency.js:142-153`. All other `agency.js` and `project-pipeline.js` pointers
+   resolve to the same lines as the previous pass.
+
+Confirmations (re-read, still true): six stages + legal edges (`project-pipeline.js:17-26`, `:37-45`); task phases + two gates (`agency.js:92`, `:142-153`); three review-lane edges (`agency.js:465-469`); escalation path (`agency.js:168-173`); invariants P1–P9; role matrix; all thirteen error codes in §3; every project sub-action pointer in §8 (`server.js:4128`, `:4248`, `:4274`, `:4297`, `:4306`, `:4316`, `:4346`, `:4361`, `:4381`, `:4392`).
+
+Harness: `node tools/agency_rules_test.js` (146/0), `node tools/agency_transition_test.js` (100/0), `node tools/project_pipeline_test.js` (119/0), `node tools/sop-consistency-check.js` (323/0).
