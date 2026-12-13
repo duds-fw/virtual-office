@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Design: Office Board & Workload Panels
 
 **Status:** design spec · **Owner:** UI/UX (task_an7ckq) · **Date:** 2026-12-13

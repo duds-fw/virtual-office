@@ -1,3 +1,4 @@
+<!-- office:board-history-record -->
 # Project & Sprint Data Model (Sprint 1 — Agency Foundation)
 
 **Status:** planning deliverable (task_qmrv5c) · **Source of truth:** `agency.js`, `project-pipeline.js`, `docs/design-project-pipeline.md` · **Date:** 2026-12-13
