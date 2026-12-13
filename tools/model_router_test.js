@@ -55,6 +55,11 @@ delete process.env.OFFICE_MODEL_PREFERENCE;
 const MARKER = path.join(SCRATCH_ROOT, 'provider-called');
 const FAKE_BIN = path.join(SCRATCH_ROOT, 'fake-opencode');
 fs.writeFileSync(FAKE_BIN, `#!/bin/sh\necho called >> ${JSON.stringify(MARKER)}\nexit 1\n`, { mode: 0o755 });
+// The router drops to nobody (uid 65534) when running as root (F-19), so the
+// fake bin and its marker dir must be accessible to that user.
+fs.chmodSync(SCRATCH_ROOT, 0o777);
+fs.chmodSync(FAKE_BIN, 0o755);
+process.env.VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE = '1';
 process.env.OPENCODE_BIN = FAKE_BIN;
 
 const router = require(path.join(__dirname, '..', 'model-router.js'));

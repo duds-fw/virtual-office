@@ -268,7 +268,8 @@ function countText(n) {
         ...prepared.env,
         PORT: String(port),
         HOST: '127.0.0.1',
-        OPENCODE_BIN: stubs.opencode,
+        VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE: '1',
+         OPENCODE_BIN: stubs.opencode,
         MMX_BIN: stubs.mmx,
         // No owner channel: the isolated office has no way to message anyone.
         TELEGRAM_BOT_TOKEN: '',

@@ -211,7 +211,8 @@ function journalRecords(state) {
   try {
     // The office under test, in this process: the stub is the host.
     const stubs = writeTreeStubs('/tmp/agency-own-session-tree-stubs');
-    process.env.OPENCODE_BIN = stubs.opencode;
+    process.env.VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE = '1';
+process.env.OPENCODE_BIN = stubs.opencode;
     process.env.MMX_BIN = stubs.mmx;
     process.env.ACTIVE_SESSION_ID = OWN_HUMAN;
     process.env.TREE_STUB_CALLS = stubs.calls;
@@ -260,7 +261,8 @@ function journalRecords(state) {
         ...scope.env,
         PORT: String(PORT),
         HOST: '127.0.0.1',
-        OPENCODE_BIN: scopeStubs.opencode,
+        VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE: '1',
+         OPENCODE_BIN: scopeStubs.opencode,
         MMX_BIN: scopeStubs.mmx,
         TREE_STUB_CALLS: scopeStubs.calls,
         TREE_STUB_SESSIONS: scopeStubs.sessionsDir,

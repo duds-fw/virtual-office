@@ -199,7 +199,8 @@ async function startOffice(state, stubs) {
       // The isolated office writes its own owner secret. Left unset it would
       // overwrite the live office's secret file.
       AGENCY_OWNER_SECRET_FILE: path.join(state, 'owner.secret'),
-      OPENCODE_BIN: stubs.opencode,
+      VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE: '1',
+       OPENCODE_BIN: stubs.opencode,
       MMX_BIN: stubs.mmx,
       COLLECT_STUB_FAIL: path.join(stubs.dir || '', 'fail'),
       COLLECT_STUB_LOG: stubs.log,

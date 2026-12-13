@@ -14,6 +14,8 @@
  * employee for the rest of the day.
  */
 const { execFile } = require('child_process');
+const os = require('os');
+const path = require('path');
 
 const RETRIES = 3;
 const RETRY_DELAY_MS = 400;
@@ -60,13 +62,18 @@ function sumTokens(list) {
 }
 
 function createOpencodeBridge(options = {}) {
-  const bin = options.bin || process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
-  const cwd = options.cwd || '/home/opencode';
+  const bin = options.bin || ((process.env.VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE === '1' && process.env.OPENCODE_BIN)
+    ? process.env.OPENCODE_BIN
+    : '/usr/local/bin/opencode');
+  const cwd = options.cwd || os.tmpdir();
+  const spawnCwd = os.tmpdir();
   const commandTimeoutMs = options.commandTimeoutMs || 60000;
   const answerTimeoutMs = options.answerTimeoutMs || 120000;
   const pollMs = options.pollMs || 1500;
   const run = options.run || ((args, opts = {}) => new Promise((resolve, reject) => {
-    execFile(bin, ['api', ...args], { cwd, timeout: commandTimeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const bridgeOpts = { cwd: spawnCwd, timeout: commandTimeoutMs, maxBuffer: 16 * 1024 * 1024, env: Object.assign({}, process.env, { HOME: os.tmpdir(), XDG_CONFIG_HOME: path.join(os.tmpdir(), '.opencode-config') }) };
+if (typeof process.getuid === 'function' && process.getuid() === 0) { bridgeOpts.uid = 65534; bridgeOpts.gid = 65534; }
+execFile(bin, ['api', ...args], bridgeOpts, (err, stdout, stderr) => {
       if (err) return reject(Object.assign(new Error(errorText({ stderr: stderr || stdout || err.message })), { code: 'opencode_call_failed', stdout, stderr }));
       // A call that answers with nothing is a call that succeeded: a delete
       // answers with an empty body, and a caller that parses it as JSON reads

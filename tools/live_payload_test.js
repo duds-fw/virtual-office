@@ -349,7 +349,8 @@ function writeScopeStubs(dir) {
         ...scope.env,
         PORT: String(scopePort),
         HOST: '127.0.0.1',
-        OPENCODE_BIN: scopeStubs.opencode,
+        VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE: '1',
+         OPENCODE_BIN: scopeStubs.opencode,
         MMX_BIN: scopeStubs.mmx,
         SCOPE_STUB_SESSIONS: scopeStubs.sessions,
         // The owner's chat session is a root of the office's own tree.

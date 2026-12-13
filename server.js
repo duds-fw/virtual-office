@@ -33,7 +33,25 @@ function buildId() {
   buildCache = { id: hash.digest('hex').slice(0, 10), at: now };
   return buildCache.id;
 }
-const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
+const os = require('os');
+const OPENCODE_BIN = (process.env.VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE === '1' && process.env.OPENCODE_BIN)
+  ? process.env.OPENCODE_BIN
+  : '/usr/local/bin/opencode';
+const OPENCODE_CWD = os.tmpdir();
+function opencodeSpawnOpts(overrides = {}) {
+  const opts = Object.assign({
+    cwd: OPENCODE_CWD,
+    env: Object.assign({}, process.env, {
+      HOME: os.tmpdir(),
+      XDG_CONFIG_HOME: path.join(os.tmpdir(), '.opencode-config'),
+    }),
+  }, overrides);
+  if (typeof process.getuid === 'function' && process.getuid() === 0) {
+    opts.uid = 65534;
+    opts.gid = 65534;
+  }
+  return opts;
+}
 
 const agency = require('./agency');
 const client = require('./client');
@@ -1646,7 +1664,7 @@ async function promptAutopilot({ sessionID, model, args }) {
   let stdout = '';
   try {
     stdout = await new Promise((resolve, reject) => {
-      execFile(OPENCODE_BIN, args, { cwd: '/home/opencode', timeout: 180000 }, (err, out, stderr) => {
+      execFile(OPENCODE_BIN, args, opencodeSpawnOpts({ timeout: 180000 }), (err, out, stderr) => {
         if (err) return reject(new Error(stderr || err.message));
         resolve(out || '');
       });
@@ -1984,9 +2002,9 @@ function startDispatcher() {
 }
 
 
-function runOpenCode(args, cwd = '/home/opencode') {
+function runOpenCode(args, cwd) {
   return new Promise((resolve, reject) => {
-    execFile(OPENCODE_BIN, args, { cwd, timeout: 60000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(OPENCODE_BIN, args, opencodeSpawnOpts({ timeout: 60000, maxBuffer: 8 * 1024 * 1024 }), (err, stdout, stderr) => {
       if (err) return reject(new Error(stderr || err.message));
       resolve(stdout);
     });

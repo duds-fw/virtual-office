@@ -19,8 +19,12 @@
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
-const OPENCODE_BIN = process.env.OPENCODE_BIN || '/root/.opencode/bin/opencode';
+const OPENCODE_BIN = (process.env.VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE === '1' && process.env.OPENCODE_BIN)
+  ? process.env.OPENCODE_BIN
+  : '/usr/local/bin/opencode';
+const OPENCODE_CWD = os.tmpdir();
 
 // The office root is owned by office-paths.js: it is the only module allowed
 // to turn AGENCY_ROOT into a path. The router used to derive the root a
@@ -149,7 +153,9 @@ function candidate(key) {
 
 function runApi(args, timeoutMs = 90000) {
   return new Promise((resolve) => {
-    execFile(OPENCODE_BIN, args, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const opts = { cwd: OPENCODE_CWD, timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, env: Object.assign({}, process.env, { HOME: os.tmpdir(), XDG_CONFIG_HOME: path.join(os.tmpdir(), '.opencode-config') }) };
+    if (typeof process.getuid === 'function' && process.getuid() === 0) { opts.uid = 65534; opts.gid = 65534; }
+    execFile(OPENCODE_BIN, args, opts, (err, stdout, stderr) => {
       if (err) return resolve({ ok: false, error: (stderr || err.message || '').slice(0, 240) });
       try { resolve({ ok: true, json: JSON.parse(stdout) }); }
       catch (e) { resolve({ ok: false, error: 'unparseable: ' + String(stdout).slice(0, 140) }); }
@@ -368,7 +374,7 @@ function recordOutcome(key, ok, error) {
  * Create a session pinned to a model. The model must be passed at creation —
  * per-prompt model overrides are ignored by the server.
  */
-async function createSession({ title, modelKey, cwd = '/home/opencode' }) {
+async function createSession({ title, modelKey, cwd = os.tmpdir() }) {
   const c = candidate(modelKey);
   const model = c ? { providerID: c.providerID, id: c.modelID } : { providerID: 'opencode', id: 'big-pickle' };
   const r = await runApi(['api', 'session.create', '--data', JSON.stringify({ title, model })]);

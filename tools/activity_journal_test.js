@@ -62,6 +62,7 @@ const STUB_SESSIONS = [
 // process and the office on its own port see the same list. The live
 // office's binary is never called by this harness.
 const stubs = writeOpencodeStub();
+process.env.VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE = '1';
 process.env.OPENCODE_BIN = stubs.opencode;
 process.env.AGENCY_JOURNAL_STUB_SESSIONS = SESSIONS_FILE;
 
@@ -326,7 +327,8 @@ function writeOpencodeStub() {
         AGENCY_OWNER_SECRET_FILE: path.join(STATE, 'owner.secret'),
         // The office under test reads its session list from the stub, so what
         // it sees is this harness's list and not the host's.
-        OPENCODE_BIN: stubs.opencode,
+        VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE: '1',
+         OPENCODE_BIN: stubs.opencode,
         AGENCY_JOURNAL_STUB_SESSIONS: SESSIONS_FILE,
       },
       stdio: 'ignore',

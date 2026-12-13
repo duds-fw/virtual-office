@@ -151,7 +151,8 @@ function readLines(file) {
 (async () => {
   try {
     const stubs = writeStubs(STUB_DIR);
-    process.env.OPENCODE_BIN = stubs.opencode;
+    process.env.VIRTUAL_OFFICE_TEST_ALLOW_BIN_OVERRIDE = '1';
+process.env.OPENCODE_BIN = stubs.opencode;
     process.env.ACTIVE_SESSION_ID = HUMAN_ROOT;
     process.env.STUB_CALLS = stubs.calls;
     process.env.STUB_SESSIONS = stubs.sessionsDir;
