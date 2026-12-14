@@ -1,5 +1,5 @@
-# Standing thesis refresh (2026-12-14 13:00 UTC)
+# Standing Thesis Refresh — 2026-12-14 13:00
 
-Strongest candidate now (from /home/stocks/state/business-candidates.json, 2026-12-14): **MXNUSD-momentum-lookback30-threshold0** (FX, frankfurter, momentum lookback=30, threshold=0). It passes all recorded checks with Sharpe 1.19 (OOS 4.23), max drawdown 9.72% (OOS 2.40%), 98 trades (20 OOS), hit rate ~73.5% and profit factor ~1.85 — the clearest risk-adjusted profile among the top MXNUSD momentum variants shown.
+**Strongest candidate now:** `CAT-multi_momentum-fast_lookback10-slow_lookback30-threshold0-01` (CAT, equities, momentum fast10/slow30, threshold 0.01). It passes all checks (15/40 candidates pass) with Sharpe 1.483, Sortino 1.75, total return 83.6%, max drawdown 14.6%, 72 trades, 76% hit rate over 2025-10-09→2026-12-11 (284 bars). It is the top-ranked passing candidate not already promoted (the #1 CAT-momentum-lookback40-threshold0 is already promoted and in the book). The edge is consistent trend capture on CAT with tighter drawdown than the promoted CAT variant.
 
-The fact that would change the call: a refresh of market data that shifts MXNUSD momentum behavior so that **out-of-sample Sharpe falls below 0.5** (or drawdown breaches the configured max / trade counts collapse) on the next evaluation run; until then the thesis favors keeping this candidate under watch for promotion review rather than rotating to a weaker variant.
+**Fact that would change the call:** a forward out-of-sample Sharpe collapse below the promotion floor, or a drawdown breach above the 25% book limit driven by CAT trend reversal while the promoted CAT-momentum-lookback40-threshold0 is already carrying CAT exposure (would argue for substitution, not addition).
