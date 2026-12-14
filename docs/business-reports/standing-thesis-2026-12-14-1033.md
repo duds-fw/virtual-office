@@ -1,0 +1,3 @@
+# Standing thesis refresh — 2026-12-14 10:33 UTC
+
+Strongest passing candidate now: **CAT (equities) momentum lookback=40, threshold=0** (70 trades, hit rate 75.7%, Sharpe 1.51, Sortino 2.24, total return 83.6%, max drawdown 22.0%, profit factor 3.52; out-of-sample Sharpe 2.93, return 44.4%, max DD 15.1% over 18 trades, 290 bars). It is already promoted (`CAT-momentum-lookback40-threshold0`) and fits the current book. The call changes if out-of-sample Sharpe decays below ~1.0 on rolling windows, or if CAT drawdown breaches the 25% book limit / the 40-bar trend structure breaks (momentum signal flips negative on a sustained regime shift in industrials), which would remove the edge that justifies holding the promoted rule.
