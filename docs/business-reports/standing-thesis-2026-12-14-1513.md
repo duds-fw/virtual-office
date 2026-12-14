@@ -1,0 +1,3 @@
+# Standing thesis refresh — 2026-12-14 15:13
+
+Strongest candidate now: **MXNUSD momentum (lookback 30, threshold 0, FX/Frankfurter, 2025-10-17→2026-12-11)** — it clears every promotion check (Sharpe 1.19, Sortino 1.72, OOS Sharpe positive, 98 trades, 73.5% hit rate, 11.9% total return, 9.7% max drawdown) and is already aligned with a live promoted sibling and an open MXNUSD short in the book. The call changes if its out-of-sample edge collapses (negative OOS Sharpe / hit-rate decay on fresh bars), if MXNUSD data integrity turns untradable, or if the book’s drawdown/risk limits force de-risking ahead of signal.
