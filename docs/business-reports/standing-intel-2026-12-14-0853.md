@@ -1,0 +1,3 @@
+# Standing intelligence refresh — 2026-12-14 08:53 UTC
+
+Biggest 1-day movers (of 50 tracked, 0 gaps): XMRUSD +8.05% (5d +7.36%, last 372.08), META +5.85% (5d +9.85%, 687.34), XOM -5.26% (5d -6.01%, 152.54), XLE -4.81% (5d -6.50%, 58.82), XLU -2.50% (5d -5.85%, 41.81). Standing book (5 positions, NAV 908,845 IDR, cash 1,047,469, gross 684,050 / 75.3% of NAV, realised -83,471, fees 11,644, drawdown 9.1%, kill switch off, 0/20 trades today): GLD short, IWM long, MXNUSD short, CAT short, EEM long. Change since last report: this tick refreshed the snapshot (generatedAt 1797238348614, 2026-12-14) with no new desk trades and no market-data gaps; risk remains inside limits (DD 9.1% < 25%, gross 75.3% < 100%).

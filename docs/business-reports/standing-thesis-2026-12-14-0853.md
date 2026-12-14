@@ -1,0 +1,3 @@
+# Standing thesis refresh — 2026-12-14 08:53 UTC
+
+Strongest candidate: **MXNUSD-momentum-lookback30-threshold0** (fx, frankfurter, USD; 295 bars 2025-10-17→2026-12-11). It passes all checks (sharpe 1.19, OOS sharpe 4.23, OOS return 14.66%, OOS max DD 2.40%, 98 trades / 20 OOS trades, hit rate 73.5%, profit factor 1.85, max DD 9.72%, total return 11.90%). The call would change if out-of-sample performance decays (OOS sharpe < gate or OOS drawdown breaches limit), if trade count dries up below the promotion floor, or if live/paper forward results diverge materially from the 14.66% OOS return profile.
