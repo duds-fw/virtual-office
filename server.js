@@ -82,6 +82,7 @@ ecosystem = createEcosystem({
   interoffice: interofficeExchange,
   slack: ecosystemSlack,
   agency,
+  autonomyStopped: isAutonomyStopped,
   model: EMPLOYEE_MODEL,
   // Cross-office memory exists only for projects really linked to the peer.
   linkedProjects: () => (agency.load().projects || []).filter((p) => p.handoff && p.handoff.to === 'foundry' && p.handoff.partnerProjectId).map((p) => ({ id: p.id, peerProjectId: p.handoff.partnerProjectId })),
@@ -1936,9 +1937,13 @@ const DISPATCH_INTERVAL_MS = 60 * 1000;
 function startDispatcher() {
   const run = () => {
     try {
-      const r = agency.dispatchBacklog('orchestrator_lead');
-      if (r.staffed.length) {
-        console.log(`[dispatch] staffed ${r.staffed.length} task(s); ${r.waiting.length} waiting for capacity`);
+      // A stopped office does not staff backlog work: dispatching it to
+      // `ready` would resurrect tasks the owner parked while no tick runs.
+      if (!isAutonomyStopped()) {
+        const r = agency.dispatchBacklog('orchestrator_lead');
+        if (r.staffed.length) {
+          console.log(`[dispatch] staffed ${r.staffed.length} task(s); ${r.waiting.length} waiting for capacity`);
+        }
       }
     } catch (e) {
       console.error('[dispatch] failed:', e.message);
@@ -2091,6 +2096,7 @@ if (require.main === module) {
   // office's own port) syncs.
   if (String(process.env.PORT) === '9013') {
     setInterval(() => {
+      if (isAutonomyStopped()) return;
       require('./trello-sync').syncTrello().catch((e) => console.error('[trello-sync] failed:', e.message));
     }, 5 * 60 * 1000).unref?.();
   }

@@ -83,6 +83,8 @@ function createEcosystem(options = {}) {
   const slack = options.slack || null;
   const agency = options.agency || null;
   const linkedProjects = typeof options.linkedProjects === 'function' ? options.linkedProjects : () => [];
+  // The office kill switch: while stopped, neither autonomous tick fires a turn.
+  const autonomyStopped = typeof options.autonomyStopped === 'function' ? options.autonomyStopped : () => false;
   const log = options.log || (() => {});
   const now = options.now || (() => Date.now());
   const stateFile = options.stateFile || path.join(ctx.STATE_DIR, 'ecosystem.json');
@@ -609,6 +611,7 @@ function createEcosystem(options = {}) {
 
   // ---- interoffice -----------------------------------------------------
   async function interofficeTick() {
+    if (autonomyStopped()) return { handled: 0, skipped: 'autonomy_stopped' };
     if (!interoffice || !peer) return { handled: 0, skipped: 'no_interoffice' };
     let handled = 0;
     const messages = interoffice.readAll({ from: peer, to: officeId });
@@ -749,6 +752,7 @@ function createEcosystem(options = {}) {
   }
 
   async function proactiveTick() {
+    if (autonomyStopped()) return { skipped: 'autonomy_stopped' };
     if (!config.proactiveEnabled) return { skipped: 'disabled' };
     const sig = boardSignature();
     if (!sig) return { skipped: 'no_agency' };
