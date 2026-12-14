@@ -924,6 +924,9 @@ function hourlyTickCap(usage, cfg = {}) {
  */
 function autonomyTickAllowed(usage, consumer = 'ticker', freeModel = false, cfg = {}) {
   if (consumer !== 'ticker') return { allowed: true };
+  // The kill switch binds the free route too: a free tick spends no tokens,
+  // but it is still autonomous work the owner stopped.
+  if (cfg.stopped) return { allowed: false, reason: 'kill_switch', limit: { name: 'kill_switch', value: true } };
   const cap = hourlyTickCap(usage, cfg);
   if (!cap.allowed) return cap;
   if (freeModel) return { allowed: true };
