@@ -1,23 +1,17 @@
-# Standing intelligence refresh (2026-12-13-2334 UTC)
+# Standing intelligence refresh (2026-12-14 12:15)
 
-Sources: /home/stocks/state/business-snapshot.json, /home/stocks/state/business-market.json (read-only).
+Sources: /home/stocks/state/business-snapshot.json (date 2026-12-14, generatedAt 1797228148867), /home/stocks/state/business-market.json (date 2026-12-14, generatedAt 1797228148814)
 
-## Markets that moved most (1d return, by absolute value)
-- META (equities): 1d +5.85%, last 687.34
-- XOM (equities): 1d -5.26%, last 152.54
-- XLE (etfs): 1d -4.81%, last 58.82
-- XLU (etfs): 1d -2.50%, last 41.81
-- XMRUSD (xmr): 1d +1.80%, last 344.35
+## Markets that moved most (by |1d return|)
+- XMRUSD (crypto/monero): +8.05% (last 372.08) — strongest mover.
+- META (equities): +5.85% (last 687.34).
+- XOM (equities): -5.26% (last 152.54).
+- XLE (etf/energy): -4.81% (last 58.82).
+- XLU (etf/utilities): -2.50% (last 41.81).
+- NVDA (equities): +1.56% (last 127.53); CL (futures) -1.56% (last 96.65); NDX (index) +1.28% (last 26312.85).
 
-## Standing positions
-- GLD (etfs) sell value 137873 IDR (15.17% NAV), unrealised PnL 4430 IDR
-- IWM (etfs) buy value 136345 IDR (15.00% NAV), unrealised PnL -389 IDR
-- MXNUSD (fx) sell value 136758 IDR (15.05% NAV), unrealised PnL -67 IDR
-- CAT (equities) sell value 136706 IDR (15.04% NAV), unrealised PnL -15 IDR
-- EEM (etfs) buy value 136368 IDR (15.00% NAV), unrealised PnL 0 IDR
+## Standing positions (5, all at target)
+- GLD sell (etf) ~137,873 IDR; IWM buy (etf) ~136,345 IDR; MXNUSD sell (fx) ~136,758 IDR; CAT sell (equity) ~136,706 IDR; EEM buy (etf) ~136,368 IDR. Gross 684,050 IDR (75.3% NAV), net short -138,625 IDR, DD 9.1%, 0 trades today.
 
-NAV 908845 IDR | cash 1047469 IDR | gross exposure 684050 IDR (75.27% NAV).
-
-## One thing that changed since the last report
-- Most recent filled order: ord_mwd8hwme003 sell AAPL (None) reason: AAPL-trend-fast10-slow20: target weight changed sign.
-- Desk decisions this snapshot: 8 (all skipped/already at target or no entry signal); refusals: 0.
+## One thing that changed since last report
+- Market snapshot refreshed (generatedAt 1797228148814 vs prior 1797227548832) with XMRUSD now the clear top mover (+8.05% 1d) while the book remains unchanged and all 8 promoted strategies report "already at target / no entry signal" — no new fills or exits.
