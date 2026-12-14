@@ -157,6 +157,12 @@ function freshUsage() {
     check('a free-model tick below the cap is allowed', allowed.allowed === true, JSON.stringify(allowed));
     check('a free-model tick spends no step', open.stepsToday === 0, `steps=${open.stepsToday}`);
 
+    // The kill switch binds the free route too: spending no tokens does not
+    // make the owner's stop advisory.
+    const stoppedFree = office.autonomyTickAllowed(freshUsage(), 'ticker', true, Object.assign({}, CFG, { stopped: true }));
+    check('a stopped office refuses a free-model tick',
+      stoppedFree.allowed === false && stoppedFree.reason === 'kill_switch', JSON.stringify(stoppedFree));
+
     const paidOpen = office.autonomyTickAllowed(freshUsage(), 'ticker', false, CFG);
     check('a paid-model tick below the cap takes a step', paidOpen.allowed === true && paidOpen.claimed === true,
       JSON.stringify(paidOpen));
