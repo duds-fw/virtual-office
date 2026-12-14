@@ -1,1 +1,11 @@
-Standing thesis (2026-12-14): the strongest passing candidate is CAT-momentum-lookback40-threshold0 (CAT, equities, momentum, lookback 40, threshold 0) — Sharpe 1.513 (highest among the 15 passing screens), total return 83.6%, profit factor 3.52, hit rate 75.7%, and out-of-sample Sharpe 2.926 on 18 trades — beating the field on risk-adjusted return while clearing every screen (Sharpe≥1, drawdown≤25%, trades≥30, OOS Sharpe≥0.5, OOS trades≥10). The fact that would change the call is its max drawdown of 21.96%, only about three points of headroom under the 25% cap, so one adverse stretch that pushes realized drawdown past the screen limit would disqualify it and hand the thesis to the next candidate (MXNUSD-momentum-lookback30-threshold0, OOS Sharpe 4.227 but in-sample Sharpe 1.188 and 11.9% total return).
+# Standing thesis refresh (2026-12-14 11:33 UTC)
+
+Scope: routine refresh between scheduled intakes. Source: `/home/stocks/state/business-candidates.json` (date 2026-12-11, menuSize 98, evaluated 40). Simulated only.
+
+## Strongest candidate now
+**MXNUSD-momentum-lookback30-threshold0** (fx, frankfurter, 2025-10-17..2026-12-11, 295 bars) is the strongest candidate on the measured record: passes all checks (sharpe, OOS sharpe, trades, OOS trades, drawdown). Metrics: Sharpe 1.19, Sortino 1.72, total return +11.90%, max drawdown 9.72%, 98 trades, hit rate 73.5%, profit factor 1.85, turnover 24.3%. Out-of-sample: Sharpe 4.23, total return +14.66%, max drawdown 2.40%, 20 trades. It is already in the promoted set (per business snapshot context).
+
+Runner-ups (also passing, same symbol family): MXNUSD-momentum-lookback30-threshold0-02 (Sharpe 1.19, OOS Sharpe 4.23) and MXNUSD-momentum-lookback20-threshold0 (Sharpe 1.08, OOS Sharpe 2.15).
+
+## Fact that would change the call
+A material drop in out-of-sample Sharpe below the promotion/validation floor, or a drawdown breach beyond the measured 9.72% max (approaching the 25% book limit context), or evidence the MXNUSD momentum edge decays (negative OOS return over the next evaluation window) would downgrade this candidate and trigger re-evaluation/retirement review.

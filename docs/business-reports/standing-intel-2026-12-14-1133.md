@@ -1,32 +1,22 @@
-# Standing Intelligence Refresh — 2026-12-14 11:33
+# Standing intelligence refresh (2026-12-14 11:33 UTC)
 
-**State read:** `/home/stocks/state/business-snapshot.json`, `/home/stocks/state/business-market.json` (generated 2026-12-14). Capital 1,000,000 IDR, SIMULATED.
+Scope: routine refresh between scheduled intakes. Sources: `/home/stocks/state/business-snapshot.json`, `/home/stocks/state/business-market.json`. Simulated only; live/real capital OFF.
 
-## Account
-- NAV 908,844.51 IDR | cash 1,047,469.32 | gross 684,050.38 | net -138,624.81
-- Committed notional 688,787.13 | leverage 0.76 | drawdown 9.12% (limit 25%)
-- Realised PnL -83,470.68 | fees 11,643.90 | open positions 5 | kill switch off
+## Markets that moved most
+- 1d (ret1d): XMRUSD +8.05% (372.08), META +5.85% (687.34), XOM -5.26% (152.54), XLE -4.81% (58.82), XLU -2.50% (41.81), NVDA +1.56% (127.53).
+- 5d (ret5d): META +9.85% (687.34), CAT -9.62% (530.00), NVDA -8.13% (127.53), XMRUSD +7.36% (372.08), XLE -6.50% (58.82), XOM -6.01% (152.54).
+- Market gaps: none reported (`business-market.json.gaps` empty). Instruments tracked: 50.
 
-## Markets that moved most (1d / 20d)
-- META +5.85% (20d +10.22%) — largest single-day gain in the file
-- XOM -5.26% (20d -10.15%) — largest single-day loss among equities
-- XLE -4.81% (20d -8.57%)
-- XLU -2.50% (20d -4.57%)
-- NVDA +1.56% (20d -23.26%) — deep 20-day hole, slight bounce
-- XMR +1.80% (20d -30.25%) — violent 20-day drawdown, small bounce
-- Crypto 20d: BTC -22.27%, SOL -19.26%, BNB -19.62%, LINK -19.21%, ETH -15.43%, ADA -14.71%, XRP -16.30%
-- US tech/indices 20d: MSFT -15.89%, UNH -15.66%, GOOGL -9.99%, CAT -12.44%
+## Standing positions (5 open, from snapshot)
+| Symbol | Market | Side | Units | Avg (IDR) | Mark (IDR) | Value (IDR) | uPnL (IDR) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| GLD | etfs | sell | 0.02199821 | 6,468,857.44 | 6,267,468.89 | 137,873.08 | +4,430.19 |
+| IWM | etfs | buy | 0.49388194 | 276,067.98 | 275,279.26 | 136,344.76 | -389.58 |
+| MXNUSD | fx | sell | 137,136.826 | 1.00216 | 0.99724 | 136,758.16 | +674.59 |
+| CAT | equities | sell | 0.01525958 | 9,056,870.29 | 8,959,900.00 | 136,725.89 | +1,479.58 |
+| EEM | etfs | buy | 1.40701513 | 96,920.22 | 96,920.22 | 136,368.00 | 0.00 |
 
-FX pairs moved little (all within ~-1.5% to +0.6% on 1d; medians near flat); HKDUSD was flattest (ret1d -0.02%).
+Book (from snapshot): NAV 908,844.51 IDR; cash 1,047,469.32; gross 684,049.89; realised -83,471.25; fees 11,643.75. Risk: drawdown 9.1% (limit 25%), gross 75.3% (limit 100%), trades today 0/20, kill switch off.
 
-## Standing positions
-| Symbol | Market | Side | Units | Mark (IDR) | Unrealised PnL (IDR) |
-|---|---|---|---:|---:|---:|
-| GLD | etfs | sell | 0.0220 | 6,267,468.89 | +4,430.19 |
-| IWM | etfs | buy | 0.0282 | 4,841,430.75 | -388.83 |
-| MXNUSD | fx | sell | 148.05 | 923.72 | -66.93 |
-| CAT | equities | sell | 0.0140 | 9,747,230.00 | -15.34 |
-| EEM | etfs | buy | 0.1294 | 1,053,804.30 | 0.00 |
-
-## One thing that changed since the last report (2026-12-12)
-Open positions expanded from 2 (GLD short, IWM long) to 5: CAT short, MXNUSD short and EEM long were opened in between, with EEM the newest (filled 2026-12-14, zero unrealised PnL). IWM now also carries a first mark-to-market loss of -388.83 IDR, where the prior report showed it unmarked.
+## One thing changed since last report
+Last standing-intel report: `standing-intel-2026-12-14-2215.md`. No material change observed: same 5 positions, same mover leaders (XMRUSD +8.05% 1d, META leads 5d +9.85%, CAT -9.62% 5d), same risk profile (DD 9.1%, 0 trades today, no gaps). XMRUSD remains the strongest 1d mover with no book exposure.
